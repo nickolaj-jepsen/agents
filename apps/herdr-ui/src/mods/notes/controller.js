@@ -3,7 +3,8 @@
 // view and says where each task runs, so this runs under the specs — a count cleared on opening,
 // a search invalidated by a revision, a note read again after it was written.
 import { followKey, pathOf, searchNotes } from "./work.js";
-import { moveCursor, noteIds, searchState, visibleRows } from "./present.js";
+import { searchState } from "./present.js";
+import { folderIds, forestOf, keptIds, rowIdOf, rowsOf, stepRow, toggleFold } from "./tree.js";
 
 /** A note as the notes plugin's shelf lists it. */
 /** @typedef {{ id: string, name: string, file: string, kind: "markdown" | "html", at: number }} Note */
@@ -33,8 +34,8 @@ export const createPanel = () => ({
   asked: null, // the ask on its way
   reader: null, // the note read in place, and what became of reading it
   said: null, // { text, warn }: what the last action had to say
-  folded: [], // the folders the person has folded away, by label
-  cursor: null, // the note the keyboard is on
+  opened: [], // folders the person opened by hand; every folder starts closed
+  cursor: null, // the row the keyboard is on: a folder's, or a note's
   repo: undefined, // the repository the folders and the cursor were arranged in
 });
 
@@ -209,10 +210,12 @@ export function createController({ notes, followed, openTab, share, clock = () =
     // one starts with its own list open. A cursor that is no longer in the list goes too.
     if (shown && panel.repo !== shown.repo) {
       panel.repo = shown.repo;
-      panel.folded = [];
+      panel.opened = [];
       panel.cursor = null;
     }
-    if (panel.cursor && shown && !noteIn(shown, panel.cursor)) panel.cursor = null;
+    // A row a fold or a search took away is no place for the keys to stay.
+    if (panel.cursor && shown && !rows(panel).some((row) => row.id === panel.cursor))
+      panel.cursor = null;
 
     const reader = panel.reader;
     // Nothing read yet, or the list under it is being read: the reader keeps, and draws nothing.
@@ -275,9 +278,9 @@ export function createController({ notes, followed, openTab, share, clock = () =
    */
   function read(spawn, panel, note, { again = false } = {}) {
     panel.said = null;
-    // The note read is the note the keys are on, so walking on from it reads the next one.
-    panel.cursor = note.id;
     const { key, shown } = following();
+    // The note read is the row the keys are on, so walking on from it reads the next note.
+    if (shown) panel.cursor = rowIdOf(shown.groups, note);
     const previous = panel.reader;
     const keeping = again && previous && previous.note.id === note.id && belongs(previous, shown);
     const record = {
@@ -298,44 +301,116 @@ export function createController({ notes, followed, openTab, share, clock = () =
     });
   }
 
-  /** Folds a folder away, or opens it again; answers whether it is folded now. */
-  function fold(panel, label) {
-    const folded = panel.folded.includes(label);
-    panel.folded = folded
-      ? panel.folded.filter((other) => other !== label)
-      : [...panel.folded, label];
-    return !folded;
-  }
-
   /**
-   * The notes the keyboard walks, in the order the screen shows them: the matches of the search if
-   * one is drawn, else the list's rows with the folded folders left out.
+   * The rows the tree puts on screen: the whole tree as the person arranged it, or — while a search
+   * is drawn — its matches with the folders above them, which open for that answer alone.
    */
-  function walkable(panel) {
+  function rows(panel) {
     const { shown } = following();
     if (!shown) return [];
-    const found = searchState(panel, shown);
-    if (found.state === "found") return found.found.hits.map((hit) => hit.note.id);
-    return noteIds(shown.groups, panel.folded);
+    const forest = forestOf(shown.groups);
+    const search = searchState(panel, shown);
+    if (search.state !== "found") return rowsOf(forest, { state: panel });
+    const keep = keptIds(shown.groups, new Set(search.found.hits.map((hit) => hit.note.id)));
+    return rowsOf(forest, { keep: (node) => keep.has(node.id) });
   }
 
-  /** Moves the keyboard `by` rows down the notes, and answers the note it is on. */
-  function move(panel, by) {
-    panel.cursor = moveCursor(walkable(panel), panel.cursor ?? "", by);
+  /** Whether the rows on screen are a search's, whose folders are open by the answer. */
+  const searching = (panel) => {
+    const { shown } = following();
+    return Boolean(shown) && searchState(panel, shown).state === "found";
+  };
+
+  /** Opens every folder in the tree, from the roots down; the way back from a deep walk. */
+  function expandAll(panel) {
+    const { shown } = following();
+    panel.opened = shown ? folderIds(forestOf(shown.groups)) : [];
+  }
+
+  /** Closes every folder: the roots and their counts, as a repository is first drawn. */
+  function collapseAll(panel) {
+    panel.opened = [];
+  }
+
+  /** Opens a folder, or closes it: a click on a folder's row means this, and so does Enter. */
+  function toggle(panel, id) {
+    const row = rows(panel).find((candidate) => candidate.id === id);
+    if (!row || row.node.kind !== "dir") return false;
+    Object.assign(panel, toggleFold(panel, row.node));
+    return true;
+  }
+
+  /** Moves the keyboard `by` rows — over notes only when walking on from a note being read. */
+  function move(panel, by, filesOnly = false) {
+    const visible = rows(panel);
+    panel.cursor = stepRow(
+      filesOnly ? visible.filter((row) => row.node.kind === "file") : visible,
+      panel.cursor,
+      by,
+    );
     return panel.cursor;
   }
 
+  /** Right: opens the folder the keys are on, else steps into it — the row of its first child. */
+  function right(panel) {
+    const visible = rows(panel);
+    const at = visible.findIndex((row) => row.id === panel.cursor);
+    if (at < 0) return false;
+    const row = visible[at];
+    if (row.node.kind !== "dir") return false;
+    if (!row.open && !searching(panel)) {
+      Object.assign(panel, toggleFold(panel, row.node));
+      return true;
+    }
+    const child = visible[at + 1];
+    if (child && child.parent === row.id) panel.cursor = child.id;
+    return true;
+  }
+
+  /** Left: closes the open folder the keys are on, else steps to the folder that holds the row. */
+  function left(panel) {
+    const visible = rows(panel);
+    const at = visible.findIndex((row) => row.id === panel.cursor);
+    if (at < 0) return false;
+    const row = visible[at];
+    if (row.node.kind === "dir" && row.open && !searching(panel)) {
+      Object.assign(panel, toggleFold(panel, row.node));
+      return true;
+    }
+    if (row.parent) {
+      panel.cursor = row.parent;
+      return true;
+    }
+    return false;
+  }
+
   /**
-   * Reads the note the keyboard is on — or, with none yet, the first one the list shows, which is
-   * the first match while a search is drawn. Answers whether there was one.
+   * A click on a folder's row: opens or closes it — or, while a search is drawn, where the folders
+   * above the matches are open for the answer, steps into it as Enter does there. A click never
+   * writes a fold the answer is overriding: the folds someone made stay theirs until it is cleared.
    */
-  function openCursor(spawn, panel) {
-    const { shown } = following();
-    if (!shown) return false;
-    const id = panel.cursor ?? walkable(panel)[0];
-    const note = id ? noteIn(shown, id) : undefined;
-    if (!note) return false;
-    read(spawn, panel, note);
+  function clickFolder(panel, id) {
+    const row = rows(panel).find((candidate) => candidate.id === id);
+    if (!row || row.node.kind !== "dir") return false;
+    panel.cursor = row.id;
+    if (searching(panel)) return right(panel);
+    return toggle(panel, row.id);
+  }
+
+  /**
+   * Enter: a folder opens or closes — a search's folder is open already, so this steps into it —
+   * and a note is read. With no row under the keys, the first one is meant.
+   */
+  function enter(spawn, panel) {
+    const visible = rows(panel);
+    const row =
+      visible.find((candidate) => candidate.id === panel.cursor) ??
+      visible.find((candidate) => candidate.node.kind === "file") ??
+      visible[0];
+    if (!row) return false;
+    panel.cursor = row.id;
+    if (row.node.kind === "dir") return clickFolder(panel, row.id);
+    read(spawn, panel, row.node.note);
     return true;
   }
 
@@ -359,9 +434,15 @@ export function createController({ notes, followed, openTab, share, clock = () =
     revalidate,
     read,
     readerIn,
-    fold,
+    rows,
+    toggle,
+    clickFolder,
+    expandAll,
+    collapseAll,
     move,
-    openCursor,
+    right,
+    left,
+    enter,
     hand,
     publish,
     following,

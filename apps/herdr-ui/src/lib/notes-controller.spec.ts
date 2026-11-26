@@ -39,7 +39,7 @@ type Panel = {
   } | null;
   reader: { note: Note; body?: { text: string } | { problem: string } } | null;
   said: { text: string; warn: boolean } | null;
-  folded: string[];
+  opened: string[];
   cursor: string | null;
   repo?: string;
 };
@@ -483,55 +483,162 @@ test("a read that answers late for an older state of the note does not overwrite
   expect(t.view.panel.reader?.note.at).toBe(now);
 });
 
-test("a folder folds away and the keyboard walks what is left, opening what it lands on", async () => {
+test("folders open and close, and the keyboard walks the tree as it is drawn", async () => {
   const tree: Tree = {
     [`${REPO}/.agents/store`]: [dir("plans"), dir("reports")],
-    [`${REPO}/.agents/store/plans`]: [file("a.md", 950), file("b.md", 940)],
+    [`${REPO}/.agents/store/plans`]: [dir("api"), file("root.md", 950)],
+    [`${REPO}/.agents/store/plans/api`]: [file("a.md", 940)],
     [`${REPO}/.agents/store/reports`]: [file("c.md", 930)],
   };
   const files: Record<string, string> = {
-    [`${REPO}/.agents/store/plans/a.md`]: "# A\n",
-    [`${REPO}/.agents/store/plans/b.md`]: "# B\n",
+    [`${REPO}/.agents/store/plans/root.md`]: "# Root\n",
+    [`${REPO}/.agents/store/plans/api/a.md`]: "# A\n",
     [`${REPO}/.agents/store/reports/c.md`]: "# C\n",
   };
   const t = tab({ host: fake({ tree, files }) });
   await look(t);
-  expect(groups(t).map((group) => group.label)).toEqual(["plans", "reports"]);
+  const rows = () => t.controller.rows(t.view.panel).map((row) => row.id);
 
-  // Folded: the folder keeps its heading, its notes are not drawn nor walked.
-  expect(t.controller.fold(t.view.panel, "plans")).toBe(true);
-  expect(t.view.panel.folded).toEqual(["plans"]);
-  expect(t.controller.move(t.view.panel, 1)).toBe("reports:reports/c.md");
-  expect(t.controller.fold(t.view.panel, "plans")).toBe(false);
+  // The first look is the roots and their counts: nothing has been opened.
+  expect(rows()).toEqual(["store:plans", "store:reports"]);
+  // Right opens a root, and a second right steps into its first child: a folder before a file.
+  t.view.panel.cursor = "store:plans";
+  t.controller.right(t.view.panel);
+  expect(t.view.panel.opened).toEqual(["store:plans"]);
+  expect(rows()).toEqual([
+    "store:plans",
+    "store:plans/api",
+    "store:plans/root.md",
+    "store:reports",
+  ]);
+  t.controller.right(t.view.panel);
+  expect(t.view.panel.cursor).toBe("store:plans/api");
 
-  // The walk goes down the list in order and stops at its ends.
+  // Right opens the folder the keys are on, then steps into it; left closes it, then steps out.
+  expect(t.controller.right(t.view.panel)).toBe(true);
+  expect(rows()).toContain("store:plans/api/a.md");
+  expect(t.view.panel.opened).toContain("store:plans/api");
+  t.controller.right(t.view.panel);
+  expect(t.view.panel.cursor).toBe("store:plans/api/a.md");
+  t.controller.left(t.view.panel);
+  expect(t.view.panel.cursor).toBe("store:plans/api");
+  t.controller.left(t.view.panel);
+  expect(t.view.panel.opened).not.toContain("store:plans/api");
+  expect(rows()).not.toContain("store:plans/api/a.md");
+  // A closed folder's `left` is the folder that holds it; a root has nowhere to go.
+  t.controller.left(t.view.panel);
+  expect(t.view.panel.cursor).toBe("store:plans");
+  expect(t.controller.left(t.view.panel)).toBe(true);
+  expect(t.view.panel.cursor).toBe("store:plans");
+  expect(t.view.panel.opened).toEqual([]);
+
+  // Up and down walk folders and files alike; Enter opens a folder, and reads a note.
   t.view.panel.cursor = null;
-  expect(t.controller.move(t.view.panel, 1)).toBe("plans:plans/a.md");
-  expect(t.controller.move(t.view.panel, 1)).toBe("plans:plans/b.md");
-  expect(t.controller.move(t.view.panel, 1)).toBe("reports:reports/c.md");
-  expect(t.controller.move(t.view.panel, 1)).toBe("reports:reports/c.md");
-  expect(t.controller.move(t.view.panel, -1)).toBe("plans:plans/b.md");
-
-  // Enter reads the note the keyboard is on.
-  t.controller.openCursor(t.spawn, t.view.panel);
+  expect(t.controller.move(t.view.panel, 1)).toBe("store:plans");
+  t.controller.enter(t.spawn, t.view.panel);
   await settle();
-  expect(t.view.panel.reader?.note.id).toBe("plans:plans/b.md");
-  expect(t.view.panel.reader?.body).toEqual({ text: "# B\n" });
-  // With no cursor yet, the keys land on the first note the list shows: Enter reads that one.
-  t.view.panel.cursor = null;
-  expect(t.controller.openCursor(t.spawn, t.view.panel)).toBe(true);
+  expect(t.view.panel.cursor).toBe("store:plans");
+  expect(t.view.panel.reader).toBeNull();
+  expect(t.view.panel.opened).toEqual(["store:plans"]);
+  t.controller.move(t.view.panel, 1);
+  expect(t.view.panel.cursor).toBe("store:plans/api");
+  t.controller.enter(t.spawn, t.view.panel);
   await settle();
-  expect(t.view.panel.reader?.note.id).toBe("plans:plans/a.md");
-  // Nothing to open is nothing to do.
-  t.view.panel.cursor = "plans:gone.md";
-  expect(t.controller.openCursor(t.spawn, t.view.panel)).toBe(false);
+  expect(t.view.panel.opened).toEqual(["store:plans", "store:plans/api"]);
+  t.controller.move(t.view.panel, 1);
+  expect(t.view.panel.cursor).toBe("store:plans/api/a.md");
+  t.controller.enter(t.spawn, t.view.panel);
+  await settle();
+  expect(t.view.panel.reader?.body).toEqual({ text: "# A\n" });
+  // Walking on from a note being read stays on notes, and reads the next one in place.
+  expect(t.controller.move(t.view.panel, 1, true)).toBe("store:plans/root.md");
+  t.controller.enter(t.spawn, t.view.panel);
+  await settle();
+  expect(t.view.panel.reader?.body).toEqual({ text: "# Root\n" });
+  // A click on a folder's row is the same as Enter on it.
+  expect(t.controller.toggle(t.view.panel, "store:reports")).toBe(true);
+  expect(t.view.panel.opened).toContain("store:reports");
+  // One control opens every folder, and one closes them all again.
+  t.controller.expandAll(t.view.panel);
+  expect(rows()).toContain("store:plans/api/a.md");
+  expect(rows()).toContain("store:reports/c.md");
+  t.controller.collapseAll(t.view.panel);
+  expect(rows()).toEqual(["store:plans", "store:reports"]);
+  // A folder that cannot be read has no rows at all, and Enter has nothing to do.
+  const nowhere = tab({ host: fake({ tree }), follow: { cwd: "/srv/api", machine: "vps" } });
+  await look(nowhere);
+  expect(nowhere.controller.rows(nowhere.view.panel)).toEqual([]);
+  expect(nowhere.controller.enter(nowhere.spawn, nowhere.view.panel)).toBe(false);
 });
 
-test("folding and the keyboard's place are the repository's, and another one starts fresh", async () => {
+test("a search opens the folders above its matches, and leaves the saved folds alone", async () => {
+  const tree: Tree = {
+    [`${REPO}/.agents/store`]: [dir("plans")],
+    [`${REPO}/.agents/store/plans`]: [dir("api"), file("root.md", 950)],
+    [`${REPO}/.agents/store/plans/api`]: [dir("v2"), file("a.md", 940)],
+    [`${REPO}/.agents/store/plans/api/v2`]: [file("budget.md", 930)],
+  };
+  const t = tab({ host: fake({ tree }) });
+  await look(t);
+  // The first look: the root, shut. A search must not open anything that is saved.
+  expect(t.controller.rows(t.view.panel).map((row) => row.id)).toEqual(["store:plans"]);
+
+  // A search for the deepest note draws it with the folders above it open, though the fold says shut.
+  t.view.panel.query = "budget";
+  t.view.panel.hits = {
+    rev: snapshot(t).rev,
+    key: "/repo",
+    query: "budget",
+    scanned: 1,
+    held: false,
+    hits: [
+      {
+        note: {
+          id: "plans:plans/api/v2/budget.md",
+          name: "api/v2/budget.md",
+          file: "",
+          kind: "markdown",
+          at: 1,
+        },
+        path: "plans/api/v2/budget.md",
+        where: "name",
+      },
+    ],
+  };
+  const ids = t.controller.rows(t.view.panel).map((row) => row.id);
+  expect(ids).toEqual([
+    "store:plans",
+    "store:plans/api",
+    "store:plans/api/v2",
+    "store:plans/api/v2/budget.md",
+  ]);
+  // The answer expanded nothing that is saved: the folds are still as they were.
+  expect(t.view.panel.opened).toEqual([]);
+  // Enter on a search's folder steps into it rather than closing it.
+  t.view.panel.cursor = "store:plans/api";
+  t.controller.enter(t.spawn, t.view.panel);
+  expect(t.view.panel.cursor).toBe("store:plans/api/v2");
+  // So does a click: it moves the keys to the folder, then to its first child, and writes no fold.
+  expect(t.controller.clickFolder(t.view.panel, "store:plans")).toBe(true);
+  expect(t.view.panel.cursor).toBe("store:plans/api");
+  expect(t.view.panel.opened).toEqual([]);
+  // A file's row is not a folder's: a click there is not a fold either way.
+  expect(t.controller.clickFolder(t.view.panel, "store:plans/api/v2/budget.md")).toBe(false);
+  // With the search gone, the manual fold is what is drawn again.
+  t.view.panel.query = "";
+  t.view.panel.hits = null;
+  expect(t.controller.rows(t.view.panel).map((row) => row.id)).toEqual(["store:plans"]);
+  // With the search gone, a click on the same folder folds again: the answer had not written it.
+  expect(t.controller.clickFolder(t.view.panel, "store:plans")).toBe(true);
+  expect(t.view.panel.opened).toEqual(["store:plans"]);
+});
+
+test("folds and the keyboard's place are the repository's, and another one starts fresh", async () => {
   const other = "/other";
   const tree: Tree = {
     [`${REPO}/.agents/store`]: [dir("plans")],
-    [`${REPO}/.agents/store/plans`]: [file("a.md", 950)],
+    [`${REPO}/.agents/store/plans`]: [dir("api"), file("a.md", 950)],
+    [`${REPO}/.agents/store/plans/api`]: [file("deep.md", 940)],
     [`${other}/.agents/store`]: [dir("plans")],
     [`${other}/.agents/store/plans`]: [file("a.md", 940)],
   };
@@ -546,15 +653,16 @@ test("folding and the keyboard's place are the repository's, and another one sta
   const t = tab({ host });
   await look(t);
   expect(snapshot(t).repo).toBe("id:shop-1a2b3c4d");
-  t.controller.fold(t.view.panel, "plans");
+  t.controller.toggle(t.view.panel, "store:plans");
   t.controller.move(t.view.panel, 1);
-  expect(t.view.panel.folded).toEqual(["plans"]);
+  expect(t.view.panel.opened).toEqual(["store:plans"]);
+  expect(t.view.panel.cursor).toBe("store:plans");
 
-  // Another repository: the same folder label is still a folder of its own, so it opens there, and
-  // the cursor starts again.
+  // Another repository: the same folder names are folders of their own, so they start as they do
+  // for the first time, and the keys start again.
   await look(t, { cwd: other, machine: null });
   t.controller.revalidate(t.spawn, t.view.panel);
-  expect(t.view.panel.folded).toEqual([]);
+  expect(t.view.panel.opened).toEqual([]);
   expect(t.view.panel.cursor).toBeNull();
   expect(t.view.panel.repo).toBe("id:other-9f8e7d6c");
 });

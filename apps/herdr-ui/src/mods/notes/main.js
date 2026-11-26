@@ -18,11 +18,11 @@ import {
   layout,
   watchFolder,
 } from "herdr";
-import { age, MEMORY } from "./shelf.js";
+import { age } from "./shelf.js";
 import { clean } from "./clean.js";
 import { createNotes, followKey, followOf, pathOf } from "./work.js";
 import { createController, createPanel, store } from "./controller.js";
-import { groupFacts, headingOf, searchState, splitPath } from "./present.js";
+import { headingOf, searchState } from "./present.js";
 import { herdrHost, shellEnv } from "./host.js";
 
 /** The app's own marks: chevrons, the spinner and the search lens are drawn from here. */
@@ -33,12 +33,14 @@ const OWN = (name) => `mods/notes/${name}.svg`;
 const TICK = 1000;
 /** The wait before a search runs while the query is still being typed. */
 const TYPING = 160;
-/** The words of the list start at the mark column; the marks at the panel's edge. */
-const MARK = 14;
-const GAP = 8;
-/** Rows that carry a folder above the file are taller, and name it on a second line. */
-const ROW = 30;
-const ROW_PATH = 42;
+/** A row's mark, the gap after it, and how far a folder's children are set in under it. */
+const MARK = 12;
+const GAP = 6;
+const INDENT = 12;
+/** Rows: a folder, a note, and a note with the matched line under it. */
+const DIR = 24;
+const ROW = 26;
+const ROW_HIT = 40;
 
 let notes;
 /** The Notes tab's steps, made once the first copy runs: they ask the host for the home folder. */
@@ -218,17 +220,34 @@ export default class Notes extends View {
     }
     const step = key === "down" || key === "j" ? 1 : key === "up" || key === "k" ? -1 : 0;
     if (step) {
-      controller().move(panel, step);
-      // Reading is walking too: the next note is read in place, as `/notes` does.
-      if (panel.reader) controller().openCursor(this.spawnFor(cx), panel);
+      // Reading is walking too: the next note is read in place, as `/notes` does. A folder row has
+      // no words, so a note being read moves on through notes only.
+      controller().move(panel, step, Boolean(panel.reader));
+      if (panel.reader) controller().enter(this.spawnFor(cx), panel);
+      this.reveal(panel.cursor);
+      cx.stop_propagation();
+      cx.notify();
+      return;
+    }
+    // Right opens the folder the keys are on, and then steps into it; left closes it, and then
+    // steps out to the folder that holds it.
+    if (key === "right" || key === "l") {
+      controller().right(panel);
+      this.reveal(panel.cursor);
+      cx.stop_propagation();
+      cx.notify();
+      return;
+    }
+    if (key === "left" || key === "h") {
+      controller().left(panel);
       this.reveal(panel.cursor);
       cx.stop_propagation();
       cx.notify();
       return;
     }
     if (key === "enter") {
-      if (controller().openCursor(this.spawnFor(cx), panel)) {
-        this.handle.focus();
+      if (controller().enter(this.spawnFor(cx), panel)) {
+        this.takeKeys();
         this.reveal(panel.cursor);
       }
       cx.stop_propagation();
@@ -330,29 +349,58 @@ export default class Notes extends View {
   header(t, snapshot, search) {
     const heading = headingOf(snapshot);
     const count = search.state === "found" ? "" : heading.count;
-    return h_flex()
-      .id("notes-head")
-      .flex_none()
-      .h(38)
-      .px(10)
-      .gap(8)
-      .items_center()
-      .border_b(1)
-      .border_color(t.border)
-      .child(
-        div()
-          .min_w(0)
-          .truncate()
-          .text_size(13)
-          .font_semibold()
-          .text_color(t.foreground)
-          .tooltip(snapshot?.cwd ?? "")
-          .child(heading.title),
-      )
-      .when(Boolean(count), (el) =>
-        el.child(div().flex_none().text_size(11).text_color(t.dim).child(count)),
-      )
-      .child(div().flex_1());
+    return (
+      h_flex()
+        .id("notes-head")
+        .flex_none()
+        .h(38)
+        .px(10)
+        .gap(8)
+        .items_center()
+        .border_b(1)
+        .border_color(t.border)
+        .child(
+          div()
+            .min_w(0)
+            .truncate()
+            .text_size(13)
+            .font_semibold()
+            .text_color(t.foreground)
+            .tooltip(snapshot?.cwd ?? "")
+            .child(heading.title),
+        )
+        .when(Boolean(count), (el) =>
+          el.child(div().flex_none().text_size(11).text_color(t.dim).child(count)),
+        )
+        .child(div().flex_1())
+        // One control, named for what it does now: after a walk down the tree it closes it again,
+        // and on the roots it opens everything.
+        .when(Boolean(snapshot?.groups.length), (el) =>
+          el.child(
+            h_flex()
+              .id("notes-fold-all")
+              .h(20)
+              .px(6)
+              .flex_none()
+              .items_center()
+              .rounded(4)
+              .text_size(10.5)
+              .text_color(t.muted)
+              .cursor_pointer()
+              .tooltip(
+                this.panel.opened.length ? "Close every folder" : "Open every folder in this tree",
+              )
+              .hover((s) => s.bg(t.hover).text_color(t.foreground))
+              .on_click((_e, cx) => {
+                if (this.panel.opened.length) controller().collapseAll(this.panel);
+                else controller().expandAll(this.panel);
+                this.takeKeys();
+                cx.notify();
+              })
+              .child(this.panel.opened.length ? "Collapse all" : "Expand all"),
+          ),
+        )
+    );
   }
 
   searchRow(t, search) {
@@ -424,16 +472,53 @@ export default class Notes extends View {
       .child(text);
   }
 
-  // ---- drawing: the list ----
+  // ---- drawing: the tree ----
 
   listView(t, snapshot, search) {
     const rows = [];
+    const tree = controller().rows(this.panel);
+    const hits =
+      search.state === "found" ? new Map(search.found.hits.map((hit) => [hit.note.id, hit])) : null;
     if (!snapshot) rows.push(this.hint(t, "Reading this repository's store…"));
     else if (snapshot.unsupported) rows.push(this.notice(t, snapshot.unsupported));
-    else if (search.state === "idle") rows.push(...this.shelves(t, snapshot));
-    else if (search.state === "found") rows.push(...this.results(t, search.found, snapshot));
+    else if (search.state === "waiting" || search.state === "looking")
+      rows.push(this.looking(t, search));
     else if (search.state === "none") rows.push(...this.nothing(t, search));
-    else rows.push(this.looking(t, search));
+    else {
+      if (snapshot.notice) rows.push(this.notice(t, snapshot.notice));
+      if (search.state === "found")
+        rows.push(
+          h_flex()
+            .flex_none()
+            .h(26)
+            .mt(4)
+            .gap(6)
+            .items_center()
+            .child(
+              div()
+                .text_size(11.5)
+                .font_semibold()
+                .text_color(t.muted)
+                .child(
+                  search.found.hits.length === 1
+                    ? "1 match"
+                    : `${search.found.hits.length} matches`,
+                ),
+            ),
+        );
+      else rows.push(...this.empty(t, snapshot));
+      for (const row of tree) {
+        this.rowAt.set(row.id, rows.length);
+        rows.push(this.treeRow(t, row, hits));
+      }
+      if (search.state === "found" && search.found.held)
+        rows.push(
+          this.hint(
+            t,
+            `Read the text of ${search.found.scanned} notes; any others matched by name only.`,
+          ),
+        );
+    }
     return (
       v_flex()
         .id("notes-list")
@@ -441,26 +526,22 @@ export default class Notes extends View {
         .min_h(0)
         .py(6)
         .px(10)
-        .gap(1)
         .overflow_y_scrollbar()
         .track_scroll(this.scroll)
         // The keyboard comes after the click that was meant, on the release: what the click opened is
-        // opened first, and the keys are the list's from then on.
+        // opened first, and the keys are the tree's from then on.
         .on_click(() => this.takeKeys())
         .children(rows)
     );
   }
 
-  /** The store as the list draws it: the folders, and the notes under each. */
-  shelves(t, snapshot) {
-    const rows = [];
-    if (snapshot.notice) rows.push(this.notice(t, snapshot.notice));
-    const folded = this.panel.folded;
+  /** What stands in for rows when the store has none: why, and where notes would be written. */
+  empty(t, snapshot) {
     const empty = !snapshot.groups.length;
     if (snapshot.place === "outside")
-      rows.push(this.hint(t, "This folder is in no git repository, so it has no store."));
-    else if (empty && snapshot.place === "store")
-      rows.push(
+      return [this.hint(t, "This folder is in no git repository, so it has no store.")];
+    if (empty && snapshot.place === "store")
+      return [
         v_flex()
           .flex_none()
           .py(8)
@@ -473,74 +554,77 @@ export default class Notes extends View {
               .whitespace_normal()
               .child("What an agent writes under .agents/store shows up here."),
           ),
-      );
+      ];
     // No folder at all (a window with no space yet): nothing to say about a store.
-    else if (empty && !snapshot.cwd && !snapshot.notice)
-      rows.push(this.hint(t, "Follow a folder in a git repository to see its notes."));
-    for (const group of snapshot.groups) {
-      rows.push(this.groupHead(t, group, folded.includes(group.label)));
-      if (folded.includes(group.label)) continue;
-      for (const note of group.notes) {
-        this.rowAt.set(note.id, rows.length);
-        rows.push(this.noteRow(t, note, group.label));
-      }
+    if (empty && !snapshot.cwd && !snapshot.notice)
+      return [this.hint(t, "Follow a folder in a git repository to see its notes.")];
+    return [];
+  }
+
+  /**
+   * One row of the tree: a folder with what it holds and a chevron, or a note with its kind and
+   * age — and, when a search found it, the line that matched under it. A row's depth sets it in
+   * under its folder; nothing repeats the path, which the folders above it already say.
+   */
+  treeRow(t, row, hits) {
+    const node = row.node;
+    const root = row.depth === 0;
+    const cursor = this.panel.cursor === row.id;
+    const setIn = row.depth * INDENT;
+    if (node.kind === "dir") {
+      return h_flex()
+        .id(`notes-${row.id}`)
+        .flex_none()
+        .h(root ? DIR + 2 : DIR)
+        .mt(root ? 4 : 0)
+        .pl(setIn)
+        .gap(GAP)
+        .items_center()
+        .rounded(6)
+        .cursor_pointer()
+        .when(cursor, (el) => el.bg(t.selected))
+        .hover((s) => s.bg(t.hover))
+        .tooltip(`${row.open ? "Close" : "Open"} ${node.id.replace(/^(store:|memory)/, "")}`)
+        .on_click((_e, cx) => {
+          // A search's folders are open for its answer: a click there steps into the folder, as
+          // Enter does, rather than writing a fold the answer would hide.
+          controller().clickFolder(this.panel, row.id);
+          this.takeKeys();
+          this.reveal(this.panel.cursor);
+          cx.notify();
+        })
+        .child(
+          svg(ICON(row.open ? "chevron-down" : "chevron-right"))
+            .size(MARK)
+            .flex_none()
+            .text_color(root ? t.muted : t.dim),
+        )
+        .child(
+          div()
+            .min_w(0)
+            .truncate()
+            .text_size(root ? 11.5 : 12)
+            .when(root, (el) => el.font_semibold())
+            .text_color(root ? t.muted : t.foreground)
+            .child(node.name),
+        )
+        .when(root && node.memory, (el) =>
+          el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("read-only")),
+        )
+        .child(div().flex_1())
+        .when(node.notes > 0, (el) =>
+          el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(String(node.notes))),
+        )
+        .when(root && node.artefacts > 0, (el) =>
+          el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(`+${node.artefacts}`)),
+        );
     }
-    return rows;
-  }
-
-  groupHead(t, group, folded) {
-    const facts = groupFacts(group);
-    return h_flex()
-      .id(`notes-group-${group.label}`)
-      .flex_none()
-      .h(26)
-      .mt(4)
-      .gap(GAP)
-      .items_center()
-      .rounded(6)
-      .cursor_pointer()
-      .tooltip(`${folded ? "Open" : "Fold"} ${group.label} · ${facts.tooltip}`)
-      .hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => {
-        controller().fold(this.panel, group.label);
-        cx.notify();
-      })
-      .child(
-        svg(ICON(folded ? "chevron-right" : "chevron-down"))
-          .size(MARK)
-          .flex_none()
-          .text_color(t.dim),
-      )
-      .child(
-        div()
-          .min_w(0)
-          .truncate()
-          .text_size(11.5)
-          .font_semibold()
-          .text_color(t.muted)
-          .child(group.label),
-      )
-      .when(group.label === MEMORY, (el) =>
-        el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("read-only")),
-      )
-      .child(div().flex_1())
-      .when(Boolean(facts.count), (el) =>
-        el.child(div().flex_none().text_size(11).text_color(t.dim).child(String(facts.count))),
-      )
-      .when(Boolean(facts.others), (el) =>
-        el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(`+${facts.others}`)),
-      );
-  }
-
-  /** One note: its kind, its file, the folders under the group's above it, and its age. */
-  noteRow(t, note, label) {
-    const { base, parent } = splitPath(note.name);
-    const cursor = this.panel.cursor === note.id;
-    const path = label === MEMORY ? `${MEMORY}/${note.name}` : `${label}/${note.name}`;
+    const hit = hits?.get(node.note.id);
+    const path = pathOf(controller().following().shown?.groups ?? [], node.note) ?? node.name;
     return v_flex()
-      .id(`notes-${note.id}`)
+      .id(`notes-${row.id}`)
       .flex_none()
-      .h(parent ? ROW_PATH : ROW)
+      .h(hit?.snippet ? ROW_HIT : ROW)
       .gap(1)
       .justify_center()
       .rounded(6)
@@ -548,39 +632,38 @@ export default class Notes extends View {
       .when(cursor, (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
       .tooltip(path)
-      .on_click((_e, cx) => this.read(note, cx))
+      .on_click((_e, cx) => this.read(node.note, cx))
       .child(
         h_flex()
+          .pl(setIn)
           .gap(GAP)
           .items_center()
           .child(
-            svg(note.kind === "html" ? OWN("html") : OWN("note"))
+            svg(node.note.kind === "html" ? OWN("html") : OWN("note"))
               .size(MARK)
               .flex_none()
               .text_color(cursor ? t.muted : t.dim),
           )
-          .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(base))
+          .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(node.name))
           .child(
             div()
               .flex_none()
               .text_size(11)
               .text_color(t.dim)
-              .child(age(Date.now() - note.at)),
+              .child(age(Date.now() - node.note.at)),
           ),
       )
-      .when(Boolean(parent), (el) =>
+      .when(Boolean(hit?.snippet), (el) =>
         el.child(
           div()
-            .pl(MARK + GAP)
+            .pl(setIn + MARK + GAP)
             .truncate()
             .text_size(10.5)
-            .text_color(t.dim)
-            .child(parent),
+            .text_color(t.muted)
+            .child(hit.snippet),
         ),
       );
   }
-
-  // ---- drawing: the search ----
 
   looking(t, search) {
     return h_flex()
@@ -623,96 +706,12 @@ export default class Notes extends View {
     ];
   }
 
-  results(t, found, shown) {
-    const rows = [
-      h_flex()
-        .flex_none()
-        .h(26)
-        .mt(4)
-        .gap(6)
-        .items_center()
-        .child(
-          div()
-            .text_size(11.5)
-            .font_semibold()
-            .text_color(t.muted)
-            .child(found.hits.length === 1 ? "1 match" : `${found.hits.length} matches`),
-        )
-        .child(div().flex_1()),
-    ];
-    for (const hit of found.hits) {
-      const { base, parent } = splitPath(pathOf(shown.groups, hit.note) ?? hit.path);
-      this.rowAt.set(hit.note.id, rows.length);
-      rows.push(
-        v_flex()
-          .id(`notes-hit-${hit.note.id}`)
-          .flex_none()
-          .py(6)
-          .gap(1)
-          .rounded(6)
-          .cursor_pointer()
-          .when(this.panel.cursor === hit.note.id, (el) => el.bg(t.selected))
-          .hover((s) => s.bg(t.hover))
-          .tooltip(hit.path)
-          .on_click((_e, cx) => this.read(hit.note, cx))
-          .child(
-            h_flex()
-              .gap(GAP)
-              .items_center()
-              .child(
-                svg(hit.note.kind === "html" ? OWN("html") : OWN("note"))
-                  .size(MARK)
-                  .flex_none()
-                  .text_color(t.dim),
-              )
-              .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(base))
-              .child(
-                div()
-                  .flex_none()
-                  .text_size(11)
-                  .text_color(t.dim)
-                  .child(age(Date.now() - hit.note.at)),
-              ),
-          )
-          .child(
-            h_flex()
-              .pl(MARK + GAP)
-              .gap(6)
-              .items_center()
-              .child(
-                div()
-                  .flex_none()
-                  .text_size(10.5)
-                  .text_color(t.dim)
-                  .child(parent ?? ""),
-              )
-              .when(Boolean(hit.snippet), (el) =>
-                el.child(
-                  div()
-                    .flex_1()
-                    .min_w(0)
-                    .truncate()
-                    .text_size(10.5)
-                    .text_color(t.muted)
-                    .child(hit.snippet),
-                ),
-              ),
-          ),
-      );
-    }
-    if (found.held)
-      rows.push(
-        this.hint(t, `Read the text of ${found.scanned} notes; any others matched by name only.`),
-      );
-    return rows;
-  }
-
   // ---- drawing: the reader ----
 
   readView(t, snapshot, reader) {
     const { note, body } = reader;
     const path = snapshot ? pathOf(snapshot.groups, note) : note.name;
-    const { base, parent } = splitPath(path);
+    const base = path.split("/").pop() || path;
     const action = (id, icon, label, onClick) =>
       h_flex()
         .id(id)
