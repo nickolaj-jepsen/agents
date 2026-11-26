@@ -39,6 +39,9 @@ type Panel = {
   } | null;
   reader: { note: Note; body?: { text: string } | { problem: string } } | null;
   said: { text: string; warn: boolean } | null;
+  folded: string[];
+  cursor: string | null;
+  repo?: string;
 };
 const panelState = () => createPanel() as Panel;
 type Entry = { name: string; kind: "file" | "dir" | "other"; mtimeMs: number };
@@ -478,6 +481,82 @@ test("a read that answers late for an older state of the note does not overwrite
   await flush();
   expect(t.view.panel.reader?.body).toEqual({ text: "# Plan, the newer words\n" });
   expect(t.view.panel.reader?.note.at).toBe(now);
+});
+
+test("a folder folds away and the keyboard walks what is left, opening what it lands on", async () => {
+  const tree: Tree = {
+    [`${REPO}/.agents/store`]: [dir("plans"), dir("reports")],
+    [`${REPO}/.agents/store/plans`]: [file("a.md", 950), file("b.md", 940)],
+    [`${REPO}/.agents/store/reports`]: [file("c.md", 930)],
+  };
+  const files: Record<string, string> = {
+    [`${REPO}/.agents/store/plans/a.md`]: "# A\n",
+    [`${REPO}/.agents/store/plans/b.md`]: "# B\n",
+    [`${REPO}/.agents/store/reports/c.md`]: "# C\n",
+  };
+  const t = tab({ host: fake({ tree, files }) });
+  await look(t);
+  expect(groups(t).map((group) => group.label)).toEqual(["plans", "reports"]);
+
+  // Folded: the folder keeps its heading, its notes are not drawn nor walked.
+  expect(t.controller.fold(t.view.panel, "plans")).toBe(true);
+  expect(t.view.panel.folded).toEqual(["plans"]);
+  expect(t.controller.move(t.view.panel, 1)).toBe("reports:reports/c.md");
+  expect(t.controller.fold(t.view.panel, "plans")).toBe(false);
+
+  // The walk goes down the list in order and stops at its ends.
+  t.view.panel.cursor = null;
+  expect(t.controller.move(t.view.panel, 1)).toBe("plans:plans/a.md");
+  expect(t.controller.move(t.view.panel, 1)).toBe("plans:plans/b.md");
+  expect(t.controller.move(t.view.panel, 1)).toBe("reports:reports/c.md");
+  expect(t.controller.move(t.view.panel, 1)).toBe("reports:reports/c.md");
+  expect(t.controller.move(t.view.panel, -1)).toBe("plans:plans/b.md");
+
+  // Enter reads the note the keyboard is on.
+  t.controller.openCursor(t.spawn, t.view.panel);
+  await settle();
+  expect(t.view.panel.reader?.note.id).toBe("plans:plans/b.md");
+  expect(t.view.panel.reader?.body).toEqual({ text: "# B\n" });
+  // With no cursor yet, the keys land on the first note the list shows: Enter reads that one.
+  t.view.panel.cursor = null;
+  expect(t.controller.openCursor(t.spawn, t.view.panel)).toBe(true);
+  await settle();
+  expect(t.view.panel.reader?.note.id).toBe("plans:plans/a.md");
+  // Nothing to open is nothing to do.
+  t.view.panel.cursor = "plans:gone.md";
+  expect(t.controller.openCursor(t.spawn, t.view.panel)).toBe(false);
+});
+
+test("folding and the keyboard's place are the repository's, and another one starts fresh", async () => {
+  const other = "/other";
+  const tree: Tree = {
+    [`${REPO}/.agents/store`]: [dir("plans")],
+    [`${REPO}/.agents/store/plans`]: [file("a.md", 950)],
+    [`${other}/.agents/store`]: [dir("plans")],
+    [`${other}/.agents/store/plans`]: [file("a.md", 940)],
+  };
+  const host = fake({ tree });
+  const baseRun = host.run;
+  host.run = async (argv: string[]) => {
+    const cwd = argv[4];
+    if (cwd === other)
+      return { exitCode: 0, stdout: `${linkFor(other, { id: "other-9f8e7d6c", main: other })}\n` };
+    return baseRun(argv);
+  };
+  const t = tab({ host });
+  await look(t);
+  expect(snapshot(t).repo).toBe("id:shop-1a2b3c4d");
+  t.controller.fold(t.view.panel, "plans");
+  t.controller.move(t.view.panel, 1);
+  expect(t.view.panel.folded).toEqual(["plans"]);
+
+  // Another repository: the same folder label is still a folder of its own, so it opens there, and
+  // the cursor starts again.
+  await look(t, { cwd: other, machine: null });
+  t.controller.revalidate(t.spawn, t.view.panel);
+  expect(t.view.panel.folded).toEqual([]);
+  expect(t.view.panel.cursor).toBeNull();
+  expect(t.view.panel.repo).toBe("id:other-9f8e7d6c");
 });
 
 test("what an action says is quiet when it worked, and a warning when it did not", async () => {

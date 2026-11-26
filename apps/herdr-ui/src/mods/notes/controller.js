@@ -3,6 +3,7 @@
 // view and says where each task runs, so this runs under the specs — a count cleared on opening,
 // a search invalidated by a revision, a note read again after it was written.
 import { followKey, pathOf, searchNotes } from "./work.js";
+import { moveCursor, noteIds, searchState, visibleRows } from "./present.js";
 
 /** A note as the notes plugin's shelf lists it. */
 /** @typedef {{ id: string, name: string, file: string, kind: "markdown" | "html", at: number }} Note */
@@ -25,13 +26,16 @@ export const store = {
   rev: null, // what the header was told last
 };
 
-/** What the panel holds besides the store: one person's query, and what they are reading. */
+/** What the panel holds besides the store: one person's query, what they are reading and where their keys are. */
 export const createPanel = () => ({
   query: "",
   hits: null, // the answer drawn, and the query, folder and revision of the store it is about
   asked: null, // the ask on its way
   reader: null, // the note read in place, and what became of reading it
   said: null, // { text, warn }: what the last action had to say
+  folded: [], // the folders the person has folded away, by label
+  cursor: null, // the note the keyboard is on
+  repo: undefined, // the repository the folders and the cursor were arranged in
 });
 
 function hash(text) {
@@ -201,6 +205,15 @@ export function createController({ notes, followed, openTab, share, clock = () =
       const onItsWay = panel.asked && panel.asked.rev === rev && stillAsked(panel, panel.asked);
       if (!answered(panel, asked) && !onItsWay) find(spawn, panel);
     }
+    // The folders folded away and the note the keys are on were arranged in one repository: another
+    // one starts with its own list open. A cursor that is no longer in the list goes too.
+    if (shown && panel.repo !== shown.repo) {
+      panel.repo = shown.repo;
+      panel.folded = [];
+      panel.cursor = null;
+    }
+    if (panel.cursor && shown && !noteIn(shown, panel.cursor)) panel.cursor = null;
+
     const reader = panel.reader;
     // Nothing read yet, or the list under it is being read: the reader keeps, and draws nothing.
     if (!reader || !shown) return;
@@ -262,6 +275,8 @@ export function createController({ notes, followed, openTab, share, clock = () =
    */
   function read(spawn, panel, note, { again = false } = {}) {
     panel.said = null;
+    // The note read is the note the keys are on, so walking on from it reads the next one.
+    panel.cursor = note.id;
     const { key, shown } = following();
     const previous = panel.reader;
     const keeping = again && previous && previous.note.id === note.id && belongs(previous, shown);
@@ -283,6 +298,47 @@ export function createController({ notes, followed, openTab, share, clock = () =
     });
   }
 
+  /** Folds a folder away, or opens it again; answers whether it is folded now. */
+  function fold(panel, label) {
+    const folded = panel.folded.includes(label);
+    panel.folded = folded
+      ? panel.folded.filter((other) => other !== label)
+      : [...panel.folded, label];
+    return !folded;
+  }
+
+  /**
+   * The notes the keyboard walks, in the order the screen shows them: the matches of the search if
+   * one is drawn, else the list's rows with the folded folders left out.
+   */
+  function walkable(panel) {
+    const { shown } = following();
+    if (!shown) return [];
+    const found = searchState(panel, shown);
+    if (found.state === "found") return found.found.hits.map((hit) => hit.note.id);
+    return noteIds(shown.groups, panel.folded);
+  }
+
+  /** Moves the keyboard `by` rows down the notes, and answers the note it is on. */
+  function move(panel, by) {
+    panel.cursor = moveCursor(walkable(panel), panel.cursor ?? "", by);
+    return panel.cursor;
+  }
+
+  /**
+   * Reads the note the keyboard is on — or, with none yet, the first one the list shows, which is
+   * the first match while a search is drawn. Answers whether there was one.
+   */
+  function openCursor(spawn, panel) {
+    const { shown } = following();
+    if (!shown) return false;
+    const id = panel.cursor ?? walkable(panel)[0];
+    const note = id ? noteIn(shown, id) : undefined;
+    if (!note) return false;
+    read(spawn, panel, note);
+    return true;
+  }
+
   /** Hands a note to your editor, or an HTML note to the browser, through `open.json`. */
   function hand(spawn, panel, note, way) {
     const key = followKey(followed());
@@ -296,5 +352,18 @@ export function createController({ notes, followed, openTab, share, clock = () =
     });
   }
 
-  return { load, tick, find, revalidate, read, readerIn, hand, publish, following };
+  return {
+    load,
+    tick,
+    find,
+    revalidate,
+    read,
+    readerIn,
+    fold,
+    move,
+    openCursor,
+    hand,
+    publish,
+    following,
+  };
 }

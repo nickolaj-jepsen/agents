@@ -15,6 +15,7 @@ import {
   shelfOf,
 } from "./gather.js";
 import { MAX_READ_BYTES } from "./hand.js";
+import { baseName } from "./present.js";
 import { LOOSE, written } from "./shelf.js";
 import { storeRoot } from "./store.js";
 
@@ -224,6 +225,7 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
     const base = {
       key,
       repo: undefined,
+      repoName: undefined,
       cwd: follow.cwd,
       machine: follow.machine,
       place: "none",
@@ -264,6 +266,8 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
     return shown({
       ...base,
       repo,
+      // The repository's own name, the same from every worktree: its main checkout's folder.
+      repoName: baseName(ensured.main ?? follow.cwd),
       place: placeOf(ensured),
       notice: linkWords(ensured),
       groups,
