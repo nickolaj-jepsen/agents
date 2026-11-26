@@ -129,6 +129,13 @@
                           "content": {
                             "mod": "workqueue"
                           }
+                        },
+                        {
+                          "id": "notes",
+                          "type": "block",
+                          "content": {
+                            "mod": "notes"
+                          }
                         }
                       ],
                       "active": "files"
@@ -176,6 +183,19 @@
       },
       "content": {
         "mod": "workqueue",
+        "props": {
+          "feed": true
+        }
+      }
+    },
+    {
+      "id": "notes-feed",
+      "type": "block",
+      "size": {
+        "px": 0
+      },
+      "content": {
+        "mod": "notes",
         "props": {
           "feed": true
         }

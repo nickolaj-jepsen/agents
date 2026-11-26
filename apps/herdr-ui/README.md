@@ -11,13 +11,26 @@ src/mods/new-space        the overlay that starts a space
 src/mods/open-from        the overlay that opens a checkout
 src/mods/open-in          the overlay that opens a path in an editor
 src/mods/repo-agent-menu  the overlay that starts an agent in a checkout
+src/mods/notes           the panel's notes: the shown repository's store, searched and read
+                         (`controller.js` is what it does; `main.js` is what it draws)
 src/mods/workqueue        the panel's work queue: GitHub reviews and your PRs, and Linear issues
+scripts/notes-core.js     writes the notes mod's copy of the notes plugin's own steps
 src/lib/                  the specs of the mods' helpers; not part of what Herdr loads
 ```
 
-Each mod is a `mod.json` (its title, where it sits, what it was cloned from) and the `main.js` Herdr loads as it is: no build step, no imports but the mod's own files. A mod may write `gpui-kit.d.ts` and `jsconfig.json` beside itself for an editor's sake; they are generated, and the artifact leaves them out.
+Each mod is a `mod.json` (its title, where it sits, what it was cloned from) and the `main.js` Herdr loads as it is: nothing is bundled, and nothing is imported but the mod's own files. A mod may write `gpui-kit.d.ts` and `jsconfig.json` beside itself for an editor's sake; they are generated, and the artifact leaves them out.
 
 The work queue keeps its cards in `queue.js` beside its `main.js`, and its two marks, `inbox.svg` and `message.svg`, beside those. The layout places it twice: in the panel (`panel-body`), and as a `workqueue-feed` block of `0px` whose `feed` props make it the copy that fetches, so the tab strip's count is there before the panel first opens. Both copies read one module-level store, and the feed publishes it as `shared("workqueue")`. Its Linear half reads the key home-manager writes to `~/.config/workqueue/linear-api-key`, and without one it simply has no Linear section.
+
+## The Notes tab
+
+The queue's neighbour in the panel is the shown repository's store: the same folders and ages `/notes` lists, the same Claude Code memory read-only beside them, a search over names and text, and a note read in place as Markdown. A note is opened from there in your editor, and an HTML one in the browser, through `~/.config/agents/open.json` — the notes plugin's own table, so both pick the same app. Nothing is written, moved or deleted.
+
+It follows the shown space (the focused pane's folder, else the space's), and a space on another machine is said to be unsupported rather than read as a folder of the same name here. Only what was read for the folder it follows is drawn: while the next store is being read, and whenever the folder cannot be read at all, the tab shows that rather than the repository it was showing before. The store is linked with the notes plugin's own script, so a `.agents/store` that is already a real folder is adopted, a tracked one is left alone with its notice, and a link somewhere else stays: the safeguards are the plugin's, not a second version of them. `scripts/notes-core.js` writes that code from `apps/notes/src/lib` into `src/mods/notes/` with its types stripped, because a mod loads plain JavaScript and only files that ship beside it; `notes-core.spec.ts` fails when the copy is stale.
+
+Like the queue, the layout places it twice: the panel's `notes` block, and a `notes-feed` block of `0px` that does the following and fetching. The feed counts the notes written since this session first saw the shown repository, publishes the count as `shared("notes")` for the tab strip, and starts again whenever another repository is followed — the count goes with it at once, and a folder that cannot be read has none. That count is per repository, not per folder: every worktree of one shares it, so a note written for a branch is news in whichever checkout is shown. Opening the tab settles the repository for all of them, and the count it clears is published in the same look, so the tab strip does not wait for the next read; only what is written afterwards counts, even for a read that had already begun. That is session state, in memory: a restart counts from what is there. A tab that reopens asks about the store again, so one another session was setting up when it was last read appears; a store another session holds says so in its own words, without `/notes`, which Herdr does not have.
+
+A search and a note being read are answers about one revision of the store. When the folder or the store moves — a note written, one deleted — the answer is dropped rather than drawn, the rows from before cannot be pressed, and the same words are searched again; a note that was written again is read again without being reopened, and one that is gone closes the reader. A note is opened in a repository, not at a path: `plans/x.md` in another repository is another note, while another worktree of the same one keeps it open (and reads it again if it was written), and a read that answers late for an older state of the note never replaces the newer words.
 
 ## The artifact
 
@@ -39,11 +52,14 @@ This app declares that in its `package.json` — `"herdr": {"ui": true}` — whi
 
 ```bash
 pnpm turbo run test --filter=@nickolaj-jepsen/herdr-ui  # the specs, in vitest
+pnpm turbo run notes-core --filter=@nickolaj-jepsen/herdr-ui  # rewrite the notes mod's copy
 nix build .#herdr-ui                                    # the artifact, and what is in it
 ```
 
 The specs cover the helpers the mods share with nothing else: `agentName` (an agent's session name out of a terminal title), `monitorRow` (a read-only pi monitor's row in place of a duplicate checkout row), the work queue's `queue.js` (what a card says, which tab it lands in and when it folds as dormant) and `repoNames` (which spaces the sidebar renames to their repo, so a worktree's space is called by its repo on every client, and which names it leaves alone). The first three were `node:test` files in the NixOS configuration this UI came from; the same assertions run here under vitest.
 
-`artifact.spec.ts` holds the artifact to its contract: exactly the mods and the layouts, every mod a `mod.json` that places nothing plus a `main.js` whose own imports ship beside it, and nothing an editor or a spec leaves behind.
+The notes tab's own specs hold what it adds: `notes-work.spec.ts` the followed folder and the spaces, blocks and peeks that are never read here, the store script run with the plugin's safeguards and its back-off, the shelf with Claude's memory last, the count from a repository's first sighting through opening the tab to another worktree or repository, and both hand-offs; `notes-controller.spec.ts` what the view asks of it — a count published in the look that cleared it, a folder that cannot be read having none, a reopened tab asking about the store again, a search dropped and asked again when the store moves, a note read again when it is written and closed when it is deleted, and what an action says about itself; `notes-search.spec.ts` a name match that needs no read, a text match with its snippet (its indent taken off), and the bounds on what is read; `notes-core.spec.ts` the listing a walk is fed, and that the mod's copy of the plugin's steps still matches `apps/notes/src/lib`, which it checks by running `scripts/notes-core.js` with oxfmt.
+
+`artifact.spec.ts` holds the artifact to its contract: exactly the mods and the layouts, every mod a `mod.json` that places nothing plus a `main.js` whose own imports ship beside it, and nothing an editor or a spec leaves behind. The notes mod's generated files are named there, so a file the generator writes and the contract forgets fails the spec.
 
 `herdr-check.spec.ts` compiles every mod with Herdr's own check, `herdr-app check <mod>`, which type-checks a mod against the kit the app hands it. It runs on a scratch copy, because that command writes `gpui-kit.d.ts` and `jsconfig.json` beside the mod it checks. Herdr is not a dependency of this repo: with no `herdr-app` on `PATH` (or no `HERDR_APP` naming one) the specs skip, and a cached `test` from a machine without the app replays without compiling anything — `pnpm turbo run test --filter=@nickolaj-jepsen/herdr-ui --force` when the mods have changed and that matters.

@@ -1,9 +1,22 @@
 {
   "extends": ["//"],
   "tasks": {
-    // The mods are the files Herdr loads, as they are: there is no bundle to build.
+    // The mods are the files Herdr loads, as they are: there is no bundle to build. The one thing
+    // written is the Notes tab's copy of the notes plugin's steps, from `apps/notes/src/lib` and
+    // the launcher's table; it is committed, and `notes-core.spec.ts` fails when it is stale.
+    "notes-core": {
+      "command": ["node", "scripts/notes-core.js"],
+      "cache": false
+    },
     "test": {
-      "command": ["./node_modules/.bin/vitest", "run"]
+      "command": ["./node_modules/.bin/vitest", "run"],
+      // `notes-core.spec.ts` reads the notes plugin's sources and the launcher's table, which this
+      // package does not import: without them in the key, a cached pass would hide a stale copy.
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/notes/src/lib/**",
+        "$TURBO_ROOT$/lib/shared/launch/src/**"
+      ]
     },
     "check-types": {
       "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json"]

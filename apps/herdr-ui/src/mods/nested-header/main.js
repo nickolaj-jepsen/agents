@@ -184,9 +184,11 @@ export default class Tabs extends View {
       w = window();
     const panel = find(root, "panel"),
       body = find(root, "panel-body");
-    const enabled = shared("workspace.panels") ?? ["files", "changes"];
+    // The panels a look lists are the Files and Changes ones; the queue and the notes are beside
+    // them whatever it says, so a space that had the notes open gets them back.
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "notes"];
     this.syncPanel(space, panel, body, enabled);
-    const panelButton = (id, label, icon, count = 0) => {
+    const panelButton = (id, label, icon, count = 0, tip = "") => {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex()
         .id(`panel-${id}`)
@@ -208,6 +210,7 @@ export default class Tabs extends View {
             run("layout.show", { id: "panel" });
           }
         })
+        .when(tip !== "", (el) => el.tooltip(tip))
         .child(svg(icon).size(14))
         .child(label)
         .when(count > 0, (el) =>
@@ -216,6 +219,15 @@ export default class Tabs extends View {
     };
     const queue = shared("workqueue");
     const waiting = (queue?.work ?? 0) + (queue?.personal ?? 0);
+    // Notes written since this session first saw the shown repository; the tab clears it.
+    const notes = shared("notes");
+    const unread = notes?.badge ?? 0;
+    const noteTip =
+      unread === 0
+        ? ""
+        : `${unread} new note${unread === 1 ? "" : "s"} since you last opened Notes${
+            notes?.newest ? `, last ${notes.newest}` : ""
+          }`;
     const sidebarWidth = sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 268);
     const compact = sidebarWidth < 160;
     const toggle = () => {
@@ -304,6 +316,7 @@ export default class Tabs extends View {
       .when(enabled.includes("changes"), (el) =>
         el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")),
       )
-      .child(panelButton("workqueue", "Queue", "mods/workqueue/inbox.svg", waiting));
+      .child(panelButton("workqueue", "Queue", "mods/workqueue/inbox.svg", waiting))
+      .child(panelButton("notes", "Notes", "mods/notes/note.svg", unread, noteTip));
   }
 }
