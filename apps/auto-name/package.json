@@ -1,0 +1,28 @@
+{
+  "name": "@nickolaj-jepsen/auto-name",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Name a pi session after its first exchange, with one small request on the session's own model",
+  "keywords": [
+    "pi-package"
+  ],
+  "type": "module",
+  "devDependencies": {
+    "@agents/build": "workspace:*",
+    "@earendil-works/pi-ai": "catalog:",
+    "@earendil-works/pi-coding-agent": "catalog:",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./src/pi.ts"
+    ]
+  }
+}
