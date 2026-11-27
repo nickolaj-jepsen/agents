@@ -71,7 +71,7 @@ export type Status = {
 /** The layout's sizes the points are worked out from (`layouts/nested.json`). */
 const PANEL = 368;
 const EDGE = 8; // the root's padding at either side
-const PANEL_TOP = 58; // header inset and the tab bar above the workspace
+const PANEL_TOP = 58; // the root's padding, the tab bar and the gap above the workspace
 const LIST_TOP = PANEL_TOP + LIST;
 /** Herdr's frame around a window: a window opened `at` x, y has its content at x + 1, y + 1. */
 const FRAME = 1;

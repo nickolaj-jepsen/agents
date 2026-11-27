@@ -120,11 +120,13 @@ describe("the layout file", () => {
     expect(find(layout, "panel")?.hidden).toBe(true);
     expect(find(layout, "sidebar")?.size).toEqual({ px: 268 });
     expect((find(layout, "root")?.children ?? []).map((c) => c.id)).toEqual([
-      "header-inset",
-      "tabs",
-      "workspace",
+      "window",
       "workqueue-feed",
       "notes-feed",
+    ]);
+    expect((find(layout, "window")?.children ?? []).map((c) => c.id)).toEqual([
+      "tabs",
+      "workspace",
     ]);
   });
 });

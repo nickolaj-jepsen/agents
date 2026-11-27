@@ -12,6 +12,7 @@ import {
   shared,
   setShared,
   layout,
+  settings,
   setWindowTitle,
   setBadge,
 } from "herdr";
@@ -120,7 +121,7 @@ export default class Tabs extends View {
     const button = (id, label, action) =>
       div()
         .id(id)
-        .size(26)
+        .size(28)
         .flex_none()
         .flex()
         .items_center()
@@ -141,7 +142,7 @@ export default class Tabs extends View {
       return (
         h_flex()
           .id(`tab-${c.id}`)
-          .h(29)
+          .h(28)
           .px(10)
           .gap(7)
           .rounded(7)
@@ -246,9 +247,9 @@ export default class Tabs extends View {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex()
         .id(`panel-${id}`)
-        .h(26)
-        .px(8)
-        .gap(5)
+        .h(28)
+        .px(9)
+        .gap(6)
         .flex_none()
         .items_center()
         .rounded(6)
@@ -268,7 +269,15 @@ export default class Tabs extends View {
         .child(svg(icon).size(14))
         .child(label)
         .when(count > 0, (el) =>
-          el.child(div().text_size(11).text_color(t.dim).child(String(count))),
+          el.child(
+            div()
+              .px(5)
+              .rounded(8)
+              .bg(on ? t.hover : t.selected)
+              .text_size(10.5)
+              .text_color(t.foreground)
+              .child(String(count)),
+          ),
         );
     };
     const queue = shared("workqueue");
@@ -291,9 +300,12 @@ export default class Tabs extends View {
         px: compact ? (shared("sidebar.width") ?? 268) : w?.platform === "macos" ? 76 : 44,
       });
     };
+    // macOS draws its window buttons over this bar at the layout's traffic_lights
+    // (window points, unzoomed; about 52 wide). Clear them by 12, measured from this
+    // bar's own left edge, which the root's padding puts 8 in.
     const lights =
-      w?.platform === "macos" && !w.fullscreen
-        ? Math.max(16, (root.traffic_lights?.[0] ?? 12) + 64)
+      w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root.traffic_lights
+        ? Math.max(16, (root.traffic_lights[0] + 52) / (Number(settings().zoom) || 1) + 4)
         : 16;
     // `buttons`: where the system draws none (Windows, and Linux without decorations).
     return h_flex()
@@ -363,7 +375,7 @@ export default class Tabs extends View {
               .child(
                 div()
                   .id("header-palette")
-                  .h(26)
+                  .h(28)
                   .px(6)
                   .flex_none()
                   .flex()
@@ -406,10 +418,11 @@ export default class Tabs extends View {
           .children(shown.map(item)),
       )
       .child(
-        button("tab-new", "+", () =>
+        button("tab-new", svg("mods/workspace-chrome/plus.svg").size(14), () =>
           openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }),
         ),
       )
+      .child(div().w(1).h(16).mx(6).flex_none().bg(t.border))
       .when(enabled.includes("files"), (el) =>
         el.child(panelButton("files", "Files", "mods/files/file.svg")),
       )
