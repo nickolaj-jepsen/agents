@@ -4,48 +4,14 @@
  * transcript. Pure, so a spec can say which reading a 70-column border loses first without a
  * terminal.
  *
- * The context pill opens the session tree, where a full window is navigated; its own colour is the
- * alarm, so a reading worth acting on is the only thing that leaves the neutral one.
+ * The context pill opens the session tree, where a full window is navigated; what it says and how it
+ * is coloured are the two hosts' shared reading (`@agents/status/readings.ts`).
  */
-import type { Role } from "@agents/kit-core/lines.ts";
-import { formatTokens } from "./format.ts";
-import type { Part } from "./line.ts";
+import { contextPart } from "@agents/status/readings.ts";
+import type { Part } from "@agents/status/line.ts";
 
 /** One reading beside the context, as the session measured it. */
 export type Meter = { id: string; text: string; action?: string };
-
-/** A fill at or above these is worth looking at. */
-export const WARN_PCT = 60;
-export const ERROR_PCT = 85;
-
-/** Only a context fill worth acting on leaves the neutral colour. */
-export const contextRole = (percent: number | undefined): Role =>
-  percent !== undefined && percent >= ERROR_PCT
-    ? "error"
-    : percent !== undefined && percent >= WARN_PCT
-      ? "warning"
-      : "dim";
-
-/**
- * The context reading: its share of the window, and the window itself dimmed after it. Absent
- * when pi reports no percentage, since a `?` would read as a measurement that went wrong; the
- * window is left out when the model declares none.
- */
-export const contextPart = (percent: number | undefined, window = 0): Part | undefined => {
-  if (percent === undefined || !Number.isFinite(percent)) return undefined;
-  const share = Math.max(0, Math.min(100, percent));
-  const pct = `${Math.floor(share)}%`;
-  const rest = window > 0 ? ` / ${formatTokens(window)}` : "";
-  return {
-    id: "context",
-    action: "tree",
-    text: `${pct}${rest}`,
-    spans: [
-      { text: pct, role: contextRole(share) },
-      ...(rest ? [{ text: rest, role: "dim" as const }] : []),
-    ],
-  };
-};
 
 export type MeasurementInput = {
   /** The two condense toggles; they lead every level, so a narrow border keeps them. */
@@ -63,7 +29,7 @@ export type MeasurementInput = {
  * window, and the chips stay to the end.
  */
 export const measurementLevels = (input: MeasurementInput): Part[][] => {
-  const context = contextPart(input.percent, input.window);
+  const context = contextPart(input.percent, input.window, "tree");
   const meters: Part[] = input.meters.map((meter) => ({
     id: meter.id,
     text: meter.text,

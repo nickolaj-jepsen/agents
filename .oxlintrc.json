@@ -165,9 +165,10 @@
       }
     },
     // An override replaces a rule's options whole, so each restates what it keeps of the shared ones.
-    // A lib is harness-free (docs/development.md#change-or-add-a-plugin): it imports its own files and
-    // the kit's packages, which keeps it clear of pi-tui and the legacy kit, and runs in the mod engine,
-    // which has no Node. This is where "no node: imports" is held, in place of a tsconfig without Node types.
+    // A lib is harness-free (docs/development.md#change-or-add-a-plugin): it imports its own files, the
+    // kit's packages and the pure shared libraries (`@agents/launch`, `@agents/status`), which keeps it
+    // clear of pi-tui and the legacy kit, and runs in the mod engine, which has no Node. This is where
+    // "no node: imports" is held, in place of a tsconfig without Node types.
     {
       "files": ["apps/*/src/lib/**", "lib/shared/*/src/**"],
       "rules": {
@@ -184,6 +185,7 @@
                   "!@agents/kit-*/**",
                   "!@agents/kit-legacy/**",
                   "!@agents/launch/**",
+                  "!@agents/status/**",
                   "@agents/kit-*/internal.ts",
                   "../pi/**",
                   "../../pi/**",

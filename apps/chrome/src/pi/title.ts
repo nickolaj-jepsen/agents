@@ -4,7 +4,7 @@
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { homedir } from "node:os";
-import { formatAge } from "../lib/format.ts";
+import { formatAge } from "@agents/status/format.ts";
 import { titleText } from "../lib/title.ts";
 import type { Identity } from "./identity.ts";
 import type { ChromeState } from "./state.ts";

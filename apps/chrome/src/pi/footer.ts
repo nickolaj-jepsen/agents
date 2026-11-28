@@ -20,11 +20,12 @@ import type { Role, Span } from "@agents/kit-core/lines.ts";
 import { paintSpan } from "@agents/kit-core/paint/pi.ts";
 import { nameFor, roleFor, routedModel } from "../lib/config.ts";
 import type { ChromeConfig } from "../lib/config.ts";
-import { formatCost, sanitizeLabel, splitPath } from "../lib/format.ts";
-import { layoutFooter, type FooterInput, type Part, type Region } from "../lib/footer.ts";
-import { regionAt } from "../lib/line.ts";
-import { contextRole, type Meter } from "../lib/measurements.ts";
-import { modelAlias, providerShortName } from "../lib/model-names.ts";
+import { formatCost, sanitizeLabel, splitPath } from "@agents/status/format.ts";
+import { layoutFooter, type FooterInput, type Part, type Region } from "@agents/status/footer.ts";
+import { regionAt } from "@agents/status/line.ts";
+import { contextRole, effortPart } from "@agents/status/readings.ts";
+import type { Meter } from "../lib/measurements.ts";
+import { modelAlias, providerShortName } from "@agents/status/model-names.ts";
 import type { ChromeAction } from "./actions.ts";
 import { PR_COMMAND, type Git } from "./git.ts";
 import type { StatsReader } from "./stats.ts";
@@ -35,9 +36,6 @@ type ActiveModel = NonNullable<ExtensionContext["model"]>;
 /** What the editor's top border shows, as this session measured it. */
 export type BorderInput = { percent: number | undefined; window: number; meters: Meter[] };
 
-// Font Awesome range of the Nerd Font, present in every version of it. One space follows an icon:
-// these fonts draw the glyph into its own cells, so a second one reads as a gap.
-const ICON_EFFORT = "\uf0e7";
 const CACHE_WARN_PCT = 90;
 const CACHE_ERROR_PCT = 50;
 
@@ -200,14 +198,12 @@ export const createFooter = (
       // the host named a role for it, and then the painter below resolves it.
       effort:
         model?.reasoning && thinking
-          ? {
-              id: "effort",
-              text: `${ICON_EFFORT} ${thinking}`,
+          ? effortPart(thinking, {
               ...(roleFor(config, "effort") === "thinking"
                 ? {}
                 : { role: roleFor(config, "effort") as Role }),
               action: "effort",
-            }
+            })
           : undefined,
       statuses,
       alarms,

@@ -8,9 +8,17 @@
  */
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
-import { branchPart, parseStatus, type GitState, type PrKind, type PrRef } from "../lib/git.ts";
-import type { BranchMode, Part } from "../lib/footer.ts";
+import { basename } from "node:path";
+import {
+  branchPart,
+  detectOperation,
+  parseStatus,
+  type GitFiles,
+  type GitState,
+  type PrKind,
+  type PrRef,
+} from "@agents/status/git.ts";
+import type { BranchMode, Part } from "@agents/status/footer.ts";
 import type { ChromeState } from "./state.ts";
 
 const PR_TIMEOUT_MS = 5000;
@@ -21,45 +29,16 @@ export const PR_COMMAND = /\bgit\s+push\b|\bgh\s+pr\s+(create|merge|close|reopen
 // and the busy guard keeps a slow one from stacking.
 const POLL_MS = 2000;
 
-const readTrim = (path: string) => {
-  try {
-    return readFileSync(path, "utf8").trim();
-  } catch {
-    return "";
-  }
-};
-
-const readStep = (numFile: string, endFile: string) => {
-  const num = readTrim(numFile);
-  const end = readTrim(endFile);
-  return num && end ? `${num}/${end}` : undefined;
-};
-
-/** The operation the repository is in the middle of, from the files git leaves under its dir. */
-const detectOperation = (gitDir: string): string | undefined => {
-  const rebaseMerge = join(gitDir, "rebase-merge");
-  if (existsSync(rebaseMerge)) {
-    const step = readStep(join(rebaseMerge, "msgnum"), join(rebaseMerge, "end"));
-    return step ? `rebase ${step}` : "rebase";
-  }
-  const rebaseApply = join(gitDir, "rebase-apply");
-  if (existsSync(rebaseApply)) {
-    const op = existsSync(join(rebaseApply, "applying")) ? "am" : "rebase";
-    const step = readStep(join(rebaseApply, "next"), join(rebaseApply, "last"));
-    return step ? `${op} ${step}` : op;
-  }
-  if (existsSync(join(gitDir, "MERGE_HEAD"))) return "merge";
-  if (existsSync(join(gitDir, "CHERRY_PICK_HEAD"))) return "cherry-pick";
-  if (existsSync(join(gitDir, "REVERT_HEAD"))) return "revert";
-  const next = readTrim(join(gitDir, "sequencer", "todo"))
-    .split("\n")
-    .find((line) => {
-      const trimmed = line.trim();
-      return trimmed !== "" && !trimmed.startsWith("#");
-    });
-  if (next?.startsWith("pick ") || next?.startsWith("p ")) return "cherry-pick";
-  if (next?.startsWith("revert ")) return "revert";
-  return undefined;
+/** The files git leaves under `.git`, as this process can reach them. */
+const gitFiles: GitFiles = {
+  exists: (path) => existsSync(path),
+  read: (path) => {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      return "";
+    }
+  },
 };
 
 /** Git branch, status and pull request for the footer, refreshed off the render path. */
@@ -184,7 +163,7 @@ export const createGit = (chrome: ChromeState) => {
         return;
       }
       const previous = gitState;
-      const next = parseStatus(status, detectOperation(dir));
+      const next = parseStatus(status, detectOperation(gitFiles, dir));
       const changed = stateKey(previous) !== stateKey(next);
       gitState = next;
       const lookup =

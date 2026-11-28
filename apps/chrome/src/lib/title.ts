@@ -3,7 +3,7 @@
  * going and the state word when the session wants you. A frozen frame of pi's spinner stands in
  * for a running turn, because the title is rewritten by the operating system rather than animated.
  */
-import { shortPath } from "./format.ts";
+import { shortPath } from "@agents/status/format.ts";
 
 // A frozen frame, not the animation: the title is rewritten by the OS.
 const WORK_GLYPH = "⠿";

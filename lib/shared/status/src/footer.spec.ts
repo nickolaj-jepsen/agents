@@ -123,6 +123,18 @@ describe("the footer's line", () => {
     expect(cramped).toContain(" cwd");
   });
 
+  it("puts a reading of the session beside the meters, and gives it up before the checkout", () => {
+    const readings = [{ id: "context", text: "42% / 1M" }];
+    expect(text(160, undefined, SHALLOW, { readings })).toContain("42% / 1M");
+    // Secondary to where the session is: the reading goes first, the model, the checkout's name and
+    // the branch stay — what both hosts' narrow priority asks for.
+    const narrow = text(70, undefined, undefined, { readings });
+    expect(narrow).not.toContain("42% / 1M");
+    expect(narrow).toContain("Replay (fixture)");
+    expect(narrow).toContain(" cwd");
+    expect(narrow).toContain("feature/frame-extract");
+  });
+
   it("shows only what it was given: a missing meter is absent, not a zero", () => {
     const bare = text(160, undefined, PATH, {
       cost: undefined,
@@ -155,6 +167,17 @@ describe("the footer's line", () => {
             expect(
               widthOf({ spans: layoutFooter(width, input(state, path, extra)).spans }),
             ).toBeLessThanOrEqual(width);
+  });
+
+  it("leaves the row's inset to the host that already indents the line", () => {
+    const line = textOf({ spans: layoutFooter(70, input(), undefined, 0).spans });
+    // Claude's status line is drawn two cells in by Claude itself, so the row asks for no inset of
+    // its own and ends where the terminal does.
+    expect(line.startsWith("Replay (fixture)")).toBe(true);
+    expect(line.endsWith("feature/frame-extract")).toBe(true);
+    expect(widthOf({ spans: layoutFooter(70, input(), undefined, 0).spans })).toBeLessThanOrEqual(
+      70,
+    );
   });
 
   it("marks each control's cells, and the pointer's part is lit", () => {

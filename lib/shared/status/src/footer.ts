@@ -6,14 +6,15 @@
  * The model and the checkout it is working in, with the branch, are what the line is for, so a
  * narrow terminal keeps them and gives up everything else first: the extension's own statuses and
  * the steady meters go before the path is shortened, and the checkout keeps its own name after the
- * branch has collapsed to a glyph.
+ * branch has collapsed to a glyph. The ladder is the two hosts' one list: pi's footer gives it
+ * clicks and a hover, Claude's status line paints its spans and names no control.
  */
 import { cellWidth, truncate, type Span } from "@agents/kit-core/lines.ts";
 import { partsWidth, shownText, spansOf, splitOverlaps, type Part, type Region } from "./line.ts";
 
 export type { Part, Region } from "./line.ts";
 
-/** The line's own inset, left and right. */
+/** The line's own inset, left and right, where the host draws it to the edge. */
 const PAD = 2;
 /** Between the left zone and the right one. */
 const ZONE_GAP = 2;
@@ -35,6 +36,8 @@ export type FooterInput = {
   statuses?: readonly Part[];
   /** Cache and context readings that only speak up when they are worth acting on. */
   alarms?: readonly Part[];
+  /** A reading of the session beside the meters: the share used of the model's window. */
+  readings?: readonly Part[];
   /** The working directory, dimmed to its last segment; `short` keeps the last name alone. */
   path?: Part;
   cost?: Part;
@@ -55,15 +58,22 @@ const squeezed = (part: Part): Part => {
  * The line: words on the left, the path before git on the right, right-aligned as one block. When
  * it does not fit, parts give way in the order of `steps`: model and checkout last.
  */
-export const layoutFooter = (width: number, input: FooterInput, hovered?: string): FooterLayout => {
-  if (width <= PAD * 2) return { spans: [], regions: [] };
-  const inner = width - PAD * 2;
+export const layoutFooter = (
+  width: number,
+  input: FooterInput,
+  hovered?: string,
+  /** The row's own inset: 0 where the host already indents the line. */
+  inset = PAD,
+): FooterLayout => {
+  if (width <= inset * 2) return { spans: [], regions: [] };
+  const inner = width - inset * 2;
 
   let provider = true;
   let providerShort = false;
   let statuses = true;
   let speed = true;
   let cost = true;
+  let readings = true;
   let effort = true;
   let alarms = true;
   let path = true;
@@ -91,6 +101,7 @@ export const layoutFooter = (width: number, input: FooterInput, hovered?: string
     ].filter((part): part is Part => part !== undefined);
     const right = [
       ...(alarms ? (input.alarms ?? []) : []),
+      ...(readings ? (input.readings ?? []) : []),
       cost ? input.cost : undefined,
       speed ? input.speed : undefined,
       path && input.path ? (pathShort ? squeezed(input.path) : input.path) : undefined,
@@ -114,6 +125,7 @@ export const layoutFooter = (width: number, input: FooterInput, hovered?: string
     () => (statuses = false),
     () => (speed = false),
     () => (cost = false),
+    () => (readings = false),
     () => (effort = false),
     () => (provider = false),
     () => {
@@ -146,7 +158,7 @@ export const layoutFooter = (width: number, input: FooterInput, hovered?: string
     let used = 0;
     for (const part of layout.left) {
       const gap = spans.length > 0 ? ZONE_GAP : 0;
-      const room = width - PAD - used - gap;
+      const room = width - inset - used - gap;
       if (room <= 0) break;
       if (spans.length > 0) spans.push({ text: " ".repeat(gap) });
       used += gap;
@@ -164,11 +176,11 @@ export const layoutFooter = (width: number, input: FooterInput, hovered?: string
       }
       if (used >= width) break;
     }
-    return { spans: [{ text: " ".repeat(PAD) }, ...spans], regions: [] };
+    return { spans: [{ text: " ".repeat(inset) }, ...spans], regions: [] };
   }
 
   // Paint the left zone, then the right zone pushed to the far end, then git after it.
-  const spans: Span[] = [{ text: " ".repeat(PAD) }];
+  const spans: Span[] = [{ text: " ".repeat(inset) }];
   const regions: Region[] = [];
   const place = (parts: readonly Part[], at: number) => {
     let x = at;
@@ -201,7 +213,7 @@ export const layoutFooter = (width: number, input: FooterInput, hovered?: string
     return x;
   };
 
-  const leftEnd = place(layout.left, PAD);
+  const leftEnd = place(layout.left, inset);
   const fill = Math.max(
     0,
     inner -
@@ -231,7 +243,7 @@ export const layoutFooter = (width: number, input: FooterInput, hovered?: string
         action: layout.git.action,
       });
   }
-  spans.push({ text: " ".repeat(PAD) });
+  spans.push({ text: " ".repeat(inset) });
 
   return { spans, regions: splitOverlaps(regions) };
 };

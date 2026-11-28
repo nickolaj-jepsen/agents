@@ -4,7 +4,7 @@
  * owns — ctrl+o and alt+t stay authoritative, and a click reads as one more key.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Part } from "../lib/line.ts";
+import type { Part } from "@agents/status/line.ts";
 import { measurementLevels } from "../lib/measurements.ts";
 import type { BorderInput } from "./footer.ts";
 import type { ChromeState } from "./state.ts";
