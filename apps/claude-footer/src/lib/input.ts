@@ -29,8 +29,15 @@ export type StatusInput = {
   context?: { percent: number | null; window?: number };
   /** `cost.total_cost_usd`: what the tokens used would be priced at, not a bill. */
   costUsd?: number;
+  /** `fast_mode`: true only when the session is in fast mode. */
+  fast?: boolean;
+  /** `rate_limits`: the two windows a subscriber's plan reports, and nothing else. */
+  limits?: { fiveHour?: RateWindow; sevenDay?: RateWindow };
   pr?: NativePr;
 };
+
+/** One rate-limit window: its share used, and the second it resets at when the host says. */
+export type RateWindow = { percent: number; resetsAt?: number };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -54,6 +61,32 @@ const at = (object: Record<string, unknown> | undefined, key: string) =>
   object === undefined ? undefined : object[key];
 
 const object = (value: unknown) => (isObject(value) ? value : undefined);
+
+/** A percentage a plan reports: Claude allows above 100 once a limit is exceeded. */
+const share = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+/** One window of `rate_limits`, when its own share parses; the reset second is optional. */
+const window = (value: unknown): RateWindow | undefined => {
+  const data = object(value);
+  const percent = share(at(data, "used_percentage"));
+  if (percent === undefined) return undefined;
+  const resetsAt = finite(at(data, "resets_at"));
+  return { percent, ...(resetsAt !== undefined ? { resetsAt } : {}) };
+};
+
+/** The plan's windows: only the two this line knows, and only those the host has reported. */
+const limits = (value: unknown) => {
+  const data = object(value);
+  if (data === undefined) return undefined;
+  const fiveHour = window(data.five_hour);
+  const sevenDay = window(data.seven_day);
+  if (fiveHour === undefined && sevenDay === undefined) return undefined;
+  return {
+    ...(fiveHour ? { fiveHour } : {}),
+    ...(sevenDay ? { sevenDay } : {}),
+  };
+};
 
 /** The session's pull request, when Claude names one; a number and a URL are both needed. */
 const pr = (value: unknown): NativePr | undefined => {
@@ -91,6 +124,7 @@ export const parseInput = (raw: string): StatusInput | undefined => {
   const cwd = text(at(workspace, "current_dir")) ?? text(data.cwd);
   const costUsd = count(at(cost, "total_cost_usd"));
   const pull = pr(data.pr);
+  const plan = limits(data.rate_limits);
 
   return {
     ...(cwd ? { cwd } : {}),
@@ -100,6 +134,8 @@ export const parseInput = (raw: string): StatusInput | undefined => {
       ? { context: { percent: percent ?? null, ...(window !== undefined ? { window } : {}) } }
       : {}),
     ...(costUsd !== undefined ? { costUsd } : {}),
+    ...(data.fast_mode === true ? { fast: true } : {}),
+    ...(plan ? { limits: plan } : {}),
     ...(pull ? { pr: pull } : {}),
   };
 };

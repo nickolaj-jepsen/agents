@@ -6,6 +6,7 @@
  */
 import { layoutFooter } from "@agents/status/footer.ts";
 import type { GitState } from "@agents/status/git.ts";
+import type { FooterConfig } from "./config.ts";
 import type { StatusInput } from "./input.ts";
 import { paintSpans } from "./paint.ts";
 import { footerInput } from "./parts.ts";
@@ -23,6 +24,8 @@ export const DEFAULT_COLUMNS = 100;
 export type LineOptions = {
   /** The session's home, which decides how the checkout's path is shortened. */
   home: string;
+  /** What the machine chose to add to the row; nothing, unless it configured something. */
+  config?: FooterConfig;
   /** The terminal's width in cells; the host's own indent comes off it. */
   columns?: number;
 };
@@ -31,7 +34,7 @@ export type LineOptions = {
 export const lineSpans = (input: StatusInput, git: GitState | null, options: LineOptions) =>
   layoutFooter(
     Math.max(1, (options.columns ?? DEFAULT_COLUMNS) - INDENT),
-    footerInput(input, git, options.home),
+    footerInput(input, git, { home: options.home, config: options.config }),
     undefined,
     0,
   ).spans;

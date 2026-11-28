@@ -23,10 +23,10 @@ afterAll(() => {
   for (const dir of roots) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A home, a checkout inside it, and git that runs on it. */
-const checkout = (init = (...args: string[]) => void args) => {
+/** A home, a checkout inside it (named `name`), and git that runs on it. */
+const checkout = (name = "checkout") => {
   const home = scratch();
-  const cwd = join(home, "work", "checkout");
+  const cwd = join(home, "work", name);
   mkdirSync(cwd, { recursive: true });
   const env = { ...process.env, ...FIXTURE_GIT_ENV, HOME: home };
   const git = (...args: string[]) =>
@@ -35,7 +35,6 @@ const checkout = (init = (...args: string[]) => void args) => {
       env,
       stdio: "ignore",
     });
-  init();
   return {
     home,
     cwd,
@@ -73,12 +72,20 @@ const native = (cwd: string, over: Record<string, unknown> = {}) => ({
 
 const run = (
   stdin: string,
-  options: { cwd: string; home: string; columns?: number },
+  options: {
+    cwd: string;
+    home: string;
+    columns?: number;
+    /** What `$CLAUDE_FOOTER_CONFIG` names; nothing is the neutral row. */
+    config?: string;
+    env?: Record<string, string>;
+    args?: string[];
+  },
 ): Promise<{ stdout: string; stderr: string; code: number | null }> =>
   new Promise((resolve) => {
     const child = execFile(
       process.execPath,
-      [COMMAND],
+      [COMMAND, ...(options.args ?? [])],
       {
         cwd: options.cwd,
         env: {
@@ -88,6 +95,8 @@ const run = (
           ...(options.columns === undefined
             ? { COLUMNS: "" }
             : { COLUMNS: String(options.columns) }),
+          ...(options.config === undefined ? {} : { CLAUDE_FOOTER_CONFIG: options.config }),
+          ...options.env,
         },
         timeout: 20_000,
       },
@@ -260,6 +269,168 @@ describe("the built command, run as Claude runs it", () => {
     }
     const unnamed = await run(stdin, { cwd: repo.cwd, home: repo.home });
     expect(cells(unnamed.stdout)).toBeLessThanOrEqual(96);
+  });
+
+  it("reads a checkout whose name would command a terminal, and draws it as one row", async () => {
+    // A directory may be called anything: an escape that clears the screen must not reach the
+    // terminal, a newline must not break the row in two, and what is left still has to fit.
+    for (const name of ["re\x1b[2Jpo", "two\nlines", "bell\u0007here", "終夜の作業場所の名前"]) {
+      const odd = checkout(name);
+      odd.repo("footer-fixture");
+      const { stdout, code } = await run(JSON.stringify(native(odd.cwd)), {
+        cwd: odd.cwd,
+        home: odd.home,
+        columns: 70,
+      });
+      const line = plain(stdout);
+      expect({ name, code }).toEqual({ name, code: 0 });
+      expect({ name, newline: line.trimEnd().includes("\n") }).toEqual({ name, newline: false });
+      if (name !== "bell\u0007here")
+        expect({ name, torn: line.includes("\x1b[2J") }).toEqual({ name, torn: false });
+      expect({ name, control: /[\u0000-\u0008\u000b-\u001f\u007f]/.test(line) }).toEqual({
+        name,
+        control: false,
+      });
+      expect(cells(stdout)).toBeLessThanOrEqual(66);
+      // The git read still used the folder itself: the branch is drawn, with its name.
+      expect(line).toContain("footer-fixture");
+    }
+  });
+
+  it("draws the machine's own words only when it configured them, and never a raw sequence", async () => {
+    const repo = checkout();
+    repo.repo();
+    const config = join(repo.home, "claude-footer.json");
+    const withConfig = (value: Record<string, unknown>) => {
+      writeFileSync(config, JSON.stringify(value));
+      return run(
+        JSON.stringify(
+          native(repo.cwd, {
+            fast_mode: true,
+            rate_limits: {
+              five_hour: { used_percentage: 82.4, resets_at: 1_800_000_000 },
+              seven_day: { used_percentage: 74 },
+            },
+          }),
+        ),
+        { cwd: repo.cwd, home: repo.home, columns: 160, config, env: { TZ: "UTC" } },
+      );
+    };
+
+    // Neutral: none of the three words, though the host reported all of them.
+    const neutral = plain((await withConfig({})).stdout);
+    expect(neutral.trimStart().startsWith("Sonnet 5.5")).toBe(true);
+    expect(neutral).not.toContain("fast");
+    expect(neutral).not.toContain("5h ");
+    expect(neutral).not.toContain("7d ");
+    expect(neutral).not.toContain("↻");
+
+    const line = plain(
+      (await withConfig({ profile: "work", fast: true, limits: { warn: 70 } })).stdout,
+    );
+    // The profile leads, fast follows the effort, and the windows warn beside the cost — with the
+    // five-hour reset clock on the wall clock the session runs in.
+    expect(line.trimStart()).toMatch(/^work {2}Sonnet 5\.5 {2}\uf0e7 medium {2}fast/);
+    expect(line).toContain("5h 82% ↻08:00");
+    expect(line).toContain("7d 74%");
+    // A profile word that carried a sequence is text on the row, not a command to the terminal.
+    const unsafe = plain((await withConfig({ profile: "wor\x1b[2Jk", fast: true })).stdout);
+    expect(unsafe).toContain("work");
+    expect(unsafe).not.toContain("\x1b[2J");
+  });
+
+  it("keeps the model and the checkout last as the row narrows, the machine's words before them", async () => {
+    const repo = checkout();
+    repo.repo();
+    const config = join(repo.home, "claude-footer.json");
+    writeFileSync(config, JSON.stringify({ profile: "work", fast: true, limits: { warn: 70 } }));
+    const stdin = JSON.stringify(
+      native(repo.cwd, {
+        fast_mode: true,
+        rate_limits: {
+          five_hour: { used_percentage: 82.4, resets_at: 1_800_000_000 },
+          seven_day: { used_percentage: 74 },
+        },
+      }),
+    );
+    const at = async (columns: number) =>
+      plain(
+        (await run(stdin, { cwd: repo.cwd, home: repo.home, columns, config, env: { TZ: "UTC" } }))
+          .stdout,
+      );
+
+    // 70 columns: the model and the checkout are whole, the meters and the profile badge are not.
+    const narrow = await at(70);
+    expect(narrow).toContain("Sonnet 5.5");
+    expect(narrow).toContain("checkout");
+    expect(narrow).toContain("claude-footer");
+    expect(narrow).not.toContain("12%");
+    expect(narrow).not.toContain("$0.43");
+    expect(narrow).not.toContain("work  ");
+    expect(cells(narrow)).toBeLessThanOrEqual(66);
+
+    // 40 columns: everything of the machine's goes, and the model and the checkout's name stay.
+    const cramped = await at(40);
+    expect(cramped).toContain("Sonnet");
+    expect(cramped).toContain("checkout");
+    expect(cramped).not.toContain("5h ");
+    expect(cramped).not.toContain("7d ");
+    expect(cramped).not.toContain("fast");
+    expect(cells(cramped)).toBeLessThanOrEqual(36);
+  });
+
+  it("says what it made of a configuration, and refuses one it could not read", async () => {
+    const bare = checkout();
+    const good = join(bare.home, "good.json");
+    writeFileSync(good, JSON.stringify({ profile: "work", fast: true, limits: { warn: 75 } }));
+    const checked = await run("", {
+      cwd: bare.cwd,
+      home: bare.home,
+      config: good,
+      args: ["--check-config"],
+    });
+    expect(checked.code).toBe(0);
+    expect(JSON.parse(checked.stdout)).toEqual({
+      config: { profile: "work", fast: true, limits: { warn: 75 } },
+      problems: [],
+    });
+
+    const neutral = await run("", { cwd: bare.cwd, home: bare.home, args: ["--check-config"] });
+    expect(neutral.code).toBe(0);
+    expect(JSON.parse(neutral.stdout).config).toEqual({ fast: false });
+
+    const bad = join(bare.home, "bad.json");
+    writeFileSync(bad, JSON.stringify({ profile: 7, limits: { warn: "high" } }));
+    const refused = await run("", {
+      cwd: bare.cwd,
+      home: bare.home,
+      config: bad,
+      args: ["--check-config"],
+    });
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.stdout).problems.map((p: { where: string }) => p.where)).toEqual([
+      "profile",
+      "limits.warn",
+    ]);
+
+    const missing = await run("", {
+      cwd: bare.cwd,
+      home: bare.home,
+      config: join(bare.home, "nowhere.json"),
+      args: ["--check-config"],
+    });
+    expect(missing.code).toBe(1);
+    expect(JSON.parse(missing.stdout).problems[0].problem).toContain("cannot read");
+
+    // A row drawn with a configuration that does not parse is still a row.
+    const drawn = await run(JSON.stringify(native(bare.cwd)), {
+      cwd: bare.cwd,
+      home: bare.home,
+      columns: 160,
+      config: bad,
+    });
+    expect(drawn.code).toBe(0);
+    expect(plain(drawn.stdout)).toContain("Sonnet 5.5");
   });
 
   it("takes the model and the checkout from the input, not from where it happens to run", async () => {

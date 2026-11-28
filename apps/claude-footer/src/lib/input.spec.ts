@@ -95,6 +95,42 @@ describe("the native status-line input", () => {
     expect(parseInput(JSON.stringify(odd))).toEqual({});
   });
 
+  it("reads fast mode only when the host says it is on", () => {
+    expect(parseInput(NATIVE)?.fast).toBeUndefined();
+    const fast = JSON.parse(NATIVE) as Record<string, unknown>;
+    fast.fast_mode = true;
+    expect(parseInput(JSON.stringify(fast))?.fast).toBe(true);
+  });
+
+  it("reads the rate-limit windows Claude reports, with the second they reset at", () => {
+    const limited = JSON.parse(NATIVE) as Record<string, unknown>;
+    limited.rate_limits = {
+      five_hour: { used_percentage: 82.4, resets_at: 1_800_000_000 },
+      seven_day: { used_percentage: 74 },
+    };
+    expect(parseInput(JSON.stringify(limited))?.limits).toEqual({
+      fiveHour: { percent: 82.4, resetsAt: 1_800_000_000 },
+      sevenDay: { percent: 74 },
+    });
+  });
+
+  it("has no limits when the host reports none, as an API-key session does", () => {
+    expect(parseInput(NATIVE)?.limits).toBeUndefined();
+    // A gateway's spend limit is a different question, and is not read as this one.
+    const gateway = JSON.parse(NATIVE) as Record<string, unknown>;
+    gateway.rate_limits = { spend_limit: { used_percentage: 40, used_usd: 2, limit_usd: 5 } };
+    expect(parseInput(JSON.stringify(gateway))?.limits).toBeUndefined();
+  });
+
+  it("ignores a window whose own fields do not parse", () => {
+    const odd = JSON.parse(NATIVE) as Record<string, unknown>;
+    odd.rate_limits = {
+      five_hour: { used_percentage: "high" },
+      seven_day: { used_percentage: 74 },
+    };
+    expect(parseInput(JSON.stringify(odd))?.limits).toEqual({ sevenDay: { percent: 74 } });
+  });
+
   it("keeps a session with no effort, no window and no model", () => {
     const bare = { cwd: "/tmp" };
     expect(parseInput(JSON.stringify(bare))).toEqual({ cwd: "/tmp" });

@@ -1,6 +1,7 @@
 /**
- * What the frame's footer and title say in words: a path as `~/a/b`, a coarse age, a line of text
- * flattened. Pure, so the frame's own tests can ask for a string instead of reading a screen.
+ * What a status line says in words: a path as `~/a/b`, a coarse age, a token count, a cost, and a
+ * line of text flattened. Pure, so a host's own tests can ask for a string instead of reading a
+ * screen.
  *
  * `home` is handed in rather than read: a lib has no Node, and the session's own `$HOME` is what
  * decides whether a path is shown from `~`. Paths are the shell's, split on `/`.
@@ -17,9 +18,9 @@ const TERMINAL_SEQUENCE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_][\s\S]*?(?:\x07|\x
 const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
 
 /**
- * A label another extension, a repository or a model catalogue supplied, as one plain line:
- * terminal sequences and every C0, DEL and C1 control gone, runs of spaces squeezed. It is drawn in
- * the frame, so nothing it carries may move the cursor, clear a row or break the line.
+ * A label another extension, a repository, a model catalogue or a directory's own name supplied, as
+ * one plain line: terminal sequences and every C0, DEL and C1 control gone, runs of spaces squeezed.
+ * It is drawn in a row, so nothing it carries may move the cursor, clear a row or break the line.
  */
 export const sanitizeLabel = (text: string): string =>
   oneLine(text.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " "));
@@ -40,8 +41,8 @@ export const formatTokens = (count: number): string => {
 };
 
 /**
- * What pi reports the session has cost, as dollars. It is the estimate pi computes from the
- * model's own prices, not a bill; below a tenth of a cent a rounded figure would read as nothing.
+ * What a host reports the session has cost, as dollars. It is the host's estimate from the model's
+ * own prices, not a bill; below a tenth of a cent a rounded figure would read as nothing.
  */
 export const formatCost = (cost: number): string => {
   if (cost === 0) return "$0.00";
@@ -59,6 +60,14 @@ export const formatAge = (ms: number, fresh: string) => {
   return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 };
 
+/**
+ * A path segment as a row may show it. A directory can be called anything — a `\u001b[2J` that clears
+ * the screen, a newline that breaks the row in two — and this is display only: the path a command
+ * runs git in, and the folder a branch is compared with, are never this one.
+ */
+const displaySegment = (segment: string) =>
+  segment.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " ").replace(/\s+/g, " ");
+
 /** The parts of `path` below `home`, or undefined when it is not under it. */
 const underHome = (path: string, home: string) =>
   path === home
@@ -70,27 +79,40 @@ const underHome = (path: string, home: string) =>
           .filter(Boolean)
       : undefined;
 
+/** The name the folder really has, for comparing it with a branch's name; not for drawing. */
+export const folderName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? "";
+
 /**
  * A directory as its parent prefix and final name, so a footer can dim the road and light the
  * place: the last segment is the worktree or checkout the session is on, the one part that has to
- * read.
+ * read. What it reads is the name cleaned for a terminal, never the path itself.
  */
 export const splitPath = (cwd: string, home: string) => {
   const below = underHome(cwd, home);
-  const shown = below === undefined ? cwd : below.length === 0 ? "~" : `~/${below.join("/")}`;
-  const cut = shown.lastIndexOf("/");
-  return cut < 0
-    ? { parent: "", name: shown }
-    : { parent: shown.slice(0, cut + 1), name: shown.slice(cut + 1) };
+  if (below !== undefined) {
+    const parts = below.map(displaySegment);
+    if (parts.length === 0) return { parent: "", name: "~" };
+    return {
+      parent: parts.length > 1 ? `~/${parts.slice(0, -1).join("/")}/` : "~/",
+      name: parts[parts.length - 1] ?? "",
+    };
+  }
+  const parts = cwd.split("/").filter(Boolean).map(displaySegment);
+  if (parts.length === 0) return { parent: "/", name: "" };
+  return {
+    parent: `/${parts.slice(0, -1).join("/")}${parts.length > 1 ? "/" : ""}`,
+    name: parts[parts.length - 1] ?? "",
+  };
 };
 
-/** A directory as `~/a/b`, eliding the middle of deep paths. */
+/** A directory as `~/a/b`, eliding the middle of deep paths; the name cleaned for a terminal. */
 export const shortPath = (cwd: string, home: string) => {
   const below = underHome(cwd, home);
   if (below !== undefined) {
     if (below.length === 0) return "~";
-    return below.length <= 2 ? `~/${below.join("/")}` : `~/…/${below[below.length - 1]}`;
+    const parts = below.map(displaySegment);
+    return parts.length <= 2 ? `~/${parts.join("/")}` : `~/…/${parts[parts.length - 1]}`;
   }
-  const parts = cwd.split("/").filter(Boolean);
+  const parts = cwd.split("/").filter(Boolean).map(displaySegment);
   return parts.length <= 2 ? `/${parts.join("/")}` : `/${parts[0]}/…/${parts[parts.length - 1]}`;
 };
