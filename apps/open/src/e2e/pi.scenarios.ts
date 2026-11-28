@@ -262,6 +262,24 @@ export default scenarios({
         logged("invoked.log", () => "open=1 git=1 notes=1"),
       ],
     },
+    "folder-notes-absent": {
+      about:
+        "the Notes row with no notes plugin installed: the sheet stays and says which part of it has nothing behind it",
+      setup: checkout,
+      // open alone: the row is offered, and the plugin that would own it is not there.
+      start: machine("pr"),
+      region: region.any(region.sidebar, region.standing, region.box(/Open folder/)),
+      sizes: [[160, 45]],
+      steps: [
+        ...folder,
+        { wait: "Notes" },
+        settled,
+        { click: "Notes" },
+        { wait: "No /notes plugin is installed" },
+        // Still open, its own rows in front: a press that cannot run keeps the menu.
+        { wait: "Copy path" },
+      ],
+    },
     "open-plan": {
       about:
         "/open plan, which the personal frame offered before /open owned the name: the checkout's notes, from their own plugin",

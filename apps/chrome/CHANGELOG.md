@@ -9,7 +9,7 @@
 - A measurement the host cannot give is left out rather than drawn as a zero.
 - `waiting` also covers a peer approval another plugin holds for the agent outside any tool call, from the channel the [`claude-peers`](../claude-peers/) plugin publishes.
 - A label the frame did not write — another extension's status, a catalogue model name, a provider's display name, the session's own name — loses every C0, DEL and C1 control, not only the terminal sequences a colour or a title uses.
-- A checkout whose folder name carries a terminal sequence or a control character is drawn as plain text in the footer, on the border's path and in the terminal title, and can no longer clear the screen or break the row.
+- A checkout whose folder name carries a terminal sequence or a control character — and a branch name carrying a C1 control, which git accepts — is drawn as plain text in the footer, on the border's path and in the terminal title, and can no longer clear the screen or break the row.
 - The checkout's Notes entry points are reachable again: open's folder menu carries the Notes row, and `/open plan` still opens the checkout's notes through the notes plugin.
 
 ## [0.0.1] - 2026-11-27

@@ -54,10 +54,13 @@ plan's windows when a machine asks for them, and, at the right edge, **the check
 the branch, a dirty mark, an in-progress merge or rebase, untracked files, conflicts, how far it is
 from its upstream, and the pull request Claude's own badge reports.
 
-Below, the row gives way in the order chrome's footer does, so at 70 columns the model, the
-checkout's own name and the branch are still there: the cost, the window, the effort and the road to
-the checkout go first, then the branch's name keeps its glyph, and only at the very edge do the
-glyph and the checkout go too.
+Below, the row gives way in the order chrome's footer does — [the shared ladder](../../lib/shared/status/README.md)
+is where that order is written down, step by step, for both hosts — so at 70 columns the model, the
+checkout's own name and the branch are still there. What goes before them are the secondary words
+(the cost, the window, the effort, a profile badge and fast mode), then the model's long name, then
+the checkout's road; then the branch's name keeps only its glyph, a plan's warning gives way, the
+model is truncated, and at the very edge the glyph and the checkout go too. Two hosts, one order:
+nothing here is a second, subtly different priority.
 
 What it does **not** say, because Claude's native input does not carry it: a provider's name (there
 is one provider), another extension's statuses, an agent count, or a response speed. Speed is left

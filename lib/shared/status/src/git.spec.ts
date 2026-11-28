@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cellWidth } from "@agents/kit-core/lines.ts";
 import { branchPart, detectOperation, parseStatus } from "./git.ts";
 
 const CLEAN = `# branch.oid 1a2b3c4d5e6f7a8b
@@ -72,6 +73,28 @@ const files = (entries: Record<string, string>) => ({
   exists: (path: string) =>
     path in entries || Object.keys(entries).some((entry) => entry.startsWith(`${path}/`)),
   read: (path: string) => entries[path] ?? "",
+});
+
+describe("a branch whose name carries control characters", () => {
+  it("is drawn as text, and still compared with the folder as the name git reports", () => {
+    // Git accepts a C1 control in a refname (it refuses ASCII controls only), and a terminal can
+    // read one as the start of a sequence: the row must not pass it on.
+    const odd = parseStatus(CLEAN.replace("feature/frame-extract", "feat\u009bwide\u0085narrow"));
+    const part = branchPart(odd, null, "full", "checkout");
+    expect(part?.text).toBe("\uf418 feat wide narrow ⇡2⇣1");
+    expect(part?.text).not.toMatch(/[\u007f-\u009f]/);
+    // The name it compares with the folder is git's own, so a folder called like the branch still
+    // leaves the name out — the cleaning is for what the row shows.
+    expect(branchPart(odd, null, "full", "feat\u009bwide\u0085narrow")?.text).toBe("\uf418 ⇡2⇣1");
+  });
+
+  it("takes no more cells for a control character than for the space it became", () => {
+    const odd = parseStatus(CLEAN.replace("feature/frame-extract", "a\u0085b\u009bc"));
+    const part = branchPart(odd, null, "full", "checkout");
+    expect(part?.text).toBe("\uf418 a b c ⇡2⇣1");
+    // The glyph, three one-cell names and the arrows, and no cell for the two C1 controls.
+    expect(cellWidth(part?.text ?? "")).toBe(12);
+  });
 });
 
 describe("the operation a repository is in the middle of", () => {

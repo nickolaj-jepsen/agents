@@ -194,7 +194,7 @@
                   "../../claude/**",
                   "../claude.*"
                 ],
-                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*) and the launcher (@agents/launch), and imports only its own files; a component's `internal.ts` is not its API. See docs/development.md#change-or-add-a-plugin."
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch) and the status library (@agents/status), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
               }
             ]
           }

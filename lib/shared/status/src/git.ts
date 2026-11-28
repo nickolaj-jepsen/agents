@@ -6,6 +6,7 @@
  */
 import type { Role, Span } from "@agents/kit-core/lines.ts";
 import type { Part } from "./footer.ts";
+import { sanitizeLabel } from "./format.ts";
 
 /**
  * The files under a repository's `.git`, as a host reads them: the shared meaning of the operation
@@ -164,7 +165,11 @@ export const branchPart = (
 ): Part | null => {
   if (mode === "none" || !state) return null;
 
-  const name = state.detached ? state.oid.slice(0, 7) : (state.branch ?? "");
+  // Git accepts a C1 control in a refname — it refuses ASCII controls only — and one can be a
+  // sequence where a terminal reads it, so the row shows a cleaned name. Which name the branch has
+  // is still git's own: the folder comparison below is made against that, not against the cleaning.
+  const raw = state.detached ? state.oid.slice(0, 7) : (state.branch ?? "");
+  const name = sanitizeLabel(raw);
   const glyph = state.detached ? DETACHED_GLYPH : BRANCH_GLYPH;
   const stateRole: Role = state.operation
     ? "accent"
@@ -186,7 +191,7 @@ export const branchPart = (
           : "accent";
 
   const spans: Span[] = [{ text: glyph, role: stateRole }];
-  if (mode === "full" && name && name !== folder) spans.push(after(name, "dim"));
+  if (mode === "full" && name && raw !== folder) spans.push(after(name, "dim"));
   if (dirtyRole) spans.push(after("*", dirtyRole, true));
   if (pr) spans.push(after(PR_GLYPHS[pr.state], prRole ?? "dim"));
   if (state.operation) spans.push(after(state.operation, "accent"));

@@ -271,6 +271,22 @@ describe("the built command, run as Claude runs it", () => {
     expect(cells(unnamed.stdout)).toBeLessThanOrEqual(96);
   });
 
+  it("reads a branch git accepted with a C1 control in its name as text, in its own cells", async () => {
+    const repo = checkout();
+    // Git refuses ASCII controls in a refname and accepts C1 ones, which a terminal can read as a
+    // sequence: the row must show the name and not the control.
+    repo.repo("feat\u009bwide\u0085narrow");
+    const { stdout } = await run(JSON.stringify(native(repo.cwd)), {
+      cwd: repo.cwd,
+      home: repo.home,
+      columns: 160,
+    });
+    const line = plain(stdout);
+    expect(line).toContain("feat wide narrow");
+    expect(line).not.toMatch(/[\u007f-\u009f]/);
+    expect(cells(stdout)).toBeLessThanOrEqual(156);
+  });
+
   it("reads a checkout whose name would command a terminal, and draws it as one row", async () => {
     // A directory may be called anything: an escape that clears the screen must not reach the
     // terminal, a newline must not break the row in two, and what is left still has to fit.
