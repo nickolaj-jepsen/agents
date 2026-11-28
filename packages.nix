@@ -65,6 +65,17 @@
           sed -e 's/\x1b\[[0-9;]*m//g' line.txt > plain.txt
           cat plain.txt
           test "$(wc -l < plain.txt)" -eq 1
+
+          # The machine's own words: the packaged command reads a configuration and says what it
+          # made of it, and a broken one is a problem rather than a lost row.
+          printf '{"profile":"work","fast":true,"limits":{"warn":70}}' > config.json
+          CLAUDE_FOOTER_CONFIG=$PWD/config.json ${claudeFooter}/bin/claude-footer --check-config > checked.json
+          grep -q '"profile": "work"' checked.json
+          printf '{"profile":7}' > broken.json
+          if CLAUDE_FOOTER_CONFIG=$PWD/broken.json ${claudeFooter}/bin/claude-footer --check-config; then
+            echo "a broken configuration was accepted" >&2
+            exit 1
+          fi
           grep -q 'Sonnet 5.5' plain.txt
           grep -q '12% / 200k' plain.txt
           grep -q '$0.25' plain.txt

@@ -36,13 +36,21 @@ the same block with `command = "node /path/to/agents/apps/claude-footer/dist/bin
 `.claude/settings.json` takes the same object, which is how this package's own screen scenarios
 configure it.
 
+**Public, and installed from the flake.** It is not on the plugin lists and not a unit with a
+release: it is no Claude Code mod and no pi extension, so it has no plugin page, no marketplace
+entry, no tag and nothing on the `dist` branch, which holds plugins. `packages.<system>.claude-footer`
+is where it lives, `nix flake check` builds and runs it, and anyone consuming this flake installs it
+from there. `"private": true` in its `package.json` says exactly that — "no page of its own" — the
+same marker Herdr's window carries, and not the unreleased state of a plugin.
+
 It runs wherever Claude runs a command: the JSON comes on stdin, and the terminal's width from
 `COLUMNS`. It needs `git` on `PATH` for the branch and its marks, and nothing else.
 
 ## What it says
 
-From the left: **the model**, the **effort** it is reasoning at, the share used of the model's
-window, what the session was priced at, and, at the right edge, **the checkout** and **its git** —
+From the left: a configured **profile**, **the model**, the **effort** it is reasoning at, fast mode
+when a machine names it, the share used of the model's window, what the session was priced at, a
+plan's windows when a machine asks for them, and, at the right edge, **the checkout** and **its git** —
 the branch, a dirty mark, an in-progress merge or rebase, untracked files, conflicts, how far it is
 from its upstream, and the pull request Claude's own badge reports.
 
@@ -55,6 +63,39 @@ What it does **not** say, because Claude's native input does not carry it: a pro
 is one provider), another extension's statuses, an agent count, or a response speed. Speed is left
 out on purpose: its measurement is not the one pi's footer reports, and the two would not mean the
 same thing.
+
+## A machine's own words
+
+Three of the readings below belong to a machine rather than to the line: which **profile** a session
+is on, whether **fast mode** is named, and when a **rate-limit window** is worth a warning. The public
+command draws none of them for anyone who has configured none. A machine opts in with a JSON file,
+which `$CLAUDE_FOOTER_CONFIG` names:
+
+```json
+{ "profile": "work", "fast": true, "limits": { "warn": 70 } }
+```
+
+| Key       | What it does                                                                                                                                                                                               | Neutral             |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `profile` | The badge drawn first, in the warning colour: the account a session is on.                                                                                                                                 | absent — no badge   |
+| `fast`    | Whether the host's fast mode is named `fast`, plain, after the effort.                                                                                                                                     | `false`             |
+| `limits`  | Whether a plan's windows warn once a share of them is used, and from which share (`warn`, 0–100; 70 when the object is given without one). The five-hour window carries the local wall clock it resets at. | absent — no windows |
+
+The words come from the host's own document — `fast_mode`, and `rate_limits.five_hour` /
+`rate_limits.seven_day` with their `used_percentage` and `resets_at` — so a session with no plan
+reporting them draws nothing, and nothing is invented.
+
+Which file a session reads is the machine's to decide: `CLAUDE_FOOTER_CONFIG` is read from the
+environment the session runs in, so a checkout that is on a different account can point at a
+different file (a per-profile variable, or a wrapper that only `export`s and `exec`s the command —
+anything a wrapper prints becomes part of the status line, which Claude pads itself). A field that
+does not parse costs the word it configures and never the row:
+
+```bash
+claude-footer --check-config   # {"config": …, "problems": […]}, exit 1 on a problem
+```
+
+Nothing else about a machine is in the row: no palette, no preferred model, no spending policy.
 
 ## Missing is absent
 

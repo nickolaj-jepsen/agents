@@ -120,9 +120,11 @@ program it installs. Its `package.json` is the manifest, `src/bin.ts` is bundled
 (one file, its shebang, node runs it) and everything else is the usual `src/lib` with its specs. It
 is on no list — no site page, no README count, no marketplace entry, nothing on `dist`, since `dist`
 holds plugins. It says so the way Herdr's window does, `"private": true`, which the content spec
-reads as "not a plugin's page". A machine installs it through the flake: `pkgs/<name>.nix` wraps the build with
-a pinned `node`, `packages.<system>.<name>` is that wrapper, and `checks.<system>.<name>` runs it as
-its host does. A command's `test` task depends on its `build`, because its specs run the bundle.
+reads as "not a plugin's page" — not the unreleased state of a plugin: the source is public and the
+flake is how it is installed. `pkgs/<name>.nix` wraps the build with a pinned `node`,
+`packages.<system>.<name>` is that wrapper, and `checks.<system>.<name>` runs it as its host does,
+so `nix flake check` covers it and a consumer adds no build of its own. A command's `test` task
+depends on its `build`, because its specs run the bundle.
 
 ## Publish a skill
 
@@ -211,16 +213,17 @@ The marketplace entries are `git-subdir` sources on `dist`, so a Claude install 
 
 A `dist` with no `releases.json` is from before releases were gated. The first run against it is the cutover: it replaces the whole tree with every released unit, tags each, and makes no GitHub Release.
 
-| Entry                                                   | What you get                                                                                                                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages.<system>.<name>`, `packages.<system>.plugins` | A plugin's build (an unreleased one's too), and `.#plugins`: every released plugin, one `<name>/` folder each.                                                |
-| `packages.<system>.herdr-ui`                            | Herdr's UI: `mods/` and `layouts/` at the root of the artifact, the folder Herdr loads. Nothing here builds it, since it is no plugin.                        |
-| `packages.<system>.agents-updates`                      | The explicit publication tool: `bin/agents`, `bin/agents-refresh`, and the pi package at `share/agents-updates/pi`. Nothing npm-built; the consumer wraps it. |
-| `lib.plugins`                                           | Map by plugin name; entries have `claude`, `pi` and `subagents`. Their `path` throws: a build belongs to a system, which `lib` does not know.                 |
-| `lib.pluginsFor pkgs`                                   | `lib.plugins` with `path` set to the app built for `pkgs.stdenv.hostPlatform.system`: a store path, the folder pi loads as a package.                         |
-| `lib.skills`                                            | Map from name to skill directory.                                                                                                                             |
-| `lib.mkClaudePlugin { pkgs; claude-code; } <name>`      | One Claude half, validated (`--strict`) and tested with the supplied Claude Code.                                                                             |
-| `apps.media`, `apps.update-deps-hash`                   | `nix run .#media -- <command>` runs a command in the recording environment; `nix run .#update-deps-hash` refreshes the pinned hash.                           |
+| Entry                                                   | What you get                                                                                                                                                                                                                 |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages.<system>.<name>`, `packages.<system>.plugins` | A plugin's build (an unreleased one's too), and `.#plugins`: every released plugin, one `<name>/` folder each.                                                                                                               |
+| `packages.<system>.herdr-ui`                            | Herdr's UI: `mods/` and `layouts/` at the root of the artifact, the folder Herdr loads. Nothing here builds it, since it is no plugin.                                                                                       |
+| `packages.<system>.claude-footer`                       | Claude Code's native status-line command, `bin/claude-footer`, as a session's `statusLine` setting names it; the app is no plugin, so this output is how it is installed. See [its README](../apps/claude-footer/README.md). |
+| `packages.<system>.agents-updates`                      | The explicit publication tool: `bin/agents`, `bin/agents-refresh`, and the pi package at `share/agents-updates/pi`. Nothing npm-built; the consumer wraps it.                                                                |
+| `lib.plugins`                                           | Map by plugin name; entries have `claude`, `pi` and `subagents`. Their `path` throws: a build belongs to a system, which `lib` does not know.                                                                                |
+| `lib.pluginsFor pkgs`                                   | `lib.plugins` with `path` set to the app built for `pkgs.stdenv.hostPlatform.system`: a store path, the folder pi loads as a package.                                                                                        |
+| `lib.skills`                                            | Map from name to skill directory.                                                                                                                                                                                            |
+| `lib.mkClaudePlugin { pkgs; claude-code; } <name>`      | One Claude half, validated (`--strict`) and tested with the supplied Claude Code.                                                                                                                                            |
+| `apps.media`, `apps.update-deps-hash`                   | `nix run .#media -- <command>` runs a command in the recording environment; `nix run .#update-deps-hash` refreshes the pinned hash.                                                                                          |
 
 The repo's own checks run in turbo: Claude Code is pinned by nixpkgs in `flake.lock`, and pi by `pnpm-lock.yaml`. CI runs the gate in `nix develop .#full`; recordings get the same Claude from `nix run .#media`. Turbo hashes `flake.lock` and `CLAUDE_BIN` so changing Claude invalidates cached checks. `nix flake check` (`check:nix`) builds every plugin, runs the packaged updates tool as a black box (`checks.agents-updates`: the CLI, the UI deployer, the refresh helper, the kernel lock and the pi package, against a fake store), and runs each Claude half through `lib.mkClaudePlugin` with nixpkgs' `claude-code`. A consumer's flake that sets `inputs.agents.inputs.nixpkgs.follows` builds with its own nixpkgs: if its `pnpm_12` fetches differently, `agents-pnpm-deps` fails with a hash mismatch, and the answer is to drop the `follows` for `agents`. Marketplace installs aren't checked against your local Claude version.
 

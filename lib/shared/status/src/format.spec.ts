@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  folderName,
   formatAge,
   formatCost,
   formatTokens,
@@ -36,6 +37,31 @@ describe("a path as the footer and the title show it", () => {
 
   it("keeps a path under home that is two steps deep as it is", () => {
     expect(shortPath("/home/e2e/nixos", HOME)).toBe("~/nixos");
+  });
+
+  it("reads a folder's name whose characters would command a terminal, not obey them", () => {
+    // A directory may be called anything: a sequence in its name is dropped, a bare control is a
+    // space, and a newline can no longer break the row in two.
+    const split = splitPath("/home/e2e/re\x1b[2Jpo", HOME);
+    expect(split.name).toBe("repo");
+    expect(split.parent).toBe("~/");
+    expect(splitPath("/home/e2e/two\nlines", HOME).name).toBe("two lines");
+    expect(splitPath("/home/e2e/bell\u0007here", HOME).name).toBe("bell here");
+    // A road can carry one too.
+    expect(splitPath("/srv/bad\u0007road/place", HOME).parent).toBe("/srv/bad road/");
+    expect(shortPath("/home/e2e/a/b/re\x1b[2Jpo", HOME)).toBe("~/…/repo");
+  });
+
+  it("leaves wide characters in a folder's name as wide characters", () => {
+    expect(splitPath("/home/e2e/終夜", HOME).name).toBe("終夜");
+  });
+
+  it("keeps the name a checkout really has, for comparing it with its branch", () => {
+    // The row shows a cleaned name; which folder a session is in is still its own, beside a branch
+    // that may spell that name out.
+    expect(folderName("/home/e2e/re\x1b[2Jpo")).toBe("re\x1b[2Jpo");
+    expect(folderName("/home/e2e/worktrees/orders/")).toBe("orders");
+    expect(folderName("/")).toBe("");
   });
 });
 
