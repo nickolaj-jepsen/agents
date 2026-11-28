@@ -103,8 +103,19 @@ export default function open(pi: ExtensionAPI) {
                   report,
                   (text, tone) => said.push({ text, tone }),
                   (command) => {
-                    pending = ACTIONS.includes(command as Action) ? (command as Action) : undefined;
-                    return pending !== undefined;
+                    // Only a command a plugin registered can run. An absent owner is answered
+                    // here, before the sheet closes, so `pressRow` keeps it open and the person
+                    // reads which part of the menu has nothing behind it — the same answer
+                    // `invokeAction` gives after the fact, but while there is still a menu to say
+                    // it in.
+                    const named = ACTIONS.includes(command as Action)
+                      ? (command as Action)
+                      : undefined;
+                    const owned =
+                      named !== undefined &&
+                      pi.getCommands().some((c) => c.name === named && c.source === "extension");
+                    pending = owned ? named : undefined;
+                    return owned;
                   },
                 );
                 return { outcome: await pressRow(host, row), said };

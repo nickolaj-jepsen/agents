@@ -49,11 +49,6 @@ export const createActions = (pi: ExtensionAPI, state: ChromeState) => ({
   folder: checkout(pi, state, "open"),
   /** The branch, its repository and its pull request: the git menu. */
   git: checkout(pi, state, "git"),
-  /**
-   * The checkout's notes. The frame draws no control for it: its owner lists the notes, and the
-   * entry point is the `/notes` command.
-   */
-  notes: checkout(pi, state, "notes"),
   // pi's own picker. A click while it or any other dialog holds focus closes that instead of
   // stacking the picker on top: pi closes those on Escape without telling anyone.
   model: ((ctx) => {

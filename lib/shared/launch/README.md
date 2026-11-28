@@ -19,4 +19,4 @@ Ids that a menu's own rows and controls use (`isReservedId`) are refused for an 
 pnpm turbo run test --filter=@agents/launch   # the specs
 ```
 
-An app's `src/lib` may import it; the lint rule in `.oxlintrc.json` allows `@agents/launch` and the kit packages and nothing else from outside the lib.
+An app's `src/lib` may import it; the lint rule in `.oxlintrc.json` allows the kit packages and the pure shared libraries (`@agents/launch`, `@agents/status`) and nothing else from outside the lib. `@agents/actions` is not one of them: it dispatches through pi's command path, so only a pi half may call it.
