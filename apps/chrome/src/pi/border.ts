@@ -9,8 +9,8 @@
  */
 import { cellWidth, truncate } from "@agents/kit-core/lines.ts";
 import { paintSpans, paintedWidth } from "@agents/kit-core/paint/pi.ts";
-import type { Part, Region } from "../lib/line.ts";
-import { spansOf, splitOverlaps } from "../lib/line.ts";
+import type { Part, Region } from "@agents/status/line.ts";
+import { spansOf, splitOverlaps } from "@agents/status/line.ts";
 import type { BorderStatus } from "./editor.ts";
 import type { Identity } from "./identity.ts";
 import type { ChromeState } from "./state.ts";

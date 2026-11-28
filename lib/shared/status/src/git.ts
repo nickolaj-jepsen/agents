@@ -7,6 +7,55 @@
 import type { Role, Span } from "@agents/kit-core/lines.ts";
 import type { Part } from "./footer.ts";
 
+/**
+ * The files under a repository's `.git`, as a host reads them: the shared meaning of the operation
+ * git is in the middle of, with the host's own filesystem beneath it. A lib has no Node, so a host
+ * that has one hands in its own `exists` and `read`; a spec hands in a map.
+ */
+export type GitFiles = {
+  exists(path: string): boolean;
+  /** The file's text, or empty when it cannot be read. */
+  read(path: string): string;
+};
+
+const trim = (text: string) => text.trim();
+
+const step = (files: GitFiles, numFile: string, endFile: string) => {
+  const num = trim(files.read(numFile));
+  const end = trim(files.read(endFile));
+  return num && end ? `${num}/${end}` : undefined;
+};
+
+/**
+ * The operation the repository is in the middle of, from the files git leaves under its dir: a
+ * rebase's step, an `am`, a merge, a cherry-pick or a revert, named the way git's own prompts do.
+ */
+export const detectOperation = (files: GitFiles, gitDir: string): string | undefined => {
+  const rebaseMerge = `${gitDir}/rebase-merge`;
+  if (files.exists(rebaseMerge)) {
+    const at = step(files, `${rebaseMerge}/msgnum`, `${rebaseMerge}/end`);
+    return at ? `rebase ${at}` : "rebase";
+  }
+  const rebaseApply = `${gitDir}/rebase-apply`;
+  if (files.exists(rebaseApply)) {
+    const op = files.exists(`${rebaseApply}/applying`) ? "am" : "rebase";
+    const at = step(files, `${rebaseApply}/next`, `${rebaseApply}/last`);
+    return at ? `${op} ${at}` : op;
+  }
+  if (files.exists(`${gitDir}/MERGE_HEAD`)) return "merge";
+  if (files.exists(`${gitDir}/CHERRY_PICK_HEAD`)) return "cherry-pick";
+  if (files.exists(`${gitDir}/REVERT_HEAD`)) return "revert";
+  const next = trim(files.read(`${gitDir}/sequencer/todo`))
+    .split("\n")
+    .find((line) => {
+      const trimmed = line.trim();
+      return trimmed !== "" && !trimmed.startsWith("#");
+    });
+  if (next?.startsWith("pick ") || next?.startsWith("p ")) return "cherry-pick";
+  if (next?.startsWith("revert ")) return "revert";
+  return undefined;
+};
+
 export type PrKind = "open" | "draft" | "merged" | "closed";
 
 /** The branch's pull request: what the footer draws as a glyph. */

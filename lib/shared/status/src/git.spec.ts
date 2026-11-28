@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchPart, parseStatus } from "./git.ts";
+import { branchPart, detectOperation, parseStatus } from "./git.ts";
 
 const CLEAN = `# branch.oid 1a2b3c4d5e6f7a8b
 # branch.head feature/frame-extract
@@ -64,5 +64,43 @@ describe("git status as the footer reads it", () => {
 
   it("has nothing to draw outside a repository", () => {
     expect(branchPart(null, null, "full", "cwd")).toBeNull();
+  });
+});
+
+/** A bare `.git`, as a host would read it: the files a spec says are there, and their folders. */
+const files = (entries: Record<string, string>) => ({
+  exists: (path: string) =>
+    path in entries || Object.keys(entries).some((entry) => entry.startsWith(`${path}/`)),
+  read: (path: string) => entries[path] ?? "",
+});
+
+describe("the operation a repository is in the middle of", () => {
+  it("reads a rebase's step, an am, a merge and a cherry-pick", () => {
+    expect(
+      detectOperation(
+        files({ "/g/rebase-merge/msgnum": "2\n", "/g/rebase-merge/end": "5\n" }),
+        "/g",
+      ),
+    ).toBe("rebase 2/5");
+    expect(detectOperation(files({ "/g/rebase-apply/applying": "" }), "/g")).toBe("am");
+    expect(
+      detectOperation(files({ "/g/rebase-apply/next": "1", "/g/rebase-apply/last": "3" }), "/g"),
+    ).toBe("rebase 1/3");
+    expect(detectOperation(files({ "/g/MERGE_HEAD": "1a2b3c4" }), "/g")).toBe("merge");
+    expect(detectOperation(files({ "/g/CHERRY_PICK_HEAD": "1a2b3c4" }), "/g")).toBe("cherry-pick");
+    expect(detectOperation(files({ "/g/REVERT_HEAD": "1a2b3c4" }), "/g")).toBe("revert");
+  });
+
+  it("names what a sequencer's todo says it is about to do", () => {
+    expect(
+      detectOperation(files({ "/g/sequencer/todo": "# a comment\npick 1a2b3c4 x\n" }), "/g"),
+    ).toBe("cherry-pick");
+    expect(detectOperation(files({ "/g/sequencer/todo": "revert 1a2b3c4\n" }), "/g")).toBe(
+      "revert",
+    );
+  });
+
+  it("is nothing in a repository that is in the middle of nothing", () => {
+    expect(detectOperation(files({}), "/g")).toBeUndefined();
   });
 });

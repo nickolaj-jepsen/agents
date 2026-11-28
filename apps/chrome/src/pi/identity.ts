@@ -4,7 +4,7 @@
  * whether a dialog has the person waiting.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { oneLine, sanitizeLabel } from "../lib/format.ts";
+import { oneLine, sanitizeLabel } from "@agents/status/format.ts";
 import type { UserWait } from "./user-wait.ts";
 
 export type Label = { text: string };

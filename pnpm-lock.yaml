@@ -373,6 +373,9 @@ importers:
       '@agents/kit-core':
         specifier: workspace:*
         version: link:../../lib/kits/core
+      '@agents/status':
+        specifier: workspace:*
+        version: link:../../lib/shared/status
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.6.1(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -412,6 +415,33 @@ importers:
       '@earendil-works/pi-tui':
         specifier: 'catalog:'
         version: 1.6.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.1(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  apps/claude-footer:
+    devDependencies:
+      '@agents/build':
+        specifier: workspace:*
+        version: link:../../lib/tools/build
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../lib/tools/drive
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../lib/kits/core
+      '@agents/status':
+        specifier: workspace:*
+        version: link:../../lib/shared/status
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
@@ -1375,6 +1405,21 @@ importers:
 
   lib/shared/launch:
     devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.1(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  lib/shared/status:
+    devDependencies:
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../kits/core
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6

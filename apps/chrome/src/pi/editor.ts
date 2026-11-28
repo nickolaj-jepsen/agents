@@ -9,8 +9,8 @@
  */
 import { CustomEditor, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import type { EditorTheme, TUI, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
-import type { Region } from "../lib/line.ts";
-import { regionAt } from "../lib/line.ts";
+import type { Region } from "@agents/status/line.ts";
+import { regionAt } from "@agents/status/line.ts";
 import type { ChromeAction } from "./actions.ts";
 import type { BorderLine } from "./border.ts";
 import type { EditorHooks, PromptDraft } from "./editor-hooks.ts";
