@@ -1,0 +1,20 @@
+{
+  "name": "@nickolaj-jepsen/claude-footer",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Claude Code's native status line: the model and its effort, the context and the cost, and the checkout with its git, in the words pi's chrome uses",
+  "bin": {
+    "claude-footer": "./dist/bin.js"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@agents/build": "workspace:*",
+    "@agents/drive": "workspace:*",
+    "@agents/kit-core": "workspace:*",
+    "@agents/status": "workspace:*",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
