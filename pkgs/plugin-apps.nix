@@ -1,6 +1,7 @@
-# Every app that is a plugin (a `claude` or a `pi` field in its package.json), built with the
-# repo's own bundler (`lib/tools/build/build.ts`): one derivation each, whose output is the app's
-# `dist/` (the folder Claude Code and pi load). Returns { apps, pnpmDeps }.
+# Every app that is a plugin (a `claude` or a `pi` field in its package.json) or a command (a `bin`
+# field, and neither of those), built with the repo's own bundler (`lib/tools/build/build.ts`): one
+# derivation each, whose output is the app's `dist/` (the folder Claude Code and pi load, or the
+# executable file a command is). Returns { apps, releasedApps, pnpmDeps }.
 #
 # The dependencies are one fixed-output fetch for every app. It installs only the apps, the kit
 # packages they import and the build tool (`pnpmWorkspaces`), so a lockfile bump of a package outside
@@ -38,6 +39,13 @@
   }) (lib.filter (dir: builtins.pathExists (root + "/${dir}/package.json")) workspaceDirs));
 
   plugins = lib.filterAttrs (_: w: lib.hasPrefix "apps/" w.dir && (w.pkg ? claude || w.pkg ? pi)) workspace;
+
+  # An app that is a command and no plugin: `apps/claude-footer`'s status line. It is built like a
+  # plugin but published no further than `packages.<name>`: the `dist` branch holds plugins.
+  commands =
+    lib.filterAttrs
+    (_: w: lib.hasPrefix "apps/" w.dir && !(w.pkg ? claude) && !(w.pkg ? pi) && w.pkg ? bin)
+    workspace;
 
   # An app whose package.json sets `"private": true` is unreleased: built as `packages.<name>` (so
   # `pnpm drive` and `nix flake check` still run it) but not one the `dist` branch holds.
@@ -78,7 +86,7 @@
       fileset = fileset.unions ([rootFiles] ++ map sources names);
     };
 
-  allNames = lib.unique (lib.concatMap closure (lib.attrNames plugins));
+  allNames = lib.unique (lib.concatMap closure (lib.attrNames (plugins // commands)));
 
   pnpmDeps = fetchPnpmDeps {
     # A fixed-output fetch whose name and hash stay the same is taken from the store as it is,
@@ -117,8 +125,8 @@
     };
 in {
   inherit pnpmDeps;
-  # Every plugin, unreleased ones included (`packages.<name>`).
-  apps = lib.mapAttrs' (name: w: lib.nameValuePair (baseNameOf w.dir) (mkApp name w)) plugins;
+  # Every plugin and command, unreleased ones included (`packages.<name>`).
+  apps = lib.mapAttrs' (name: w: lib.nameValuePair (baseNameOf w.dir) (mkApp name w)) (plugins // commands);
   # The same, minus the private apps: what `packages.plugins` copies, one `<name>/` folder each.
   releasedApps = lib.mapAttrs' (name: w: lib.nameValuePair (baseNameOf w.dir) (mkApp name w)) released;
 }

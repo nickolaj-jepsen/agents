@@ -1,0 +1,21 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "command": ["node", "../../lib/tools/build/build.ts"]
+    },
+    "test": {
+      "dependsOn": ["build"],
+      "command": ["./node_modules/.bin/vitest", "run"]
+    },
+    "check-types": {
+      "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json"]
+    },
+    "e2e": {
+      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "claude-footer"]
+    },
+    "e2e:update": {
+      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "claude-footer", "--update"]
+    }
+  }
+}
