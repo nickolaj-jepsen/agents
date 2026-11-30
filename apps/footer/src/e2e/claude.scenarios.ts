@@ -4,6 +4,7 @@ import type { Region } from "@agents/drive/lib/screen.ts";
 import { rowText } from "@agents/drive/lib/screen.ts";
 import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
 import { checkout, dirty, longBranch } from "./claude-fixture.ts";
+import { machine } from "./fixture.ts";
 
 /**
  * The engine's hint line and the footer's row under it, with the prompt above them: everything
@@ -50,8 +51,8 @@ export default scenarios({
   plugin: "footer",
   harness: "claude",
   // Hermetic: its own config, this mod and the canonical `open` plugin, and no model turn but the
-  // ones a scenario names.
-  start: { hermetic: true, plugins: ["footer", "open"], turns: [] },
+  // ones a scenario names. The apps `open` lists are stand-ins, so its menu is the same everywhere.
+  start: { hermetic: true, plugins: ["footer", "open"], turns: [], ...machine },
   region: footRows,
   // The word the engine picks for a turn's duration line is its own, and changes from run to run;
   // the mask runs to the row's end, which the screen trims, so its length leaves nothing behind.

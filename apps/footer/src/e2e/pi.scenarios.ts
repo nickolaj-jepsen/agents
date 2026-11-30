@@ -22,6 +22,7 @@ import {
   GIT_ENV,
   LEGACY_CONFIG_ENV,
   LONG_BRANCH,
+  machine,
   merging,
   plain,
   rebasing,
@@ -107,26 +108,6 @@ const LONG_REPLY = Array.from(
 
 /** The stand-in that puts another extension's statuses in pi's footer. */
 const STAND_IN = fileURLToPath(new URL("./stand-in.ts", import.meta.url));
-
-/** The apps a press may start, stubbed so a scenario never opens a real editor or browser. */
-const app = (name: string) =>
-  `#!/bin/sh\necho "${name} $*" >> "$(dirname "$0")/../launched.log"\nexit 0\n`;
-
-/** The terminal readiness check must not depend on the developer's installed terminal. */
-const TERMINAL = `#!/bin/sh
-[ "$1" = --print-id ] && { echo stub.desktop; exit 0; }
-printf 'xdg-terminal-exec %s\\n' "$*" >> "$(dirname "$0")/../launched.log"
-`;
-
-const machine = {
-  bin: {
-    ...Object.fromEntries(
-      ["code", "xdg-open", "nautilus", "smerge", "zed", "zeditor"].map((n) => [n, app(n)]),
-    ),
-    "xdg-terminal-exec": TERMINAL,
-  },
-  hide: ["smerge", "zed", "zeditor", "xdg-terminal-exec"],
-};
 
 /** `gh pr view`: the branch has no pull request, answered without a network or an account. */
 const GH_NONE = '#!/bin/sh\necho "no pull requests found for branch" >&2\nexit 1\n';

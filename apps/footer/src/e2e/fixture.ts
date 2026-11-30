@@ -47,6 +47,30 @@ export const plain = (ctx: SetupContext) => {
   ctx.write("README.md", "# a folder, not a checkout\n");
 };
 
+/** The apps a press may start, stubbed so a scenario never opens a real editor or browser. */
+const app = (name: string) =>
+  `#!/bin/sh\necho "${name} $*" >> "$(dirname "$0")/../launched.log"\nexit 0\n`;
+
+/** The terminal readiness check must not depend on the developer's installed terminal. */
+const TERMINAL = `#!/bin/sh
+[ "$1" = --print-id ] && { echo stub.desktop; exit 0; }
+printf 'xdg-terminal-exec %s\\n' "$*" >> "$(dirname "$0")/../launched.log"
+`;
+
+/**
+ * A machine with every app the `open` plugin offers, each a stand-in: what its folder menu lists
+ * is the same on a developer's machine and on CI, whatever either has installed.
+ */
+export const machine = {
+  bin: {
+    ...Object.fromEntries(
+      ["code", "xdg-open", "nautilus", "smerge", "zed", "zeditor"].map((n) => [n, app(n)]),
+    ),
+    "xdg-terminal-exec": TERMINAL,
+  },
+  hide: ["smerge", "zed", "zeditor", "xdg-terminal-exec"],
+};
+
 /**
  * A branch long enough to squeeze the line at 70 columns, in a checkout whose folder name is not
  * the branch, so the name is worth its columns.
