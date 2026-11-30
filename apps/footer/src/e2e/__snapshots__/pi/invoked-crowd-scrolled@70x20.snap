@@ -1,5 +1,7 @@
-# footer/pi/invoked-crowd-scrolled 70x20 @23,1 (46x15)
+# footer/pi/invoked-crowd-scrolled 70x20 @23,2 (46x17)
 ╭─ Open folder ──────────────────────────────╮
+│  Neovim in the terminal wi…                │
+│  日本語のエディタ（プロジ…   not installed │
 │  Review the checkout in th…                │
 │  Helix                       not installed │
 │  Emacs, started as a daemo…                │
@@ -16,6 +18,8 @@
 ╰───────────────────────────── ↑↓ enter esc ─╯
 --- styles
 1x2 2x13 1x31
+1 3x2 4x26 .x16 1
+1 3x2 5x25 .x3 6x13 . 1
 1 3x2 4x26 .x16 1
 1 3x2 5x5 .x23 6x13 . 1
 1 3x2 4x26 .x16 1

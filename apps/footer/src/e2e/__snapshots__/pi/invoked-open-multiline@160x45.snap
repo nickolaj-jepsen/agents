@@ -1,0 +1,32 @@
+# footer/pi/invoked-open-multiline 160x45 @0,35 (160x10)
+                                                                                                                                ╭─ Open folder ────────╮
+                                                                                                                                │▸ VS Code             │
+                                                                                                                                │  Zed                 │
+                                                                                                                                │  Sublime Merge       │
+                                                                                                                                │  Files               │
+── Release cleanup ─────────────────────────────────────────────────────────────────────────────────────────────────────────────│  Terminal            │ 200k ──
+Summarise the retry work                                                                                                        │  Notes               │
+and the retry policy                                                                                                            │  Copy path           │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╰─────── ↑↓ enter esc ─╯────────
+  fixture  Replay (fixture)                                                                                        <tmp>                feature/frame-extract
+--- styles
+.x128 1x2 2x13 1x9
+.x128 1 3x2 2x7 .x13 1
+.x128 1 3x2 4x3 .x17 1
+.x128 1 3x2 4x13 .x7 1
+.x128 1 3x2 4x5 .x15 1
+5x18 . 5x109 1 3x2 4x8 .x12 1 6x5 5x3
+.x128 1 3x2 4x5 .x15 1
+.x20 7 .x107 1 3x2 4x9 .x11 1
+5x128 1x8 6x14 1x2 5x8
+.x2 6x7 .x2 8x16 .x88 6x5 .x15 9 6x22
+--- legend
+1 fg=#768186
+2 fg=#a798d7 bold
+3 fg=#a798d7
+4 fg=#dee0e1
+5 fg=#6c767b
+6 fg=#7e888e
+7 inverse
+8 fg=#7e888e bold
+9 fg=#68b78d

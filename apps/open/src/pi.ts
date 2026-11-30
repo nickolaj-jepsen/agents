@@ -159,10 +159,10 @@ export default function open(pi: ExtensionAPI) {
         clicked
           ? {
               overlay: true,
-              // The dropdown hangs under the click and above the prompt's rule, its width following
-              // the rows as they arrive and the screen as it is resized.
+              // The dropdown hangs under the click, its bottom edge on the row above the footer's,
+              // its width following the rows as they arrive and the screen as it is resized.
               overlayOptions: () =>
-                dropdownOptions(surface!, clicked, () => dropdownSize(current, clicked), below),
+                dropdownOptions(surface!, clicked, () => dropdownSize(current, clicked)),
             }
           : { overlay: true, overlayOptions: () => sheetOptions(surface!, below) },
       );

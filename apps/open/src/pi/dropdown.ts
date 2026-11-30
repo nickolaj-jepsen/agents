@@ -34,8 +34,8 @@ import type { Menu, Row } from "../lib/menus.ts";
 import { WAITING } from "../lib/screen.ts";
 import type { Pressed, Said, SheetDeps } from "./sheet.ts";
 
-/** Rows of the terminal the dropdown leaves above it, so what it was opened over stays in sight. */
-const ABOVE = 1;
+/** Rows of the terminal the dropdown keeps clear above it: its own two edges and one row's room. */
+const ABOVE = 0;
 /** The fewest rows it is given, however short the terminal: one row between its two edges. */
 const LEAST_ROWS = 1;
 /** The keys, set into its bottom edge as the frame drew them. */
@@ -46,17 +46,21 @@ const WHEEL_STEPS = 1;
 const PAGE_STEPS = 5;
 
 /**
- * Where the dropdown stands: just above the prompt's rule, its left edge four cells right of the
- * click and inside the screen's edges. pi asks for the options once and reads them at each render,
- * so each is a getter: a resize, or a taller prompt under it, moves it while it is open.
+ * Where the dropdown stands: its last row on the row above the footer, its left edge four cells
+ * right of the click and inside the screen's edges — the frame's own overlay (`bottom-left`, one row
+ * up, `col = click - 4`). The footer is the last thing pi draws, so the menu's bottom edge is the
+ * row right above it and nothing of the editor comes between the two; a row of slack is kept under
+ * it so the edge never lands on the footer itself. pi asks for the options once and reads them at
+ * each render, so each is a getter: a resize moves it while it is open.
  */
 export const dropdownOptions = (
   tui: TUI,
   clicked: ClickAnchor,
   width: () => number,
-  below: () => number,
 ): OverlayOptions => ({
   anchor: "bottom-left",
+  // One row up from the screen's bottom edge: the footer's row, not the prompt's.
+  offsetY: -1,
   get width() {
     return width();
   },
@@ -64,10 +68,7 @@ export const dropdownOptions = (
     return popoverLeft(tui.terminal.columns, width(), clicked.column);
   },
   get maxHeight() {
-    return Math.max(LEAST_ROWS + 2, tui.terminal.rows - ABOVE - below());
-  },
-  get margin() {
-    return { bottom: below() };
+    return Math.max(LEAST_ROWS + 2, tui.terminal.rows - ABOVE - 2);
   },
 });
 
@@ -235,8 +236,8 @@ export class MenuDropdown implements Component {
 
   render(width: number): readonly string[] {
     const w = Math.max(1, width);
-    // The room above the prompt's rule, less the dropdown's two edges: what its rows may take.
-    const room = Math.max(LEAST_ROWS, this.tui.terminal.rows - ABOVE - this.deps.below() - 2);
+    // The room above the footer's row, less the dropdown's two edges: what its rows may take.
+    const room = Math.max(LEAST_ROWS, this.tui.terminal.rows - ABOVE - 2);
     this.count = Math.max(1, Math.min(this.rows.length || 1, room));
     // Keep the row the keyboard is on in the window, and the window on the list.
     const at = this.rows.findIndex((row) => row.hit === this.focus);

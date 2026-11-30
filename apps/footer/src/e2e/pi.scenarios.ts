@@ -78,10 +78,57 @@ const stockEditorAndRow: Region = (grid) => {
 const surface = region.any(region.standing, region.sidebar, promptAndRow);
 
 /**
- * The popover a click on the checkout opens: a closed box standing above the prompt's rule, so a
- * snapshot keeps its two edges and nothing else of the screen.
+ * The popover a click on the checkout opens: the rows from its top edge down to the screen's last
+ * one, so a snapshot keeps the menu and the footer row it stands on in one picture.
  */
-const popover = region.box(/Open folder|Git/);
+const overTheFooter = region.rows(/╭─ Open folder|╭─ Git/);
+
+/**
+ * Throws unless the open dropdown stands where the frame's did: its last row on the row right above
+ * the footer's, and — when `control` is given — its left edge over the control that was clicked,
+ * four cells right of it unless an edge of the screen clamps it. A cropped picture of the menu alone
+ * cannot say this; the whole screen can, which is why this reads the screen, not a snapshot.
+ *
+ * `control` is left out where the click's column and the control's can no longer agree: a resize
+ * keeps the column the click happened at, so at a narrower width the box holds that column and the
+ * path may have moved under it.
+ */
+const aboveTheFooter = (control?: string): Step => ({
+  run: async (s: Session) => {
+    const grid = await s.term.grid();
+    const lines = gridLines(grid);
+    const footer = lines.reduce((last, line, y) => (line.trim() ? y : last), -1);
+    if (footer < 0) throw new Error("the screen is empty");
+    const top = lines.findIndex((line) => /╭─ Open folder|╭─ Git/.test(line));
+    if (top < 0) throw new Error("no dropdown is on screen");
+    const head = lines[top] ?? "";
+    const left = head.indexOf("╭");
+    const right = head.lastIndexOf("╮");
+    let bottom = -1;
+    for (let y = top + 1; y < lines.length; y++)
+      if (grid[y]?.[left]?.char === "╰") {
+        bottom = y;
+        break;
+      }
+    if (bottom < 0) throw new Error("the dropdown has no bottom edge under its top one");
+    if (bottom + 1 !== footer)
+      throw new Error(
+        `the dropdown's bottom edge is on row ${bottom} and the footer on row ${footer}: ${footer - bottom - 1} row(s) between them, and the footer is not above the menu`,
+      );
+    if (control === undefined) return;
+    const at = (lines[footer] ?? "").indexOf(control);
+    if (at < 0) throw new Error(`the footer row does not show ${control}: ${lines[footer]}`);
+    if (at < left || at > right)
+      throw new Error(`the control at column ${at} is outside the dropdown's ${left}..${right}`);
+    // Four cells right of the click, as the frame had it, unless the box is against a screen edge.
+    const off = at - left;
+    const atEdge = left <= 1 || right >= (grid[0]?.length ?? 0) - 2;
+    if (off > 4 && !atEdge)
+      throw new Error(
+        `the dropdown starts ${off} cells left of the control at column ${at}, and no screen edge explains it`,
+      );
+  },
+});
 
 /** pi's model picker, which is full width and has no frame of its own: its rows and its detail. */
 const picker: Region = (grid) => {
@@ -432,16 +479,21 @@ export default scenarios({
         "a click on the checkout invokes /open as a popover standing under the click, over the draft, and one plugin owning each action",
       setup: withRemote,
       start: companions,
-      region: popover,
-      // A popover follows a resize, but the click that anchored it was made at one size: the size
+      region: overTheFooter,
+      // A dropdown follows a resize, but the click that anchored it was made at one size: the size
       // the steps run at is the size the picture is taken at.
       sizes: [[160, 45]],
       steps: [
         ...name,
+        // The branch is the last part of the row to arrive, and it moves the path left: click the
+        // checkout only once the row is the one that stays.
+        { wait: BRANCH },
         { type: DRAFT },
         { click: "cwd" },
         { wait: "Open folder" },
         { sleep: 700 },
+        // Its bottom edge is the row above the footer's, its left edge over the control clicked.
+        aboveTheFooter("cwd"),
         logged("invoked.log", () => "open=1 git=1 notes=1"),
       ],
     },
@@ -451,9 +503,63 @@ export default scenarios({
       setup: withRemote,
       start: companions,
       size: [70, 24],
-      region: popover,
+      region: overTheFooter,
       sizes: [[70, 24]],
-      steps: [...name, { type: DRAFT }, { click: "cwd" }, { wait: "Open folder" }, { sleep: 700 }],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { type: DRAFT },
+        { click: "cwd" },
+        { wait: "Open folder" },
+        { sleep: 700 },
+        aboveTheFooter("cwd"),
+      ],
+    },
+    "invoked-open-resized": {
+      about:
+        "the dropdown stays on the row above the footer through a resize, narrow and back: it is placed again as the screen is, not where it opened, and the column it was clicked at is kept",
+      setup: withRemote,
+      start: companions,
+      region: overTheFooter,
+      sizes: [[160, 45]],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { type: DRAFT },
+        { click: "cwd" },
+        { wait: "Open folder" },
+        { sleep: 700 },
+        aboveTheFooter("cwd"),
+        { resize: [70, 24] },
+        { sleep: 500 },
+        aboveTheFooter(),
+        { resize: [160, 45] },
+        { sleep: 500 },
+        aboveTheFooter("cwd"),
+      ],
+    },
+    "invoked-open-multiline": {
+      about:
+        "a two-line draft under the dropdown: the menu stands on the footer row, over the editor's lower rows, and both lines of the draft stay in sight above it",
+      setup: withRemote,
+      start: companions,
+      region: overTheFooter,
+      sizes: [[160, 45]],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { type: DRAFT },
+        { press: "Ctrl+j" },
+        { type: "and the retry policy" },
+        { wait: "and the retry policy" },
+        { click: "cwd" },
+        { wait: "Open folder" },
+        { sleep: 700 },
+        aboveTheFooter("cwd"),
+        // The menu overlays the editor's lower rows; the draft is left of it and whole.
+        { wait: DRAFT },
+        { wait: "and the retry policy" },
+      ],
     },
     "invoked-open-closed": {
       about: "Escape closes the popover and the draft it opened over is whole, ready for more",
@@ -498,7 +604,7 @@ export default scenarios({
       about:
         "the pointer on a row lights its label and leaves the keyboard where it was: the pointer's row is not the row Enter would press",
       from: "invoked-open",
-      region: popover,
+      region: overTheFooter,
       sizes: [[160, 45]],
       steps: [litByHover(/Copy path/, "Copy path"), { sleep: 200 }],
     },
@@ -510,9 +616,17 @@ export default scenarios({
         crowd(ctx);
       },
       start: companions,
-      region: popover,
+      region: region.box(/Open folder/),
       extreme: true,
-      steps: [...name, { type: DRAFT }, { click: "cwd" }, { wait: "Copy path" }, { sleep: 700 }],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { type: DRAFT },
+        { click: "cwd" },
+        { wait: "Copy path" },
+        { sleep: 700 },
+        aboveTheFooter("cwd"),
+      ],
     },
     "invoked-crowd-scrolled": {
       about:
@@ -523,10 +637,11 @@ export default scenarios({
       },
       start: companions,
       size: [70, 20],
-      region: popover,
+      region: region.box(/Open folder/),
       sizes: [[70, 20]],
       steps: [
         ...name,
+        { wait: BRANCH },
         { type: DRAFT },
         { click: "cwd" },
         { wait: "Neovim in the terminal" },
