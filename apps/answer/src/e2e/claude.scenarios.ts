@@ -174,7 +174,10 @@ export default scenarios({
         { type: "We should discuss this first." },
         { press: "Enter" },
         { wait: "Reply received." },
+        // Let the toast disappear before /answer scrolls the card back into view.
+        { wait: "1 answer set aside", gone: true },
         ...answer,
+        { wait: /▎.*❯\s+Q1/ },
         { wait: "B ● Postgres" },
         { wait: "Rotate its credentials first." },
       ],
