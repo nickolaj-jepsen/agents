@@ -908,6 +908,9 @@ importers:
       '@nickolaj-jepsen/bg':
         specifier: workspace:*
         version: link:../bg
+      '@nickolaj-jepsen/chrome':
+        specifier: workspace:*
+        version: link:../chrome
       '@nickolaj-jepsen/claude-compat':
         specifier: workspace:*
         version: link:../claude-compat
@@ -920,6 +923,9 @@ importers:
       '@nickolaj-jepsen/exa':
         specifier: workspace:*
         version: link:../exa
+      '@nickolaj-jepsen/footer':
+        specifier: workspace:*
+        version: link:../footer
       '@nickolaj-jepsen/image-preview':
         specifier: workspace:*
         version: link:../image-preview

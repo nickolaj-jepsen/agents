@@ -1,9 +1,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Region } from "@agents/drive/lib/screen.ts";
-import { rowText } from "@agents/drive/lib/screen.ts";
-import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
-import { checkout, dirty, longBranch } from "./claude-fixture.ts";
+import { scenarios } from "@agents/drive/lib/scenario.ts";
+import { checkout, clickRow, dirty, longBranch } from "./claude-fixture.ts";
 import { machine } from "./fixture.ts";
 
 /**
@@ -22,27 +21,6 @@ const whole: Region = (grid) => ({ x: 0, y: 0, w: grid[0]?.length ?? 0, h: grid.
 
 /** The model's word in the row; the same at every width, since it is the last thing to give way. */
 const MODEL = "claude-sonnet-5-5";
-
-/**
- * Clicks the lowest row of the screen that holds `needle`, which is the footer's row even when the
- * header shows the same path: a cell is read from the row's own cells, so a wide character counts
- * for the two it takes.
- */
-const clickRow = (needle: string): Step => ({
-  run: async (session) => {
-    const grid = await session.term.grid();
-    for (let y = grid.length - 1; y >= 0; y--) {
-      const row = rowText(grid[y] ?? []);
-      const at = row.text.indexOf(needle);
-      if (at < 0) continue;
-      const x = row.at[at + Math.floor(needle.length / 2)] ?? 0;
-      await session.term.click(x, y);
-      await session.settle(300, 4000);
-      return;
-    }
-    throw new Error(`no row holds "${needle}"`);
-  },
-});
 
 /** One canned reply, so the readings a turn produces are real ones the host computed. */
 const turn = { turns: [{ text: "ok" }] };
