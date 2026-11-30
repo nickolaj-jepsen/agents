@@ -208,8 +208,18 @@ export default scenarios({
       steps: [
         ...open,
         { wait: "Claim number" },
-        ...Array.from({ length: 12 }, () => [{ press: "Down" }, { sleep: 80 }]).flat(),
-        { sleep: 300 },
+        // Each move changes the focused row asynchronously. Stop on the fixture's target,
+        // rather than relying on how many of a burst of keypresses the host consumed.
+        {
+          run: async (s) => {
+            const target = /❯ ○ Claim number 12 about docs\/hosts\.md/;
+            for (let i = 0; i < 28 && !target.test(await s.text()); i++) {
+              await s.press(["Down"]);
+              await s.settle();
+            }
+            await s.wait(target);
+          },
+        },
       ],
     },
     markClick: {
