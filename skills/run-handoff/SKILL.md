@@ -26,7 +26,7 @@ Before the first spawn, read the reference for your harness: [Claude Code](refer
 2. **Read `HANDOFF.md` in full.** Read `notes/` files only when an item needs them.
 3. **Resume** if `PROGRESS.md` exists. Check it against git: the integration branch, the item branches and worktrees, their commits. Where they disagree, git wins and the ledger is corrected. Keep uncommitted work. An item whose row says `done` stays done. An item in flight whose worker doesn't answer continues from its branch with a fresh one and a new alarm. A check result holds only for the tree it ran on. Continue from "Now".
 4. **First run.**
-   - Running a handoff is the user asking for worktrees: create the integration worktree, branch `<slug>`, off the base in Context, with the user's worktree tooling. All building happens in worktrees of this run.
+   - Running a handoff is the user asking for worktrees: create the integration worktree, branch `<slug>`, off the base in Context, with the user's worktree tooling. A plan across repositories gets one integration branch per repository. All building happens in worktrees of this run.
    - Create `PROGRESS.md` from the template, with the plan's Open questions under "For the owner".
    - Apply Context's setup, then run its checks once. Record their durations and anything that differs from the plan's baseline.
 
@@ -35,9 +35,9 @@ Before the first spawn, read the reference for your harness: [Claude Code](refer
 An item is **integrated** when its commits are on the integration branch and its check passed there. The **frontier** is every unstarted item whose blockers are all integrated.
 
 1. **Dispatch the frontier,** up to Context's concurrency (default 3). The plan's graph already authorises running items side by side. Each item gets a fresh worker with the brief below, on the model its marks call for, on its own branch `<slug>-<id>` off the integration tip.
-   - An item in flight alone builds in the integration worktree, where the installs and build caches already are. Items in flight together each get their own worktree, prepared as Context says.
+   - An item in flight alone in its repository builds in the integration worktree, where the installs and build caches already are. Items in flight together each get their own worktree, prepared as Context says.
    - Build an item yourself, on its branch like any other, only when the change is smaller than its brief.
-   - Set the item's deadline alarm (see your harness reference) at Context's deadline.
+   - Set one deadline alarm for the items dispatched together (see your harness reference), at Context's deadline.
 2. **Wait.** Record each dispatch in the ledger, then end your turn on one line of status: what is in flight, since when, and what comes next. A report or an alarm starts the next turn.
 3. **Check each report yourself,** on the item's branch rebased onto the integration tip: the item's check, then the repo's standard checks. A worker's "it passes" is a claim. When the tip moved after the worker's rebase, rebase again yourself if it is trivial, and send it back if it conflicts.
    - Run them in the background with output to a file, and grep the file for failures.
@@ -77,13 +77,13 @@ The run ends when "Done when" passes, or when every remaining item is parked or 
 - By default: the tracer, each `review` item before its dependents start, and the whole branch against its base at the end. Add a security review after any item that touches a boundary in the plan's Risks, and at the end.
 - A reviewer is a fresh, read-only subagent. Give it the exact diff range, the plan's path and the item IDs the diff covers, and for a review before the end, which items are still unbuilt. It gets the diff, never the workers' reports.
 - Ask it for defects, checks that pass without proving the outcome, scope drift, uncovered Risks, and owner decisions with no reachable path yet. The security reviewer gets only the boundaries and the diff, and is asked for a path by which untrusted input crosses one.
-- One round each. You confirm a finding by reading the code it names. One fresh worker fixes the confirmed defects in one pass, and a closure check ends the review: a fresh reviewer reads only the fix diff against those findings. Notes that block nothing go in the final report for the owner to pick from. Fresh reviewers on a small diff keep finding new edge cases, so a second full review is only for fixes that changed the design.
+- One round each. You confirm a finding by reading the code it names. One fresh worker fixes the confirmed defects in one pass, and a closure check ends the review: a fresh cheap reviewer reads only the fix diff against those findings. Notes that block nothing go in the final report for the owner to pick from. Fresh reviewers on a small diff keep finding new edge cases, so a second full review is only for fixes that changed the design.
 - A capped or missing report is not approval.
 - Above about 3,000 changed lines, cheap readers can cover areas separately for the final review. One strong reviewer still reads the whole diff and owns what crosses areas.
 
 ## PROGRESS.md
 
-Rewrite it; don't append. Keep it under about 150 lines: detail lives in commits and log files, and the ledger links to them. Update it before ending a turn and whenever a result changes the next action.
+Rewrite it; don't append. Keep it under about 150 lines: detail lives in commits and log files, and the ledger links to them. Update it before ending a turn and whenever a result changes the next action. Take every time you write from `date`: your own sense of elapsed time is wrong.
 
 ```markdown
 # Progress: <slug>

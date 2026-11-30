@@ -104,7 +104,7 @@ In: … Out: …
 
 ## Context
 
-<Repo, base branch and the commit this was written against. What a fresh worktree needs before its tests run. Build, test and run commands with their working directory and measured duration, or "unverified". Known-red baseline. Terms.>
+<Repo, base branch and the commit this was written against; a plan across repositories gives each its own paragraph, and each item a `Repo:` line. What a fresh worktree needs before its tests run. Build, test and run commands with their working directory and measured duration, or "unverified". Known-red baseline. Terms.>
 Concurrency: <workers at once (default 3) and what limits it: suites, ports, devices, disk per worktree.>
 Deadline: <minutes a worker gets for one item (default 60), and any item known to need longer.>
 Skills: <skills the builder and its workers load, and when.>
