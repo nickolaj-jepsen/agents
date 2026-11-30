@@ -1,11 +1,12 @@
 ---
 /**
  * The install command in a page's header, in full: installing is what the page is for. With more
- * than one way (a harness each, or the skills CLI) a switch picks which is shown, starting on the
- * harness the visitor chose on the home page (site.ts); without script every way is listed.
+ * than one way (a harness each, or the skills CLI) a switch picks which is shown. The switch is
+ * radio buttons and the choosing is CSS, so it needs no script; site.ts only starts it on the
+ * harness the visitor chose before.
  */
 import Command from './Command.astro';
-import Glyph from './Glyph.astro';
+import Pick from './Pick.astro';
 
 interface Way {
   /** The harness this is for, so the visitor's own is the one first shown. */
@@ -19,6 +20,7 @@ interface Way {
 interface Props {
   /** What it installs, for the buttons' names. */
   what: string;
+  /** The ways, three at most: the rules below name each by its place. */
   ways: Way[];
   /** Other ways, behind a disclosure. */
   more?: Way[];
@@ -27,21 +29,14 @@ const { what, ways, more = [] } = Astro.props;
 const several = ways.length > 1;
 ---
 
-<div class="getit" data-getit>
+<div class="getit">
   {
     several && (
-      <div class="seg box" role="group" aria-label={`Install ${what} with`} data-js hidden>
-        {ways.map((w, i) => (
-          <button type="button" data-way={i} data-h={w.h} aria-pressed={i === 0 ? 'true' : 'false'}>
-            {w.h && (
-              <span class={`k ${w.h}`}>
-                <Glyph h={w.h} />
-              </span>
-            )}
-            {w.label}
-          </button>
-        ))}
-      </div>
+      <Pick
+        name="way"
+        label={`Install ${what} with`}
+        options={ways.map((w, i) => ({ value: String(i), label: w.label ?? `Way ${i + 1}`, h: w.h }))}
+      />
     )
   }
   {
@@ -75,13 +70,22 @@ const several = ways.length > 1;
     font-size: var(--fs-ui);
     line-height: calc(3 * var(--u));
   }
-  .getit > * + * {
+  /* The switch is Pick's element, not one written here, so the gap after it has to say so. */
+  .getit > * + *,
+  .getit > :global(.pick) + * {
     margin-top: calc(1.5 * var(--u));
   }
   .getit :global(.cmd pre) {
     color: var(--text);
   }
-  .getit.js .getit-way .cmd-label {
+  /* The switch's chosen radio shows its way and hides the others, and the switch names the way, so
+     the label over the command goes. A browser without :has() lists every way under its label. */
+  .getit:has(input[name="way"][value="0"]:checked) .getit-way:not([data-way="0"]),
+  .getit:has(input[name="way"][value="1"]:checked) .getit-way:not([data-way="1"]),
+  .getit:has(input[name="way"][value="2"]:checked) .getit-way:not([data-way="2"]) {
+    display: none;
+  }
+  .getit:has(input[name="way"]:checked) .getit-way .cmd-label {
     display: none;
   }
   .getit .inst-note {

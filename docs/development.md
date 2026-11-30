@@ -285,6 +285,12 @@ pnpm turbo run readme                        # regenerate the GitHub README afte
 
 Edit plugin READMEs, skill files and `docs/*.md`, not the generated pages. Developer pages take their title from the first `#` heading and their URL from the filename. `docs/_intro.md` feeds the site and the GitHub README; `docs/_install.md` feeds only the README. If the images are missing, see [recording site media](../lib/tools/drive/README.md#site-media): the site builds without them.
 
+The site's styles follow three rules:
+
+- **Tokens** are in `apps/site/src/styles/tokens.css`, in three layers: the palette, the roles a colour has (`--text`, `--rule`, `--focus`), and the scales (the rhythm unit `--u` and the type steps `--fs-*`). A rule names a role or a step, never a raw colour or a raw `font-size`; a space is a multiple of `--u`.
+- **A component's styles are in the component**, in its `<style>` block, which Astro scopes to the elements written in that file. What stays in `src/styles/` is what no one component owns: the base and type rules, the patterns several pages write (facts, rows, section heads, tags), anything client script creates, and Markdown output, which a scoped rule does not reach. A scoped rule that has to reach into a child component or into `set:html` content wraps that part in `:global()`.
+- **A control that can work without script does.** A switch is radio buttons (`Pick.astro`) and a fold is a checkbox; the CSS reads them with `:has()`. Script is for what CSS cannot do: the clipboard, the filter, the contents' marker, a demo that plays only on screen, and remembering your harness between pages.
+
 A plugin's and a skill's page ends in its `CHANGELOG.md`: what is under `[Unreleased]`, the two newest releases, and the older ones folded away. A unit released once has no section, only its date beside the version.
 
 The home page shows a plugin as a tile when it has a picture and as a row when it has none. A tile shows a crop of the capture, written by hand in `apps/site/src/lib/posters.ts` in the capture's own pixels; the build warns about a picture without one, and a rerecorded demo wants its crop looked at again.

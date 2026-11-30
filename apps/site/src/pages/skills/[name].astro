@@ -63,6 +63,9 @@ const rendered = await renderMarkdown(s.body.replace(new RegExp(`^# ${s.name}\\s
 const toc = headings(rendered);
 const body = linkReferences(rendered, toc);
 const lines = s.lines;
+// Whether the file is long enough to fold to its first screen: decided here, by how much there is
+// to read, where a script used to measure it on the page.
+const folds = rendered.replace(/<[^>]*>/g, '').length > 1800;
 const when = await renderInline(whenToUse(s.description), file);
 const needs = await Promise.all(requirements(s.body).map((r) => renderInline(r, file)));
 const usage = `/${s.name}${s.argumentHint ? ` ${s.argumentHint}` : ''}`;
@@ -159,7 +162,7 @@ const related = [
       <section class="agent-reads" aria-labelledby="reads-h">
         <h2 id="reads-h">The skill, as the agent reads it</h2>
         <p class="sub">The description decides when the agent uses the skill. The rest is what it then follows.</p>
-        <div class="file">
+        <div class:list={['file', { folds }]}>
           <div class="file-head">
             <code>{file}</code>
             <a class="out" href={github(file, false)}>source</a>
@@ -171,16 +174,15 @@ const related = [
           <div class="file-clip" id="skill-body">
             <div class="prose file-body" set:html={body} />
           </div>
-          <button type="button" class="file-toggle" hidden aria-expanded="false" aria-controls="skill-body" data-lines={lines}>
-            Read all of SKILL.md ({lines} lines)
-          </button>
-          <script is:inline>
-            (() => {
-              const f = document.currentScript.parentElement;
-              f.classList.add('js', 'collapsed');
-              f.querySelector('.file-toggle').hidden = false;
-            })();
-          </script>
+          {
+            folds && (
+              <label class="file-toggle">
+                <input type="checkbox" aria-controls="skill-body" />
+                <span class="more">Read all of SKILL.md ({lines} lines)</span>
+                <span class="less">Show less</span>
+              </label>
+            )
+          }
         </div>
       </section>
       {s.changelog && <Changelog changes={changes} file={s.changelog} />}
@@ -201,7 +203,7 @@ const related = [
 </Base>
 
 <script>
-  import '../../client/skill.ts';
+  import '../../client/toc.ts';
 </script>
 
 <style>
@@ -219,13 +221,14 @@ const related = [
     margin-top: var(--u);
   }
 
-  /* The SKILL.md shows its first screen, faded into the ground, until it is opened. */
-  .file.js.collapsed .file-clip {
+  /* A long SKILL.md shows its first screen, faded into the ground, until it is opened: by the
+     checkbox under it, or by a link to one of its headings, which :target opens it for. No script. */
+  .file.folds:not(:has(.file-toggle input:checked)):not(:has(.file-clip :target)) .file-clip {
     max-height: calc(60 * var(--u));
     overflow: hidden;
     position: relative;
   }
-  .file.js.collapsed .file-clip::after {
+  .file.folds:not(:has(.file-toggle input:checked)):not(:has(.file-clip :target)) .file-clip::after {
     content: "";
     position: absolute;
     inset: auto 0 0 0;
@@ -234,28 +237,48 @@ const related = [
     pointer-events: none;
   }
   .file-toggle {
+    position: relative;
     display: block;
-    width: 100%;
     padding: var(--u) calc(2 * var(--u));
     background: linear-gradient(var(--ui-hi), var(--ui-hi)) top / 100% 1px no-repeat;
-    border: 0;
     font-family: var(--mono);
     font-size: var(--fs-sm);
     line-height: calc(3 * var(--u));
-    text-align: left;
-    color: var(--text-2);
+    color: var(--white);
+  }
+  /* The checkbox is not drawn; it covers the row, so the row is what is pressed. */
+  .file-toggle input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
     cursor: pointer;
   }
-  .file-toggle:hover {
-    color: var(--white);
+  .file-toggle:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
   .file-toggle::before {
     content: "▾ ";
   }
-  .file-toggle[aria-expanded="true"]::before {
+  .file-toggle .less,
+  .file-toggle:has(:checked) .more {
+    display: none;
+  }
+  .file-toggle:has(:checked) {
+    color: var(--text-2);
+  }
+  .file-toggle:has(:checked):hover {
+    color: var(--white);
+  }
+  .file-toggle:has(:checked)::before {
     content: "▴ ";
   }
-  .file.js.collapsed .file-toggle {
-    color: var(--white);
+  .file-toggle:has(:checked) .less {
+    display: inline;
+  }
+  /* Opened by a link, the file has no fold to offer until the address lets go of the heading. */
+  .file.folds:has(.file-clip :target):not(:has(.file-toggle input:checked)) .file-toggle {
+    display: none;
   }
 </style>

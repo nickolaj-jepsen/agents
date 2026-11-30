@@ -1,11 +1,12 @@
 ---
 import Base from '../layouts/Base.astro';
-import HarnessSwitch from '../components/HarnessSwitch.astro';
+import Pick from '../components/Pick.astro';
 import Install from '../components/Install.astro';
 import Marks from '../components/Marks.astro';
 import Wip from '../components/Wip.astro';
 import {
   CLAUDE_NOTE,
+  HARNESS,
   content,
   harnesses,
   pluginHref,
@@ -44,10 +45,18 @@ if (cropless.length > 0)
       <h2 id="plugins-h">Plugins</h2>
       <span class="count" data-count>{c.plugins.length}</span>
       <div class="aside">
-        <HarnessSwitch both />
+        <Pick
+          name="harness"
+          label="Show the plugins for"
+          options={[
+            { value: 'both', label: 'Both', h: 'both' },
+            { value: 'claude', label: HARNESS.claude, h: 'claude' },
+            { value: 'pi', label: HARNESS.pi, h: 'pi' },
+          ]}
+        />
       </div>
     </div>
-    <div class="plugins" data-plugins>
+    <div class="plugins">
       <ul class="tiles">
         {
           pictured.map((p, i) => (
@@ -265,17 +274,30 @@ if (cropless.length > 0)
     row-gap: 0;
     align-items: start;
   }
-  .tile[hidden] {
+  /* The harness switch (Pick.astro) is radio buttons, and everything it changes reads the chosen
+     one from here. A plugin that does not run in the chosen harness goes: */
+  #plugins:has(input[name="harness"][value="claude"]:checked) [data-harnesses]:not([data-harnesses~="claude"]),
+  #plugins:has(input[name="harness"][value="pi"]:checked) [data-harnesses]:not([data-harnesses~="pi"]) {
     display: none;
   }
-  /* With one harness chosen, an install panel lists only its command, unlabelled. */
-  .plugins[data-h="claude"] :global(.inst-cmd[data-h="pi"]),
-  .plugins[data-h="pi"] :global(.inst-cmd[data-h="claude"]) {
+  /* an install panel lists only the chosen harness's command, unlabelled: */
+  #plugins:has(input[name="harness"][value="claude"]:checked) :global(.inst-cmd[data-h="pi"]),
+  #plugins:has(input[name="harness"][value="pi"]:checked) :global(.inst-cmd[data-h="claude"]) {
     display: none;
   }
-  .plugins[data-h="claude"] :global(.cmd-label),
-  .plugins[data-h="pi"] :global(.cmd-label) {
+  #plugins:has(input[name="harness"]:not([value="both"]):checked) :global(.cmd-label) {
     display: none;
+  }
+  /* and a tile with a picture from the chosen harness shows that one, where it showed its first. */
+  #plugins:has(input[name="harness"][value="claude"]:checked)
+    .tile-pic:has(.crop[data-h="claude"])
+    .crop:not([data-h="claude"]),
+  #plugins:has(input[name="harness"][value="pi"]:checked) .tile-pic:has(.crop[data-h="pi"]) .crop:not([data-h="pi"]) {
+    display: none;
+  }
+  #plugins:has(input[name="harness"][value="claude"]:checked) .tile-pic .crop[data-h="claude"],
+  #plugins:has(input[name="harness"][value="pi"]:checked) .tile-pic .crop[data-h="pi"] {
+    display: block;
   }
   .tile-head {
     display: grid;
@@ -346,14 +368,9 @@ if (cropless.length > 0)
     aspect-ratio: calc(var(--w) / var(--h));
     overflow: hidden;
   }
-  .tile-pic .crop[hidden] {
-    display: none;
-  }
+  /* A plugin with a picture per harness shows its first, until the switch chooses one. */
   .tile-pic .crop ~ .crop {
     display: none;
-  }
-  .plugins.js .tile-pic .crop ~ .crop:not([hidden]) {
-    display: block;
   }
   /* A capture nobody wrote a crop for: its top left, at the plate's width, as much as the plate holds. */
   .tile-pic .crop.whole {
@@ -464,9 +481,6 @@ if (cropless.length > 0)
   .prows {
     margin-top: calc(5 * var(--u));
     background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
-  }
-  .prows > li[hidden] {
-    display: none;
   }
   .prows :global(.marks) {
     font-size: var(--fs-ui);

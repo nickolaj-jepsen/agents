@@ -1,48 +1,23 @@
 /**
- * The home page's switch: Both, or one harness, narrowing the plugins to those that run in it and
- * to that harness's picture and install command. And its filter, which narrows the skills and
- * bundles to the rows whose name or line has what is typed.
+ * The home page. Its harness switch is CSS (index.astro reads the chosen radio); what is left to
+ * script is the number beside "Plugins", which says how many the switch leaves. And the filter,
+ * which narrows the skills and bundles to the rows whose name or line has what is typed.
  */
-import { readHarness, writeHarness } from "./prefs.ts";
 
-const list = document.querySelector<HTMLElement>("[data-plugins]");
-const switches = [...document.querySelectorAll<HTMLButtonElement>("[data-set-h]")];
-
-if (list && switches.length) {
-  for (const b of switches) b.closest<HTMLElement>("[data-js]")!.hidden = false;
-  list.classList.add("js");
-  // The tiles, and the rows of the plugins that have no picture.
-  const plugins = [...list.querySelectorAll<HTMLElement>("[data-harnesses]")];
-  const count = document.querySelector("[data-count]");
-
-  const apply = (h: "claude" | "pi" | null): void => {
-    for (const b of switches)
-      b.setAttribute(
-        "aria-pressed",
-        String((b.dataset.setH === "both" ? null : b.dataset.setH) === h),
-      );
-    if (h) list.dataset.h = h;
-    else delete list.dataset.h;
-    let shown = 0;
-    for (const t of plugins) {
-      const has = !h || t.dataset.harnesses!.split(" ").includes(h);
-      t.hidden = !has;
-      if (has) shown++;
-      // The picture of the chosen harness; else the first, which is the plugin's own.
-      const pics = [...t.querySelectorAll<HTMLElement>(".tile-pic .crop")];
-      const mine = pics.find((p) => p.dataset.h === h) ?? pics[0];
-      for (const p of pics) p.hidden = p !== mine;
-    }
-    if (count) count.textContent = String(shown);
+const plugins = document.getElementById("plugins");
+const count = plugins?.querySelector<HTMLElement>("[data-count]");
+if (plugins && count) {
+  const all = [...plugins.querySelectorAll<HTMLElement>("[data-harnesses]")];
+  const tally = (): void => {
+    const h = plugins.querySelector<HTMLInputElement>('input[name="harness"]:checked')?.value;
+    const shown = all.filter(
+      (p) => !h || h === "both" || p.dataset.harnesses!.split(" ").includes(h),
+    );
+    count.textContent = String(shown.length);
   };
-
-  for (const b of switches)
-    b.addEventListener("click", () => {
-      const h = b.dataset.setH === "both" ? null : (b.dataset.setH as "claude" | "pi");
-      writeHarness(h);
-      apply(h);
-    });
-  apply(readHarness());
+  // site.ts restores the remembered harness and says so with a `change`, whichever runs first.
+  plugins.addEventListener("change", tally);
+  tally();
 }
 
 const input = document.querySelector<HTMLInputElement>("[data-filter]");

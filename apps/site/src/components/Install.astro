@@ -1,8 +1,8 @@
 ---
 /**
  * An install control: a small button that opens the commands for each harness, each with a copy
- * button, under it. A `<details>`, so it opens without script; site.ts closes it on Escape or a
- * click elsewhere.
+ * button, under it. A `<details>`, so it opens without script, and one of a `name` the others
+ * share, so opening one closes the rest; site.ts closes it on Escape or a click elsewhere.
  */
 import Command from './Command.astro';
 
@@ -28,7 +28,7 @@ const { what, commands, more = [], note, align = 'start' } = Astro.props;
 const labelled = commands.length > 1;
 ---
 
-<details class="inst" data-align={align}>
+<details class="inst" name="inst" data-align={align}>
   <summary aria-label={`Install ${what}`}>install</summary>
   <div class="inst-pop">
     {

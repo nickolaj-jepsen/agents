@@ -1,0 +1,96 @@
+---
+/**
+ * A switch that works without script: radio buttons drawn as the boxed row of choices. Whatever
+ * the choice changes reads it in CSS, with `:has(input[value="…"]:checked)` on an ancestor of both.
+ * A choice that names a harness (`h`) is remembered across the site by site.ts, which is all the
+ * script a switch has.
+ */
+import Glyph from './Glyph.astro';
+import type { Harness } from '../lib/content.ts';
+
+interface Option {
+  value: string;
+  label: string;
+  /** The harness this choice is, or `both` for the choice that is neither: what is remembered. */
+  h?: Harness | 'both';
+}
+interface Props {
+  /** The radio group's name: one per switch on a page. */
+  name: string;
+  /** What the switch chooses, for a screen reader. */
+  label: string;
+  /** The choices, the first one chosen to begin with. */
+  options: Option[];
+}
+const { name, label, options } = Astro.props;
+---
+
+<div class="pick" role="radiogroup" aria-label={label}>
+  {
+    options.map((o, i) => (
+      <label>
+        <input type="radio" name={name} value={o.value} data-h={o.h} checked={i === 0} />
+        {(o.h === 'claude' || o.h === 'pi') && (
+          <span class={`k ${o.h}`}>
+            <Glyph h={o.h} />
+          </span>
+        )}
+        {o.label}
+      </label>
+    ))
+  }
+</div>
+
+<style>
+  /* A hairline row of choices, the chosen one lit with the accent under it. */
+  .pick {
+    display: inline-flex;
+    border: 1px solid var(--ui-hi);
+  }
+  .pick label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: var(--fs-sm);
+    line-height: calc(4 * var(--u) - 2px);
+    padding: 0 calc(1.5 * var(--u));
+    color: var(--text-2);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .pick label + label {
+    box-shadow: inset 1px 0 0 var(--ui-alt);
+  }
+  .pick label:hover {
+    color: var(--text);
+  }
+  .pick label:has(:checked) {
+    color: var(--white);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .pick label + label:has(:checked) {
+    box-shadow:
+      inset 1px 0 0 var(--ui-alt),
+      inset 0 -2px 0 var(--accent);
+  }
+  .pick label:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  /* The radio itself is not drawn, and stays where the keyboard and a screen reader find it. */
+  .pick input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .pick .k {
+    display: inline-flex;
+    margin-right: 0.45em;
+  }
+  .pick :global(.gl) {
+    --gl: 1.25em;
+  }
+</style>

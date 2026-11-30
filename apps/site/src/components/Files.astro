@@ -2,8 +2,8 @@
 /**
  * A skill's files, for the rail: SKILL.md first, then the rest grouped under their folders. A file
  * with a page of its own links to it; another project's manual, a library or anything too large to
- * read as a page links to GitHub, marked as leaving. A `<details>`, so skill.ts can fold a long
- * list away where it stands over the file.
+ * read as a page links to GitHub, marked as leaving. Where the list stands over the file instead of
+ * beside it, a long one starts folded, and its head is a checkbox that opens it: no script.
  */
 import { github, skillFileHref, skillHref, type Skill } from '../lib/content.ts';
 
@@ -26,74 +26,79 @@ const link = (path: string) =>
   paged.has(path)
     ? { href: skillFileHref(s.name, path), out: false }
     : { href: github(`${s.path}/${path}`, false), out: true };
+/** More files than fit over a page without pushing it down a screen. */
+const long = s.files.length + 1 > 6;
 ---
 
-<details class="files" open>
-  <summary>
+<nav class:list={['files', { long }]} aria-label="Files of the skill">
+  <label class="files-head">
+    {long && <input type="checkbox" aria-label="Show the files" />}
     <span class="sc">Files</span>
     <span class="count">{s.files.length + 1}</span>
-  </summary>
-  <ul class="plain">
-    <li>
-      <a href={skillHref(s.name)} aria-current={current === 'SKILL.md' ? 'page' : undefined}>
-        <code>SKILL.md</code>
-      </a>
-    </li>
+  </label>
+  <div class="files-list">
+    <ul class="plain">
+      <li>
+        <a href={skillHref(s.name)} aria-current={current === 'SKILL.md' ? 'page' : undefined}>
+          <code>SKILL.md</code>
+        </a>
+      </li>
+      {
+        top.map((f) => (
+          <li>
+            <a href={link(f).href} class:list={{ out: link(f).out }} aria-current={current === f ? 'page' : undefined}>
+              <code>{f}</code>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
     {
-      top.map((f) => (
-        <li>
-          <a href={link(f).href} class:list={{ out: link(f).out }} aria-current={current === f ? 'page' : undefined}>
-            <code>{f}</code>
-          </a>
-        </li>
+      nested.map((g) => (
+        <>
+          <p class="folder">
+            <code>{g.folder}/</code>
+          </p>
+          <ul class="plain">
+            {g.files.map((f) => (
+              <li>
+                <a href={link(f).href} class:list={{ out: link(f).out }} aria-current={current === f ? 'page' : undefined}>
+                  <code>{base(f)}</code>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
       ))
     }
-  </ul>
-  {
-    nested.map((g) => (
-      <>
-        <p class="folder">
-          <code>{g.folder}/</code>
-        </p>
-        <ul class="plain">
-          {g.files.map((f) => (
-            <li>
-              <a href={link(f).href} class:list={{ out: link(f).out }} aria-current={current === f ? 'page' : undefined}>
-                <code>{base(f)}</code>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </>
-    ))
-  }
-</details>
+  </div>
+</nav>
 
 <style>
   /* The rail: the skill's files, the file on this page marked, then the page's contents (site.css). */
-  .files > summary {
+  .files-head {
+    position: relative;
     display: flex;
     align-items: baseline;
     gap: var(--u);
-    list-style: none;
-    cursor: pointer;
     padding-bottom: var(--u);
   }
-  .files > summary::-webkit-details-marker {
-    display: none;
-  }
-  .files > summary .count {
+  .files-head .count {
     font-family: var(--mono);
     font-size: var(--fs-sm);
     color: var(--text-3);
   }
-  .files > summary::after {
-    content: "▾";
-    color: var(--text-3);
-    font-size: var(--fs-sm);
+  /* The checkbox is not drawn; it covers the head, so the head is what is pressed. */
+  .files-head input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
   }
-  .files[open] > summary::after {
-    content: "▴";
+  .files-head:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
   .files a {
     display: block;
@@ -123,15 +128,25 @@ const link = (path: string) =>
   .files .folder + ul {
     padding-left: calc(2 * var(--u));
   }
-  @media (min-width: 80rem) {
-    /* Beside the file the list is always open, and its head is a label, not a control. */
-    .files > summary {
-      cursor: default;
-      pointer-events: none;
+  /* Over the file, on a screen too narrow for the rail, a long list starts folded so the file is
+     not a screen of names away. Its head opens it. */
+  @media (max-width: 79.99rem) {
+    .files.long .files-head::after {
+      content: "▾";
+      color: var(--text-3);
+      font-size: var(--fs-sm);
     }
-    .files > summary::after,
-    .files[open] > summary::after {
-      content: none;
+    .files.long:has(.files-head input:checked) .files-head::after {
+      content: "▴";
+    }
+    .files.long:not(:has(.files-head input:checked)) .files-list {
+      display: none;
+    }
+  }
+  /* Beside the file the list is always open, and its head is a label, not a control. */
+  @media (min-width: 80rem) {
+    .files-head input {
+      display: none;
     }
   }
 </style>

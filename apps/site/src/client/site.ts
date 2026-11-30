@@ -61,33 +61,24 @@ for (const pre of document.querySelectorAll<HTMLPreElement>(
   );
 }
 
-// A header's install command with several ways shows one, picked on its switch; it starts on the
-// harness chosen on the home page when one of the ways is for it.
-for (const box of document.querySelectorAll<HTMLElement>("[data-getit]")) {
-  const buttons = [...box.querySelectorAll<HTMLButtonElement>("button[data-way]")];
-  if (buttons.length === 0) continue;
-  const ways = [...box.querySelectorAll<HTMLElement>(".getit-way")];
-  box.classList.add("js");
-  box.querySelector<HTMLElement>("[data-js]")!.hidden = false;
-  const show = (way: string | undefined): void => {
-    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.way === way));
-    for (const w of ways) w.hidden = w.dataset.way !== way;
-  };
-  for (const b of buttons)
-    b.addEventListener("click", () => {
-      show(b.dataset.way);
-      if (b.dataset.h) writeHarness(b.dataset.h);
-    });
-  const mine = readHarness();
-  show((buttons.find((b) => mine && b.dataset.h === mine) ?? buttons[0])!.dataset.way);
+// The switches are radio buttons that CSS reads (Pick.astro), so they work without this. What
+// script adds is memory: a harness chosen on one switch is the one every switch starts on, on
+// every page. A switch with no choice for it keeps its first.
+const mine = readHarness();
+for (const radio of document.querySelectorAll<HTMLInputElement>('input[type="radio"][data-h]')) {
+  radio.addEventListener("change", () => {
+    if (radio.checked) writeHarness(radio.dataset.h === "both" ? null : radio.dataset.h!);
+  });
+  if (mine && radio.dataset.h === mine && !radio.checked) {
+    radio.checked = true;
+    // Setting it fires nothing; whoever counts what the switch leaves hears this.
+    radio.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 }
 
-// An open install panel closes on Escape, a click outside it, or another one opening.
+// An open install panel closes on Escape or a click outside it. That only one is open at a time is
+// the `name` the panels share.
 const installs = [...document.querySelectorAll<HTMLDetailsElement>("details.inst")];
-for (const d of installs)
-  d.addEventListener("toggle", () => {
-    if (d.open) for (const o of installs) if (o !== d) o.open = false;
-  });
 document.addEventListener("click", (e) => {
   for (const d of installs) if (d.open && !d.contains(e.target as Node)) d.open = false;
 });

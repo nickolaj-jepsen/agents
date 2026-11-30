@@ -17,10 +17,6 @@
   color: var(--text-3);
 }
 
-.file {
-  overflow-anchor: none;
-}
-
 /* A "see X" in the file is a link to that heading. */
 .file-body a.xref {
   color: inherit;
