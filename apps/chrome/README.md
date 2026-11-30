@@ -6,51 +6,65 @@ requires:
 order: 1
 ---
 
-pi only. The session you started draws it; subagents don't, and neither does a headless run.
+Puts what you want to know about a pi session in the border over its prompt: what the session is
+called, how full the model's window is, and whether the last turn failed. The terminal's title says
+the same from another window. There is nothing to run, and it needs only pi.
 
-- **The top border** names the session (`/name`), carries pi's `↑3` hint when the draft is scrolled and pi's working spinner in front of the label, and says `failed` when the last turn ended on an error. It keeps pi's retry, compaction and branch-summary message in the label's place.
-- **The border's readings**, on the right: the share of the model's window the session has used and the window itself, and — while [`footer`](../footer/) is installed — what the session was priced at and how fast the model answered; then the two chips that condense the transcript (tools, then thinking). The context pill opens pi's session tree, which is where a full window gets navigated.
-- **The terminal title** is the label, the folder, how long the session has been going and, when it wants you, the state word.
+## Use
 
-The line under the editor is not this app's: [the footer](../footer/) draws it, with the model, the
-checkout and its branch. Install both and the readings sit on the border, where it has room for
-them, and the footer leaves them out — nothing is measured or drawn twice. Install this one alone
-and the frame keeps its border, its label and its title over pi's own footer, and the border reads
-the window's share itself.
+- **The top border** names the session (`/name`), carries pi's `↑3` hint when the draft is scrolled
+  and pi's working spinner in front of the label, and says `failed` when the last turn ended on an
+  error. It keeps pi's retry, compaction and branch-summary message in the label's place.
+- **The border's readings**, on the right, are the share of the model's window the session has used
+  and the window itself, then the two chips that condense the transcript (tools, then thinking).
+  The context pill opens pi's session tree, which is where a full window gets navigated.
+- **The terminal title** is the label, the folder, how long the session has been going and, when it
+  wants you, the state word.
 
 Nothing here is a new command. The session's own name, pi's session tree and the two condense
 toggles are reached through pi's own keybindings, so a click reads as one more press of the key that
 already means it.
 
-## Narrow terminals
+### With the footer plugin
 
-The border gives way before the label does: the meters go from the right, then the window, and the
-two chips stay to the end. At 70 columns a deep run folder still shows its label, its chips and the
-share of its window.
+The line under the editor is not this plugin's: [footer](../footer/) draws it, with the model, the
+checkout and its branch. Install both and the border also shows what the session was priced at and
+how fast the model answered, where it has room for them, and the footer leaves them out. Nothing is
+measured or drawn twice. Install this one alone and the frame keeps its border, its label and its
+title over pi's own footer, and the border reads the window's share itself.
 
-## What it needs
+### With spellfix
 
-Only pi. Beside [`footer`](../footer/) it is the frame a session is written in, and beside
-[`spellfix`](../spellfix/) its editor bridge underlines the draft's misspellings whichever of the
-two plugins loads first.
+Beside [spellfix](../spellfix/) the frame's editor underlines the draft's misspellings, whichever
+of the two plugins loads first.
 
-No Agent Hub, no daemon and no desktop service is involved. Herdr is not needed either: the frame
-draws in an ordinary terminal, and inside a Herdr terminal nothing about it changes.
+## Limits
+
+- pi only. The session you started draws it; subagents don't, and neither does a headless run.
+- **A reading the host cannot give is left out**: no context before pi measures one, no cost for a
+  model that is free, no speed until a reply took long enough to measure, and no `0` standing in for
+  any of them.
+- **A cost is an estimate.** What the border shows is pi's own estimate from the model's published
+  prices (`usage.cost`), not a statement about an account.
+- **In a narrow terminal the border gives way before the label does**: the meters go from the right,
+  then the window, and the two chips stay to the end. At 70 columns a deep run folder still shows
+  its label, its chips and the share of its window.
+- The footer's words and the host's configuration (`$PI_FOOTER_CONFIG`) belong to
+  [footer](../footer/).
+
+No daemon and no desktop service is involved. Herdr is not needed either: the frame draws in an
+ordinary terminal, and inside a Herdr terminal nothing about it changes.
+
+## How it works
+
+### When the title says the session waits
 
 `waiting` covers both a dialog a tool of the turn opens and a dialog another plugin opens for the
-agent while no tool runs: [`claude-peers`](../claude-peers/) announces an inbound approval it is
-holding for the person on `agents:claude-peers:approval-state`, and the frame listens for that
-channel rather than for a host feature beside it. A dialog the person opened themselves counts as
-neither.
+agent while no tool runs. [claude-peers](../claude-peers/) announces an inbound approval it is
+holding for you on `agents:claude-peers:approval-state`, and the frame listens for that channel
+rather than for a host feature beside it. A dialog you opened yourself counts as neither.
 
-## Missing is absent
-
-A reading the host cannot give is left out: no context before pi measures one, no cost for a model
-that is free, no speed until a reply took long enough to measure, and no `0` standing in for any of
-them. What the border shows as a cost is pi's own estimate from the model's published prices
-(`usage.cost`), not a statement about an account.
-
-## The editor's bridge
+### The editor's bridge
 
 Live underlining needs a hook on every drawn line and the draft when it changes, which pi's editor
 API does not offer. Publishing a frame publishes that pair on pi's event bus
@@ -70,12 +84,12 @@ The editor a decorator is handed is never one whose session has ended: a session
 so a decorator that survives a `/reload` falls back to pi's own editor text rather than reaching
 through a dead one.
 
-## The readings' bridge
+### The readings' bridge
 
-The border draws what the session has spent, and [`footer`](../footer/) is the plugin that measures
-it. This app asks for those readings on pi's event bus at each draw
-(`agents:footer:readings:request`), and the footer offers them
-(`agents:footer:readings:offer`). The shape is one call, and the way back:
+The border draws what the session has spent, and [footer](../footer/) is the plugin that measures
+it. This plugin asks for those readings on pi's event bus at each draw
+(`agents:footer:readings:request`), and the footer offers them (`agents:footer:readings:offer`). The
+shape is one call, and the way back:
 
 ```ts
 type Offer = {
@@ -91,16 +105,9 @@ type Offer = {
 
 The border answers with what actually reached the row it drew: it gives up the furthest meter
 first, the share after them, and at a width narrower than its own label minimum it draws no reading
-at all. A reading it did not draw is not claimed, so the footer's own row still draws it — the row
-is narrower, so in practice that is a dialog over the editor or a session the border could not
-measure, and a reading neither can fit is absent from both rather than shown twice.
+at all. A reading it did not draw is not claimed, so the footer's own row still draws it. The row is
+narrower, so in practice that is a dialog over the editor or a session the border could not measure,
+and a reading neither can fit is absent from both rather than shown twice.
 
 Load order alone decides nothing, since either plugin asks or offers again at session start. With no
 footer installed nobody answers, and the border takes the window's share from pi itself.
-
-## What it leaves out
-
-The footer's words and the host's configuration (`$PI_FOOTER_CONFIG`) belong to
-[`footer`](../footer/). The Agent Hub registry, its waiting counts and its `/agents` control are not
-part of this app, and nothing here needs them. Neither are the personal prompts, delegation
-profiles, usage collection or telemetry of the configuration this was extracted from.
