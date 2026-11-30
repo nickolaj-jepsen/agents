@@ -23,6 +23,13 @@
         inherit (nixpkgs) lib;
         pluginsDir = ./apps;
         skillsDir = ./skills;
+        # All skills in one store tree, so a link into a sibling skill (`../to-spec/…`) resolves: a path
+        # value per skill would be copied to a store path of its own. Only `skills/`, so the paths
+        # change when a skill does, not on every commit.
+        skillsTree = builtins.path {
+          path = skillsDir;
+          name = "agents-skills";
+        };
         dirs = dir: lib.filterAttrs (_: type: type == "directory") (builtins.readDir dir);
       in {
         lib = {
@@ -51,8 +58,9 @@
               })
             self.lib.plugins;
 
-          # One folder per skill, each with a SKILL.md.
-          skills = lib.mapAttrs (name: _: skillsDir + "/${name}") (dirs skillsDir);
+          # One folder per skill, each with a SKILL.md: a string, `<skillsTree>/<name>`, that sits
+          # beside its siblings.
+          skills = lib.mapAttrs (name: _: "${skillsTree}/${name}") (dirs skillsDir);
 
           # One plugin's Claude half, validated and tested against the claude-code that runs it.
           mkClaudePlugin = {
