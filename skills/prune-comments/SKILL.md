@@ -25,7 +25,7 @@ Up to three things, in any order:
 
 - a scope from the list below, `diff` when none is given;
 - `hard`, for the bar under "Hard";
-- anything else is the owner's instruction for this run (`since the last push`, `keep the five that matter most`, `and commit`). It overrides the defaults in this file.
+- anything else is the owner's instruction for this run (`since the last push`, `keep the five that matter most`, `amend`, `no commit`). It overrides the defaults in this file.
 
 ## Scope
 
@@ -234,4 +234,9 @@ Docstring carrying its weight, leave it:
    - Structure: where a parser drops comments (`nix-instantiate --parse`, the TypeScript compiler's AST, `python -m ast` for files whose docstrings you left alone), the parse is identical before and after. Elsewhere every changed line is a comment.
    - Directives: no parse sees a deleted one, so search the removed lines for suppressions, build tags and `@ts-`, `noqa`, `type:` shapes.
 5. Run the formatter and the applicable project checks.
-6. Report the scope covered, each rewrite with its before and after, the claims left unresolved, and which proof step 4 used. Skip the inventory of unchanged comments; a scope that needed no edits is a good result. Leave the edits uncommitted for review unless the instruction says to commit.
+6. Commit, where the edits stand apart from other work:
+   - In `diff` and `touched` they join the uncommitted change: leave them unstaged. The same holds for a file that carries uncommitted changes of its own.
+   - In `branch`, `repo` or a path, commit them as one commit by the repository's conventions, staging only the files this pass edited. Never push.
+   - `amend` folds each edit into the unpushed commit that introduced its line (`git commit --fixup`, then an autosquash rebase).
+7. Report the scope covered, each rewrite with its before and after, the claims left unresolved, which proof step 4 used, and the commits made or rewritten. Skip the inventory of unchanged comments; a scope that needed no edits is a good result.
+   - In `repo` scope, when one habit produced most of the cuts (plan references, caller lists, narrated lines), name it and offer the line for the agent instruction file that would stop it, in that file's style. Write it only on a yes.
