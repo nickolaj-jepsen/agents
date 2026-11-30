@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
 - **Breaking:** runs unattended from start to finish. `--auto` and the stop at every gate are gone: an item that needs the owner is parked with its question, and the run goes on with everything that isn't downstream of it.
 - **Breaking:** builds a `HANDOFF.md` in the new shape only (a tracer first, `Blocked by` edges, no `Owns` or gates).
 - **Breaking:** the watchdog script, the worker report files and `references/runtime.md` are gone. A worker commits each green step and reports `PARTIAL` when the work outgrows its item, and the lead sets one deadline alarm per item.
