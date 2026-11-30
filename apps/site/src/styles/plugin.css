@@ -122,39 +122,6 @@
   cursor: default;
 }
 
-/* The rail: facts, the harnesses and the install lines, stacked, and in view as the body scrolls. */
-.spread > .rail.rail {
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-}
-/* A fact is its label over its value, with one rule under the pair. */
-.spread > .rail > dt {
-  padding: calc(1.5 * var(--u)) 0 0;
-  background: none;
-}
-.spread > .rail > dd {
-  padding: calc(0.5 * var(--u)) 0 calc(1.5 * var(--u));
-}
-.rail .marks {
-  flex-direction: column;
-  gap: var(--u);
-}
-.rail .inst-cmd + .inst-cmd {
-  margin-top: var(--u);
-}
-.rail .cmd + .cmd {
-  margin-top: 0;
-}
-@media (min-width: 64rem) {
-  .spread > .rail.rail {
-    top: calc(var(--mast) + 2 * var(--u));
-    max-height: calc(100vh - var(--mast) - 4 * var(--u));
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--ui-hi) transparent;
-  }
-}
-
 /* The pager's way back. */
 .pager:has(.all) {
   display: grid;

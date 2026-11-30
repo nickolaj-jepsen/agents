@@ -246,6 +246,37 @@ describe("page fields", () => {
   it("has no changelog to link for a plugin without the file", () => {
     const content = loadContent(checkout(PLUGIN));
     expect(content.plugins[0]?.changelog).toBeUndefined();
+    expect(content.plugins[0]?.changes).toEqual([]);
+  });
+
+  // A page prints what changed, so the model carries the sections and no page parses a file.
+  it("carries a changelog's sections, newest first", () => {
+    const log = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "- Not out yet.",
+      "",
+      "## [1.2.3] - 2026-11-30",
+      "",
+      "- **Breaking:** it moved.",
+      "",
+    ].join("\n");
+    const content = loadContent(
+      checkout({
+        ...PLUGIN,
+        ...SKILL,
+        "apps/demo/CHANGELOG.md": log,
+        "skills/demo/CHANGELOG.md": log,
+      }),
+    );
+    const sections = [
+      { name: "Unreleased", body: "- Not out yet." },
+      { name: "1.2.3", date: "2026-11-30", body: "- **Breaking:** it moved." },
+    ];
+    expect(content.plugins[0]?.changes).toEqual(sections);
+    expect(content.skills[0]?.changes).toEqual(sections);
   });
 
   it("says how finished a plugin and a skill are from the version alone", () => {

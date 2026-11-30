@@ -130,6 +130,8 @@ depends on its `build`, because its specs run the bundle.
 
 Put the instructions in `skills/<name>/SKILL.md`, and start a `CHANGELOG.md` beside it. Set `metadata.version` (three numbers; see [releases](#release-a-plugin-or-skill) for what the number says), `metadata.summary`, `metadata.uses` when it reads or loads other skills (see [bundles](#bundle-skills)) and pick a `metadata.category` from [the content loader](../lib/tools/build/content.ts). The site uses `argument-hint` for invocation help and takes the "Needs" list from bullets under `## Requirements` if present.
 
+A skill's other files each get a page on the site, at `/skills/<name>/<path>/`, and a link from one of the skill's files to another stays there. The exceptions stay links to GitHub: a file under an `upstream/` or `vendor/` folder (another project's manual or library, carried for the agent and not ours to republish), a dotfile, a binary, and a file over 200 KB.
+
 An unreleased skill's folder sits under `unreleased/skills/<name>/`, which nothing reads: the site and the root README never list it, CI publishes nothing from it, and `npx skills add ./unreleased/skills/<name> --skill <name>` installs it from a checkout. Move the folder into `skills/` to release it.
 
 To validate frontmatter, copy `skills/` into a temporary plugin directory and run `claude plugin validate --strict --json <dir>`. Don't symlink the skills.
@@ -258,5 +260,9 @@ pnpm turbo run readme                        # regenerate the GitHub README afte
 `build` waits on every recording, which needs Claude and VS Code; `--only` runs the site's own `astro build` and nothing it depends on, so a machine with the default shell and no Claude can still render the whole site. The media it has no picture for are left out, never failed on.
 
 Edit plugin READMEs, skill files and `docs/*.md`, not the generated pages. Developer pages take their title from the first `#` heading and their URL from the filename. `docs/_intro.md` feeds the site and the GitHub README; `docs/_install.md` feeds only the README. If the images are missing, see [recording site media](../lib/tools/drive/README.md#site-media): the site builds without them.
+
+A plugin's and a skill's page ends in its `CHANGELOG.md`: what is under `[Unreleased]`, the two newest releases, and the older ones folded away. A unit released once has no section, only its date beside the version.
+
+The home page shows a plugin as a tile when it has a picture and as a row when it has none. A tile shows a crop of the capture, written by hand in `apps/site/src/lib/posters.ts` in the capture's own pixels; the build warns about a picture without one, and a rerecorded demo wants its crop looked at again.
 
 Astro reads the repo itself: the content loaders in `apps/site/src/loaders/` build collections from the plugin READMEs, skills, docs, marketplace, the kits and whatever media is under `apps/site/media/`, and `astro dev` reloads them when a source file changes. They warn about media that is missing and never fail on it. Pages read the collections and import only types from `lib/` (oxlint enforces it; only `src/content.config.ts` and `src/loaders/` import code from there). The committed generated files (`README.md`, `lib/kits/catalog/COMPONENTS.md` and the kit index in `AGENTS.md`) are written by `pnpm turbo run build`, which the freshness specs name. The Pages workflow deploys from `main`; set the repository's Pages source to **GitHub Actions**.

@@ -5,15 +5,52 @@
  * One loader per collection; each reads the model whole and keeps its part. Nothing here fails a
  * build for missing media: it is warned about, and the pages show what there is.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Loader } from "astro/loaders";
 import { type Content, loadContent, repoRoot } from "../../../../lib/tools/build/content.ts";
 import { put, readAndWatch } from "./sync.ts";
 
-export type Part = "plugins" | "skills" | "bundles" | "categories" | "docs" | "site";
+export type Part = "plugins" | "skills" | "bundles" | "categories" | "docs" | "site" | "files";
 
 type Entries = Map<string, Record<string, unknown>>;
+
+/** A file of a skill that has a page of its own on the site. */
+export type SkillFile = {
+  /** The skill it belongs to. */
+  skill: string;
+  /** Its path under the skill's folder. */
+  path: string;
+  text: string;
+};
+
+/** The largest file that gets a page: beyond it a page is no way to read one. */
+const PAGE_BYTES = 200_000;
+
+/**
+ * Whether a skill's file is the skill's own writing. Another project's manual or library carried in
+ * the folder (`upstream/`, `vendor/`) is for the agent to read there, not for this site to
+ * republish; a dotfile says nothing a reader came for.
+ */
+const own = (path: string): boolean =>
+  !path.split("/").some((part) => part === "upstream" || part === "vendor" || part.startsWith("."));
+
+/**
+ * The files that get a page: a skill's own text files of a readable size. The rest of a skill's
+ * files stay links to GitHub.
+ */
+function skillFiles(c: Content): Entries {
+  const entries: Entries = new Map();
+  for (const s of c.skills)
+    for (const path of s.files) {
+      if (!own(path)) continue;
+      const bytes = readFileSync(join(repoRoot, s.path, path));
+      if (bytes.length > PAGE_BYTES || bytes.includes(0)) continue;
+      const file: SkillFile = { skill: s.name, path, text: bytes.toString("utf8") };
+      entries.set(`${s.name}/${path}`, file);
+    }
+  return entries;
+}
 
 const parts: Record<Part, (c: Content) => Entries> = {
   plugins: (c) => new Map(c.plugins.map((p) => [p.name, { ...p }])),
@@ -29,6 +66,7 @@ const parts: Record<Part, (c: Content) => Entries> = {
     ),
   docs: (c) => new Map(c.docs.map((d) => [d.slug, { ...d }])),
   site: (c) => new Map([["site", { meta: c.meta, intro: c.intro, install: c.install }]]),
+  files: skillFiles,
 };
 
 /** The files of the sources the model reads, as paths under the checkout. */

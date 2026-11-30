@@ -1,7 +1,9 @@
 /**
- * A skill page: the SKILL.md folds to its first screen (whole without script), and the contents mark
- * the heading in view.
+ * A skill page: the SKILL.md folds to its first screen (whole without script), the file list folds
+ * away where it stands over the file instead of beside it, and the contents mark the heading in
+ * view (toc.ts).
  */
+import "./toc.ts";
 
 const file = document.querySelector<HTMLElement>(".file.js");
 const toggle = file?.querySelector<HTMLButtonElement>(".file-toggle");
@@ -47,42 +49,15 @@ if (file && toggle && clip && clip.scrollHeight <= clip.clientHeight + 12 * 8) {
   }
 }
 
-// The contents: the last heading above a line a third of the way down under the masthead.
-const links = new Map(
-  [...document.querySelectorAll<HTMLAnchorElement>(".toc a")].map(
-    (a) => [a.hash.slice(1), a] as const,
-  ),
-);
-const targets = [...links.keys()]
-  .map((id) => document.getElementById(id))
-  .filter((el): el is HTMLElement => el !== null);
-if (targets.length) {
-  let queued = false;
-  const update = (): void => {
-    queued = false;
-    const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
-    const line = top + (innerHeight - top) / 3;
-    let here: string | null = null;
-    for (const t of targets)
-      if (t.offsetParent !== null && t.getBoundingClientRect().top <= line) here = t.id;
-    for (const [id, a] of links)
-      if (id === here) a.setAttribute("aria-current", "location");
-      else a.removeAttribute("aria-current");
-    // Keep the marked entry inside the rail's own scroll.
-    const cur = links.get(here ?? "");
-    const nav = cur?.closest<HTMLElement>(".toc");
-    if (cur && nav && nav.scrollHeight > nav.clientHeight) {
-      const r = cur.getBoundingClientRect();
-      const n = nav.getBoundingClientRect();
-      if (r.top < n.top || r.bottom > n.bottom) nav.scrollTop += r.top - n.top - n.height / 3;
-    }
+// The file list is open beside the file. Over it, on a narrower screen, a long one starts folded,
+// so the file is not a screen of names away.
+const files = document.querySelector<HTMLDetailsElement>("details.files");
+const beside = matchMedia("(min-width: 80rem)");
+if (files) {
+  const long = files.querySelectorAll("li").length > 6;
+  const fit = (): void => {
+    files.open = beside.matches || !long;
   };
-  const queue = (): void => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(update);
-  };
-  addEventListener("scroll", queue, { passive: true });
-  addEventListener("resize", queue);
-  update();
+  beside.addEventListener("change", fit);
+  fit();
 }

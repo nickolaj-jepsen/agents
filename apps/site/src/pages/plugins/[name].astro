@@ -2,26 +2,28 @@
 import type { GetStaticPaths } from 'astro';
 import '../../styles/plugin.css';
 import Base from '../../layouts/Base.astro';
-import Command from '../../components/Command.astro';
+import Changelog from '../../components/Changelog.astro';
 import Gallery from '../../components/Gallery.astro';
-import Install from '../../components/Install.astro';
+import GetIt from '../../components/GetIt.astro';
 import Marks from '../../components/Marks.astro';
 import Notice from '../../components/Notice.astro';
-import Pre from '../../components/Pre.astro';
 import Pager from '../../components/Pager.astro';
+import Toc from '../../components/Toc.astro';
+import Version from '../../components/Version.astro';
 import Wip from '../../components/Wip.astro';
+import { changesOf, hasSection } from '../../lib/changes.ts';
 import {
   bodyAfterTagline,
-  CLAUDE_NOTE,
   content,
   github,
   harnesses,
   href,
   pluginHref,
-  pluginInstall,
+  pluginWays,
   type Plugin,
 } from '../../lib/content.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
+import { headings } from '../../lib/skill.ts';
 
 export const getStaticPaths = (async () =>
   (await content()).plugins.map((plugin, i, all) => ({
@@ -39,7 +41,11 @@ const file = `${p.path}/README.md`;
 const tagline = await renderInline(p.tagline, file);
 const requires = await Promise.all(p.requires.map((r) => renderInline(r, file)));
 const body = await renderMarkdown(bodyAfterTagline(p), file);
-const install = pluginInstall(p);
+const ways = pluginWays(p);
+const changes = changesOf(p.changes);
+// A page of several sections gets its contents in the rail; a short one is read in one go.
+const sections = headings(body);
+const toc = sections.filter((h) => h.level === 2).length >= 2 ? sections : [];
 ---
 
 <Base title={p.name} description={p.tagline.replace(/`/g, '')} nav="plugins">
@@ -52,68 +58,41 @@ const install = pluginInstall(p);
     <p class="lead" set:html={tagline} />
     <div class="head-meta">
       <Marks harnesses={harnesses(p)} />
-      {install.length > 0 && <Install what={p.name} commands={install} note={p.install.claude ? CLAUDE_NOTE(p.version) : undefined} />}
     </div>
+    {ways.length > 0 && <GetIt what={p.name} ways={ways} />}
     {p.tier === 'unfinished' && <Notice />}
   </header>
 
   <Gallery plugin={p} />
 
   <div class="spread">
-    <div class="prose body" set:html={body} />
-    <dl class="facts rail">
-      <dt>Version</dt>
-      <dd>
-        <code>{p.version}</code>
-        {p.tier === 'pre-release' && <Pre />}
-      </dd>
-      {
-        p.changelog && (
-          <>
-            <dt>Changelog</dt>
-            <dd>
-              <a href={github(p.changelog)}>
-                <code>CHANGELOG.md</code>
-              </a>
-            </dd>
-          </>
-        )
-      }
-      {
-        requires.length > 0 && (
-          <>
-            <dt>Needs</dt>
-            <dd>
-              <ul class="plain">
-                {requires.map((r) => (
-                  <li set:html={r} />
-                ))}
-              </ul>
-            </dd>
-          </>
-        )
-      }
-      <dt>Runs in</dt>
-      <dd><Marks harnesses={harnesses(p)} /></dd>
-      {
-        install.length > 0 && (
-          <>
-            <dt>Install</dt>
-            <dd>
-              {install.map((c) => (
-                <div class="inst-cmd">
-                  {install.length > 1 && <span class="cmd-label">{c.label}</span>}
-                  <Command command={c.command} what={`${p.name} for ${c.label}`} />
-                </div>
-              ))}
-              {p.install.claude && <p class="inst-note" set:html={CLAUDE_NOTE(p.version)} />}
-            </dd>
-          </>
-        )
-      }
-      <dt>Source</dt>
-      <dd><a href={github(`${p.path}/`)}><code>{p.path}/</code></a> on GitHub</dd>
-    </dl>
+    <div class="main">
+      <div class="prose body" set:html={body} />
+      {p.changelog && <Changelog changes={changes} file={p.changelog} />}
+    </div>
+    <aside class="rail" aria-label="About this plugin">
+      <dl class="facts">
+        <dt>Version</dt>
+        <dd><Version version={p.version} tier={p.tier} changes={changes} /></dd>
+        {
+          requires.length > 0 && (
+            <>
+              <dt>Needs</dt>
+              <dd>
+                <ul class="plain">
+                  {requires.map((r) => (
+                    <li set:html={r} />
+                  ))}
+                </ul>
+              </dd>
+            </>
+          )
+        }
+        <dt>Source</dt>
+        <dd><a class="out" href={github(`${p.path}/`)}><code>{p.path}/</code></a></dd>
+      </dl>
+      <Toc label={`Contents of ${p.name}`} headings={toc} changelog={toc.length > 0 && hasSection(changes)} />
+    </aside>
   </div>
 
   <Pager
@@ -123,3 +102,7 @@ const install = pluginInstall(p);
     next={next && { href: pluginHref(next.name), name: next.name }}
   />
 </Base>
+
+<script>
+  import '../../client/toc.ts';
+</script>

@@ -1,0 +1,36 @@
+---
+/**
+ * A page's contents, for the rail: its second- and third-level headings, and its changelog section
+ * last. toc.ts marks the one in view. Nothing without headings.
+ */
+import type { Heading } from '../lib/skill.ts';
+
+interface Props {
+  /** What the list is, for the nav's name. */
+  label: string;
+  headings: Heading[];
+  /** Whether the page ends in a changelog section to list. */
+  changelog?: boolean;
+}
+const { label, headings, changelog = false } = Astro.props;
+---
+
+{
+  headings.length > 0 && (
+    <nav class="toc" aria-label={label}>
+      <p class="sc">Contents</p>
+      <ul class="plain">
+        {headings.map((h) => (
+          <li class={h.level === 3 ? 'sub' : undefined}>
+            <a href={`#${h.id}`} set:html={h.html} />
+          </li>
+        ))}
+        {changelog && (
+          <li>
+            <a href="#changelog">Changelog</a>
+          </li>
+        )}
+      </ul>
+    </nav>
+  )
+}

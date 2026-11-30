@@ -1,0 +1,62 @@
+---
+/**
+ * A unit's changelog at the end of its page: what is on main and in no release yet, the two newest
+ * releases open, and the older ones behind a disclosure. A unit published once has no section; its
+ * page says so in the facts (Version.astro).
+ */
+import { hasSection, type Changes } from '../lib/changes.ts';
+import type { Section } from '../lib/content.ts';
+import { renderMarkdown } from '../lib/markdown.ts';
+
+interface Props {
+  changes: Changes;
+  /** The changelog's repo path, for the links its lines make. */
+  file: string;
+}
+const { changes, file } = Astro.props;
+const html = async (s: Section) => ({ ...s, html: await renderMarkdown(s.body, file) });
+const unreleased = changes.unreleased && (await html(changes.unreleased));
+const shown = await Promise.all(changes.shown.map(html));
+const older = await Promise.all(changes.older.map(html));
+---
+
+{
+  hasSection(changes) && (
+    <section class="changelog" id="changelog" aria-labelledby="changelog-h">
+      <h2 id="changelog-h">Changelog</h2>
+      {unreleased && (
+        <article class="rel">
+          <h3>
+            Unreleased <span class="tag pre">not yet installable</span>
+          </h3>
+          <div class="prose" set:html={unreleased.html} />
+        </article>
+      )}
+      {shown.map((s) => (
+        <article class="rel">
+          <h3>
+            <code>{s.name}</code>
+            {s.date && <time datetime={s.date}>{s.date}</time>}
+          </h3>
+          <div class="prose" set:html={s.html} />
+        </article>
+      ))}
+      {older.length > 0 && (
+        <details class="rel-older">
+          <summary>
+            {older.length === 1 ? 'One older release' : `${older.length} older releases`}
+          </summary>
+          {older.map((s) => (
+            <article class="rel">
+              <h3>
+                <code>{s.name}</code>
+                {s.date && <time datetime={s.date}>{s.date}</time>}
+              </h3>
+              <div class="prose" set:html={s.html} />
+            </article>
+          ))}
+        </details>
+      )}
+    </section>
+  )
+}

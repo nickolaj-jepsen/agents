@@ -1,23 +1,35 @@
 ---
 import type { GetStaticPaths } from 'astro';
 import Base from '../../layouts/Base.astro';
-import Install from '../../components/Install.astro';
+import Changelog from '../../components/Changelog.astro';
+import Files from '../../components/Files.astro';
+import GetIt from '../../components/GetIt.astro';
 import Notice from '../../components/Notice.astro';
-import Pre from '../../components/Pre.astro';
 import Pager from '../../components/Pager.astro';
+import Toc from '../../components/Toc.astro';
+import Version from '../../components/Version.astro';
 import Wip from '../../components/Wip.astro';
-import { bundleHref, content, github, href, skillHref, skillInstall, type Skill } from '../../lib/content.ts';
+import { changesOf, hasSection } from '../../lib/changes.ts';
+import { bundleHref, content, github, href, skillFiles, skillHref, skillInstall, type Skill } from '../../lib/content.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
 import { headings, linkReferences, requirements, whenToUse } from '../../lib/skill.ts';
 import '../../styles/skill.css';
 
 export const getStaticPaths = (async () => {
   const c = await content();
+  const files = await skillFiles();
   // The order of the home page: by category, unfinished last in each.
   const order = c.categories.flatMap((cat) => cat.skills.map((skill) => ({ skill, cat })));
   return order.map(({ skill, cat }, i) => ({
     params: { name: skill.name },
-    props: { skill, category: cat, prev: order[i - 1]?.skill, next: order[i + 1]?.skill },
+    props: {
+      skill,
+      category: cat,
+      prev: order[i - 1]?.skill,
+      next: order[i + 1]?.skill,
+      paged: files.filter((f) => f.skill === skill.name).map((f) => f.path),
+      usedBy: c.skills.filter((s) => s.uses.includes(skill.name)).map((s) => s.name),
+    },
   }));
 }) satisfies GetStaticPaths;
 
@@ -26,8 +38,12 @@ interface Props {
   category: { slug: string; title: string };
   prev?: Skill;
   next?: Skill;
+  /** Its files that have a page of their own. */
+  paged: string[];
+  /** The skills that read or load it. */
+  usedBy: string[];
 }
-const { skill: s, category, prev, next } = Astro.props;
+const { skill: s, category, prev, next, paged, usedBy } = Astro.props;
 const file = `${s.path}/SKILL.md`;
 const summary = s.summary.charAt(0).toUpperCase() + s.summary.slice(1);
 const lead = await renderInline(summary, file);
@@ -42,6 +58,13 @@ const when = await renderInline(whenToUse(s.description), file);
 const needs = await Promise.all(requirements(s.body).map((r) => renderInline(r, file)));
 const usage = `/${s.name}${s.argumentHint ? ` ${s.argumentHint}` : ''}`;
 const inst = skillInstall(s);
+const changes = changesOf(s.changes);
+const names = (list: string[], to: (name: string) => string) => list.map((name) => ({ name, href: to(name) }));
+const related = [
+  { label: 'In bundles', links: names(s.bundles, bundleHref) },
+  { label: 'Uses', links: names(s.uses, skillHref) },
+  { label: 'Used by', links: names(usedBy, skillHref) },
+].filter((r) => r.links.length > 0);
 ---
 
 <Base title={s.name} description={summary.replace(/`/g, '')} nav="skills">
@@ -54,44 +77,27 @@ const inst = skillInstall(s);
       {s.tier === 'unfinished' && <Wip />}
     </div>
     <p class="lead" set:html={lead} />
-    <div class="head-meta">
-      <Install what={s.name} commands={inst.commands} more={inst.more} />
-    </div>
+    <GetIt what={s.name} ways={inst.commands} more={inst.more} />
     {s.tier === 'unfinished' && <Notice />}
   </header>
 
   <dl class="facts glance">
     <dt>Version</dt>
-    <dd>
-      <code>{s.version}</code>
-      {s.tier === 'pre-release' && <Pre />}
-    </dd>
+    <dd><Version version={s.version} tier={s.tier} changes={changes} /></dd>
     {
-      s.changelog && (
+      related.map((r) => (
         <>
-          <dt>Changelog</dt>
+          <dt>{r.label}</dt>
           <dd>
-            <a href={github(s.changelog)}>
-              <code>CHANGELOG.md</code>
-            </a>
-          </dd>
-        </>
-      )
-    }
-    {
-      s.bundles.length > 0 && (
-        <>
-          <dt>In bundles</dt>
-          <dd>
-            {s.bundles.map((name, i) => (
+            {r.links.map((l, i) => (
               <>
                 {i > 0 && ', '}
-                <a href={bundleHref(name)}>{name}</a>
+                <a href={l.href}>{l.name}</a>
               </>
             ))}
           </dd>
         </>
-      )
+      ))
     }
     <dt>Invoke</dt>
     <dd><code>{usage}</code></dd>
@@ -111,78 +117,52 @@ const inst = skillInstall(s);
         </>
       )
     }
+    {
+      credit && (
+        <>
+          <dt>Credit</dt>
+          <dd set:html={credit} />
+        </>
+      )
+    }
   </dl>
 
   <div class="spread">
-    <section class="agent-reads" aria-labelledby="reads-h">
-      <h2 id="reads-h">What the agent reads</h2>
-      <p class="sub">The skill as the agent loads it: the description decides when, the rest is the instructions.</p>
-      <div class="file">
-        <div class="file-head">
-          <code>{file}</code>
-          <a href={github(file, false)}>source ↗</a>
+    <div class="main">
+      <section class="agent-reads" aria-labelledby="reads-h">
+        <h2 id="reads-h">What the agent reads</h2>
+        <p class="sub">The skill as the agent loads it: the description decides when, the rest is the instructions.</p>
+        <div class="file">
+          <div class="file-head">
+            <code>{file}</code>
+            <a class="out" href={github(file, false)}>source</a>
+          </div>
+          <div class="file-desc">
+            <span class="sc">description</span>
+            <p set:html={description} />
+          </div>
+          <div class="file-clip" id="skill-body">
+            <div class="prose file-body" set:html={body} />
+          </div>
+          <button type="button" class="file-toggle" hidden aria-expanded="false" aria-controls="skill-body" data-lines={lines}>
+            Read all of SKILL.md ({lines} lines)
+          </button>
+          <script is:inline>
+            (() => {
+              const f = document.currentScript.parentElement;
+              f.classList.add('js', 'collapsed');
+              f.querySelector('.file-toggle').hidden = false;
+            })();
+          </script>
         </div>
-        <div class="file-desc">
-          <span class="sc">description</span>
-          <p set:html={description} />
-        </div>
-        <div class="file-clip" id="skill-body">
-          <div class="prose file-body" set:html={body} />
-        </div>
-        <button type="button" class="file-toggle" hidden aria-expanded="false" aria-controls="skill-body" data-lines={lines}>
-          Read all of SKILL.md ({lines} lines)
-        </button>
-        <script is:inline>
-          (() => {
-            const f = document.currentScript.parentElement;
-            f.classList.add('js', 'collapsed');
-            f.querySelector('.file-toggle').hidden = false;
-          })();
-        </script>
-      </div>
-    </section>
+      </section>
+      {s.changelog && <Changelog changes={changes} file={s.changelog} />}
+    </div>
 
-    <aside class="rail side" aria-label="About this skill">
-    <dl class="facts">
-      {
-        credit && (
-          <>
-            <dt>Credit</dt>
-            <dd set:html={credit} />
-          </>
-        )
-      }
-      <dt>Files</dt>
-      <dd>
-        <ul class="plain files">
-          {
-            ['SKILL.md', ...s.files].map((f) => (
-              <li>
-                <a href={github(`${s.path}/${f}`, false)}>
-                  <code>{f}</code>
-                </a>
-              </li>
-            ))
-          }
-        </ul>
-      </dd>
-      <dt>Source</dt>
-      <dd><a href={github(`${s.path}/`)}><code>{s.path}/</code></a> on GitHub</dd>
-    </dl>
-    {
-      toc.length > 0 && (
-        <nav class="toc" aria-label="Contents of SKILL.md">
-          <p class="sc">Contents</p>
-          <ul class="plain">
-            {toc.map((h) => (
-              <li class={h.level === 3 ? 'sub' : undefined}>
-                <a href={`#${h.id}`} set:html={h.html} />
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )
-    }
+    <aside class="rail" aria-label="The skill's files">
+      <Files skill={s} paged={new Set(paged)} current="SKILL.md" />
+      <p class="rail-source"><a class="out" href={github(`${s.path}/`)}><code>{s.path}/</code></a></p>
+      <Toc label="Contents of SKILL.md" headings={toc} changelog={toc.length > 0 && hasSection(changes)} />
     </aside>
   </div>
 

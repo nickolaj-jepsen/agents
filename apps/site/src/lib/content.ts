@@ -10,10 +10,11 @@ import type {
   Content,
   Doc,
   Plugin,
+  Section,
   Skill,
 } from "../../../../lib/tools/build/content.ts";
 
-export type { Bundle, Content, Doc, Plugin, Skill };
+export type { Bundle, Content, Doc, Plugin, Section, Skill };
 
 /** The model, put together from its collections, in the order the loaders keep them. */
 export async function content(): Promise<Content> {
@@ -42,6 +43,15 @@ export async function content(): Promise<Content> {
   };
 }
 
+import type { SkillFile } from "../loaders/content.ts";
+
+export type { SkillFile };
+
+/** The skill files that have a page of their own, in the order the skills list them. */
+export async function skillFiles(): Promise<SkillFile[]> {
+  return (await getCollection("files")).map((e) => e.data).sort((a, b) => a.position - b.position);
+}
+
 // The constants of the model are the same in every build, so they are read once.
 const { meta } = (await getEntry("site", "site"))!.data;
 
@@ -59,6 +69,8 @@ export const mediaUrl = (path: string): string => href(path.replace(/^apps\/site
 
 export const pluginHref = (name: string) => href(`plugins/${name}/`);
 export const skillHref = (name: string) => href(`skills/${name}/`);
+/** The page of one of a skill's files, its path under the skill's folder kept whole. */
+export const skillFileHref = (name: string, path: string) => href(`skills/${name}/${path}/`);
 export const bundleHref = (name: string) => href(`bundles/${name}/`);
 export const docHref = (slug: string) => href(`dev/${slug}/`);
 
@@ -121,11 +133,15 @@ export const pluginInstall = (p: Plugin) =>
 export const CLAUDE_NOTE = (version: string) =>
   `Pinned to ${version}: Claude Code keeps this version until a release changes it. Checked against the Claude Code version the repo pins; a newer Claude Code can break it before the next check.`;
 
+/** The same, for a page's header: the Claude command carries its note under it. */
+export const pluginWays = (p: Plugin) =>
+  pluginInstall(p).map((w) => (w.h === "claude" ? { ...w, note: CLAUDE_NOTE(p.version) } : w));
+
 /** A bundle's install: one command per way, each labelled. */
-export const bundleInstall = (b: Bundle) => [
-  { label: "Claude Code", command: b.install.claude },
+export const bundleInstall = (b: Bundle): { h?: Harness; label: string; command: string }[] => [
+  { h: "claude", label: "Claude Code", command: b.install.claude },
   { label: "skills CLI", command: b.install.skills },
-  { label: "pi", command: b.install.pi },
+  { h: "pi", label: "pi", command: b.install.pi },
 ];
 
 /** A skill's install: one command, and the other ways behind "More ways". */

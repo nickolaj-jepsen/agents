@@ -1,0 +1,33 @@
+---
+/**
+ * The value of a page's Version fact: the version, its pre-release tag, and the way to what changed.
+ * With a changelog section on the page the version links to it; a unit published once says when.
+ */
+import Pre from './Pre.astro';
+import { hasSection, type Changes } from '../lib/changes.ts';
+
+interface Props {
+  version: string;
+  tier: 'unfinished' | 'pre-release' | 'release';
+  changes: Changes;
+}
+const { version, tier, changes } = Astro.props;
+---
+
+{
+  hasSection(changes) ? (
+    <a href="#changelog" title="What changed in each version">
+      <code>{version}</code>
+    </a>
+  ) : (
+    <code>{version}</code>
+  )
+}
+{tier === 'pre-release' && <Pre />}
+{
+  changes.first?.date && (
+    <span class="since">
+      · <time datetime={changes.first.date}>{changes.first.date}</time> · first release
+    </span>
+  )
+}

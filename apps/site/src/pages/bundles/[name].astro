@@ -5,8 +5,9 @@
  */
 import type { GetStaticPaths } from 'astro';
 import Base from '../../layouts/Base.astro';
-import Install from '../../components/Install.astro';
+import GetIt from '../../components/GetIt.astro';
 import Wip from '../../components/Wip.astro';
+import { releasedOn } from '../../lib/changes.ts';
 import { bundleInstall, content, github, href, skillHref, type Bundle, type Skill } from '../../lib/content.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
 
@@ -36,6 +37,14 @@ const body = b.body ? await renderMarkdown(b.body, file) : '';
 const summaries = new Map(
   await Promise.all([...listed, ...also].map(async (s) => [s.name, await renderInline(s.summary, `${s.path}/SKILL.md`)] as const)),
 );
+// A bundle has no version a reader can use (its own is a hash of its skills'): what they want to
+// know is how fresh it is, which is the newest release among the skills it installs.
+const updated = [...listed, ...also]
+  .flatMap((s) => {
+    const date = releasedOn(s.changes);
+    return date ? [{ skill: s.name, date }] : [];
+  })
+  .sort((a, b) => b.date.localeCompare(a.date) || a.skill.localeCompare(b.skill))[0];
 const groups = [
   { id: 'named', title: 'Skills', blurb: undefined, skills: listed },
   { id: 'also', title: 'Also installs', blurb: 'What the skills above read or load.', skills: also },
@@ -51,16 +60,23 @@ const groups = [
       <h1 class="mono">{b.name}</h1>
     </div>
     <p class="lead" set:html={lead} />
-    <div class="head-meta">
-      <Install what={b.name} commands={bundleInstall(b)} />
-    </div>
+    <GetIt what={b.name} ways={bundleInstall(b)} />
   </header>
 
   <dl class="facts glance">
     <dt>Skills</dt>
     <dd>{b.members.length}</dd>
-    <dt>Version</dt>
-    <dd><code>{b.version}</code>, from its skills' versions</dd>
+    {
+      updated && (
+        <>
+          <dt>Updated</dt>
+          <dd>
+            <time datetime={updated.date}>{updated.date}</time>, when <a href={skillHref(updated.skill)}>{updated.skill}</a>{' '}
+            was last released
+          </dd>
+        </>
+      )
+    }
     {
       credit && (
         <>
@@ -70,7 +86,7 @@ const groups = [
       )
     }
     <dt>Source</dt>
-    <dd><a href={github(file, false)}><code>{file}</code></a> on GitHub</dd>
+    <dd><a class="out" href={github(file, false)}><code>{file}</code></a></dd>
   </dl>
 
   {body && <div class="prose body" set:html={body} />}
@@ -92,7 +108,10 @@ const groups = [
                   {s.name}
                 </a>
                 <span class="what" set:html={summaries.get(s.name)} />
-                <span class="end">{s.tier === 'unfinished' && <Wip />}</span>
+                <span class="end">
+                  {s.tier === 'unfinished' && <Wip />}
+                  <code class="ver">{s.version}</code>
+                </span>
               </li>
             ))}
           </ul>

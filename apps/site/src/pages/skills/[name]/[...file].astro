@@ -1,0 +1,86 @@
+---
+/**
+ * One of a skill's own files, on a page of its own: a reference it reads, a script it runs. Markdown
+ * is rendered, with its links to the skill's other files kept on the site; anything else is shown as
+ * its source. The skill's file list stays in the rail, so the folder reads like one place.
+ */
+import type { GetStaticPaths } from 'astro';
+import Base from '../../../layouts/Base.astro';
+import Files from '../../../components/Files.astro';
+import Toc from '../../../components/Toc.astro';
+import { content, github, href, skillFiles, skillHref, type Skill, type SkillFile } from '../../../lib/content.ts';
+import { renderMarkdown, renderSource } from '../../../lib/markdown.ts';
+import { headings, linkReferences } from '../../../lib/skill.ts';
+import '../../../styles/skill.css';
+
+export const getStaticPaths = (async () => {
+  const c = await content();
+  const files = await skillFiles();
+  const byName = new Map(c.skills.map((s) => [s.name, s]));
+  const category = new Map(c.categories.flatMap((cat) => cat.skills.map((s) => [s.name, cat] as const)));
+  return files.map((f) => ({
+    params: { name: f.skill, file: f.path },
+    props: {
+      file: f,
+      skill: byName.get(f.skill)!,
+      category: category.get(f.skill)!,
+      paged: files.filter((o) => o.skill === f.skill).map((o) => o.path),
+    },
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  file: SkillFile;
+  skill: Skill;
+  category: { slug: string; title: string };
+  paged: string[];
+}
+const { file: f, skill: s, category, paged } = Astro.props;
+const path = `${s.path}/${f.path}`;
+const markdown = /\.(md|markdown)$/i.test(f.path);
+// A reference's own first heading stays: it is the file's title, and the page's is its path.
+const rendered = markdown ? await renderMarkdown(f.text, path) : await renderSource(f.text, f.path);
+const toc = markdown ? headings(rendered) : [];
+const body = markdown ? linkReferences(rendered, toc) : rendered;
+const lines = f.text.trimEnd().split('\n').length;
+---
+
+<Base title={`${f.path} · ${s.name}`} description={`${f.path}, a file of the ${s.name} skill.`} nav="skills">
+  <header class="lede wide">
+    <p class="crumb">
+      <a href={href('#skills')}>Skills</a> / <a href={href(`#${category.slug}`)}>{category.title}</a> /{' '}
+      <a href={skillHref(s.name)}>{s.name}</a>
+    </p>
+    <div class="title-row">
+      <h1 class="mono path">{f.path}</h1>
+    </div>
+    <p class="lead">
+      A file of the <a class="lnk" href={skillHref(s.name)}><code>{s.name}</code></a> skill, which the agent reads or runs when
+      the skill sends it there.
+    </p>
+  </header>
+
+  <div class="spread">
+    <div class="main">
+      <div class="file">
+        <div class="file-head">
+          <code>{path}</code>
+          <span>
+            {lines} lines · <a class="out" href={github(path, false)}>source</a>
+          </span>
+        </div>
+        <div class:list={['file-body', markdown ? 'prose' : 'source']} set:html={body} />
+      </div>
+    </div>
+
+    <aside class="rail" aria-label="The skill's files">
+      <Files skill={s} paged={new Set(paged)} current={f.path} />
+      <p class="rail-source"><a class="out" href={github(`${s.path}/`)}><code>{s.path}/</code></a></p>
+      <Toc label={`Contents of ${f.path}`} headings={toc} />
+    </aside>
+  </div>
+</Base>
+
+<script>
+  import '../../../client/skill.ts';
+</script>

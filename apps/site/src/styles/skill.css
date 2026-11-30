@@ -72,58 +72,104 @@
   color: var(--white);
 }
 
-/* The rail: facts, then the contents; from 64rem it stays under the masthead. */
-.rail.side .facts {
-  grid-template-columns: 7rem minmax(0, 1fr);
-  margin-bottom: calc(4 * var(--u));
-}
-.toc .sc {
-  display: block;
+/* The rail: the skill's files, the file on this page marked, then the page's contents (site.css). */
+.files > summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u);
+  list-style: none;
+  cursor: pointer;
   padding-bottom: var(--u);
 }
-.toc ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.files > summary::-webkit-details-marker {
+  display: none;
 }
-.toc a {
+.files > summary .count {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
+.files > summary::after {
+  content: "▾";
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+.files[open] > summary::after {
+  content: "▴";
+}
+.files a {
   display: block;
   font-size: 0.875rem;
   line-height: calc(3 * var(--u));
   color: var(--text-2);
-  text-decoration: none;
   overflow-wrap: anywhere;
 }
-.toc a:hover {
+.files a:hover {
   color: var(--white);
 }
-.toc li.sub a {
-  padding-left: calc(2 * var(--u));
+.files a code {
+  font-family: var(--mono);
 }
-.toc a[aria-current="location"] {
+.files a[aria-current="page"] {
   color: var(--white);
   box-shadow: inset 2px 0 0 var(--accent);
   margin-left: calc(-1.5 * var(--u));
   padding-left: calc(1.5 * var(--u));
 }
-.toc li.sub a[aria-current="location"] {
-  padding-left: calc(3.5 * var(--u));
+.files .folder {
+  margin-top: var(--u);
+  font-size: 0.875rem;
+  line-height: calc(3 * var(--u));
+  color: var(--text-3);
 }
-.toc code {
-  font-size: 0.9em;
+.files .folder + ul {
+  padding-left: calc(2 * var(--u));
 }
-@media (max-width: 63.99rem) {
-  /* Below the rail's width the contents is no use beside a page that is not folded away. */
-  .toc {
-    display: none;
+.rail-source {
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+.rail-source a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--link-line);
+}
+.rail-source a:hover {
+  color: var(--white);
+  text-decoration-color: currentColor;
+}
+@media (min-width: 80rem) {
+  /* Beside the file the list is always open, and its head is a label, not a control. */
+  .files > summary {
+    cursor: default;
+    pointer-events: none;
+  }
+  .files > summary::after,
+  .files[open] > summary::after {
+    content: none;
   }
 }
-@media (min-width: 64rem) {
-  .rail.side {
-    position: sticky;
-    top: calc(var(--mast) + 3 * var(--u));
-    max-height: calc(100vh - var(--mast) - 6 * var(--u));
-    overflow-y: auto;
-    padding-left: calc(1.5 * var(--u));
-  }
+
+/* A file's own page: the path as the title, the file whole. */
+h1.mono.path {
+  font-size: 1.75rem;
+  line-height: calc(5 * var(--u));
+  overflow-wrap: anywhere;
+}
+.file-body h1 {
+  font-size: 1.5rem;
+  line-height: var(--l);
+  letter-spacing: 0;
+}
+.file-body.source {
+  padding: 0;
+}
+.file-body.source pre {
+  border: 0;
+  padding: calc(2 * var(--u)) calc(3 * var(--u));
+  font-size: 0.875rem;
+}
+.file-head span {
+  white-space: nowrap;
 }

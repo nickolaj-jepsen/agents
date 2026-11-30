@@ -1,0 +1,69 @@
+---
+/**
+ * The install command in a page's header, in full: installing is what the page is for. With more
+ * than one way (a harness each, or the skills CLI) a switch picks which is shown, starting on the
+ * harness the visitor chose on the home page (site.ts); without script every way is listed.
+ */
+import Command from './Command.astro';
+import Glyph from './Glyph.astro';
+
+interface Way {
+  /** The harness this is for, so the visitor's own is the one first shown. */
+  h?: 'claude' | 'pi';
+  /** The harness or way, on the switch and over the command. */
+  label?: string;
+  command: string;
+  /** A line under this command, as HTML. */
+  note?: string;
+}
+interface Props {
+  /** What it installs, for the buttons' names. */
+  what: string;
+  ways: Way[];
+  /** Other ways, behind a disclosure. */
+  more?: Way[];
+}
+const { what, ways, more = [] } = Astro.props;
+const several = ways.length > 1;
+---
+
+<div class="getit" data-getit>
+  {
+    several && (
+      <div class="seg box" role="group" aria-label={`Install ${what} with`} data-js hidden>
+        {ways.map((w, i) => (
+          <button type="button" data-way={i} data-h={w.h} aria-pressed={i === 0 ? 'true' : 'false'}>
+            {w.h && (
+              <span class={`k ${w.h}`}>
+                <Glyph h={w.h} />
+              </span>
+            )}
+            {w.label}
+          </button>
+        ))}
+      </div>
+    )
+  }
+  {
+    ways.map((w, i) => (
+      <div class="getit-way" data-way={i}>
+        {several && w.label && <span class="cmd-label">{w.label}</span>}
+        <Command command={w.command} what={`${what}${w.label ? ` for ${w.label}` : ''}`} />
+        {w.note && <p class="inst-note" set:html={w.note} />}
+      </div>
+    ))
+  }
+  {
+    more.length > 0 && (
+      <details class="inst-more">
+        <summary>More ways</summary>
+        {more.map((w) => (
+          <div class="inst-cmd">
+            {w.label && <span class="cmd-label">{w.label}</span>}
+            <Command command={w.command} what={w.label ?? what} />
+          </div>
+        ))}
+      </details>
+    )
+  }
+</div>

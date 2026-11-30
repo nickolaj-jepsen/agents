@@ -8,7 +8,7 @@ import { z } from "astro/zod";
 import type { Bundle, Doc, Meta, Plugin, Skill } from "../../../lib/tools/build/content.ts";
 import type { Pictures } from "../../../lib/kits/catalog/src/crops.ts";
 import type { ComponentModel } from "../../../lib/kits/catalog/src/model.ts";
-import { contentLoader } from "./loaders/content.ts";
+import { contentLoader, type SkillFile } from "./loaders/content.ts";
 import { kitLoader, type Render } from "./loaders/kit.ts";
 import type { Positioned } from "./loaders/sync.ts";
 
@@ -40,6 +40,10 @@ export const collections = {
     schema: z.custom<Category>(),
   }),
   docs: defineCollection({ loader: contentLoader("docs"), schema: z.custom<Doc & Positioned>() }),
+  files: defineCollection({
+    loader: contentLoader("files"),
+    schema: z.custom<SkillFile & Positioned>(),
+  }),
   site: defineCollection({
     loader: contentLoader("site"),
     schema: z.custom<{ meta: Meta; intro: string; install: string } & Positioned>(),

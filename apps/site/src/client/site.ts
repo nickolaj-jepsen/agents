@@ -2,6 +2,7 @@
  * What the pages do in the browser: copy buttons, install panels that close like menus, and a demo
  * video that plays while it is on screen.
  */
+import { readHarness, writeHarness } from "./prefs.ts";
 
 async function copy(button: HTMLButtonElement, text: string): Promise<void> {
   try {
@@ -58,6 +59,27 @@ for (const pre of document.querySelectorAll<HTMLPreElement>(
       "Copy the commands",
     ),
   );
+}
+
+// A header's install command with several ways shows one, picked on its switch; it starts on the
+// harness chosen on the home page when one of the ways is for it.
+for (const box of document.querySelectorAll<HTMLElement>("[data-getit]")) {
+  const buttons = [...box.querySelectorAll<HTMLButtonElement>("button[data-way]")];
+  if (buttons.length === 0) continue;
+  const ways = [...box.querySelectorAll<HTMLElement>(".getit-way")];
+  box.classList.add("js");
+  box.querySelector<HTMLElement>("[data-js]")!.hidden = false;
+  const show = (way: string | undefined): void => {
+    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.way === way));
+    for (const w of ways) w.hidden = w.dataset.way !== way;
+  };
+  for (const b of buttons)
+    b.addEventListener("click", () => {
+      show(b.dataset.way);
+      if (b.dataset.h) writeHarness(b.dataset.h);
+    });
+  const mine = readHarness();
+  show((buttons.find((b) => mine && b.dataset.h === mine) ?? buttons[0])!.dataset.way);
 }
 
 // An open install panel closes on Escape, a click outside it, or another one opening.

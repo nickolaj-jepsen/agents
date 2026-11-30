@@ -5,9 +5,10 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { type Bundle as BundleSpec, membersOf, readBundles } from "./bundles.ts";
+import { parseChangelog, type Section } from "./changelog.ts";
 import { isSemver, tagName, tierOf, type Tier } from "./version.ts";
 
-export type { Tier };
+export type { Section, Tier };
 
 export const SITE_URL = "https://nickolaj-jepsen.github.io/agents";
 export const REPO_URL = "https://github.com/nickolaj-jepsen/agents";
@@ -44,6 +45,8 @@ export type Plugin = {
   version: string;
   /** Its `CHANGELOG.md`, repo-relative, when it ships one. */
   changelog?: string;
+  /** That changelog's sections, newest first, `Unreleased` among them; none without the file. */
+  changes: Section[];
   tagline: string;
   featured: boolean;
   requires: string[];
@@ -73,6 +76,8 @@ export type Skill = {
   pinnedInstall: string;
   /** Its `CHANGELOG.md`, repo-relative, when it keeps one. */
   changelog?: string;
+  /** That changelog's sections, newest first, `Unreleased` among them; none without the file. */
+  changes: Section[];
   /** The skills it reads or loads (`metadata.uses`), which a bundle installs with it. */
   uses: string[];
   /** The bundles that install it, by name. */
@@ -186,6 +191,11 @@ function noStatus(file: string, data: Record<string, unknown>, field: string): v
     );
 }
 
+/** The sections of a unit's changelog, or none when it keeps no file. */
+function readChanges(file: string): Section[] {
+  return existsSync(file) ? parseChangelog(readFileSync(file, "utf8")).sections : [];
+}
+
 function readMedia(root: string, name: string): Media | undefined {
   const read = (file: string) => {
     const path = join(root, "apps/site/media", name, file);
@@ -257,6 +267,7 @@ function loadPlugins(root: string): Plugin[] {
           name,
           version: pluginVersion,
           ...(existsSync(changelog) ? { changelog: `apps/${name}/CHANGELOG.md` } : {}),
+          changes: readChanges(changelog),
           tagline: str(file, data, "tagline"),
           featured: data.featured,
           requires: (data.requires ?? []).map(String),
@@ -324,6 +335,7 @@ function loadSkills(root: string): Skill[] {
       ...(existsSync(join(dir, "CHANGELOG.md"))
         ? { changelog: `skills/${name}/CHANGELOG.md` }
         : {}),
+      changes: readChanges(join(dir, "CHANGELOG.md")),
       uses,
       bundles: [],
       body: body.trimEnd(),

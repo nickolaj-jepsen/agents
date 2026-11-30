@@ -1,12 +1,24 @@
 /**
  * Markdown from the repo's sources to HTML: GitHub-flavoured, code in the fireproof Shiki theme,
- * and every relative link resolved against the file it came from. A link to a plugin, skill or
- * doc lands on its page here; anything else in the repo goes to GitHub, so nothing 404s.
+ * and every relative link resolved against the file it came from. A link to a plugin, a skill, one
+ * of a skill's own files or a doc lands on its page here; anything else in the repo goes to GitHub,
+ * marked as leaving, so nothing 404s.
  */
 import { posix } from "node:path";
 import { unified } from "@astrojs/markdown-remark";
 import { fireproof } from "./fireproof.ts";
-import { content, docHref, github, href, mediaUrl, pluginHref, skillHref } from "./content.ts";
+import {
+  content,
+  docHref,
+  github,
+  href,
+  mediaUrl,
+  pluginHref,
+  REPO_URL as REPO,
+  skillFileHref,
+  skillFiles,
+  skillHref,
+} from "./content.ts";
 
 type Node = {
   type: string;
@@ -20,14 +32,21 @@ const SITE = "https://nickolaj-jepsen.github.io/agents/";
 const RAW = "https://raw.githubusercontent.com/nickolaj-jepsen/agents/main/";
 
 /** The names a link may land on, read before each render: a link to a plugin, skill or doc lands on its page. */
-let known = { plugins: new Set<string>(), skills: new Set<string>(), docs: new Set<string>() };
+let known = {
+  plugins: new Set<string>(),
+  skills: new Set<string>(),
+  docs: new Set<string>(),
+  /** The skill files with a page of their own, as repo paths. */
+  files: new Set<string>(),
+};
 
 async function readKnown(): Promise<void> {
-  const c = await content();
+  const [c, files] = await Promise.all([content(), skillFiles()]);
   known = {
     plugins: new Set(c.plugins.map((p) => p.name)),
     skills: new Set(c.skills.map((s) => s.name)),
     docs: new Set(c.docs.map((d) => d.slug)),
+    files: new Set(files.map((f) => `skills/${f.skill}/${f.path}`)),
   };
 }
 
@@ -43,6 +62,8 @@ export function resolveLink(target: string, from: string, image = false): string
   if (m && known.plugins.has(m[1]!)) return pluginHref(m[1]!) + hash;
   m = /^skills\/([^/]+)(?:\/SKILL\.md)?$/.exec(resolved);
   if (m && known.skills.has(m[1]!)) return skillHref(m[1]!) + hash;
+  m = /^skills\/([^/]+)\/(.+)$/.exec(resolved);
+  if (m && known.files.has(resolved)) return skillFileHref(m[1]!, m[2]!) + hash;
   m = /^docs\/([^/_][^/]*)\.md$/.exec(resolved);
   if (m && known.docs.has(m[1]!)) return docHref(m[1]!) + hash;
   if (resolved === "README.md" || resolved === ".") return href() + hash;
@@ -54,8 +75,14 @@ function rehypeRepoLinks(options: { file: string }) {
   const walk = (node: Node) => {
     if (node.type === "element") {
       const props = (node.properties ??= {});
-      if (node.tagName === "a" && typeof props.href === "string")
-        props.href = resolveLink(props.href, options.file);
+      if (node.tagName === "a" && typeof props.href === "string") {
+        const written = props.href;
+        const to = resolveLink(written, options.file);
+        props.href = to;
+        // A link written to a file of the repo that has no page here leaves for GitHub, and says so.
+        if (to !== written && to.startsWith(REPO))
+          props.className = [...([props.className ?? []].flat() as string[]), "out"];
+      }
       if (node.tagName === "img" && typeof props.src === "string") {
         props.src = resolveLink(props.src, options.file, true);
         props.loading = "lazy";
@@ -100,6 +127,28 @@ function rendererFor(file: string) {
 export async function renderMarkdown(md: string, file: string): Promise<string> {
   await readKnown();
   return (await (await rendererFor(file)).render(md)).code;
+}
+
+/** The language a source file is highlighted as, by its extension; plain text without one we know. */
+const LANG: Record<string, string> = {
+  py: "python",
+  sh: "bash",
+  js: "js",
+  mjs: "js",
+  ts: "ts",
+  json: "json",
+  toml: "toml",
+  yaml: "yaml",
+  yml: "yaml",
+};
+
+/** A source file as one highlighted listing; `name` is the file's name, for its language. */
+export async function renderSource(text: string, name: string): Promise<string> {
+  const lang = LANG[posix.extname(name).slice(1).toLowerCase()] ?? "text";
+  // A fence longer than any run of backticks in the file, so the file cannot close it.
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return renderMarkdown(`${fence}${lang}\n${text.trimEnd()}\n${fence}`, name);
 }
 
 /** One line of markdown (a credit, a requirement) as inline HTML, without the paragraph. */
