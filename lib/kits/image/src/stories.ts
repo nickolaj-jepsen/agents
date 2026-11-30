@@ -67,4 +67,31 @@ export const imageStories: Story<ImageModel, StageExt, GuiExt>[] = [
     },
     ext: { terminal: { extreme: true } },
   },
+  {
+    component: "image-gallery",
+    state: "links",
+    about: "A labelled link over its copyable path, and a format with no picture to draw",
+    settings: "imageGallery({images: [labelled, unsupported], columns: width, rows: 12})",
+    model: {
+      images: [
+        {
+          key: "labelled",
+          source: { png: LANDSCAPE_PNG },
+          size: { width: 64, height: 36 },
+          alt: "[image] landscape.png",
+          path: "/home/me/pictures/landscape.png",
+          linkLabel: "Open original",
+        },
+        {
+          key: "unsupported",
+          size: null,
+          alt: "[image] animation.webp",
+          path: "/home/me/pictures/animation.webp",
+          linkLabel: "Open original",
+        },
+      ],
+      rows: 12,
+      caption: "What the terminal cannot draw, it links to.",
+    },
+  },
 ];

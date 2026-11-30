@@ -9,14 +9,22 @@ export type ImageBox = { columns: number; rows: number };
 export type ImageItem = {
   /** A stable address among this gallery's images. */
   key: string;
-  /** Inline PNG bytes, or a local PNG file for the terminal to read. */
-  source: ImageSource;
+  /**
+   * Inline PNG bytes, or a local PNG file for the terminal to read. Omitted for a format the
+   * terminal cannot draw: its `alt` and its `path` stand in the picture's place.
+   */
+  source?: ImageSource;
   /** Pixel dimensions; null uses a 16:10 box until dimensions are known. */
   size: ImageSize | null;
-  /** Fallback text where the terminal cannot draw images. */
+  /** Fallback text where the terminal cannot draw images; the item's line without one. */
   alt: string;
   /** An absolute local path, drawn as a dim link below the image. */
   path?: string;
+  /**
+   * The words of that link, such as "Open original". The path is then dim text under the label,
+   * for copying, instead of being the link itself.
+   */
+  linkLabel?: string;
 };
 
 /** The gallery's model: images at their aspect ratios, with their paths as links. */

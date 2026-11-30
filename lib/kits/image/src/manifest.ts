@@ -37,6 +37,18 @@ export default defineComponent({
       story: "image-gallery/gallery",
     },
     {
+      id: "linkLabel",
+      label: "A labelled link, such as Open original, over the dim copyable path",
+      needs: ["images"],
+      story: "image-gallery/links",
+    },
+    {
+      id: "unpictured",
+      label: "A format the terminal cannot draw, as its name and its link",
+      needs: ["images"],
+      story: "image-gallery/links",
+    },
+    {
       id: "caption",
       label: "A dim caption above the gallery, wrapped to the room",
       fields: ["caption"],

@@ -147,6 +147,8 @@ Draws PNG images at their aspect ratios, with optional file links and a caption.
 | Fit landscape, portrait and unknown dimensions without distortion | **no** — pi-tui has no image component | **yes** | **no** — the table has no `Image`: the host shows an image itself, and a mod draws nothing there |
 | Inline PNG bytes or a local file read by the terminal | **no** — pi-tui has no image component | **yes** | **no** — the table has no `Image`: the host shows an image itself, and a mod draws nothing there |
 | A dim file link under each image, including long escaped paths | **no** — pi-tui has no image component | **yes** | **no** — the table has no `Image`: the host shows an image itself, and a mod draws nothing there |
+| A labelled link, such as Open original, over the dim copyable path | **no** — pi-tui has no image component | **yes** | **no** — the table has no `Image`: the host shows an image itself, and a mod draws nothing there |
+| A format the terminal cannot draw, as its name and its link | **no** — pi-tui has no image component | **yes** | **no** — the table has no `Image`: the host shows an image itself, and a mod draws nothing there |
 | A dim caption above the gallery, wrapped to the room | **no** — pi-tui has no image component | **yes** | **no** — the table has no `Image`: the host shows an image itself, and a mod draws nothing there |
 
 ## Grouped list

@@ -43,3 +43,79 @@ test("a gallery is image, blank, link rows with a blank between images", () => {
   });
   expect(rows.map((l) => l.slot?.kind ?? "")).toEqual(["image", "", "link", "", "image"]);
 });
+
+test("a labelled link puts the copyable path under the link's words", () => {
+  const rows = imageGallery({
+    images: [
+      {
+        key: "a",
+        source: { png: "x" },
+        size: null,
+        alt: "[image] a.png",
+        path: "/p/a b.png",
+        linkLabel: "Open original",
+      },
+    ],
+    columns: 30,
+  });
+  expect(rows.map((l) => l.slot?.kind ?? "")).toEqual(["image", "", "link", ""]);
+  expect(rows.map(textOf)).toEqual(["[image] a.png", "", "Open original", "/p/a b.png"]);
+  expect(rows[2]?.slot).toEqual({ kind: "link", href: "file:///p/a%20b.png" });
+  expect(rows[3]?.spans).toEqual([{ text: "/p/a b.png", role: "dim" }]);
+});
+
+test("an item with no source is its name and its link, and draws no picture", () => {
+  const rows = imageGallery({
+    images: [
+      {
+        key: "a",
+        size: null,
+        alt: "[image] animation.webp",
+        path: "/p/animation.webp",
+        linkLabel: "Open original",
+      },
+      { key: "b", size: null, alt: "[image] bare.gif" },
+    ],
+    columns: 30,
+  });
+  expect(rows.map((l) => l.slot?.kind ?? "")).toEqual(["", "", "link", "", "", ""]);
+  expect(rows.map(textOf)).toEqual([
+    "[image] animation.webp",
+    "",
+    "Open original",
+    "/p/animation.webp",
+    "",
+    "[image] bare.gif",
+  ]);
+});
+
+test("a name and a path wrap to the room, so neither widens the drawing", () => {
+  const rows = imageGallery({
+    images: [
+      {
+        key: "a",
+        size: null,
+        alt: "[image] a-name-that-is-longer-than-the-room.webp",
+        path: "/p/a-name-that-is-longer-than-the-room.webp",
+        linkLabel: "Open original",
+      },
+    ],
+    columns: 10,
+  });
+  expect(rows.map(textOf)).toEqual([
+    "[image]",
+    "a-name-tha",
+    "t-is-longe",
+    "r-than-the",
+    "-room.webp",
+    "",
+    "Open",
+    "original",
+    "/p/a-name-",
+    "that-is-lo",
+    "nger-than-",
+    "the-room.w",
+    "ebp",
+  ]);
+  for (const l of rows) expect(widthOf(l)).toBeLessThanOrEqual(10);
+});

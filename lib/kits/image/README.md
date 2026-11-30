@@ -2,6 +2,8 @@
 
 Draws PNG images at their aspect ratios, with optional file links and a caption.
 
+A picture it cannot draw — an unsupported format, or a file whose conversion failed — is its name and a link to open the original, with the path under it to copy. Pass `linkLabel` ("Open original") for that labelled link, and leave `source` off the item.
+
 ```ts
 import { imageGallery } from "@agents/kit-image/terminal.ts";
 ```

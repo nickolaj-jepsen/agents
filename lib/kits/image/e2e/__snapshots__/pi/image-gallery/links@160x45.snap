@@ -1,0 +1,27 @@
+# kit/pi/image-gallery/links 160x45 @2,2 (96x11)
+What the terminal cannot draw, it links to.
+
+[image] landscape.png
+
+Open original
+/home/me/pictures/landscape.png
+
+[image] animation.webp
+
+Open original
+/home/me/pictures/animation.webp
+--- styles
+1x43
+-
+1x21
+-
+2x13
+1x31
+-
+1x22
+-
+2x13
+1x32
+--- legend
+1 fg=#7e888e
+2 fg=#69add0 underline=single
