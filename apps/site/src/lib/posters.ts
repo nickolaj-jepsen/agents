@@ -1,7 +1,8 @@
 /**
  * The home page's pictures: a plugin's poster, cropped to the part that shows the plugin (its pane,
  * form, menu or draft) and shown at 1:1, so the terminal text stays readable in a tile. A plugin or
- * harness with no entry shows its whole poster, as `postersOf` gives it.
+ * harness with no entry shows the top left of its poster, as much as the plate holds, and
+ * `uncropped` names it so the build can say a crop is missing.
  */
 import { mediaUrl, postersOf, type Harness, type Plugin } from "./content.ts";
 
@@ -17,6 +18,10 @@ const R = (x: number, y: number, w = 620, h = 260): Crop["rect"] => ({ x, y, w, 
 const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   // The review: the answers so far above the prompt, and the form that fills it.
   answer: { claude: { rect: R(0, 372) }, pi: { rect: R(8, 384) } },
+  // The task's result as `bg_wait` returns it, and the top of the completion message under it.
+  bg: { pi: { rect: R(16, 112, 620, 270) } },
+  // The peer's message with its reply address, and `list_agents` under it.
+  "claude-peers": { pi: { rect: R(16, 70, 620, 250) } },
   // The poster is pi's empty startup screen; the still has the stashed-draft line beside the editor.
   // A short crop, centred in the plate, so it is the stash and the editor and not black.
   "claude-compat": { pi: { still: "stashed.png", rect: R(0, 586, 640, 120) } },
@@ -26,10 +31,16 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
     pi: { still: "pi.png", rect: R(20, 207, 652, 290) },
   },
   exa: { pi: { rect: R(16, 84, 620, 280) } },
+  // The demo's poster is the session before the read; the still has the thumbnail under its group.
+  "image-preview": { claude: { still: "read.png", rect: R(16, 146, 620, 276) } },
   open: { claude: { still: "git.png", rect: R(724, 16, 508, 190) } },
   "linear-issue": { claude: { rect: R(724, 30, 508) } },
+  // The demo's poster is the tool call alone; the still has the dialog on its review tab.
+  questions: { pi: { still: "review.png", rect: R(8, 450, 620, 232) } },
   spellfix: { claude: { rect: R(0, 470, 640) } },
   "transcript-tweaks": { pi: { rect: R(16, 324, 620, 244) } },
+  // The tool's result and the message that tells the moved session where it is now.
+  worktree: { pi: { rect: R(16, 100, 620, 290) } },
 };
 
 export interface Look {
@@ -52,4 +63,13 @@ export function looksOf(p: Plugin): Look[] {
       rect: c.rect,
     };
   });
+}
+
+/** The pictures no crop was written for, as `name (harness)`: the home page says so when it builds. */
+export function uncropped(plugins: Plugin[]): string[] {
+  return plugins.flatMap((p) =>
+    looksOf(p)
+      .filter((look) => !look.rect)
+      .map((look) => `${p.name} (${look.h})`),
+  );
 }

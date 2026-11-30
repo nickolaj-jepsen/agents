@@ -15,7 +15,7 @@ import {
   skillHref,
   skillInstall,
 } from '../lib/content.ts';
-import { looksOf } from '../lib/posters.ts';
+import { looksOf, uncropped } from '../lib/posters.ts';
 import '../styles/home.css';
 import { renderInline } from '../lib/markdown.ts';
 
@@ -25,6 +25,14 @@ const inline = (md: string, file = 'README.md') => renderInline(md, file);
 const taglines = new Map(await Promise.all(c.plugins.map(async (p) => [p.name, await inline(p.tagline)] as const)));
 const summaries = new Map(await Promise.all(c.skills.map(async (s) => [s.name, await inline(s.summary)] as const)));
 const bundleLines = new Map(await Promise.all(c.bundles.map(async (b) => [b.name, await inline(b.tagline, `${b.path}/README.md`)] as const)));
+// The categories that start folded to their heading: the skills here that are someone else's first.
+const FOLDED = new Set(['modified-public']);
+// A plugin with a picture is a tile; one without is a row under the tiles, since an empty plate says nothing.
+const pictured = c.plugins.filter((p) => looksOf(p).length > 0);
+const bare = c.plugins.filter((p) => looksOf(p).length === 0);
+const cropless = uncropped(c.plugins);
+if (cropless.length > 0)
+  console.warn(`home page: no crop for ${cropless.join(', ')}: the tile shows the top left of the capture (src/lib/posters.ts)`);
 ---
 
 <Base description="Plugins for Claude Code and the pi coding agent, and agent skills for any agent that reads them.">
@@ -40,62 +48,85 @@ const bundleLines = new Map(await Promise.all(c.bundles.map(async (b) => [b.name
         <HarnessSwitch both />
       </div>
     </div>
-    <ul class="tiles" data-tiles>
-      {
-        c.plugins.map((p, i) => {
-          const looks = looksOf(p);
-          return (
+    <div class="plugins" data-plugins>
+      <ul class="tiles">
+        {
+          pictured.map((p, i) => (
             <li class="tile" aria-labelledby={`p-${p.name}`} data-harnesses={harnesses(p).join(' ')}>
               <a class="tile-pic" href={pluginHref(p.name)} tabindex="-1" aria-hidden="true">
-                {looks.length > 0 ? (
-                  looks.map((look, n) => {
-                    const r = look.rect;
-                    return (
-                      <span
-                        class:list={['crop', { whole: !r }]}
-                        data-h={look.h}
-                        style={r ? `--w:${r.w};--h:${r.h};--iw:${look.width};--x:${r.x};--y:${r.y}` : undefined}
-                      >
-                        <img
-                          src={look.src}
-                          width={look.width}
-                          height={look.height}
-                          alt=""
-                          loading={i < 2 && n === 0 ? 'eager' : 'lazy'}
-                          decoding="async"
-                        />
-                      </span>
-                    );
-                  })
-                ) : (
-                  <span class="no-pic">{p.name}</span>
-                )}
+                {looksOf(p).map((look, n) => {
+                  const r = look.rect;
+                  return (
+                    <span
+                      class:list={['crop', { whole: !r }]}
+                      data-h={look.h}
+                      style={r ? `--w:${r.w};--h:${r.h};--iw:${look.width};--x:${r.x};--y:${r.y}` : undefined}
+                    >
+                      <img
+                        src={look.src}
+                        width={look.width}
+                        height={look.height}
+                        alt=""
+                        loading={i < 2 && n === 0 ? 'eager' : 'lazy'}
+                        decoding="async"
+                      />
+                    </span>
+                  );
+                })}
               </a>
               <div class="tile-head">
-                <h3 id={`p-${p.name}`}>
-                  <a href={pluginHref(p.name)}>{p.name}</a>
-                </h3>
-                {p.tier === 'unfinished' && <Wip />}
-                <Marks harnesses={harnesses(p)} short />
-                <span class="grow" />
+                <div class="tile-name">
+                  <h3 id={`p-${p.name}`}>
+                    <a href={pluginHref(p.name)}>{p.name}</a>
+                  </h3>
+                  {p.tier === 'unfinished' && <Wip />}
+                  <Marks harnesses={harnesses(p)} short />
+                </div>
                 {pluginInstall(p).length > 0 && (
                   <Install what={p.name} commands={pluginInstall(p)} note={p.install.claude ? CLAUDE_NOTE(p.version) : undefined} align="end" />
                 )}
               </div>
               <p class="tagline" set:html={taglines.get(p.name)} />
             </li>
-          );
-        })
+          ))
+        }
+      </ul>
+      {
+        bare.length > 0 && (
+          <ul class="srows prows" aria-label="Plugins without a picture yet">
+            {bare.map((p) => (
+              <li data-harnesses={harnesses(p).join(' ')}>
+                <a class="name" href={pluginHref(p.name)}>
+                  {p.name}
+                </a>
+                <span class="what" set:html={taglines.get(p.name)} />
+                <span class="end">
+                  {p.tier === 'unfinished' && <Wip />}
+                  <Marks harnesses={harnesses(p)} short />
+                  {pluginInstall(p).length > 0 && (
+                    <Install what={p.name} commands={pluginInstall(p)} note={p.install.claude ? CLAUDE_NOTE(p.version) : undefined} align="end" />
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )
       }
-    </ul>
+    </div>
   </section>
 
   <section class="section" id="skills" aria-labelledby="skills-h">
     <div class="section-head">
       <h2 id="skills-h">Skills</h2>
-      <span class="count">{c.skills.length}</span>
-      <span class="aside">For any agent that reads skills</span>
+      <span class="count" data-skill-count>{c.skills.length}</span>
+      <span class="note">For any agent that reads skills</span>
+      <label class="filter aside" data-js hidden>
+        <span class="vh">Filter the skills and bundles</span>
+        <input type="search" placeholder="Filter" autocomplete="off" spellcheck="false" data-filter />
+        <kbd aria-hidden="true">/</kbd>
+      </label>
     </div>
+    <p class="none" data-none hidden>No skill or bundle matches.</p>
     {
       c.bundles.length > 0 && (
         <section class="group" id="bundles" aria-labelledby="c-bundles">
@@ -122,14 +153,17 @@ const bundleLines = new Map(await Promise.all(c.bundles.map(async (b) => [b.name
       )
     }
     {
-      c.categories.map((cat) => (
-        <section class="group" id={cat.slug} aria-labelledby={`c-${cat.slug}`}>
-          <div class="group-head">
+      c.categories.map((cat) => {
+        const head = (
+          <>
             <h3 class="sc" id={`c-${cat.slug}`}>
               {cat.title}
             </h3>
+            {FOLDED.has(cat.slug) && <span class="count">{cat.skills.length}</span>}
             {cat.blurb && <p class="blurb">{cat.blurb}</p>}
-          </div>
+          </>
+        );
+        const rows = (
           <ul class="srows">
             {cat.skills.map((s) => {
               const inst = skillInstall(s);
@@ -147,8 +181,19 @@ const bundleLines = new Map(await Promise.all(c.bundles.map(async (b) => [b.name
               );
             })}
           </ul>
-        </section>
-      ))
+        );
+        return FOLDED.has(cat.slug) ? (
+          <details class="group fold" id={cat.slug}>
+            <summary class="group-head">{head}</summary>
+            {rows}
+          </details>
+        ) : (
+          <section class="group" id={cat.slug} aria-labelledby={`c-${cat.slug}`}>
+            <div class="group-head">{head}</div>
+            {rows}
+          </section>
+        );
+      })
     }
   </section>
   <script>

@@ -903,12 +903,16 @@ pre {
 
 /* ---- home ----------------------------------------------------------------------------- */
 
+/* One sentence saying what is here, small enough that the plugins start on the first screen. */
 .intro .lead {
   margin-top: 0;
-  max-width: 40rem;
-  font-size: 1.625rem;
-  line-height: calc(5 * var(--u));
+  max-width: 44rem;
+  font-size: 1.375rem;
+  line-height: var(--l);
   color: var(--white);
+}
+.intro + .section {
+  margin-top: calc(6 * var(--u));
 }
 .intro .lead a {
   text-decoration: underline;
@@ -920,7 +924,9 @@ pre {
   text-decoration-color: currentColor;
 }
 
-/* Plugins: a two-column grid of posters, each with its name, marks, install and tagline. */
+/* Plugins: a two-column grid of posters, each with its name, marks, install and tagline. A tile is
+   three rows of the grid's own (picture, name, tagline), so the three line up across a row of tiles
+   whatever one tile's name or tagline wraps to. */
 .tiles {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -931,56 +937,43 @@ pre {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.tile {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0;
+  align-items: start;
+}
 .tile[hidden] {
   display: none;
 }
-/* A plugin with a picture per harness shows the first until the switch picks one (home.ts). */
-.tiles:not(.js) .tile-pic img ~ img {
-  display: none;
-}
-.tile-pic img[hidden] {
-  display: none;
-}
 /* With one harness chosen, an install panel lists only its command, unlabelled. */
-.tiles[data-h="claude"] .inst-cmd[data-h="pi"],
-.tiles[data-h="pi"] .inst-cmd[data-h="claude"] {
+.plugins[data-h="claude"] .inst-cmd[data-h="pi"],
+.plugins[data-h="pi"] .inst-cmd[data-h="claude"] {
   display: none;
 }
-.tiles[data-h="claude"] .cmd-label,
-.tiles[data-h="pi"] .cmd-label {
+.plugins[data-h="claude"] .cmd-label,
+.plugins[data-h="pi"] .cmd-label {
   display: none;
-}
-.tile-pic {
-  display: block;
-  aspect-ratio: 1232 / 746;
-  overflow: hidden;
-  background: var(--bg);
-  outline: 1px solid var(--plate-edge);
-  outline-offset: -1px;
-}
-.tile-pic img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top left;
-  transition: opacity 0.15s;
-}
-.tile-pic .no-pic {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  font-family: var(--mono);
-  color: var(--text-3);
-}
-.tile:hover .tile-pic {
-  outline-color: var(--text-3);
 }
 .tile-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 calc(1.5 * var(--u));
+  margin-top: calc(2 * var(--u));
+}
+/* The name, its tag and its marks wrap among themselves; install keeps the row's end. */
+.tile-name {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--u) calc(1.5 * var(--u));
-  margin-top: calc(2 * var(--u));
+  gap: 0 calc(1.5 * var(--u));
+  min-height: var(--l);
+}
+.tile-head .inst > summary {
+  margin-top: calc(0.5 * var(--u));
 }
 .tile-head h3 {
   font-family: var(--mono);
@@ -996,9 +989,6 @@ pre {
 }
 .tile-head .marks {
   font-size: var(--fs-ui);
-}
-.grow {
-  flex: 1;
 }
 .tile .tagline {
   margin-top: var(--u);

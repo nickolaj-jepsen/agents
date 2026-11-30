@@ -2,7 +2,8 @@
 
 /* ---- posters: a crop of the capture, shown at 1:1 (never upscaled) ---------------------- */
 
-/* The plate: a hairline frame on the capture's own ground, the crop centred in it. */
+/* The plate: a hairline frame on the capture's own ground, the crop centred in it. Every plate has
+   the one shape, so a row of tiles keeps one line of pictures. */
 .tiles .tile-pic {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -12,11 +13,6 @@
   overflow: hidden;
   background: var(--bg);
   border: 1px solid var(--ui-alt);
-  outline: 0;
-}
-.tiles .tile-pic:has(.crop.whole) {
-  aspect-ratio: 1232 / 746;
-  display: block;
 }
 .tile-pic .crop {
   position: relative;
@@ -33,12 +29,14 @@
 .tile-pic .crop ~ .crop {
   display: none;
 }
-.tiles.js .tile-pic .crop ~ .crop:not([hidden]) {
+.plugins.js .tile-pic .crop ~ .crop:not([hidden]) {
   display: block;
 }
+/* A capture nobody wrote a crop for: its top left, at the plate's width, as much as the plate holds. */
 .tile-pic .crop.whole {
+  align-self: stretch;
   width: 100%;
-  aspect-ratio: 1232 / 746;
+  aspect-ratio: auto;
 }
 .tile-pic .crop.whole img {
   width: 100%;
@@ -73,11 +71,131 @@
   }
 }
 
-/* ---- skill rows: install shows on hover or focus where there is a hover ----------------- */
+/* ---- the skills' head: what they are for, and the filter at its end ---------------------- */
+
+.section-head .note {
+  font-size: var(--fs-ui);
+  color: var(--text-2);
+}
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u);
+  padding: 0 var(--u);
+  border: 1px solid var(--ui-hi);
+}
+.filter:focus-within {
+  border-color: var(--text-2);
+}
+.filter input {
+  width: 11rem;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  line-height: calc(4 * var(--u) - 2px);
+  color: var(--white);
+}
+.filter input::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+.filter input::-webkit-search-cancel-button {
+  display: none;
+}
+.filter kbd {
+  font-size: 0.75rem;
+  line-height: calc(2.5 * var(--u));
+  padding: 0 0.5em;
+  border: 1px solid var(--ui-alt);
+  color: var(--text-3);
+}
+.filter:focus-within kbd {
+  visibility: hidden;
+}
+@media (max-width: 40rem) {
+  .filter input {
+    flex: 1;
+    width: auto;
+  }
+}
+@media (hover: none) {
+  .filter kbd {
+    display: none;
+  }
+}
+.none {
+  font-size: var(--fs-ui);
+  line-height: calc(3 * var(--u));
+  color: var(--text-3);
+}
+.group[hidden] {
+  display: none;
+}
+
+/* ---- a folded group: its head is the control, the rows open under it ---------------------- */
+
+.fold > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary .sc::before {
+  content: "▸ ";
+  color: var(--text-3);
+  font-variant-caps: normal;
+  letter-spacing: 0;
+}
+.fold[open] > summary .sc::before {
+  content: "▾ ";
+}
+.fold > summary:hover .sc {
+  color: var(--white);
+}
+.group-head .count {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
+
+/* ---- plugins without a picture: rows under the tiles ------------------------------------- */
+
+.prows {
+  margin-top: calc(5 * var(--u));
+  background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
+}
+.prows > li[hidden] {
+  display: none;
+}
+.prows .marks {
+  font-size: var(--fs-ui);
+}
+/* On a narrow screen the name keeps its line whole: its tag, marks and install wrap under it first. */
+@media (max-width: 48rem) {
+  .prows > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 calc(1.5 * var(--u));
+  }
+  .prows .name {
+    flex: 1 0 auto;
+  }
+  .prows .what {
+    order: 1;
+    flex: 1 0 100%;
+  }
+}
+
+/* ---- rows: install is always there, and quiet until the row is pointed at ---------------- */
 
 @media (hover: hover) {
   .srows .end .inst {
-    opacity: 0;
+    opacity: 0.55;
     transition: opacity 0.12s;
   }
   .srows > li:hover .end .inst,
