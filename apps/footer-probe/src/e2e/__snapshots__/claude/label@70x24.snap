@@ -1,0 +1,15 @@
+# footer-probe/claude/label 70x24 @0,20 (70x4)
+❯
+──────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+                         claude-sonnet-5-5  cwd  probe-footer* Open
+--- styles
+.x2 1
+2x70
+.x2 3x34
+.x48 4 3x13 4 3x5
+--- legend
+1 inverse
+2 fg=#888888
+3 fg=#999999
+4 fg=#ff6b80
