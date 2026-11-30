@@ -418,7 +418,12 @@ export function keysHint(
  * raised `BesidePrompt`, so the cast costs nothing and nothing else here is cast: a Box prop the
  * engine's own types refuse, `right` say, still fails.
  */
-const FLOAT_BOX = { position: "absolute", anchor: "above", right: 0 } as unknown as BoxProps;
+/** Cells the widest of `lines` takes: the region the float's `Client` is given, and its Box. */
+const measuredWidth = (lines: readonly Line[]) =>
+  Math.max(...lines.map((l) => cellWidth(l.spans.map((s) => s.text).join(""))));
+
+const floatBox = (width: number, height: number) =>
+  ({ position: "absolute", anchor: "above", right: 0, width, height }) as unknown as BoxProps;
 
 /**
  * A `BesidePrompt` cell: `cell` in the room beside the prompt and `float`, when given, floating
@@ -435,12 +440,30 @@ export function besideCell(
   // A Client's props are plain data, where a field left undefined (`line`'s `hit`) is refused.
   const plain = (lines: readonly Line[]): LinesProps =>
     JSON.parse(JSON.stringify({ lines } satisfies LinesProps)) as LinesProps;
+  if (cell.length === 0 && float && float.length > 0)
+    return (
+      <Box {...floatBox(measuredWidth(float), float.length)}>
+        <Client
+          key="kit-float"
+          module="./kit-lines.js"
+          props={plain(float)}
+          width={measuredWidth(float)}
+          height={float.length}
+        />
+      </Box>
+    );
   return (
     <Box flexDirection="column">
       <Client key="kit-cell" module="./kit-lines.js" props={plain(cell)} />
       {float && float.length > 0 ? (
-        <Box {...FLOAT_BOX}>
-          <Client key="kit-float" module="./kit-lines.js" props={plain(float)} />
+        <Box {...floatBox(measuredWidth(float), float.length)}>
+          <Client
+            key="kit-float"
+            module="./kit-lines.js"
+            props={plain(float)}
+            width={measuredWidth(float)}
+            height={float.length}
+          />
         </Box>
       ) : null}
     </Box>

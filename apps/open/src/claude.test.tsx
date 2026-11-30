@@ -6,15 +6,7 @@ import { spansWidth, type Line } from "@agents/kit-core/lines.ts";
 import { expectNative } from "@agents/kit-core/paint/checks.tsx";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { DETACH } from "@agents/launch/apps.ts";
-import {
-  asksForFloat,
-  bodyRows,
-  CLOSE,
-  nextTop,
-  PAGE,
-  popoverSheet,
-  popoverWidth,
-} from "./claude/popover.ts";
+import { asksForFloat, CLOSE, drawPopover, nextStart, PAGE } from "./claude/popover.ts";
 import { SETTLE_MS } from "./lib/gather.ts";
 import type { Menu } from "./lib/menus.ts";
 
@@ -762,39 +754,52 @@ const FOLDER: Menu = {
   ],
 };
 
-test("only a control's click on a fullscreen terminal with room floats the menu", () => {
+test("only the footer's click on a fullscreen terminal with room floats the menu", () => {
   const room = { columns: 40, rows: 8 };
-  const click = { origin: { kind: "plugin" }, presentation: { isFullscreen: true } };
+  const click = {
+    origin: { kind: "plugin", name: "footer" },
+    presentation: { isFullscreen: true },
+  };
   expect(asksForFloat(click, room)).toBe(true);
+  // An engine that names no plugin still asks the same way; one that names another plugin does not.
+  expect(asksForFloat({ ...click, origin: { kind: "plugin" } }, room)).toBe(true);
+  expect(asksForFloat({ ...click, origin: { kind: "plugin", name: "spellfix" } }, room)).toBe(
+    false,
+  );
   // A person typing `/open`, the main screen, no cell at all, and a cell too small to hold a
-  // popover: each of them opens the pane instead.
+  // dropdown: each of them opens the pane instead.
   expect(asksForFloat({ ...click, origin: { kind: "composer" } }, room)).toBe(false);
   expect(asksForFloat({ ...click, presentation: { isFullscreen: false } }, room)).toBe(false);
   expect(asksForFloat(click, undefined)).toBe(false);
   expect(asksForFloat(click, { columns: 20, rows: 8 })).toBe(false);
-  expect(asksForFloat(click, { columns: 40, rows: 4 })).toBe(false);
+  expect(asksForFloat(click, { columns: 40, rows: 3 })).toBe(false);
 });
 
-test("the popover is the folder menu as a dense sheet: the room's width, a row per app, then Close", () => {
+test("the popover is the pre-sheet dropdown: padded labels, no numbers, Close in the foot", () => {
   const room = { columns: 40, rows: 8 };
-  const width = popoverWidth(room);
-  const lines = popoverSheet(FOLDER, room) as Line[];
-  // The sheet's own two edges are the only rows besides the body: body + 2, as popoverLines draws.
-  expect(lines).toHaveLength(bodyRows(room) + 2);
-  for (const line of lines) expect(spansWidth(line.spans)).toBe(width);
-  // The title in the top edge, the rows under it as hits the click reads, Close last.
-  expect(lines[0]?.spans.map((s) => s.text).join("")).toContain("Open folder");
+  const lines = drawPopover(FOLDER, room) as Line[];
+  const said = (n: number) => (lines[n]?.spans ?? []).map((s) => s.text).join("");
+  // The title in the top rule, one row per choice, and the foot: no Close row, no digit before a row.
+  expect(lines).toHaveLength(FOLDER.rows!.length + 2);
+  expect(said(0)).toContain("Open folder");
+  expect(said(1)).toMatch(/^│ {2}VS Code/);
+  expect(lines.some((line) => line.spans.some((s) => s.text === "Close"))).toBe(false);
+  // The foot carries the one control this drawing has, in the edge itself.
+  const foot = lines.at(-1);
+  expect(foot?.spans.some((s) => s.hit === CLOSE)).toBe(true);
+  expect(foot?.spans.map((s) => s.text).join("")).toMatch(/Close/);
+  expect(closeOf(CLOSE)).toBe("close");
+  // Rows are targets; a row that cannot run is dim, says why, and explains when pressed.
   const hits = lines.flatMap((line) => line.spans.flatMap((s) => (s.hit ? [s.hit] : [])));
   expect(hits).toContain("code");
   expect(hits).toContain("copy");
-  expect(lines.at(-2)?.spans.some((s) => s.hit === CLOSE)).toBe(true);
-  expect(closeOf(CLOSE)).toBe("close");
-  // A row that cannot run is drawn and is no target.
+  expect(hits).toContain("zed");
   expect(lines.some((line) => line.spans.some((s) => s.text.includes("not installed")))).toBe(true);
-  expect(hits).not.toContain("zed");
+  // Every row is the same width, the widest label's note column included.
+  expect(new Set(lines.map((l) => spansWidth(l.spans))).size).toBe(1);
 });
 
-test("the row that says how many are hidden shows the next window of rows", () => {
+test("a menu with choices left over pages by a row of its own, and says how many", () => {
   const rows = Array.from({ length: 12 }, (_, i) => ({
     id: `app${i}`,
     label: `App ${i}`,
@@ -802,42 +807,26 @@ test("the row that says how many are hidden shows the next window of rows", () =
   }));
   const room = { columns: 40, rows: 8 };
   const menu: Menu = { ...FOLDER, rows };
-  const first = popoverSheet(menu, room, 0) as Line[];
-  // The list's own last row is the only way down: the sheet repeats its hit on the spans it
-  // paints, which is what a click reads.
   const said = (lines: Line[]) => lines.flatMap((l) => l.spans.map((s) => s.text)).join("");
-  expect(said(first)).not.toContain("App 9");
+  const first = drawPopover(menu, room, 0) as Line[];
+  // The room holds six rows; one is the page's own, so five choices show and none is lost.
   expect(first.some((line) => line.spans.some((s) => s.hit === PAGE))).toBe(true);
-  // Its click moves the window, and the rows it reaches are the ones the room cut.
-  const top = nextTop(menu, room, 0);
-  expect(top).toBeGreaterThan(0);
-  const next = popoverSheet(menu, room, top) as Line[];
-  expect(said(next)).not.toEqual(said(first));
-  // The last window starts again at the first: nothing is left unreachable.
-  expect(nextTop(menu, room, top + top + 1)).toBe(0);
-  // A menu that fits has no such row: nothing to page through.
-  const short = popoverSheet(FOLDER, room) as Line[];
+  expect(said(first)).toContain("App 4");
+  expect(said(first)).not.toContain("App 9");
+  const start = nextStart(menu, room, 0);
+  expect(start).toBeGreaterThan(0);
+  expect(said(drawPopover(menu, room, start) as Line[])).not.toEqual(said(first));
+  // At the last page it starts again at the first: every choice is reachable by pointer.
+  expect(nextStart(menu, room, start + start + 1)).toBe(0);
+  // A menu that fits has no such row, and its choices keep every row of the room.
+  const short = drawPopover(FOLDER, room) as Line[];
   expect(short.some((line) => line.spans.some((s) => s.hit === PAGE))).toBe(false);
+  expect(short).toHaveLength(FOLDER.rows!.length + 2);
 });
 
-test("a menu longer than the room is a window, and its rows keep the pane's order", () => {
-  const rows = Array.from({ length: 12 }, (_, i) => ({
-    id: `app${i}`,
-    label: `App ${i}`,
-    action: { kind: "launch" as const, argv: ["app"] },
-  }));
-  const lines = popoverSheet({ ...FOLDER, rows }, { columns: 40, rows: 8 }) as Line[];
-  expect(lines).toHaveLength(bodyRows({ columns: 40, rows: 8 }) + 2);
-  const said = lines.flatMap((line) => line.spans.map((s) => s.text)).join("");
-  expect(said).toContain("App 0");
-  expect(said).not.toContain("App 11");
-  // What is hidden is said in the list's own last row.
-  expect(said).toMatch(/more/);
-});
-
-test("a room too small for a popover draws nothing, so the pane takes the menu", () => {
-  expect(popoverSheet(FOLDER, { columns: 20, rows: 8 })).toBeUndefined();
-  expect(popoverSheet(FOLDER, { columns: 40, rows: 4 })).toBeUndefined();
+test("a room too small for a dropdown draws nothing, so the pane takes the menu", () => {
+  expect(drawPopover(FOLDER, { columns: 20, rows: 8 })).toBeUndefined();
+  expect(drawPopover(FOLDER, { columns: 40, rows: 3 })).toBeUndefined();
 });
 
 test("a click on the checkout with no cell beside the prompt takes the pane, as /open does", async ($, on) => {

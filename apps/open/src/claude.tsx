@@ -3,7 +3,7 @@ import type { EngineInterface, ProcessRunResult, Register, RenderSurface } from 
 
 import { guiMenu } from "./claude/gui.tsx";
 import { type BesideEvent, resolveBeside } from "./claude/beside.ts";
-import { asksForFloat, type FloatRoom, nextTop, PAGE, popoverSheet } from "./claude/popover.ts";
+import { asksForFloat, type FloatRoom, drawPopover, nextStart, PAGE } from "./claude/popover.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
@@ -72,6 +72,16 @@ let floatRoom: FloatRoom | undefined;
  * drawn by `FLOAT_WAIT_MS` is not a click swallowed: the pane takes the menu instead.
  */
 let floating: { kind: MenuKind; drawn: number } | undefined;
+/**
+ * A row a click in the dropdown picked, waiting for the tick that carries it out. A `Client`'s
+ * post is its own dispatch, and a process can't be started from one — a launch there never runs,
+ * measured on 2.1.332 — where the tick `session.start` owns can, as the footer's poll does.
+ */
+let picked: { row: Row; surface: RenderSurface } | undefined;
+/** How often that tick looks for a click to carry out, in milliseconds. */
+const PICK_MS = 80;
+/** The one tick, made by the session's own dispatch and cancelled when it ends. */
+let picker: { cancel(): void } | undefined;
 /** The wait on a float's first frame, while it is still owed. */
 let floatTimer: { cancel(): void } | undefined;
 /** The line of the list the popover shows first: a click on its last row moves it. */
@@ -202,6 +212,14 @@ async function dismissFloat($: EngineInterface) {
   await $.ui.invalidate("ui.render");
 }
 
+/** Carries out the row a click picked, if one is waiting: the work a `ui.message` may not do. */
+async function drainPick($: EngineInterface) {
+  const pick = picked;
+  if (!pick) return;
+  picked = undefined;
+  await press($, pick.row, pick.surface, { isPointer: true });
+}
+
 /** Takes the menu away, from whichever room it is in. */
 async function dismiss($: EngineInterface) {
   if (floating) return dismissFloat($);
@@ -315,7 +333,7 @@ async function onCell(
   floatRoom = { columns: cell.props.floatColumns, rows: cell.props.floatRows };
   if (!floating) return next(e);
   const m = await read($, menu);
-  const lines = m ? popoverSheet(m, floatRoom, floatTop) : undefined;
+  const lines = m ? drawPopover(m, floatRoom, floatTop) : undefined;
   if (!lines || !floating) return next(e);
   floating.drawn++;
   floatTimer?.cancel();
@@ -327,12 +345,19 @@ async function onCell(
  * Carries a row's press out; the menu closes unless the row could not run. Not before the rows
  * have stood still for a moment, and not while another press is under way.
  */
-async function press($: EngineInterface, row: Row, surface: RenderSurface) {
+async function press(
+  $: EngineInterface,
+  row: Row,
+  surface: RenderSurface,
+  { isPointer = false } = {},
+) {
   if (isBusy) return;
   // Taken before the first wait, so a second press arriving meanwhile finds it held.
   isBusy = true;
   try {
-    if ((await $.clock.now()) - changedAt < SETTLE_MS) return;
+    // A key pressed twice for the command would otherwise land on the row the screen shows after:
+    // a pointer's click on a drawn row is that row, and the pane's own settling is not its guard.
+    if (!isPointer && (await $.clock.now()) - changedAt < SETTLE_MS) return;
     if ((await pressRow(pressHost($, surface), row)) === "close") await dismiss($);
   } finally {
     isBusy = false;
@@ -341,6 +366,9 @@ async function press($: EngineInterface, row: Row, surface: RenderSurface) {
 
 export const register: Register = (on) => {
   on("session.start", async ($, e, next) => {
+    // A click in the dropdown is carried out here, in a dispatch that may start a process.
+    picker?.cancel();
+    picker = $.clock.every(PICK_MS, () => void drainPick($));
     for (const { name, description } of COMMANDS) {
       await $.command
         .register({ name, description, immediate: true })
@@ -385,12 +413,12 @@ export const register: Register = (on) => {
     // `Client` hears neither — so a click on the row that says rows are hidden shows the next.
     if (hit === PAGE) {
       const m = await read($, menu);
-      if (m && floatRoom) floatTop = nextTop(m, floatRoom, floatTop);
+      if (m && floatRoom) floatTop = nextStart(m, floatRoom, floatTop);
       await $.ui.invalidate("ui.render");
       return next(e);
     }
     const row = (await read($, menu))?.rows?.find((r) => hitOf(r) === hit);
-    if (row) await press($, row, e.surface);
+    if (row) picked = { row, surface: e.surface };
     return next(e);
   });
 
@@ -406,8 +434,11 @@ export const register: Register = (on) => {
     return next(e);
   });
 
-  // The conversation is over: nothing floats over the next one's prompt.
+  // The conversation is over: nothing floats over the next one's prompt, and nothing waits.
   on("session.end", async ($, e, next) => {
+    picker?.cancel();
+    picker = undefined;
+    picked = undefined;
     if (floating) await dismissFloat($);
     return next(e);
   });
