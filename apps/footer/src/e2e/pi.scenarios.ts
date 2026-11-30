@@ -187,9 +187,17 @@ const companions = {
   ...both,
   plugins: ["chrome", "footer", "open", "notes", "spellfix"],
   args: ["-e", assetPath("invoke-action.ts")],
-  bin: { ...machine.bin, gh: GH_NONE, hunspell: HUNSPELL },
+  bin: {
+    ...machine.bin,
+    gh: GH_NONE,
+    hunspell: HUNSPELL,
+    "wl-copy": '#!/bin/sh\ncat > "$(dirname "$0")/../copied.log"\n',
+  },
   hide: machine.hide,
   env: {
+    // Copy path must use the run's clipboard, even on a headless CI runner.
+    WAYLAND_DISPLAY: "e2e-fixture",
+    DISPLAY: "",
     INVOKED_ACTION: "open",
     INVOKED_LOG: "{run}/invoked.log",
     // spellfix's dictionary is the stand-in's, so which words are underlined is the same on a
@@ -602,6 +610,7 @@ export default scenarios({
       steps: [
         { click: "Copy path" },
         { wait: "Copied the path" },
+        logged("copied.log", (s) => s.cwd),
         { wait: "Open folder", gone: true },
         { sleep: 300 },
       ],
