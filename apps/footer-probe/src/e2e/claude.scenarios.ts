@@ -53,6 +53,9 @@ export default scenarios({
   // ones a scenario names.
   start: { hermetic: true, plugins: ["footer-probe", "open"], turns: [] },
   region: footRows,
+  // The word the engine picks for a turn's duration line is its own, and changes from run to run;
+  // the mask runs to the row's end, which the screen trims, so its length leaves nothing behind.
+  mask: [{ pattern: /✻ .*$/gm, with: "✻ <turn>" }],
   scenarios: {
     plain: {
       about: "the engine's own hint line, the probe turned off: the baseline the row replaces",
