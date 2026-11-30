@@ -2,9 +2,13 @@ import { atom, read, update } from "claude-code";
 import type { EngineInterface, ProcessRunResult, Register, RenderSurface } from "claude-code";
 
 import { guiMenu } from "./claude/gui.tsx";
+import { type BesideEvent, resolveBeside } from "./claude/beside.ts";
+import { asksForFloat, type FloatRoom, popoverSheet } from "./claude/popover.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
+  besideCell,
+  clientHit,
   keysHint,
   paintLines,
   ring,
@@ -58,6 +62,18 @@ let paneSurface: RenderSurface | undefined;
 let changedAt = Number.NEGATIVE_INFINITY;
 /** A press is being carried out: another is dropped. */
 let isBusy = false;
+/**
+ * The room the engine last gave a `BesidePrompt` cell. It is the popover's own size, and the only
+ * proof the engine has the site at all: 2.1.331 and later raise it, 2.1.330 never does.
+ */
+let floatRoom: FloatRoom | undefined;
+/**
+ * The menu floating above the prompt, and the frames that have drawn it. A float no frame has
+ * drawn by `FLOAT_WAIT_MS` is not a click swallowed: the pane takes the menu instead.
+ */
+let floating: { kind: MenuKind; drawn: number } | undefined;
+/** The wait on a float's first frame, while it is still owed. */
+let floatTimer: { cancel(): void } | undefined;
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
@@ -148,9 +164,18 @@ function pressHost($: EngineInterface, surface: RenderSurface): PressHost {
   };
 }
 
+/**
+ * How long a popover that was asked for has before the pane takes the menu instead. The engine
+ * draws the cell on a frame of its own, and the room it has there is what decides.
+ */
+const FLOAT_WAIT_MS = 500;
+
 const isOpen = async ($: EngineInterface) => (await $.ui.panes()).some((p) => p.id === PANE);
 
 async function reset($: EngineInterface) {
+  floatTimer?.cancel();
+  floatTimer = undefined;
+  floating = undefined;
   await update($, menu, () => null);
   await update($, showAll, () => false);
   await update($, focus, () => null);
@@ -162,6 +187,22 @@ async function reset($: EngineInterface) {
 async function close($: EngineInterface) {
   await reset($);
   await $.ui.close({ id: PANE });
+}
+
+/**
+ * Takes the popover away, leaving the pane alone: the menu is forgotten and the cell redrawn
+ * empty, while the prompt keeps its draft and its keys.
+ */
+async function dismissFloat($: EngineInterface) {
+  if (!floating) return;
+  await reset($);
+  await $.ui.invalidate("ui.render");
+}
+
+/** Takes the menu away, from whichever room it is in. */
+async function dismiss($: EngineInterface) {
+  if (floating) return dismissFloat($);
+  await close($);
 }
 
 /** Puts the keyboard on a row and keeps it in the window. */
@@ -187,28 +228,95 @@ async function moveFocus($: EngineInterface, by: number) {
  * Opens a menu, or closes it when it is already up. The pane opens before git
  * answers: one opened after the command hook returned counts as unasked and
  * stays hidden on narrower terminals.
+ *
+ * `isFloat` is the checkout's own click on a terminal that floats a cell beside the prompt
+ * (`beside.ts`): the same menu, drawn above the prompt from an empty cell, with no pane to open.
+ * The pane and the popover are one menu in two rooms, so neither can be up beside the other.
  */
-async function show($: EngineInterface, kind: MenuKind) {
-  if ((await read($, menu))?.kind === kind && (await isOpen($))) return close($);
+async function show($: EngineInterface, kind: MenuKind, { isFloat = false } = {}) {
+  const current = await read($, menu);
+  if (isFloat ? floating?.kind === kind : current?.kind === kind && (await isOpen($)))
+    return isFloat ? dismissFloat($) : close($);
+  if (isFloat) {
+    if (await isOpen($)) await $.ui.close({ id: PANE });
+  } else if (floating) await dismissFloat($);
   const cwd = await $.session.cwd();
   const title = TITLES[kind];
   await update($, menu, () => ({ kind, title, rows: null }));
   await update($, showAll, () => false);
   await update($, focus, () => null);
   await update($, top, () => 0);
-  // Opened with the keyboard.
-  await update($, held, () => true);
-  const opened = await $.ui.open(
-    paneOptions({ id: PANE, title, focus: true, closeOnEscape: true, rows: 10 }),
-  );
-  if (!opened.isPlaced) $.ui.toast(`The ${title} menu can't show yet: ${opened.reason}`);
+  // Opened with the keyboard: the pane's own. A popover leaves the keys in the prompt.
+  await update($, held, () => !isFloat);
+  if (isFloat) {
+    floating = { kind, drawn: 0 };
+    // The cell is the engine's to draw, on the next frame: ask for one, and watch that it comes.
+    await $.ui.invalidate("ui.render");
+    watchFloat($, kind);
+  } else {
+    const opened = await $.ui.open(
+      paneOptions({ id: PANE, title, focus: true, closeOnEscape: true, rows: 10 }),
+    );
+    if (!opened.isPlaced) $.ui.toast(`The ${title} menu can't show yet: ${opened.reason}`);
+  }
   const built = await buildMenu(engineHost($), kind, cwd);
   // A close or another menu while git answered wins over this one.
   await update($, menu, (m) => (m?.kind === kind && m.rows === null ? built : m));
   changedAt = await $.clock.now();
+  if (isFloat) {
+    await $.ui.invalidate("ui.render");
+    return;
+  }
   const shown = await read($, menu);
   const first = focusOf(shown, null);
   if (shown?.kind === kind && shown.rows !== null && first) await focusRow($, first);
+}
+
+/**
+ * A popover lives in a frame the engine draws after the click, and the room it has there is what
+ * decides whether it can hold one. A float that frame has not drawn — the site is absent, or too
+ * small — is not a click swallowed: the pane opens on the same menu.
+ */
+function watchFloat($: EngineInterface, kind: MenuKind) {
+  floatTimer?.cancel();
+  floatTimer = $.clock.after(FLOAT_WAIT_MS, () => {
+    if (floating?.kind !== kind || floating.drawn > 0) return;
+    void (async () => {
+      floating = undefined;
+      await show($, kind);
+    })();
+  });
+}
+
+/** The part of a `ui.render` event this hook reads before it knows the site it is being asked for. */
+type RenderEvent = { component?: unknown; surface?: unknown };
+
+/**
+ * The `BesidePrompt` cell: the room it is given is what a popover may be drawn in, and the cell
+ * itself draws nothing — a width of 0 takes no column. A menu that floats is drawn from it, the
+ * sheet's lines painted by the kit's `Client`; with none open the engine's own drawing stands.
+ *
+ * The hook is registered for `ui.render` alone rather than for the cell, because a registration
+ * that names the site is a warning on 2.1.330 — "no component is named BesidePrompt, so it never
+ * runs" — and the gate validates with `--strict`, which fails the mod for it. Naming no component,
+ * it is asked for every drawing and hands each back untouched (`next(e)`) but the cell's.
+ */
+async function onCell(
+  $: EngineInterface,
+  e: RenderEvent,
+  next: (e: RenderEvent) => Promise<unknown>,
+) {
+  if (e.component !== "BesidePrompt" || e.surface !== "terminal") return next(e);
+  const cell = e as BesideEvent;
+  floatRoom = { columns: cell.props.floatColumns, rows: cell.props.floatRows };
+  if (!floating) return next(e);
+  const m = await read($, menu);
+  const lines = m ? popoverSheet(m, floatRoom) : undefined;
+  if (!lines || !floating) return next(e);
+  floating.drawn++;
+  floatTimer?.cancel();
+  floatTimer = undefined;
+  return besideCell(resolveBeside($), { cell: [], float: lines });
 }
 
 /**
@@ -221,7 +329,7 @@ async function press($: EngineInterface, row: Row, surface: RenderSurface) {
   isBusy = true;
   try {
     if ((await $.clock.now()) - changedAt < SETTLE_MS) return;
-    if ((await pressRow(pressHost($, surface), row)) === "close") await close($);
+    if ((await pressRow(pressHost($, surface), row)) === "close") await dismiss($);
   } finally {
     isBusy = false;
   }
@@ -244,13 +352,51 @@ export const register: Register = (on) => {
     return { text: "Opened the git menu." };
   });
 
-  on("command.run", { command: "open" }, async ($) => {
-    await show($, "folder");
+  on("command.run", { command: "open" }, async ($, e) => {
+    // A control that ran this command — the footer's checkout — asks for the popover, where the
+    // engine floats a cell beside the prompt and gives it the room; a person typing `/open` gets
+    // the pane it has always opened, and `/git` is the pane on every terminal.
+    const isFloat = asksForFloat(e, floatRoom);
+    await show($, "folder", { isFloat });
     return { text: "Opened the folder menu." };
+  });
+
+  // The checkout's menu above the prompt, drawn from a `BesidePrompt` cell that measures 0
+  // columns: the room it takes is none, so a plugin's own cell beside this one keeps its columns.
+  // `onCell` says why the registration names no component, and `beside.ts` declares the event the
+  // pinned 2.1.330 types cannot: on that version the site is never raised, and the checkout's menu
+  // takes the pane, as it did before this feature.
+  on("ui.render", onCell as never);
+
+  // A click in the popover, which the kit's `Client` reads off the pointer and posts: a row's, or
+  // Close's. The prompt keeps the keyboard, so this is how a menu above it is picked.
+  on("ui.message", async ($, e, next) => {
+    const hit = clientHit(e.data);
+    if (hit === undefined || !floating) return next(e);
+    if (closeOf(hit) === "close") {
+      await dismissFloat($);
+      return next(e);
+    }
+    const row = (await read($, menu))?.rows?.find((r) => hitOf(r) === hit);
+    if (row) await press($, row, e.surface);
+    return next(e);
+  });
+
+  // A draft is being sent: the menu above the prompt has done its work, and the row under it may
+  // be redrawn for the turn. The draft itself is never touched by this mod.
+  on("turn.start", async ($, e, next) => {
+    if (floating) await dismissFloat($);
+    return next(e);
   });
 
   on("ui.close", { id: PANE }, async ($, e, next) => {
     await reset($);
+    return next(e);
+  });
+
+  // The conversation is over: nothing floats over the next one's prompt.
+  on("session.end", async ($, e, next) => {
+    if (floating) await dismissFloat($);
     return next(e);
   });
 

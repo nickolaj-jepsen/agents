@@ -5,14 +5,18 @@
  * for the keyboard. The kit registers no hooks and keeps no state: a mod's hooks call the
  * helpers here and keep the state themselves.
  */
-import type { ElementTable } from "claude-code";
+import type { BoxProps, ElementTable } from "claude-code";
 import { cellWidth, type Line, type Role, type Span } from "../lines.ts";
 import { ctxOf, type Ctx, type Events } from "../surfaces.ts";
+// Type-only: the module itself is loaded by the engine from `dist/kit-lines.js`, never imported.
+import type { LinesProps } from "./lines.client.tsx";
 
 type Els = Pick<ElementTable<"terminal">, "Box" | "Text" | "Button" | "Markdown"> &
   Partial<Pick<ElementTable<"terminal">, "Image" | "Link">>;
+type CellEls = Pick<ElementTable<"terminal">, "Box" | "Client">;
 
-const COLOR: Record<Role, string | undefined> = {
+/** The engine colour each role paints in; none is the text colour. */
+export const COLOR: Record<Role, string | undefined> = {
   text: undefined,
   dim: undefined,
   accent: "claude",
@@ -24,7 +28,7 @@ const COLOR: Record<Role, string | undefined> = {
   border: undefined,
 };
 
-const isDim = (role: Role | undefined) => role === "dim" || role === "border";
+export const isDim = (role: Role | undefined) => role === "dim" || role === "border";
 
 /**
  * The engine inverts a Button under the pointer and offers no way to turn that off. Inverting
@@ -33,7 +37,7 @@ const isDim = (role: Role | undefined) => role === "dim" || role === "border";
  * engine, the words keep their colour and the row sits on the fill: the theme's second
  * background, the well a user message is drawn in.
  */
-const HOVER_FILL = "userMessageBackground";
+export const HOVER_FILL = "userMessageBackground";
 
 /**
  * The drawing context of Claude Code's terminal, as the graphical drawings have theirs: what the
@@ -404,4 +408,48 @@ export function keysHint(
       {canLeave ? way("Back to prompt", "esc", held) : null}
     </Box>
   );
+}
+
+/**
+ * The props of the float's Box: absolute, anchored above the prompt, flush with the right edge.
+ *
+ * `anchor` arrived with the site in 2.1.331 and the API types this repo checks against are the
+ * pinned 2.1.330's, which know no such Box prop. The box is only ever drawn on the engine that
+ * raised `BesidePrompt`, so the cast costs nothing and nothing else here is cast: a Box prop the
+ * engine's own types refuse, `right` say, still fails.
+ */
+const FLOAT_BOX = { position: "absolute", anchor: "above", right: 0 } as unknown as BoxProps;
+
+/**
+ * A `BesidePrompt` cell: `cell` in the room beside the prompt and `float`, when given, floating
+ * over the transcript just above the prompt from the right edge. Both are painted by the kit's
+ * `Client` (`lines.client.tsx`), as the site takes no Button: a click comes back as a
+ * `ui.message` whose `data` `clientHit` reads. An empty `cell` takes no column at all.
+ * @param o `float`'s lines are its whole drawing; a sheet closes it on every side.
+ */
+export function besideCell(
+  k: CellEls,
+  { cell, float }: { cell: readonly Line[]; float?: readonly Line[] },
+): JSX.Element {
+  const { Box, Client } = k;
+  // A Client's props are plain data, where a field left undefined (`line`'s `hit`) is refused.
+  const plain = (lines: readonly Line[]): LinesProps =>
+    JSON.parse(JSON.stringify({ lines } satisfies LinesProps)) as LinesProps;
+  return (
+    <Box flexDirection="column">
+      <Client key="kit-cell" module="./kit-lines.js" props={plain(cell)} />
+      {float && float.length > 0 ? (
+        <Box {...FLOAT_BOX}>
+          <Client key="kit-float" module="./kit-lines.js" props={plain(float)} />
+        </Box>
+      ) : null}
+    </Box>
+  );
+}
+
+/** The control a kit `Client` says was clicked, from a `ui.message`'s `data`; none for anything else. */
+export function clientHit(data: unknown): string | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const hit = (data as { hit?: unknown }).hit;
+  return typeof hit === "string" ? hit : undefined;
 }

@@ -2,9 +2,13 @@ import type { On } from "claude-code";
 import { expect, mock, test } from "claude-code/testing";
 import type { Engine, MockClock, Mounted } from "claude-code/testing";
 
+import { spansWidth, type Line } from "@agents/kit-core/lines.ts";
 import { expectNative } from "@agents/kit-core/paint/checks.tsx";
+import { closeOf } from "@agents/kit-frame/contract.ts";
 import { DETACH } from "@agents/launch/apps.ts";
+import { asksForFloat, bodyRows, CLOSE, popoverSheet, popoverWidth } from "./claude/popover.ts";
 import { SETTLE_MS } from "./lib/gather.ts";
+import type { Menu } from "./lib/menus.ts";
 
 const PANE = {
   plugin: "open",
@@ -50,6 +54,8 @@ type World = {
   toasts: string[];
   /** The panes closed. */
   closed: string[];
+  /** The panes opened. */
+  opened: string[];
   /** Every argv the mod ran at all. */
   ran: string[][];
 };
@@ -85,12 +91,23 @@ function world(
     hold = undefined as { release?: () => void } | undefined,
   } = {},
 ): World {
-  const w: World = { launched: [], launchCwds: [], copied: [], toasts: [], closed: [], ran: [] };
+  const w: World = {
+    launched: [],
+    launchCwds: [],
+    copied: [],
+    toasts: [],
+    closed: [],
+    opened: [],
+    ran: [],
+  };
   clock = mock.clock(on);
   on("env.get", (_, e) => ({
     value: ({ HOME, USER: "me" } as Record<string, string>)[e.name],
   }));
-  on("ui.open", () => ({ value: { isPlaced: true } }));
+  on("ui.open", (_, e) => {
+    w.opened.push(e.id);
+    return { value: { isPlaced: true } };
+  });
   on("ui.close", (_, e) => {
     w.closed.push(e.id);
     return { value: undefined };
@@ -719,4 +736,92 @@ test("/open Terminal is `not set up` while the launcher has no terminal chosen",
   await pane.unmount();
   expect(w.toasts).toEqual(["Terminal: not set up"]);
   expect(w.launched).toEqual([]);
+});
+
+// The checkout's click, where the engine floats a cell beside the prompt (Claude Code 2.1.331+).
+// The site is absent from the pinned 2.1.330 the mods API types are written by, so what a test
+// here can check is the decision and the drawing; the cell itself is checked in a real session.
+
+/** The menu a popover is drawn from: the folder menu, as `buildFolder` makes it. */
+const FOLDER: Menu = {
+  kind: "folder",
+  title: "Open folder",
+  rows: [
+    { id: "code", label: "VS Code", action: { kind: "launch", argv: ["code"] } },
+    { id: "zed", label: "Zed", unavailable: "not installed" },
+    { id: "files", label: "Files", action: { kind: "launch", argv: ["nautilus"] } },
+    { id: "copy", label: "Copy path", action: { kind: "copy", text: "/repo", what: "path" } },
+  ],
+};
+
+test("only a control's click on a fullscreen terminal with room floats the menu", () => {
+  const room = { columns: 40, rows: 8 };
+  const click = { origin: { kind: "plugin" }, presentation: { isFullscreen: true } };
+  expect(asksForFloat(click, room)).toBe(true);
+  // A person typing `/open`, the main screen, no cell at all, and a cell too small to hold a
+  // popover: each of them opens the pane instead.
+  expect(asksForFloat({ ...click, origin: { kind: "composer" } }, room)).toBe(false);
+  expect(asksForFloat({ ...click, presentation: { isFullscreen: false } }, room)).toBe(false);
+  expect(asksForFloat(click, undefined)).toBe(false);
+  expect(asksForFloat(click, { columns: 20, rows: 8 })).toBe(false);
+  expect(asksForFloat(click, { columns: 40, rows: 4 })).toBe(false);
+});
+
+test("the popover is the folder menu as a dense sheet: the room's width, a row per app, then Close", () => {
+  const room = { columns: 40, rows: 8 };
+  const width = popoverWidth(room);
+  const lines = popoverSheet(FOLDER, room) as Line[];
+  // The sheet's own two edges are the only rows besides the body: body + 2, as popoverLines draws.
+  expect(lines).toHaveLength(bodyRows(room) + 2);
+  for (const line of lines) expect(spansWidth(line.spans)).toBe(width);
+  // The title in the top edge, the rows under it as hits the click reads, Close last.
+  expect(lines[0]?.spans.map((s) => s.text).join("")).toContain("Open folder");
+  const hits = lines.flatMap((line) => line.spans.flatMap((s) => (s.hit ? [s.hit] : [])));
+  expect(hits).toContain("code");
+  expect(hits).toContain("copy");
+  expect(lines.at(-2)?.spans.some((s) => s.hit === CLOSE)).toBe(true);
+  expect(closeOf(CLOSE)).toBe("close");
+  // A row that cannot run is drawn and is no target.
+  expect(lines.some((line) => line.spans.some((s) => s.text.includes("not installed")))).toBe(true);
+  expect(hits).not.toContain("zed");
+});
+
+test("a menu longer than the room is a window, and its rows keep the pane's order", () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({
+    id: `app${i}`,
+    label: `App ${i}`,
+    action: { kind: "launch" as const, argv: ["app"] },
+  }));
+  const lines = popoverSheet({ ...FOLDER, rows }, { columns: 40, rows: 8 }) as Line[];
+  expect(lines).toHaveLength(bodyRows({ columns: 40, rows: 8 }) + 2);
+  const said = lines.flatMap((line) => line.spans.map((s) => s.text)).join("");
+  expect(said).toContain("App 0");
+  expect(said).not.toContain("App 11");
+  // What is hidden is said in the list's own last row.
+  expect(said).toMatch(/more/);
+});
+
+test("a room too small for a popover draws nothing, so the pane takes the menu", () => {
+  expect(popoverSheet(FOLDER, { columns: 20, rows: 8 })).toBeUndefined();
+  expect(popoverSheet(FOLDER, { columns: 40, rows: 4 })).toBeUndefined();
+});
+
+test("a click on the checkout with no cell beside the prompt takes the pane, as /open does", async ($, on) => {
+  const w = world(on);
+  await start($, on);
+  // The footer's click runs the canonical command, with `origin` naming the plugin that ran it;
+  // with no `BesidePrompt` render there is no room, so the pane is what opens.
+  await $.command.run({ ...RUN, command: "open", origin: { kind: "plugin", name: "footer" } });
+  await clock.advance(SETTLE_MS);
+  expect(w.opened).toEqual(["open"]);
+  expect(await paneText($)).toContain("Open folder");
+});
+
+test("a typed /open is the pane on every terminal", async ($, on) => {
+  const w = world(on);
+  await start($, on);
+  // Fullscreen, but the person typed it: `RUN.origin` is the composer.
+  await $.command.run({ ...RUN, command: "open" });
+  await clock.advance(SETTLE_MS);
+  expect(w.opened).toEqual(["open"]);
 });

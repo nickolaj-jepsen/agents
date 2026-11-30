@@ -7,6 +7,7 @@
  *   dist/register.js                  `src/claude.tsx`, with the kit and `src/lib` bundled in
  *   dist/claude.test.ts               `src/claude.test.tsx`, which `claude plugin test` runs
  *   dist/types.d.ts                   the mod's state contract (`src/claude/types.d.ts`)
+ *   dist/<name>.js                    each `Client` surface module, bundled alone: the kit's (`kit-lines`) and `src/claude/<name>.client.tsx`
  *   dist/pi/index.ts, dist/package.json   `src/pi.ts`, and the manifest pi reads it from
  *   dist/bin.js                       `src/bin.ts`, an app that is a command and no plugin (its
  *                                     package.json `bin` names it): one executable file, node's to run
@@ -168,6 +169,31 @@ if (mod)
       transform: { jsx: { runtime: "classic", pragma: "h", pragmaFrag: "Fragment" } },
     },
   });
+// A `Client`'s surface module is loaded on its own, by the path its `module` names beside the
+// hooks module: each is one bundle with nothing shared, at `dist/<name>.js`. The kit's are named
+// `kit-<name>` (`besideCell` draws `./kit-lines.js`); a mod's own are `src/claude/<name>.client.tsx`.
+if (mod) {
+  const own = join(dir, "src/claude");
+  const clients: Record<string, string> = {
+    "kit-lines": resolve(import.meta.dirname, "../../kits/core/src/paint/lines.client.tsx"),
+    ...Object.fromEntries(
+      (existsSync(own) ? readdirSync(own) : [])
+        .filter((f) => f.endsWith(".client.tsx"))
+        .map((f) => [f.replace(/\.client\.tsx$/, ""), join(own, f)]),
+    ),
+  };
+  for (const [name, file] of Object.entries(clients))
+    configs.push({
+      ...common,
+      name: `client:${name}`,
+      platform: "neutral",
+      entry: { [name]: file },
+      deps: { neverBundle: [/^claude-code(\/.*)?$/] },
+      inputOptions: {
+        transform: { jsx: { runtime: "classic", pragma: "h", pragmaFrag: "Fragment" } },
+      },
+    });
+}
 if (pi)
   configs.push({
     ...common,

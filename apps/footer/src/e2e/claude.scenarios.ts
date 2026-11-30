@@ -188,8 +188,16 @@ export default scenarios({
         { wait: "keep me" },
       ],
     },
+    popover: {
+      about:
+        "a click on the checkout while a draft waits: the folder menu floats above the prompt on 2.1.331 and later, and takes the pane on 2.1.330, which has no cell beside the prompt — the same menu, and the draft kept either way",
+      setup: checkout,
+      region: whole,
+      steps: [{ wait: MODEL }, { type: "keep me" }, clickRow("cwd"), { wait: "Open folder" }],
+    },
     openPane: {
-      about: "a click on the checkout runs /open: its folder menu takes the pane, the draft stays",
+      about:
+        "a click on the checkout runs /open: its folder menu takes the pane the engine has no cell to float in, the draft stays",
       setup: checkout,
       region: whole,
       steps: [{ wait: MODEL }, { type: "keep me" }, clickRow("cwd"), { wait: "Open folder" }],
