@@ -4,6 +4,7 @@
   buildEnv,
   cage,
   dejavu_fonts,
+  fd,
   ffmpeg-full,
   ffmpeg-headless,
   fontconfig,
@@ -20,6 +21,7 @@
   noto-fonts-cjk-sans,
   oxipng,
   pngquant,
+  ripgrep,
   runCommand,
   runtimeShell,
   unifont,
@@ -90,6 +92,10 @@ in {
     pngquant
     oxipng
     hunspellEn # spellfix
+    # pi looks for both when it starts and, offline, warns in the transcript that it found neither:
+    # two yellow lines at the top of every pi picture.
+    fd
+    ripgrep
   ];
 
   # Only the plugin media runner uses these; the component catalogue records through tui-test.

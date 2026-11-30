@@ -204,7 +204,8 @@ async function play1(
   };
   const session = await Session.open({
     harness,
-    start: r.start,
+    // pi finds the recording environment's fd and rg, so no picture opens on its two warnings.
+    start: { ...r.start, searchTools: true },
     setup: r.setup,
     size: r.size,
     backend: "daemon",

@@ -12,8 +12,6 @@ export default site({
         "A message from another session, expanded with Ctrl+O to show its text and reply address.",
       harness: "pi",
       project: "sync-worker",
-      // Keep startup warnings above the visible transcript, not in the product picture.
-      size: [120, 24],
       start: expanded.start,
       setup: async (ctx) => {
         for (const setup of expanded.setup) await setup(ctx);

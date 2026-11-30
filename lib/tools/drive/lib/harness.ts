@@ -42,6 +42,12 @@ export type StartOptions = {
   /** Programs the session must not find, though they are on this machine's PATH. */
   hide?: string[];
   /**
+   * A hermetic pi only: leave `fd` and `rg` where the session finds them. It is otherwise kept from
+   * both, so it starts with the same two warnings on every machine; a recording runs where both are
+   * pinned (`nix run .#media`), and sets this so its pictures open without them.
+   */
+  searchTools?: boolean;
+  /**
    * A config folder of its own instead of the person's, so nothing of them shows: what the site
    * media are made on. Needs `turns`; Claude runs plain `claude` with every mod of this checkout,
    * pi loads only `plugins`. Both load the builds (`apps/<name>/dist`).
@@ -332,8 +338,10 @@ export const pi: Harness = {
       ...startEnv(start.env, run.runDir),
     };
     // Offline, pi warns at startup about each of fd and rg it can't find, which moves everything
-    // under it: a hermetic session never finds them, so it draws the same on every machine.
-    const hide = [...(start.hide ?? []), ...(start.hermetic ? ["fd", "rg"] : [])];
+    // under it: a hermetic session never finds them, so it draws the same on every machine. A
+    // recording's environment has both, so it asks for them instead (`searchTools`).
+    const hidden = start.hermetic && !start.searchTools ? ["fd", "rg"] : [];
+    const hide = [...(start.hide ?? []), ...hidden];
     if (start.bin || hide.length) env.PATH = sessionPath(run.runDir, start.bin ?? {}, hide);
     if (start.turns) {
       const file = join(run.runDir, "turns.json");

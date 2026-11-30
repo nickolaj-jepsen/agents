@@ -131,7 +131,8 @@ export default site({
         "pi's line at the same width: the provider and the readings have gone, the model and the branch have not.",
       harness: "pi",
       ...scene,
-      size: NARROW,
+      // pi's transcript starts at the top, so the rows a reply leaves empty are left out.
+      size: [NARROW[0], 12],
       start: pi,
       steps: [...asked, { sleep: 1000 }],
     },
