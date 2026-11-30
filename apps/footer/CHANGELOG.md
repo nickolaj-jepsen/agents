@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Click the folder or branch for a dropdown of its actions without losing the draft. In pi it sits directly above the control; in fullscreen Claude it uses the prompt float when available.
+
 - In pi the share of the model's window is named with the window itself (`42% / 200k`) wherever the row draws it, as pi's border does, instead of a bare `ctx 42%`: the same reading, on the shared ladder, so it gives way where the checkout or the model needs the room.
 - A reading a frame's border had no room for stays the row's to draw, and one the row has no room for is absent from both rather than drawn twice.
 - Claude Code: a `/clear`, a resume or a branch ends the conversation's effort with it, so a new conversation's row no longer shows the level the old one asked for until its first request.

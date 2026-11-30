@@ -7,3 +7,4 @@
 - **Breaking:** the apps come from a built-in table with `~/.config/agents/open.json` laid over it, which also names self-hosted forges. `GIT_MENU_TERMINAL` and `FIREPROOF_EDITOR` are no longer read.
 - Works in pi as well as Claude Code.
 - Licensed under GPL-3.0-or-later. It stated no licence before.
+- Clicking the footer's folder or branch opens a compact dropdown in pi and supported fullscreen Claude terminals. Typing `/open` or `/git` still opens the usual sheet or pane.

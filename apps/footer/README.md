@@ -30,8 +30,7 @@ with no configuration.
 | checkout | `/open`             | `/open`                        |
 | branch   | `/git`              | `/git`                         |
 
-`/open` and `/git` come from the [open](../open/README.md) plugin. A click and a typed command open
-the same sheet, and a draft in the prompt is left as it was.
+`/open` and `/git` come from the [open](../open/README.md) plugin. A click opens the folder or Git dropdown directly above the control in pi. Typing the command opens the same actions in a sheet. Neither loses the draft.
 
 ### pi
 
@@ -42,9 +41,7 @@ keyboard, so the row needs no frame beside it, and its clicks are the keys ctrl+
 ### Claude Code
 
 The line is the hint row under the prompt. Each control runs the engine's canonical command, not a
-copy of a menu, and the draft in the prompt survives both a picker and a pane. A picker closes on
-Escape; a pane opened from this row does not take the keyboard, so it is closed with its own
-`Close ×`.
+copy of a menu. The folder and Git dropdowns float beside the prompt in supported fullscreen terminals. Click a choice or the bottom-edge Close; the prompt keeps the keyboard. Where a float isn’t available, the usual pane opens instead.
 
 ## Configure
 
@@ -130,7 +127,7 @@ thing at the same width. The row fills the width it is given. In Claude Code tha
 Nothing is faked and nothing is copied. Each control runs the canonical command the plugin that owns
 the experience registered. In pi, `/open` and `/git` are invoked through
 [`@agents/actions`](../../lib/shared/actions/README.md), so the plugin that owns each experience
-draws the sheet.
+draws the menu.
 
 ### Beside the chrome plugin, in pi
 

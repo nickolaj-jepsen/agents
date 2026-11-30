@@ -30,9 +30,13 @@ number in a terminal, or click its action in Desktop or VS Code.
   for the command doesn't open the preselected row. A press while another is still being carried out
   is dropped.
 
+### From the footer
+
+Click the checkout for folder actions or the branch for Git actions. In pi, the dropdown sits directly above the clicked control; use the arrows and Enter, click a row, or press Escape. In a supported fullscreen Claude terminal, the dropdown floats beside the prompt instead; click a row or the bottom-edge Close. Without room or support for a float, Claude uses the pane.
+
 ### pi
 
-The menu is a sheet over the transcript that stands on the prompt's top rule. The keys are the same
+Typing `/open` or `/git` opens a sheet over the transcript that stands on the prompt's top rule. The keys are the same
 as in Claude Code: the arrows move, Enter or a row's number presses it, and Esc closes the menu. You
 can also click a row or Close, and the wheel scrolls a long list.
 
