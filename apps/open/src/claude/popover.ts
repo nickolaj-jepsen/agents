@@ -75,29 +75,27 @@ export const asksForFloat = (
 /** The rows its choices may take: the room less its two rules. */
 export const bodyRows = (room: FloatRoom) => Math.max(1, room.rows - EDGES);
 
-/** Cells a label may take: the dropdown's own longest column, which its drawing caps at 26. */
+/** Cells one row of a sentence may take: the dropdown's own longest label column (it caps at 26). */
 const LABEL_MAX = 26;
 
 /** The word a row says when it cannot run, and what the pane says beside it. */
 const noteOf = (row: Row) => row.unavailable ?? row.description;
 
 /**
- * The menu's choices as dropdown rows. A label is padded to the longest one, so the notes stand in
- * one column on every page of a menu that has to page; a row that cannot run keeps its place and
- * is drawn dim, and a click on it says why, as the pane's keys do.
+ * The menu's choices as the dropdown takes them, in the menu's own words: the layout measures
+ * every row and then windows them (`start` and `count`), so the note column stands still while a
+ * page moves — nothing here pads a label. A row that cannot run keeps its place and is drawn dim,
+ * and it is still a target: pressing it is how the person learns why, as the pane's keys are.
  */
 function choicesOf(m: Menu): DropdownRow[] {
   if (m.error) return wrapText(m.error).map((label) => ({ label, disabled: true }));
   if (m.rows === null) return [{ label: WAITING[m.kind], disabled: true }];
-  const label = Math.min(LABEL_MAX, Math.max(0, ...m.rows.map((row) => cellWidth(row.label))));
   return m.rows.map((row) => {
     const note = noteOf(row);
-    const pad = " ".repeat(Math.max(0, label - cellWidth(row.label)));
     return {
-      label: `${row.label}${pad}`,
+      label: row.label,
       ...(note ? { note } : {}),
       ...(row.action === undefined ? { disabled: true } : {}),
-      // A row that cannot run is still a target: pressing it is how the person learns why.
       ...(note || row.action ? { hit: row.id } : {}),
     };
   });
@@ -146,15 +144,25 @@ export function nextStart(m: Menu, room: FloatRoom, start: number): number {
  */
 export function drawPopover(m: Menu, room: FloatRoom, start = 0): Line[] | undefined {
   if (!canFloat(room)) return undefined;
-  const all = choicesOf(m);
-  const width = dropdownWidth(room.columns, m.title, all, m.context);
-  const rows: DropdownRow[] = all.slice(start, start + pageSize(m, room));
-  if (needsPage(m, room)) rows.push({ label: pageLabel(m, room, start), hit: PAGE });
+  const size = pageSize(m, room);
+  const isPaged = needsPage(m, room);
+  // The page's own row is placed after the page's last choice and the window widened by it, so
+  // every row the drawing is measured on is in one list — the notes keep one column across pages.
+  const choices = choicesOf(m);
+  const rows = isPaged
+    ? [
+        ...choices.slice(0, start + size),
+        { label: pageLabel(m, room, start), hit: PAGE },
+        ...choices.slice(start + size),
+      ]
+    : choices;
   return dropdownLines({
     title: m.title,
     ...(m.context ? { context: m.context } : {}),
-    width,
+    width: dropdownWidth(room.columns, m.title, rows, m.context),
     rows,
+    start: start,
+    count: isPaged ? size + 1 : undefined,
     // The keys are the prompt's; the foot says the one control this drawing has.
     hint: "Close",
     hintHit: CLOSE,

@@ -4,7 +4,7 @@ import type { Region } from "@agents/drive/lib/screen.ts";
 import { scenarios } from "@agents/drive/lib/scenario.ts";
 import type { SetupContext } from "@agents/drive/lib/session.ts";
 import { checkout, clickRow, dirty, longBranch } from "./claude-fixture.ts";
-import { machine } from "./fixture.ts";
+import { machine, withRemote } from "./fixture.ts";
 
 /**
  * The engine's hint line and the footer's row under it, with the prompt above them: everything
@@ -194,6 +194,18 @@ export default scenarios({
       setup: checkout,
       region: whole,
       steps: [{ wait: MODEL }, { type: "keep me" }, clickRow("cwd"), { wait: "Open folder" }],
+    },
+    popoverGit: {
+      about:
+        "a click on the branch while a draft waits, in a checkout with a GitHub remote: the git menu in the same dropdown, its repository in the top rule, on 2.1.331 and later; on 2.1.330 the same click takes the pane — the draft kept either way",
+      setup: withRemote,
+      region: whole,
+      steps: [
+        { wait: MODEL },
+        { type: "keep me" },
+        clickRow("frame-extract"),
+        { wait: "Open repository" },
+      ],
     },
     openPane: {
       about:

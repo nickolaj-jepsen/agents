@@ -379,15 +379,18 @@ export const register: Register = (on) => {
     return next(e);
   });
 
-  on("command.run", { command: "git" }, async ($) => {
-    await show($, "git");
+  // The branch's menu. A control that ran this command — the footer's branch — asks for the
+  // dropdown, where the engine floats a cell beside the prompt and gives it the room; a person
+  // typing `/git` gets the pane it has always opened, as any terminal with no cell to float in.
+  // The rows, the notes and the press are the canonical git menu's, unchanged.
+  on("command.run", { command: "git" }, async ($, e) => {
+    const isFloat = asksForFloat(e, floatRoom);
+    await show($, "git", { isFloat });
     return { text: "Opened the git menu." };
   });
 
+  // The checkout's menu, by the same rule: the footer's checkout asks for the dropdown.
   on("command.run", { command: "open" }, async ($, e) => {
-    // A control that ran this command — the footer's checkout — asks for the popover, where the
-    // engine floats a cell beside the prompt and gives it the room; a person typing `/open` gets
-    // the pane it has always opened, and `/git` is the pane on every terminal.
     const isFloat = asksForFloat(e, floatRoom);
     await show($, "folder", { isFloat });
     return { text: "Opened the folder menu." };

@@ -815,9 +815,28 @@ test("a menu with choices left over pages by a row of its own, and says how many
   expect(said(first)).not.toContain("App 9");
   const start = nextStart(menu, room, 0);
   expect(start).toBeGreaterThan(0);
-  expect(said(drawPopover(menu, room, start) as Line[])).not.toEqual(said(first));
+  const second = drawPopover(menu, room, start) as Line[];
+  expect(said(second)).not.toEqual(said(first));
   // At the last page it starts again at the first: every choice is reachable by pointer.
   expect(nextStart(menu, room, start + start + 1)).toBe(0);
+  // The notes stand in one column on both pages: the layout measures every row, not the window.
+  const noted: Menu = {
+    ...menu,
+    rows: menu.rows!.map((row, i) => ({ ...row, description: i % 2 ? `deed ${i}` : undefined })),
+  };
+  const column = (lines: Line[]) =>
+    lines
+      .map((l) => l.spans.map((s) => s.text).join(""))
+      .map((text) => text.indexOf("deed "))
+      .filter((at) => at > 0);
+  // Every note starts at the same cell, in both windows of the same menu, however many each shows.
+  const windows = [
+    column(drawPopover(noted, room, 0) as Line[]),
+    column(drawPopover(noted, room, nextStart(noted, room, 0)) as Line[]),
+  ];
+  expect(windows[0]?.length).toBeGreaterThan(0);
+  expect(windows[1]?.length).toBeGreaterThan(0);
+  expect(new Set(windows.flat()).size).toBe(1);
   // A menu that fits has no such row, and its choices keep every row of the room.
   const short = drawPopover(FOLDER, room) as Line[];
   expect(short.some((line) => line.spans.some((s) => s.hit === PAGE))).toBe(false);
@@ -827,6 +846,53 @@ test("a menu with choices left over pages by a row of its own, and says how many
 test("a room too small for a dropdown draws nothing, so the pane takes the menu", () => {
   expect(drawPopover(FOLDER, { columns: 20, rows: 8 })).toBeUndefined();
   expect(drawPopover(FOLDER, { columns: 40, rows: 3 })).toBeUndefined();
+});
+
+/** The git menu, as `buildGit` makes it: a repository in the context, rows that cannot run. */
+const GIT: Menu = {
+  kind: "git",
+  title: "Git",
+  context: "me/repo",
+  rows: [
+    { id: "repo", label: "Open repository", unavailable: "no supported remote" },
+    { id: "branch", label: "Open branch", unavailable: "no supported remote" },
+    {
+      id: "copy",
+      label: "Copy branch name",
+      action: { kind: "copy", text: "feat/x", what: "branch" },
+    },
+  ],
+};
+
+test("the branch's menu is the same dropdown: its context in the rule, its rows as they are", () => {
+  const room = { columns: 40, rows: 8 };
+  const lines = drawPopover(GIT, room) as Line[];
+  const top = lines[0]?.spans.map((s) => s.text).join("") ?? "";
+  // The menu's own name and the repository it acts on, in the top rule, then its rows.
+  expect(top).toContain("Git");
+  expect(top).toContain("me/repo");
+  expect(lines).toHaveLength(GIT.rows!.length + 2);
+  const notes = lines.map((l) => l.spans.map((s) => s.text).join(""));
+  expect(notes.join("\n")).toContain("no supported");
+  expect(notes[0]).toContain("me/repo");
+  // A row that cannot run keeps its place and is still a target: the click explains why.
+  const hits = lines.flatMap((line) => line.spans.flatMap((s) => (s.hit ? [s.hit] : [])));
+  expect(hits).toContain("repo");
+  expect(hits).toContain("branch");
+  expect(hits).toContain("copy");
+});
+
+test("a typed /git is the pane on every terminal, and a footer click with no cell too", async ($, on) => {
+  const w = world(on);
+  await start($, on);
+  await $.command.run({ ...RUN, command: "git" });
+  await clock.advance(SETTLE_MS);
+  expect(w.opened).toEqual(["open"]);
+  // The same command from a control, with no `BesidePrompt` render to report a room.
+  await $.command.run({ ...RUN, command: "git", origin: { kind: "plugin", name: "footer" } });
+  await clock.advance(SETTLE_MS);
+  expect(w.opened).toEqual(["open", "open"]);
+  expect(await paneText($)).toContain("Git");
 });
 
 test("a click on the checkout with no cell beside the prompt takes the pane, as /open does", async ($, on) => {
