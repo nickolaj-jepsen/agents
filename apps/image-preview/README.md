@@ -1,5 +1,4 @@
 ---
-tagline: "Preview local PNG and JPEG images in the Claude Code terminal transcript."
 featured: false
 requires:
   - "A terminal with inline graphics for pictures; other terminals show a readable image label"

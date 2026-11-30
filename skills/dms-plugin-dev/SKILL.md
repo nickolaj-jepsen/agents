@@ -4,7 +4,7 @@ description: Run and drive a DankMaterialShell (DMS) plugin by observation, in r
 compatibility: Requires nix, plus dms on PATH.
 metadata:
   version: 0.1.0
-  summary: "DankMaterialShell plugins, in a headless sway."
+  summary: "Runs and drives a DankMaterialShell plugin in a headless sway, off your live desktop."
   category: harnesses
 ---
 

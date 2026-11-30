@@ -1,7 +1,7 @@
 {
   "name": "@nickolaj-jepsen/worktree",
   "version": "0.3.0",
-  "description": "Move a pi session into a git worktree with enter_worktree, and back to the primary checkout with exit_worktree",
+  "description": "Moves a pi session into a git worktree and back, keeping the conversation.",
   "keywords": [
     "pi-package"
   ],

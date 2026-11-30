@@ -1,6 +1,6 @@
 ---
 title: Spec to ship
-tagline: "From an agreed spec to reviewed code: grill the plan, write the spec and tickets, build test-first, review."
+tagline: "Takes an agreed spec to reviewed code: grilled plan, spec, tickets, test-first build, review."
 skills:
   [
     codebase-design,

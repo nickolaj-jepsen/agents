@@ -133,7 +133,7 @@ export const pluginInstall = (p: Plugin) =>
 
 /** Said under a Claude install: the version Claude Code keeps, and what CI checks that it doesn't. */
 export const CLAUDE_NOTE = (version: string) =>
-  `Pinned to ${version}: Claude Code keeps this version until a release changes it. Checked against the Claude Code version the repo pins; a newer Claude Code can break it before the next check.`;
+  `Claude Code keeps version ${version} until a release changes it. It is checked against the Claude Code version this repo pins, so a newer Claude Code can break it before the next check.`;
 
 /** The same, for a page's header: the Claude command carries its note under it. */
 export const pluginWays = (p: Plugin) =>

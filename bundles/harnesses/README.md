@@ -1,7 +1,7 @@
 ---
 title: Harnesses
-tagline: "Start the real program and drive it with keys, screenshots and logs."
+tagline: "Starts the real program and drives it with keys, screenshots and logs."
 category: harnesses
 ---
 
-The skills of the _Harnesses_ category: each starts the real program and drives it.
+For checking a change in the real program instead of reasoning about it. Each skill starts one kind of program and drives it with keys, screenshots and logs.

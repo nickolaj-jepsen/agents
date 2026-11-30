@@ -1,6 +1,6 @@
 ---
 title: Docs
-tagline: "Write docs and instructions that are read, cut the ones that are not, and draw what prose cannot."
+tagline: "Writes docs that are read, cuts the ones that are not, and draws what prose cannot."
 skills: [mermaid, onboard, prune-comments, prune-docs, writing-for-agents]
 ---
 

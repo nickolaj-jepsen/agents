@@ -2,7 +2,7 @@
   "name": "@nickolaj-jepsen/auto-name",
   "version": "0.0.1",
   "private": true,
-  "description": "Name a pi session after its first exchange, with one small request on the session's own model",
+  "description": "Names a pi session after its first exchange, with one small request on the session's model.",
   "keywords": [
     "pi-package"
   ],

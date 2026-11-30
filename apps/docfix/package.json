@@ -1,7 +1,7 @@
 {
   "name": "@nickolaj-jepsen/docfix",
   "version": "0.0.1",
-  "description": "Agents file doc suggestions instead of editing docs outside their change; /docs reviews them and hands an apply back to the agent",
+  "description": "Lets agents file doc suggestions instead of editing docs outside their change, for you to review.",
   "keywords": [
     "pi-package"
   ],
@@ -36,7 +36,6 @@
   },
   "claude": {
     "name": "docfix",
-    "description": "Agents file doc suggestions instead of editing docs outside their change; /docs reviews them and hands an apply back to the agent",
     "author": {
       "name": "Nickolaj Jepsen"
     },

@@ -2,7 +2,7 @@
   "name": "@nickolaj-jepsen/notes",
   "version": "0.0.1",
   "private": true,
-  "description": "A store per repository for an agent's notes, shared by its worktrees and kept out of git; /notes lists and reads them",
+  "description": "Keeps what agents write beside the code in one store per repository, shared by its worktrees.",
   "keywords": [
     "pi-package"
   ],
@@ -39,7 +39,6 @@
   },
   "claude": {
     "name": "notes",
-    "description": "A store per repository for an agent's notes, shared by its worktrees and kept out of git; /notes lists and reads them",
     "author": {
       "name": "Nickolaj Jepsen"
     },

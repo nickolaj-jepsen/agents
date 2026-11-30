@@ -1,5 +1,4 @@
 ---
-tagline: "Make a pi session a peer in Claude Code's cross-session messaging, on this machine."
 featured: false
 requires:
   - "Claude Code, for the sessions on the other end of a message"

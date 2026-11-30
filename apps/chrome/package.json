@@ -1,7 +1,7 @@
 {
   "name": "@nickolaj-jepsen/chrome",
   "version": "0.0.2",
-  "description": "The frame around pi's prompt: the editor's top border, session label and terminal title, with optional readings from the footer app",
+  "description": "Frames pi's prompt with the session's name, its readings and the terminal title.",
   "keywords": [
     "pi-package"
   ],

@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "<question, complaint or target>"
 metadata:
   version: 0.0.1
-  summary: "answers a question about how your agents have been working from past sessions, and improves what's behind it."
+  summary: "Answers a question about how your agents have worked from past sessions, and fixes its cause."
   category: utilities
 ---
 

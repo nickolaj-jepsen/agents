@@ -1,5 +1,4 @@
 ---
-tagline: "The line under the prompt in pi and Claude Code: the model and its effort, the checkout and its branch, each part a control that opens the canonical command."
 featured: false
 requires:
   - "`git`, for the branch and its status"

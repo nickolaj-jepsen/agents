@@ -1,5 +1,4 @@
 ---
-tagline: "Two changes to how the transcript reads."
 featured: false
 order: 8
 ---

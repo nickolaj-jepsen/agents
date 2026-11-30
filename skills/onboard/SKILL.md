@@ -6,7 +6,7 @@ argument-hint: "[subsystem] [--quick]"
 metadata:
   version: 0.1.0
   uses: [mermaid]
-  summary: "teaches you an unfamiliar project by running it and tracing one real action."
+  summary: "Teaches you an unfamiliar project by running it and tracing one real action."
   category: understand-decide
 ---
 

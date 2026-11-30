@@ -1,7 +1,7 @@
 ---
 title: Clean up
-tagline: "Remove the comments, docs and tests that cost more than they say."
+tagline: "Removes the comments, docs and tests that cost more than they say."
 category: clean-up
 ---
 
-The skills of the _Clean up_ category.
+For a codebase that has collected more comments, docs and tests than it needs. Each skill cuts one kind back to what still earns its place.

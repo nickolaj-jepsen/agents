@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "[diff|touched|branch|repo|<path>] [instruction]"
 metadata:
   version: 0.2.0
-  summary: "removes tests, docs and structure that must change whenever something else does."
+  summary: "Removes tests, docs and structure that must change whenever something else does."
   category: clean-up
 ---
 

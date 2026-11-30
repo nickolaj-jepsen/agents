@@ -1,5 +1,4 @@
 ---
-tagline: "Name a pi session after its first exchange, the way Claude Code does, with one small request on the session's own model."
 featured: false
 order: 12
 ---

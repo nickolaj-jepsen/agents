@@ -78,11 +78,13 @@ function writeMetadata() {
       (manifest as Record<string, unknown>).types = "./types.d.ts";
     }
     // The package.json version is the plugin's only one: the `claude` object carries none. The
-    // licence is the package's too.
+    // description and the licence are the package's too.
     put(
       join(dist, ".claude-plugin/plugin.json"),
       json({
         ...manifest,
+        // A package that is no plugin (the kit's catalogue) may state it in `claude` alone.
+        ...(pkg.description ? { description: pkg.description } : {}),
         version: pkg.version,
         ...(pkg.license ? { license: pkg.license } : {}),
       }),

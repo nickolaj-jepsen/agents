@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { readBundles } from "./bundles.ts";
 import { checkChangelog } from "./changelog.ts";
-import { repoRoot } from "./content.ts";
+import { lineProblems, loadContent, repoRoot } from "./content.ts";
 import { planRelease } from "./plan.ts";
 import { checkReadme } from "./readme.ts";
 import { releasedUnits } from "./units.ts";
@@ -205,6 +205,31 @@ describe("versions and changelogs", () => {
   it("could publish every unit as it stands: plain versions, one name each, notes for each", () => {
     // The cutover plan compares against nothing, so it holds only what the checkout itself decides.
     expect(planRelease(repoRoot, undefined).problems.join("\n")).toBe("");
+  });
+});
+
+// The one-liners are read side by side on the home page, and in a plugin list.
+describe("one-liners", () => {
+  it("are one capitalised sentence each, short enough for a tile (see the developer guide)", () => {
+    const content = loadContent(repoRoot);
+    const lines = [
+      ...content.plugins.map((p) => [`${p.path}/package.json description`, p.tagline] as const),
+      ...content.skills.map((s) => [`${s.path}/SKILL.md metadata.summary`, s.summary] as const),
+      ...content.bundles.map((b) => [`${b.path}/README.md tagline`, b.tagline] as const),
+    ];
+    const wrong = lines.flatMap(([where, line]) =>
+      lineProblems(line).map((problem) => `${where} ${problem}: ${line}`),
+    );
+    expect(wrong.join("\n")).toBe("");
+  });
+
+  it("names what is wrong with a line", () => {
+    expect(lineProblems("Moves a pi session into a git worktree and back.")).toEqual([]);
+    expect(lineProblems("moves a session")).toEqual([
+      "must open with a capital letter",
+      "must end with a period",
+    ]);
+    expect(lineProblems(`A${"b".repeat(100)}.`)).toEqual(["is 102 characters; 100 is the most"]);
   });
 });
 

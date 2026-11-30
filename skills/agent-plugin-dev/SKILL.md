@@ -4,7 +4,7 @@ description: "Design, build and check the UI of a plugin in this repo, for Claud
 compatibility: Works in a checkout of nickolaj-jepsen/agents, with node 24, pnpm and Claude Code signed in; VS Code pictures and site media also need nix.
 metadata:
   version: 0.1.0
-  summary: "the UI of a Claude Code mod or pi extension, with a house style, a shared kit and a driver that parks a real session on any screen."
+  summary: "Designs, builds and checks the UI of a Claude Code mod or pi extension in a real session."
   category: harnesses
 ---
 

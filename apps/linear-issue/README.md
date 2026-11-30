@@ -1,5 +1,4 @@
 ---
-tagline: "Turns a thought, or something Claude Code flagged, into a Linear issue you approve before it's filed."
 featured: true
 requires:
   - "A Linear MCP server, connected and signed in"

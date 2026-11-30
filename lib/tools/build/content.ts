@@ -55,6 +55,7 @@ export type Plugin = {
   changelog?: string;
   /** That changelog's sections, newest first, `Unreleased` among them; none without the file. */
   changes: Section[];
+  /** Its one line: `description` in its package.json, which its manifests carry too. */
   tagline: string;
   featured: boolean;
   requires: string[];
@@ -141,10 +142,30 @@ export const CATEGORIES: { slug: string; title: string; blurb?: string }[] = [
   { slug: "utilities", title: "Utilities" },
   {
     slug: "modified-public",
-    title: "Modified public skills",
-    blurb: "My variants of public skills. Prefer the originals.",
+    title: "Adapted from others",
+    blurb:
+      "Other people's skills, changed to fit how I work. Each credits its original, which is the one to prefer.",
   },
 ];
+
+/** The longest a one-liner may be: two lines of a home-page tile. */
+export const LINE_MAX = 100;
+
+/**
+ * What is wrong with a unit's one-liner (a plugin's `description`, a skill's `metadata.summary`, a
+ * bundle's `tagline`); empty when it is in order. They are read side by side on the home page, so
+ * they share a shape: one sentence that opens with a capital and ends with a period, short enough
+ * for a tile. That it is a verb phrase with the unit as its subject ("Moves a session…") is the
+ * rule a check cannot hold; the developer guide states it.
+ */
+export function lineProblems(line: string): string[] {
+  const problems: string[] = [];
+  if (line.length > LINE_MAX)
+    problems.push(`is ${line.length} characters; ${LINE_MAX} is the most`);
+  if (!/^[A-Z]/.test(line)) problems.push("must open with a capital letter");
+  if (!line.endsWith(".")) problems.push("must end with a period");
+  return problems;
+}
 
 /** What an unfinished plugin or skill (0.0.x) says about itself. */
 export const IN_PROGRESS = "Unfinished, and not ready for anyone else to use.";
@@ -295,6 +316,16 @@ function loadPlugins(root: string): Plugin[] {
           `${file}: frontmatter needs \`featured\` (boolean), \`requires\` (list) and \`order\` (integer)`,
         );
       noStatus(file, data, "`status`");
+      // The one line is the package's `description`, which the manifests carry too: a second copy
+      // in the README said something else within a release.
+      if (data.tagline !== undefined)
+        throw new Error(
+          `${file}: drop \`tagline\`: the plugin's one line is \`description\` in its package.json`,
+        );
+      if (typeof pkg.description !== "string" || pkg.description === "")
+        throw new Error(
+          `${pkgFile}: \`description\` must be a non-empty string: it is the plugin's one line`,
+        );
       const install: Plugin["install"] = {};
       if (harness.claude && listed.has(name))
         install.claude = `${MARKETPLACE_ADD} && claude plugin install ${name}@nickolaj-jepsen`;
@@ -310,7 +341,7 @@ function loadPlugins(root: string): Plugin[] {
           version: pluginVersion,
           ...(existsSync(changelog) ? { changelog: `apps/${name}/CHANGELOG.md` } : {}),
           changes: readChanges(changelog),
-          tagline: str(file, data, "tagline"),
+          tagline: pkg.description,
           featured: data.featured,
           requires: (data.requires ?? []).map(String),
           order: data.order,

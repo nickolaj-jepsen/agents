@@ -83,6 +83,54 @@ describe("content", () => {
     }
   });
 
+  // Unreleased plugins too: the loader only refuses a second copy in a plugin it lists.
+  it("keeps one description per plugin, in package.json alone", () => {
+    const folders = readdirSync(join(repoRoot, "apps"), { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name !== "site")
+      .map((e) => e.name);
+    for (const name of folders) {
+      const file = join(repoRoot, "apps", name, "package.json");
+      if (!existsSync(file)) continue;
+      const pkg = JSON.parse(readFileSync(file, "utf8")) as {
+        description?: unknown;
+        claude?: { description?: unknown };
+        pi?: unknown;
+      };
+      if (!pkg.claude && !pkg.pi) continue;
+      expect(pkg.description, `${file}: \`description\` is the plugin's one line`).toBeTypeOf(
+        "string",
+      );
+      expect(
+        pkg.claude?.description,
+        `${file}: remove \`description\` from \`claude\`; the build writes package.json's into the manifest`,
+      ).toBeUndefined();
+      const readme = join(repoRoot, "apps", name, "README.md");
+      if (existsSync(readme))
+        expect(
+          readFileSync(readme, "utf8"),
+          `${readme}: drop \`tagline\`; the one line is \`description\` in package.json`,
+        ).not.toMatch(/^tagline:/m);
+    }
+  });
+
+  it("refuses a README that still carries a tagline, and a plugin with no description", () => {
+    const tagged =
+      "---\ntagline: A plugin.\nfeatured: false\nrequires: []\norder: 1\n---\n\nText.\n";
+    expect(() =>
+      loadContent(
+        checkout({ "apps/real/package.json": pkg("real"), "apps/real/README.md": tagged }),
+      ),
+    ).toThrow(/drop `tagline`/);
+    expect(() =>
+      loadContent(
+        checkout({
+          "apps/real/package.json": pkg("real", { description: undefined }),
+          "apps/real/README.md": readme,
+        }),
+      ),
+    ).toThrow(/`description` must be a non-empty string/);
+  });
+
   // A skill without `metadata.version` fails in `loadSkills`, before this spec runs: one missing
   // string is the whole suite's error.
   it("carries one semver version on every plugin and skill", () => {
@@ -143,12 +191,13 @@ function checkout(files: Record<string, string>): string {
   return root;
 }
 
-const readme = "---\ntagline: A plugin.\nfeatured: false\nrequires: []\norder: 1\n---\n\nText.\n";
+const readme = "---\nfeatured: false\nrequires: []\norder: 1\n---\n\nText.\n";
 
 const pkg = (name: string, extra: Record<string, unknown> = {}) =>
   JSON.stringify({
     name: `@nickolaj-jepsen/${name}`,
     version: "0.1.0",
+    description: "A plugin.",
     claude: { name },
     ...extra,
   });
@@ -208,11 +257,11 @@ describe("page fields", () => {
     "apps/demo/package.json": JSON.stringify({
       name: "demo",
       version: "1.2.3",
+      description: "A demo plugin.",
       pi: { extensions: ["./src/pi.ts"] },
     }),
     "apps/demo/README.md": [
       "---",
-      "tagline: A demo plugin",
       "featured: false",
       "requires: []",
       "order: 1",

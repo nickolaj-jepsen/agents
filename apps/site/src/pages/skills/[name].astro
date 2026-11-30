@@ -55,8 +55,7 @@ interface Props {
 }
 const { skill: s, category, prev, next, paged, usedBy } = Astro.props;
 const file = `${s.path}/SKILL.md`;
-const summary = s.summary.charAt(0).toUpperCase() + s.summary.slice(1);
-const lead = await renderInline(summary, file);
+const lead = await renderInline(s.summary, file);
 const credit = s.credit && (await renderInline(s.credit, file));
 const description = await renderInline(s.description, file);
 // The page's own title stands for the body's first heading when that only names the skill.
@@ -79,7 +78,7 @@ const related = [
 ].filter((r) => r.links.length > 0);
 ---
 
-<Base title={s.name} description={summary.replace(/`/g, '')} nav="skills">
+<Base title={s.name} description={s.summary.replace(/`/g, '')} nav="skills">
   <header class="lede wide">
     <p class="crumb">
       <a href={href('#skills')}>Skills</a> / <a href={href(`#${category.slug}`)}>{category.title}</a>
@@ -111,14 +110,14 @@ const related = [
         </>
       ))
     }
-    <dt>Invoke</dt>
+    <dt>Command</dt>
     <dd><code>{usage}</code></dd>
     <dt>Used when</dt>
     <dd set:html={when} />
     {
       needs.length > 0 && (
         <>
-          <dt>Needs</dt>
+          <dt>Requires</dt>
           <dd>
             <ul class="plain">
               {needs.map((n) => (
@@ -158,8 +157,8 @@ const related = [
   <div class="spread">
     <div class="main">
       <section class="agent-reads" aria-labelledby="reads-h">
-        <h2 id="reads-h">What the agent reads</h2>
-        <p class="sub">The skill as the agent loads it: the description decides when, the rest is the instructions.</p>
+        <h2 id="reads-h">The skill, as the agent reads it</h2>
+        <p class="sub">The description decides when the agent uses the skill. The rest is what it then follows.</p>
         <div class="file">
           <div class="file-head">
             <code>{file}</code>

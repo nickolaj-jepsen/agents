@@ -5,7 +5,7 @@ argument-hint: "[what to change]"
 disable-model-invocation: true
 metadata:
   version: 0.1.0
-  summary: "One entry point to change, test, and safely apply your agent setup."
+  summary: "Changes, tests and safely applies your agent setup from one entry point."
   category: harnesses
   uses: [agent-plugin-dev, writing-for-agents]
 ---

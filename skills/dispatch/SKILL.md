@@ -6,7 +6,7 @@ argument-hint: "[scope]"
 arguments: scope
 metadata:
   version: 0.1.0
-  summary: "writes a small task's requirements, direction and references with minimal recon, not an implementation plan."
+  summary: "Writes up a small task's requirements, direction and references, without an implementation plan."
   category: plan-build-ship
 ---
 

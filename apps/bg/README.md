@@ -1,5 +1,4 @@
 ---
-tagline: "`bg_run` and `bg_wait`: shell commands that outlive the tool call and never wake the agent."
 featured: false
 order: 11
 ---

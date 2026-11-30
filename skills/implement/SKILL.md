@@ -5,7 +5,7 @@ disable-model-invocation: true
 metadata:
   version: 0.1.0
   uses: [code-review, tdd, to-spec]
-  summary: "Implement a ticket at agreed seams and review the change."
+  summary: "Implements a ticket at agreed seams and reviews the change."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s implement](https://github.com/mattpocock/skills)."
 ---

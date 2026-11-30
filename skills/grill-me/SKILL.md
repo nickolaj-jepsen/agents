@@ -4,7 +4,7 @@ description: A relentless interview, in rounds, to sharpen a plan or design. Use
 metadata:
   version: 0.1.0
   uses: [grilling]
-  summary: "the `/grill-me` entry point to `grilling`."
+  summary: "Starts a `grilling` interview when you type `/grill-me`."
   category: modified-public
   credit: "Reworked from the latest version of [Matt Pocock's `grill-me`](https://github.com/mattpocock/skills)."
 ---

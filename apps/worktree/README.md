@@ -1,5 +1,4 @@
 ---
-tagline: "Move a pi session into a git worktree and back to the primary checkout, keeping the conversation."
 featured: true
 requires:
   - "`git`"

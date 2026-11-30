@@ -1,5 +1,4 @@
 ---
-tagline: "Answer a round of questions in the chat, add notes, and send the answers you have."
 featured: true
 order: 4
 ---

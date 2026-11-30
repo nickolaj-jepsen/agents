@@ -1,5 +1,4 @@
 ---
-tagline: "The frame around pi's prompt: the editor's top border with the session's name and its readings, and the terminal title."
 featured: false
 requires:
   - "`git`, when a frame's footer is installed beside it (the [`footer`](../footer/) plugin reads it)"

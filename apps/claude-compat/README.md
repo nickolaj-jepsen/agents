@@ -1,5 +1,4 @@
 ---
-tagline: "Claude Code habits in pi."
 featured: false
 order: 9
 ---

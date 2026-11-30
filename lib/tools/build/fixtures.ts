@@ -79,7 +79,8 @@ export function plugin(
       {
         name: `@nickolaj-jepsen/${name}`,
         version,
-        claude: { name, description: "A test plugin" },
+        description: "A test plugin.",
+        claude: { name },
         pi: { extensions: ["./src/pi.ts"] },
         ...extra,
       },

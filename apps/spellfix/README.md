@@ -1,5 +1,4 @@
 ---
-tagline: "Picks fixes for misspelled words in the prompt draft with hunspell and Haiku."
 featured: true
 requires:
   - "`hunspell` and its dictionaries"

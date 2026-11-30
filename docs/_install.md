@@ -1,14 +1,14 @@
-**One skill:** install `grill-me` with the [skills CLI](https://github.com/vercel-labs/skills), or substitute another skill’s name. `#dist` is the branch that holds each skill at its released version.
+**A skill.** Install one with the [skills CLI](https://github.com/vercel-labs/skills); swap in any skill’s name. `#dist` is the branch that holds each skill at its released version.
 
 ```bash
 npx skills add 'nickolaj-jepsen/agents#dist' --skill grill-me
 ```
 
-**One Claude Code plugin:** add the marketplace once, then install the plugin you want.
+**A Claude Code plugin.** Add the marketplace once, then install the plugin you want.
 
 ```bash
 claude plugin marketplace add nickolaj-jepsen/agents
 claude plugin install spellfix@nickolaj-jepsen
 ```
 
-For the whole skill collection in Claude Code, install `skills@nickolaj-jepsen` from the same marketplace, or a [bundle](https://nickolaj-jepsen.github.io/agents/#bundles) of the skills that work together, such as `spec-to-ship@nickolaj-jepsen`. For pi, see the install instructions on the [plugin’s page](https://nickolaj-jepsen.github.io/agents/plugins/).
+**More at once.** In Claude Code, `skills@nickolaj-jepsen` from the same marketplace is every skill, and a [bundle](https://nickolaj-jepsen.github.io/agents/#bundles) such as `spec-to-ship@nickolaj-jepsen` is a set of skills that work together. For pi, each [plugin’s page](https://nickolaj-jepsen.github.io/agents/plugins/) has its install command.

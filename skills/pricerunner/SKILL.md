@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "<product, category or question>"
 metadata:
   version: 0.1.0
-  summary: "searches and compares Danish prices on PriceRunner.dk."
+  summary: "Searches and compares Danish prices on PriceRunner.dk."
   category: utilities
 ---
 

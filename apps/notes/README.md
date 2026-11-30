@@ -1,5 +1,4 @@
 ---
-tagline: "A store per repository for what agents write beside the code, shared by every worktree and kept out of git; /notes lists and reads it."
 featured: true
 requires:
   - "`git`"

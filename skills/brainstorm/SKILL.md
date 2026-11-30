@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "[goal]"
 metadata:
   version: 0.0.1
-  summary: "finds an approach for a goal that has none yet."
+  summary: "Finds an approach for a goal that has none yet."
   category: understand-decide
 ---
 

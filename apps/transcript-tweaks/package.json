@@ -1,7 +1,7 @@
 {
   "name": "@nickolaj-jepsen/transcript-tweaks",
   "version": "0.0.1",
-  "description": "A rule before each assistant reply, and collapsed tool results drawn as one line",
+  "description": "Marks each reply with a rule and folds a collapsed tool result to one line, in pi.",
   "keywords": [
     "pi-package"
   ],

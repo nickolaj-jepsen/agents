@@ -6,7 +6,7 @@ argument-hint: "[audit|refresh|decisions] [path]"
 metadata:
   version: 0.2.0
   uses: [prune-comments]
-  summary: "audits overgrown docs, reviews what can go, and consolidates owner-approved project direction."
+  summary: "Audits overgrown docs, reviews what can go, and consolidates owner-approved project direction."
   category: clean-up
 ---
 

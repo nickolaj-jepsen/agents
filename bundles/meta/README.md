@@ -1,6 +1,6 @@
 ---
 title: Meta
-tagline: "Skills about agents and skills: find them, write them, test them, and learn from a session."
+tagline: "Finds, writes and tests skills and agent instructions, and learns from a session."
 skills: [agent-plugin-dev, evals-start, find-skills, retro, writing-for-agents]
 ---
 
