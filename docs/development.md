@@ -285,11 +285,12 @@ pnpm turbo run readme                        # regenerate the GitHub README afte
 
 Edit plugin READMEs, skill files and `docs/*.md`, not the generated pages. Developer pages take their title from the first `#` heading and their URL from the filename. `docs/_intro.md` feeds the site and the GitHub README; `docs/_install.md` feeds only the README. If the images are missing, see [recording site media](../lib/tools/drive/README.md#site-media): the site builds without them.
 
-The site's styles follow three rules:
+The site's styles follow four rules:
 
 - **Tokens** are in `apps/site/src/styles/tokens.css`, in three layers: the palette, the roles a colour has (`--text`, `--rule`, `--focus`), and the scales (the rhythm unit `--u` and the type steps `--fs-*`). A rule names a role or a step, never a raw colour or a raw `font-size`; a space is a multiple of `--u`.
 - **A component's styles are in the component**, in its `<style>` block, which Astro scopes to the elements written in that file. What stays in `src/styles/` is what no one component owns: the base and type rules, the patterns several pages write (facts, rows, section heads, tags), anything client script creates, and Markdown output, which a scoped rule does not reach. A scoped rule that has to reach into a child component or into `set:html` content wraps that part in `:global()`.
-- **A control that can work without script does.** A switch is radio buttons (`Pick.astro`) and a fold is a checkbox; the CSS reads them with `:has()`. Script is for what CSS cannot do: the clipboard, the filter, the contents' marker, a demo that plays only on screen, and remembering your harness between pages.
+- **A control that can work without script does.** A switch is radio buttons (`Pick.astro`), a gallery's thumbnails are too, a fold is a checkbox and an install panel is a popover; the CSS reads them with `:has()`. Script is for what CSS cannot do: the clipboard, the filter, the contents' marker, a demo that plays only on screen, a swipe, and saving a switch's choice for the next page.
+- **Nothing moves after the first paint.** A page is built in the state it opens in, and script never rearranges it on arrival. A control only script can work carries `data-js`: it is drawn from the start and hidden for a visitor without script. A remembered choice is put back by the line of script `Pick.astro` writes straight after its radios, before what they choose between is drawn. The fonts are `font-display: optional` and preloaded, so text is never set twice: a visitor whose connection brings a font late reads that page in the fallback.
 
 A plugin's and a skill's page ends in its `CHANGELOG.md`: what is under `[Unreleased]`, the two newest releases, and the older ones folded away. A unit released once has no section, only its date beside the version.
 
