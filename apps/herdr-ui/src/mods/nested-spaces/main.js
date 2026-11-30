@@ -65,8 +65,7 @@ const statusOf = (s) => (s === "error" ? "blocked" : STATES.includes(s) ? s : "i
 const HUES = ["#7F9A96", "#A48E9A", "#8E96AB", "#A3967E", "#8FA27F"];
 
 // bg tasks and Pi's child monitors are helpers: a chip on the agent that started them.
-const isBg = (k) =>
-  (k?.report?.app ?? k?.app ?? k?.agent) === "bg" || k?.labels?.["bg-herdr"] !== undefined;
+const isBg = (k) => (k?.report?.app ?? k?.app ?? k?.agent) === "bg";
 const isMonitor = (k) => k?.labels?.["fireproof.pi-agent-monitor"] === "true";
 const isHelper = (k) => isBg(k) || isMonitor(k);
 // A bg task's monitor stays open after the task ends. Finished (exit 0: done,

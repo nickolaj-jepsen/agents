@@ -26,7 +26,6 @@
     "@agents/kit-sheet": "workspace:*",
     "@nickolaj-jepsen/answer": "workspace:*",
     "@nickolaj-jepsen/bg": "workspace:*",
-    "@nickolaj-jepsen/bg-herdr": "workspace:*",
     "@nickolaj-jepsen/claude-compat": "workspace:*",
     "@nickolaj-jepsen/claude-peers": "workspace:*",
     "@nickolaj-jepsen/docfix": "workspace:*",
