@@ -69,9 +69,16 @@ engine keeps at each end of the prompt's own rows.
 
 `apps/chrome` draws pi's editor top border, and the readings are its natural place when it is
 installed: the border renders before the footer, asks this plugin for them each time it draws
-(`agents:footer:readings:request`, answered on `agents:footer:readings:offer`), and this row leaves
-them out of that frame. A session with this plugin alone, over pi's stock editor, carries every
-reading itself. Neither asks the other to be installed, and neither measures the session twice.
+(`agents:footer:readings:request`, answered on `agents:footer:readings:offer`), and says which of
+them it had room for. Those this row leaves out of that frame, and no others: the share of the
+window is one reading in both places (`42% / 200k`, never a bare `ctx 42%`), and one the border
+could not fit — a dialog has taken the editor, or the row has no room for a label — is the row's to
+draw. A session with this plugin alone, over pi's stock editor, carries every reading itself.
+Neither asks the other to be installed, and neither measures the session twice.
+
+The share is a reading and gives way by the shared ladder: the model, the checkout and its branch
+outrank it. With no frame and a deep run folder, 70 columns keeps the model and the checkout and
+leaves the share out; from 112 it has room for both.
 
 ## Configuration
 

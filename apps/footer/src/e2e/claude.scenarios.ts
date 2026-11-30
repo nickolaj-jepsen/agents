@@ -113,6 +113,26 @@ export default scenarios({
         { wait: "medium" },
       ],
     },
+    cleared: {
+      about:
+        "a /clear ends the conversation: the effort it asked for goes with it, and the next conversation's row says nothing it cannot know",
+      setup: checkout,
+      start: turn,
+      region: whole,
+      steps: [
+        { wait: MODEL },
+        { type: "say ok" },
+        { press: "Enter" },
+        { wait: "medium" },
+        // The engine starts a new conversation without a `session.start`; only a turn reports an
+        // effort, so the level the old one asked for must not outlive it.
+        { type: "/clear" },
+        { press: "Enter" },
+        { wait: "medium", gone: true },
+        { wait: MODEL },
+        { sleep: 700 },
+      ],
+    },
     hover: {
       about: "the pointer on the model: the kit's soft fill, the words bright",
       setup: checkout,

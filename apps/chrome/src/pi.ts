@@ -53,16 +53,20 @@ export default function chrome(pi: ExtensionAPI) {
   };
 
   // The footer measures the session once and offers what the border draws; with no footer, the
-  // border takes the window's share itself. It asks at each draw, which is how the footer learns
-  // the border carried the readings.
+  // border takes the window's share itself. It asks at each draw and then says what of it fitted, so
+  // a reading this row had no room for stays the footer's to draw.
   const readings = createReadings(pi, state);
   const measurements = createMeasurements(pi, state);
 
   createTitle(pi, state, identity, userWait);
   const border = createBorder(state, identity);
   const painters: Painters = {
-    top: (width, hidden, paint, status) =>
-      border.drawTop(width, hidden, paint, status, measurements.levels(readings.forBorder())),
+    top: (width, hidden, paint, status) => {
+      const given = readings.forBorder();
+      const top = border.drawTop(width, hidden, paint, status, measurements.levels(given));
+      given.drew?.(top.drawn);
+      return top;
+    },
   };
 
   const factory: EditorFactory = (tui, theme, keybindings) => {

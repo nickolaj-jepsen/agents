@@ -4,9 +4,10 @@
  * answered.
  *
  * They are measured once, by the footer (`apps/footer`), and asked for here each time the border
- * draws: asking is also what tells the footer the border carried them, so the row leaves them out
- * of the same frame. The channels and the shape are that app's contract, restated here the way a
- * reader of the editor's hooks restates those, so neither app imports the other.
+ * draws. The border then says what of them it had room for — its row is all-or-nothing per level,
+ * and a level that does not fit leaves the reading to the footer's own row, which is narrower. The
+ * channels and the shape are that app's contract, restated here the way a reader of the editor's
+ * hooks restates those, so neither app imports the other.
  *
  * A session with no footer has no one to ask, and the border takes the one reading an editor can
  * read itself — the share of the window — rather than leaving its right-hand side blank. There is
@@ -24,7 +25,17 @@ export const READINGS_REQUEST = "agents:footer:readings:request";
 export type Meter = { id: string; text: string };
 
 /** What the border draws on its right. `percent` is absent until the host has measured one. */
-export type BorderReadings = { percent?: number; window: number; meters: Meter[] };
+export type BorderReadings = {
+  percent?: number;
+  window: number;
+  meters: Meter[];
+  /**
+   * What of it the border drew, by the readings' ids (`context`'s and the meters'): the footer
+   * leaves those out of the same frame and keeps whatever this border could not fit. Called once
+   * for each draw, with no ids when nothing fitted.
+   */
+  drew?(ids: readonly string[]): void;
+};
 
 /** What a frame may use of the footer's readings. */
 export type ReadingsOffer = { border(): BorderReadings };

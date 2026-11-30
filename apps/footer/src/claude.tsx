@@ -79,6 +79,17 @@ async function loadAll($: EngineInterface): Promise<void> {
 }
 
 /**
+ * Forgets what belonged to the conversation that just ended. `/clear`, `/resume` and `/branch` end
+ * one and start another without a `session.start`, and only a turn reports the effort it asks for,
+ * so a level kept here would be the last conversation's until the new one sends its first request.
+ * The checkout and the model are the process's, not the conversation's, and stay.
+ */
+async function forgetConversation($: EngineInterface): Promise<void> {
+  host = { model: host.model, cwd: host.cwd, home: host.home, gitOutput: host.gitOutput };
+  await $.ui.invalidate("ui.render");
+}
+
+/**
  * Runs one canonical command, as pi's controls invoke the plugin that owns the experience.
  *
  * Not awaited: a picker stays open until the person answers it, which is past the press's own
@@ -94,6 +105,13 @@ function runCanonical($: EngineInterface, hit: string): void {
 }
 
 export const register: Register = (on) => {
+  // The conversation is gone: nothing it reported is the next one's. The engine sends no
+  // `session.start` for what follows, so this is where the effort and the readings are dropped.
+  on("session.end", async ($, e, next) => {
+    await forgetConversation($);
+    return next(e);
+  });
+
   on("session.start", async ($, e, next) => {
     await loadAll($);
     // A checkout moves without a turn (a branch switch, a commit in another terminal); pi's footer

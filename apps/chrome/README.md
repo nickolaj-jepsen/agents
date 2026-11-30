@@ -75,14 +75,25 @@ through a dead one.
 The border draws what the session has spent, and [`footer`](../footer/) is the plugin that measures
 it. This app asks for those readings on pi's event bus at each draw
 (`agents:footer:readings:request`), and the footer offers them
-(`agents:footer:readings:offer`); asking is also what tells the footer the border carried them. The
-shape is one call:
+(`agents:footer:readings:offer`). The shape is one call, and the way back:
 
 ```ts
 type Offer = {
-  border(): { percent?: number; window: number; meters: { id: string; text: string }[] };
+  border(): {
+    percent?: number;
+    window: number;
+    meters: { id: string; text: string }[];
+    /** What the border drew, by `context`'s and the meters' ids; none when nothing fitted. */
+    drew(ids: readonly string[]): void;
+  };
 };
 ```
+
+The border answers with what actually reached the row it drew: it gives up the furthest meter
+first, the share after them, and at a width narrower than its own label minimum it draws no reading
+at all. A reading it did not draw is not claimed, so the footer's own row still draws it — the row
+is narrower, so in practice that is a dialog over the editor or a session the border could not
+measure, and a reading neither can fit is absent from both rather than shown twice.
 
 Load order alone decides nothing, since either plugin asks or offers again at session start. With no
 footer installed nobody answers, and the border takes the window's share from pi itself.

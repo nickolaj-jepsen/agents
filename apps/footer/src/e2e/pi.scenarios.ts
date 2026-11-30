@@ -205,6 +205,19 @@ const absent = (what: Pattern, why: string): Step => ({
 });
 
 /**
+ * Throws unless the row itself says `what`: the bottom line of the screen is the row's, and a
+ * reading that only a border could carry does not count as one the row kept.
+ */
+const rowSays = (what: Pattern, why: string): Step => ({
+  run: async (s: Session) => {
+    await sleep(300);
+    const lines = gridLines(await s.term.grid()).filter((line) => line.trim() !== "");
+    const row = lines.at(-1) ?? "";
+    if (!matches(row, what)) throw new Error(`${why}: the row says "${row.trim()}"`);
+  },
+});
+
+/**
  * Throws when any cell of the screen holds a C0, DEL or C1 control: a label the row did not write
  * must not reach a terminal as anything but text.
  */
@@ -250,7 +263,7 @@ export default scenarios({
     },
     "alone-readings": {
       about:
-        "one turn with no frame installed: the row carries the effort, the context and the cost itself, since no border drew them",
+        "one turn with no frame installed: the row carries the share of the window with its window, and the cost, since no border drew them",
       setup: checkout,
       start: {
         ...start,
@@ -264,11 +277,12 @@ export default scenarios({
         { type: "Summarise the retry work" },
         { press: "Enter" },
         { wait: "The row is drawn by the footer plugin." },
-        // No border drew them, so the row carries the share as its alarm word and the cost itself.
-        { wait: /ctx \d+%/ },
+        // No border drew them, so the row carries the share and its window, and the cost.
+        rowSays(/\d+% \/ 200k/, "the share of the window in the row"),
         { wait: "$0.42" },
         { sleep: 500 },
       ],
+      extreme: true,
     },
     "alone-controls": {
       about:
@@ -407,14 +421,15 @@ export default scenarios({
     },
     "readings-covered": {
       about:
-        "a dialog over the editor takes the border with it, so the row carries the context and the cost itself",
+        "a dialog over the editor takes the border with it, so the row carries the share of the window and the cost itself",
       from: "readings-on-border",
       region: picker,
       sizes: [[160, 45]],
       steps: [
         { press: "Ctrl+l" },
         { wait: "Model Name:" },
-        { wait: /ctx \d+%/ },
+        // The border is gone, so the row carries the reading — with the window, not a bare share.
+        rowSays(/\d+% \/ 200k/, "the reading under the dialog"),
         { wait: "$0.42" },
         { sleep: 500 },
       ],

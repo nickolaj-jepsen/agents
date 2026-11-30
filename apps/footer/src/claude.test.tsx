@@ -127,6 +127,59 @@ test("a turn's own report names the effort, and the chip opens the effort contro
   await ui.unmount();
 });
 
+test("a conversation that ends takes its effort with it, and the next one's row says nothing stale", async ($, on) => {
+  world(on);
+  on("turn.step", async function* (_$, e) {
+    yield { kind: "text", index: 0, text: "ok" };
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: "ok",
+      toolUses: [],
+      stopReason: "end_turn",
+      usage: null,
+    };
+  });
+  // What `next(e)` resolves to when the conversation ends, as the engine answers it.
+  on("session.end", (_$, e) => ({ sessionId: e.sessionId }));
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+
+  const step = async () => {
+    const stream = $.turn.step({
+      turnId: "t",
+      index: 0,
+      model: MODEL,
+      effort: "medium",
+      messageCount: 1,
+    });
+    let next = await stream.next();
+    while (next.done !== true) next = await stream.next();
+  };
+  await step();
+  const before = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await before.find({ type: "Text", text: /medium/ })).toBeDefined();
+  await before.unmount();
+
+  // `/clear` and a resume end the conversation without a `session.start`: only a turn reports an
+  // effort, so the level the old one asked for must not stand in for the new one's.
+  await $.session.end({ reason: "clear", sessionId: "ended" });
+
+  const after = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await after.find({ type: "Text", text: /medium/ })).toBeUndefined();
+  // The model and the checkout are the process's, and stay.
+  expect(await after.find({ type: "Text", text: MODEL })).toBeDefined();
+  expect(await after.find({ type: "Text", text: "feature/footer-row" })).toBeDefined();
+  await after.unmount();
+});
+
 test("the row holds its words at 70 columns, and the desktop app draws it too", async ($, on) => {
   world(on);
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });

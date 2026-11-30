@@ -18,8 +18,12 @@ import type { ChromeState } from "./state.ts";
 // Below this the label stops being the point of the row.
 const MIN_LABEL_ROOM = 14;
 
-/** One row of the border, and the cells its controls take. */
-export type BorderLine = { line: string; regions: Region[] };
+/**
+ * One row of the border, the cells its controls take, and the ids of the parts that reached it: the
+ * ones the footer measured are what it has to report back, so the footer's own row can draw what
+ * this row had no room for.
+ */
+export type BorderLine = { line: string; regions: Region[]; drawn: string[] };
 
 export const createBorder = (state: ChromeState, label: Identity) => {
   /** One part of the row, painted; the part the pointer is on is lit. */
@@ -54,7 +58,8 @@ export const createBorder = (state: ChromeState, label: Identity) => {
     levels: readonly Part[][],
   ): BorderLine => {
     const ctx = state.ctx;
-    if (!ctx || width <= 0) return { line: border("─".repeat(Math.max(0, width))), regions: [] };
+    if (!ctx || width <= 0)
+      return { line: border("─".repeat(Math.max(0, width))), regions: [], drawn: [] };
     const theme = ctx.ui.theme;
     const name = label.current()?.text ?? "";
     const stateText = label.stateWord(ctx) || undefined;
@@ -135,9 +140,12 @@ export const createBorder = (state: ChromeState, label: Identity) => {
             x1: rightStart + control.x1,
           })),
         ),
+        // What this row actually carries, so the readings it had no room for are not claimed.
+        drawn: parts.map((part) => part.id),
       };
     }
-    return { line: border("─".repeat(width)), regions: [] };
+    // Nothing fitted beside the label: no part of the reading is on the screen, and none is claimed.
+    return { line: border("─".repeat(width)), regions: [], drawn: [] };
   };
 
   return { drawTop };

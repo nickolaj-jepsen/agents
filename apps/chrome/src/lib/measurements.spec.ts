@@ -23,6 +23,15 @@ describe("the border's readings", () => {
     expect(text(levels()[0] ?? [])).toBe("\uf489 | \uf0eb | 12% / 200k | $0.42 | 48 t/s");
   });
 
+  it("claims the readings by the ids the footer measured them under, so each can be left out", () => {
+    // The border tells the footer which of these it drew; the ids are the contract between the two.
+    const ids = (level: readonly Part[]) =>
+      level.map((part) => part.id).filter((id) => id !== "tools" && id !== "thinking");
+    expect(ids(levels()[0] ?? [])).toEqual(["context", "cost", "speed"]);
+    expect(ids(levels()[2] ?? [])).toEqual(["context"]);
+    expect(ids(levels()[3] ?? [])).toEqual(["context"]);
+  });
+
   it("gives up the furthest meter first, so a narrow border keeps the cost", () => {
     const steps = levels().map(text);
     expect(steps[1]).toBe("\uf489 | \uf0eb | 12% / 200k | $0.42");

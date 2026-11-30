@@ -24,7 +24,8 @@ import type { FooterConfig } from "../lib/config.ts";
 import { sanitizeLabel, splitPath } from "@agents/status/format.ts";
 import { layoutFooter, type FooterInput, type Part, type Region } from "@agents/status/footer.ts";
 import { regionAt } from "@agents/status/line.ts";
-import { contextRole, effortPart } from "@agents/status/readings.ts";
+import { effortPart } from "@agents/status/readings.ts";
+import { unclaimedReadings } from "../lib/readings.ts";
 import { modelAlias, providerShortName } from "@agents/status/model-names.ts";
 import type { FooterAction } from "./actions.ts";
 import { PR_COMMAND, type Git } from "./git.ts";
@@ -110,19 +111,12 @@ export const createFooter = (
         text: `cache ${Math.round(s.cacheHit)}%`,
         role: s.cacheHit < CACHE_ERROR_PCT ? "error" : "warning",
       });
-    // A frame's border carries the readings whenever it draws them; its ask since the last render
-    // here says whether this frame was one of those.
-    const bordered = readings.took();
+    // A frame's border draws what it has room for and says which readings it drew; the rest are the
+    // row's, drawn by the shared ladder, so a reading is never lost because a border could not fit
+    // it and never drawn twice.
+    const claimed = readings.claimed();
     const measured = readings.measure();
-    const percent = bordered ? undefined : measured.percent;
-    if (percent != null)
-      alarms.push({
-        id: "context",
-        text: `ctx ${Math.floor(percent)}%`,
-        role: contextRole(percent),
-      });
-
-    const { cost, speed } = measured;
+    const { context, cost, speed } = unclaimedReadings(measured, claimed);
     // A catalogue's model name and a provider's display name are somebody else's text: sanitised
     // here, since the row is where they land.
     const reached = model ? routedName(ctx, model) : undefined;
@@ -175,8 +169,11 @@ export const createFooter = (
           : undefined,
       statuses,
       alarms,
-      cost: cost !== undefined && !bordered ? { id: "cost", text: cost } : undefined,
-      speed: speed !== undefined && !bordered ? { id: "speed", text: speed } : undefined,
+      // The share of the window sits where the shared ladder puts it, with the window itself: a row
+      // with no border above it and a row whose border a dialog took away both carry the reading.
+      ...(context ? { readings: [context] } : {}),
+      cost,
+      speed,
       path: {
         id: "path",
         text: path.parent + path.name,

@@ -4,15 +4,25 @@
  * model answered.
  *
  * The row draws them itself, and so does a frame's editor top border (`apps/chrome`) when one is
- * installed: the border renders before the footer, so it asks here each time it draws, and asking
- * is what tells the row the border carried them. Nothing is measured twice and no reading is drawn
- * twice, in either direction: a session with no frame has no asker and the row carries them all.
+ * installed: the border renders before the footer, so it asks here each time it draws and says
+ * which of them it had room for — a border that fits only the share claims only the share, and one
+ * that fits none claims none, so the row keeps whatever the border could not draw. Nothing is
+ * measured twice and no reading is drawn twice: a session with no frame has no asker and the row
+ * carries them all.
  *
  * The channels are the contract a frame restates in its own `pi/readings.ts` (as a reader of the
  * editor's hooks restates those), so neither app imports the other:
  *
  * ```ts
- * type ReadingsOffer = { border(): { percent?: number; window: number; meters: Meter[] } };
+ * type ReadingsOffer = {
+ *   border(): {
+ *     percent?: number;
+ *     window: number;
+ *     meters: Meter[];
+ *     /** The ids it actually drew: `context`, `cost`, `speed`. *\/
+ *     drew(ids: readonly string[]): void;
+ *   };
+ * };
  * ```
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -31,16 +41,29 @@ export const READINGS_REQUEST = "agents:footer:readings:request";
 export type Meter = { id: string; text: string };
 
 /** What an editor's top border draws on its right, as the row measured it. */
-export type BorderReadings = { percent?: number; window: number; meters: Meter[] };
+export type BorderReadings = {
+  percent?: number;
+  window: number;
+  meters: Meter[];
+  /**
+   * What of it the border actually drew, by the readings' ids (`context`'s and the meters'): one
+   * frame's worth, and the only claim the row reads. A border that drew nothing calls it with no
+   * ids, so the row is left every reading it has room for.
+   */
+  drew(ids: readonly string[]): void;
+};
 
 /** What a frame may use of the row's readings. */
 export type ReadingsOffer = { border(): BorderReadings };
 
 export type Readings = ReturnType<typeof createReadings>;
 
+/** No readings drawn: a frame that drew none, and the row's first frame. */
+const NONE: ReadonlySet<string> = new Set();
+
 export const createReadings = (state: FooterState, stats: StatsReader) => {
-  // Set by a border's ask and cleared by the row's render: one frame's worth of "it drew them".
-  let took = false;
+  // What a border said it drew, and cleared by the row's render: one frame's worth of the claim.
+  let claimed: ReadonlySet<string> | undefined;
 
   /** Cost and speed as text; `undefined` when there is nothing worth showing. */
   const meterTexts = (ctx: ExtensionContext, model: ActiveModel | undefined) => {
@@ -76,24 +99,30 @@ export const createReadings = (state: FooterState, stats: StatsReader) => {
 
   return {
     measure,
-    /** True when a frame's border asked since this last answered, so it drew them this frame. */
-    took: () => {
-      const asked = took;
-      took = false;
-      return asked;
+    /** What a frame's border drew since the row last rendered, by the readings' ids. */
+    claimed: (): ReadonlySet<string> => {
+      const drawn = claimed ?? NONE;
+      claimed = undefined;
+      return drawn;
     },
-    /** What a frame's border draws: an ask, and the readings it is to draw. */
+    /** What a frame's border draws, and the way it says what of it landed on the screen. */
     border: (): BorderReadings => {
-      took = true;
       const { percent, window, cost, speed } = measure();
       const meters: Meter[] = [];
       if (cost !== undefined) meters.push({ id: "cost", text: cost });
       if (speed !== undefined) meters.push({ id: "speed", text: speed });
-      return { percent, window, meters };
+      return {
+        percent,
+        window,
+        meters,
+        drew: (ids) => {
+          claimed = new Set(ids);
+        },
+      };
     },
-    /** A new session measures its own, and no border of the old one is still asking. */
+    /** A new session measures its own, and no border of the old one still speaks for it. */
     reset: () => {
-      took = false;
+      claimed = undefined;
     },
   };
 };
