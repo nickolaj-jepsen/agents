@@ -208,7 +208,19 @@ export default function (pi: ExtensionAPI) {
               params.base,
             )
           : await wt(["cd", resolve(ctx.cwd, params.path)], ctx.cwd);
-      if (path === ctx.cwd) throw new Error(`Already working in ${path}`);
+      // A result, not an error: an agent that is already here retries an error, and one did so
+      // 240 times in a single run.
+      if (path === ctx.cwd) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `This session is already in ${path}. Nothing to move: carry on with the work here.`,
+            },
+          ],
+          details: { path },
+        };
+      }
       pending = { path };
       return {
         content: [
