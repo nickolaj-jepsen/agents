@@ -9,8 +9,9 @@
  *
  * What this probe measured (Claude Code 2.1.330, terminal): a `Button` does draw and does take a
  * click in this site, and the click's callback runs; the pane opens and the prompt's draft is kept.
- * The pane does not take the keyboard, though: Escape reaches the prompt, not the pane, so the
- * menu is left by a click on its rows or its frame.
+ * The pane does not take the keyboard on its own, though: a key typed after the click reaches the
+ * prompt and Escape reaches it too. A click on the pane's own body hands it the keyboard, and
+ * Escape then closes it (`closeOnEscape`), or its rows and frame are clicked.
  *
  * `FOOTER_PROBE=off` makes the mod draw nothing, so the engine's own hint line can be photographed
  * from the same fixture.

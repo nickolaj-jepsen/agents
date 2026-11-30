@@ -64,6 +64,21 @@ export default scenarios({
         { wait: "Folder menu", gone: true },
       ],
     },
+    escapeClosed: {
+      region: whole,
+      about:
+        "a click on the pane's body gives it the keyboard, and Escape then closes it; the draft stays",
+      setup: checkout,
+      steps: [
+        { wait: LABEL },
+        { type: "a draft" },
+        { click: LABEL },
+        { wait: "Folder menu" },
+        { click: "Footer probe" },
+        { press: "Escape" },
+        { wait: "Folder menu", gone: true },
+      ],
+    },
     canonical: {
       region: whole,
       about: "the menu's first row runs /open: the engine's own folder menu takes the pane over",
