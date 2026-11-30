@@ -4,7 +4,7 @@
 
 Plugins for [Claude Code](https://claude.com/claude-code) and [pi](https://github.com/earendil-works/pi), and skills for any agent that reads them. Each installs on its own.
 
-[Browse 14 plugins](https://nickolaj-jepsen.github.io/agents/plugins/) · [Browse 38 skills](https://nickolaj-jepsen.github.io/agents/skills/)
+[Browse 14 plugins](https://nickolaj-jepsen.github.io/agents/plugins/) · [Browse 39 skills](https://nickolaj-jepsen.github.io/agents/skills/)
 
 ## Try one
 
