@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **Breaking:** pi: a session started with `--no-session` no longer moves. It used to be written to a session file on the way; the tools now say it can't move, before a worktree is made.
+- pi: the worktree tools work without a UI, so a `pi -p` or JSON-mode run can move into a worktree and back.
+- pi: with a session directory of your own (`--session-dir`, the `sessionDir` setting), a moved session's file goes there instead of pi's default directory.
+- pi: a move that doesn't happen, because another extension cancelled it or the host can't switch sessions, is reported to the agent and leaves no session file behind.
 - pi: `enter_worktree` on the worktree the session is already in answers that there is nothing to move, instead of failing. An agent used to retry that error.
 
 ## [0.2.0] - 2026-11-25
