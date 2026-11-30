@@ -38,22 +38,22 @@ async function draw($: Engine, id: string, surface: "vscode" | "desktop") {
 
 // Every story with a graphical drawing is mounted on both graphical surfaces and keeps the style's rules.
 for (const surface of ["vscode", "desktop"] as const)
-  test(`every graphical story draws natively on ${surface}`, async ($, on) => {
-    engine(on);
-    const ids = guiStoryIds(surface);
-    expect(ids.length).toBeGreaterThan(0);
-    for (const id of ids) {
+  for (const id of guiStoryIds(surface))
+    test(`${id} draws natively on ${surface}`, async ($, on) => {
+      engine(on);
       const ui = await draw($, id, surface);
       const texts = (await ui.findAll({})).filter((e) => e.text);
       expect(texts.length, `${id} draws nothing on ${surface}`).toBeGreaterThan(0);
       await expectNative(ui);
       await ui.unmount();
-    }
-  });
+    });
 
 test("a story supported on a graphical surface has an adapter", () => {
-  for (const surface of ["vscode", "desktop", "mobile"] as const)
-    for (const id of guiStoryIds(surface)) expect(guiStoryOf(id, surface), id).toBeDefined();
+  for (const surface of ["vscode", "desktop", "mobile"] as const) {
+    const ids = guiStoryIds(surface);
+    if (surface !== "mobile") expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(guiStoryOf(id, surface), id).toBeDefined();
+  }
 });
 
 test("prose is the host's Markdown, dim only when the story says so", async ($, on) => {
