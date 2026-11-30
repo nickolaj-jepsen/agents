@@ -1,9 +1,8 @@
 ---
 name: prune-comments
-description: Clean up implementation comments and public docstrings in a diff, branch, repo or path. Preserve caller contracts and non-obvious failure modes. Use prune-docs for prose pages or documentation-sized blocks during a repo refresh.
+description: Cut the comments and docstrings in a diff, branch, repo or path down to what the code cannot say, keeping caller contracts and traps. `hard` keeps only the traps. Use prune-docs to decide whether a prose page should exist.
 disable-model-invocation: true
-argument-hint: "[diff|touched|branch|repo|<path>]"
-arguments: scope
+argument-hint: "[hard] [diff|touched|branch|repo|<path>] [instruction]"
 metadata:
   version: 0.1.0
   summary: "cuts comments and docstrings down to the load-bearing why."
@@ -12,27 +11,42 @@ metadata:
 
 Cut comments and docstrings down to what a reader can't cheaply recover from the code.
 
-- Delete ordinary restatements. Allow a contract to grow when callers need an omitted precondition, side effect, error or unit. Preserve executable directives, license text and comments consumed by tools.
-- A comment fails in one of two ways:
+- A comment fails in one of three ways:
   - verbose: it says what the code already says;
-  - coupled: it talks about another place (a file, a caller, a list kept elsewhere, the diff that produced it), so it must be edited whenever that place changes, and nobody remembers to.
+  - coupled: it talks about another place (a file, a caller, a list kept elsewhere, the diff that produced it), so it must be edited whenever that place changes, and nobody remembers to;
+  - false: the code beside it contradicts it. Point to the contradicting code before calling a comment stale; age is no evidence. When it states a contract the code breaks, the code may be the wrong side: report both and edit neither.
 - A short comment that names another file can be worse than a long one that only describes its own line.
+- Every edit drops a claim or repairs a reference. A comment whose claims all stay keeps its wording, wrapping and width: a rephrasing that saves three words is a diff to review for nothing. A rewrite holds only facts from the original or from code you read.
+- A contract may grow when callers need an omitted precondition, side effect, error or unit. Preserve executable directives, license text and comments consumed by tools.
+
+## Arguments
+
+Up to three things, in any order:
+
+- a scope from the list below, `diff` when none is given;
+- `hard`, for the bar under "Hard";
+- anything else is the owner's instruction for this run (`since the last push`, `keep the five that matter most`, `and commit`). It overrides the defaults in this file.
 
 ## Scope
-
-`$scope` selects what's in range (default `diff` when empty):
 
 - `diff` (default): only comments and docstrings added or changed in the uncommitted diff, staged and unstaged (`git diff HEAD`). Comments you didn't just touch are off-limits.
 - `touched`: every comment in any file the diff touches.
 - `branch`: everything changed on this branch vs the default branch.
 - `repo`: the whole repository.
-- a path: that file or directory only.
+- a path, or several: those files or directories only.
+
+When the scope holds no comments, as a clean tree does under `diff`, ask once which scope was meant. Offer the ones that hold some, with their file counts (the branch, the last commit, the repository), and carry on with the answer in the same run.
 
 Gathering the set:
 
 - Use git: `git diff HEAD` for `diff`, `git diff --name-only <base>...HEAD` for `branch`.
 - For `diff` and `branch`, edit only added or changed hunks. `touched`, `repo` and a path cover whole files.
 - Skip generated and vendored files; the generator or upstream rewrites their comments.
+
+Some text looks like a comment and is in range only when the owner names it:
+
+- Help text is program output: an argparse `help=`, a docstring that becomes `--help`, a justfile `[doc]`. A comment inside a string literal ships with the artifact.
+- A prose file (Markdown, a README) named as the path gets the same bar passage by passage: cut what restates the code and repair coupled references. Whether the page should exist is `prune-docs`'s question.
 
 ## The bar each comment must clear
 
@@ -45,15 +59,35 @@ Keep a comment only if it works at a different level than the code:
 Otherwise:
 
 - Same-level restatement, narrating the line it sits on: delete. A one-line summary over a block sits higher and may stay.
-- Multi-line where one line suffices: compress to that line.
+- Multi-line where one line suffices: keep the claim that earns its place, as a full sentence at the file's comment width.
+- What remains says no more than the name beside it (`/* The home page's styles. */` in `home.css`): delete it whole.
 - Recoverable with one lookup (a stdlib call's semantics, a flag's meaning): drop. Compressed domain knowledge that would cost a textbook or RFC dive stays.
 - Coupled to something outside itself: see "Coupled comments".
-- Docstrings: judge the contract from the caller’s point of view, including generated reference and editor hover.
+- Docstrings: judge the contract from the caller’s point of view, including generated reference and editor hover. A docstring that stays opens with what the thing does or returns; cut the detail under that sentence that fails the bar. Where the language's convention or a lint (`missing_docs`, ruff `D1xx`, Go's exported names, Javadoc) expects a doc comment on a public symbol, trim it to that sentence and keep it; elsewhere one that only restates the name goes whole.
 
 How to judge:
 
 - Measure against a reader who has only the source tree: no plan doc, no PR description, no chat transcript.
 - For a code comment, one line often suffices. Keep enough to explain the constraint.
+
+## Hard
+
+For code its owner alone maintains, read by the owner, their agents and git history. One question replaces the bar: **would losing this comment cost a bug, or real time rediscovering it?** When unsure, delete.
+
+- Keep, one line each:
+  - a trap: code that looks wrong, redundant or removable and is load-bearing, or a constraint that breaks silently when someone tidies up;
+  - manual setup the tree can't show: a secret set by hand, a DNS record;
+  - a value whose source is unguessable.
+- Delete whole, without compressing first: file and module headers, rationale for ordinary choices, cross-references that grep answers, anything one lookup away.
+- Docstrings a doc generator publishes, and a script's usage header, keep the normal bar: both are the interface.
+
+```text
+# lock order: accounts before ledger, or the nightly job deadlocks
+// keep the .toList(): the lazy view escapes the transaction scope
+# 4 MiB is SQS's hard cap, not a tunable
+```
+
+Most files end with a handful of comments of this shape.
 
 ## Coupled comments
 
@@ -125,7 +159,7 @@ Each pattern lists its tells, what to do, and when it stays.
 - Do:
   - Delete the narration; git history holds it.
   - If a lasting why is buried in it, rewrite that as a present-tense comment about the current code.
-  - A TODO survives only when self-contained: a concrete condition that stands without the plan (`remove after v2 migration ships`). Rewrite it to one if recoverable, else delete.
+  - A TODO survives when it is self-contained: a tracker reference (`TODO(#812)`), or a concrete condition that stands without the plan (`remove after v2 migration ships`). Rewrite a plan-bound one to that if recoverable, else report it.
 - Keep:
   - deprecations with a removal target (`@deprecated since 3.2, removed in 4.0`), and `versionadded`/`versionchanged` in published docs;
   - a rejected alternative when the reason still constrains the code;
@@ -191,7 +225,13 @@ Docstring carrying its weight, leave it:
 
 ## Procedure
 
-1. Resolve scope from `$scope` (default `diff` when empty) and gather the target lines.
-2. Read the comments in scope alongside the code. Verify questionable paths, symbols, constraints and caller behavior. Preserve the reason a surprising line is necessary.
-3. Edit in place. Check that executable source and tooling directives retain their behavior, then run applicable project checks.
-4. Report consequential edits or unresolved claims. Skip an inventory of unchanged comments. Never commit.
+1. Resolve the arguments and gather the target lines.
+2. Rule on every comment in scope: delete, cut, repair, keep or report.
+   - A keep names what the code can't say. When, having read the code, you can name nothing the comment adds, delete it. When it claims something you can't check, keep it and report it: a wrongly kept comment costs a line, a wrongly deleted trap costs a bug.
+   - Check a coupled claim before ruling on it: `test -e` the path, grep the caller or symbol.
+3. Edit in place.
+4. Prove the edits touched comments only, in two halves:
+   - Structure: where a parser drops comments (`nix-instantiate --parse`, the TypeScript compiler's AST, `python -m ast` for files whose docstrings you left alone), the parse is identical before and after. Elsewhere every changed line is a comment.
+   - Directives: no parse sees a deleted one, so search the removed lines for suppressions, build tags and `@ts-`, `noqa`, `type:` shapes.
+5. Run the formatter and the applicable project checks.
+6. Report the scope covered, each rewrite with its before and after, the claims left unresolved, and which proof step 4 used. Skip the inventory of unchanged comments; a scope that needed no edits is a good result. Leave the edits uncommitted for review unless the instruction says to commit.
