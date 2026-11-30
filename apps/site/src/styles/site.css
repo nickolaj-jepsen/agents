@@ -179,7 +179,7 @@ a {
 .page {
   max-width: calc(var(--wide) + 2 * var(--gutter));
   margin: 0 auto;
-  padding: 0 var(--gutter) calc(12 * var(--u));
+  padding: 0 var(--gutter) calc(6 * var(--u));
 }
 .masthead {
   display: flex;
@@ -705,6 +705,31 @@ pre {
 .pager .next {
   text-align: right;
   margin-left: auto;
+}
+
+/* ---- footer: where the source is, and what it was built from ------------------------------ */
+
+.foot {
+  margin-top: calc(10 * var(--u));
+  padding-top: calc(2 * var(--u));
+  background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
+  font-size: 0.875rem;
+  line-height: calc(3 * var(--u));
+  color: var(--text-3);
+}
+.foot a {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--link-line);
+}
+.foot a:hover {
+  color: var(--white);
+  text-decoration-color: currentColor;
+}
+.foot code {
+  font-size: var(--mono-em);
 }
 
 /* ---- phones -------------------------------------------------------------------------- */

@@ -1,7 +1,8 @@
 ---
-/** Page shell: masthead, main, the client script. */
+/** Page shell: masthead, main, the footer, the client script. */
 import { Font } from 'astro:assets';
 import Sprite from '../components/Sprite.astro';
+import { BUILT_FROM } from '../lib/build.ts';
 import { href, REPO_URL } from '../lib/content.ts';
 import '../styles/site.css';
 
@@ -57,6 +58,21 @@ const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
       <main id="main" class={mainClass} tabindex="-1">
         <slot />
       </main>
+      <footer class="foot">
+        <p>
+          <a href={REPO_URL}>nickolaj-jepsen/agents</a> on GitHub{
+            BUILT_FROM && (
+              <>
+                , built from{' '}
+                <a href={`${REPO_URL}/commit/${BUILT_FROM.sha}`}>
+                  <code>{BUILT_FROM.short}</code>
+                </a>{' '}
+                of <time datetime={BUILT_FROM.date}>{BUILT_FROM.date}</time>
+              </>
+            )
+          }.
+        </p>
+      </footer>
     </div>
     <script>
       import '../client/site.ts';
