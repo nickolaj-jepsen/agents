@@ -185,11 +185,24 @@ const noControls: Step = {
 const app = (name: string) =>
   `#!/bin/sh\necho "${name} $*" >> "$(dirname "$0")/../launched.log"\nexit 0\n`;
 
+/**
+ * The terminal launcher open asks for. `--print-id` is its readiness check: a terminal counts as
+ * installed when this prints one and exits 0. Without the stand-in the Terminal row follows the
+ * machine: installed on a desktop, "not installed" on CI.
+ */
+const TERMINAL = `#!/bin/sh
+[ "$1" = --print-id ] && { echo stub.desktop; exit 0; }
+printf 'xdg-terminal-exec %s\\n' "$*" >> "$(dirname "$0")/../launched.log"
+`;
+
 const machine = {
-  bin: Object.fromEntries(
-    ["code", "xdg-open", "nautilus", "smerge", "zed", "zeditor"].map((n) => [n, app(n)]),
-  ),
-  hide: ["smerge", "zed", "zeditor"],
+  bin: {
+    ...Object.fromEntries(
+      ["code", "xdg-open", "nautilus", "smerge", "zed", "zeditor"].map((n) => [n, app(n)]),
+    ),
+    "xdg-terminal-exec": TERMINAL,
+  },
+  hide: ["smerge", "zed", "zeditor", "xdg-terminal-exec"],
 };
 
 /** `gh pr view`: the branch has no pull request, answered without a network or an account. */
