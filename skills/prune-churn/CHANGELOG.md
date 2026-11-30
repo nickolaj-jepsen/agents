@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Licensed under GPL-3.0-or-later. It stated no licence before.
+
 ## [0.2.0] - 2026-11-30
 
 - **Breaking:** in `branch`, `repo` and path scopes it now commits its edits once the checks pass, tests apart from docs, never pushing. Say `no commit` to keep them in the working tree, or `amend` to fold them into the unpushed commits that introduced the lines.

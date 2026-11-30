@@ -249,6 +249,36 @@ describe("page fields", () => {
     expect(content.plugins[0]?.changes).toEqual([]);
   });
 
+  // A page names the licence a unit is under: the repo's, unless the unit's folder carries one.
+  it("puts a unit under the repo's licence, and a skill with its own under that", () => {
+    const content = loadContent(
+      checkout({
+        ...PLUGIN,
+        ...SKILL,
+        "package.json": JSON.stringify({ license: "GPL-3.0-or-later" }),
+        LICENSE: "GNU GENERAL PUBLIC LICENSE\n",
+        "skills/borrowed/SKILL.md": SKILL["skills/demo/SKILL.md"]!,
+        "skills/borrowed/LICENSE": "MIT License\n\nCopyright (c) someone\n",
+      }),
+    );
+    const repo = { id: "GPL-3.0-or-later", file: "LICENSE" };
+    expect(content.meta.license).toEqual(repo);
+    expect(content.plugins[0]?.license).toEqual(repo);
+    expect(content.skills.map((s) => [s.name, s.license])).toEqual([
+      ["borrowed", { id: "MIT", file: "skills/borrowed/LICENSE" }],
+      ["demo", repo],
+    ]);
+    // The licence is one of a borrowed skill's files: it is installed with it.
+    expect(content.skills[0]?.files).toEqual(["LICENSE"]);
+  });
+
+  it("names no licence in a checkout that states none", () => {
+    const content = loadContent(checkout({ ...PLUGIN, ...SKILL }));
+    expect(content.meta.license).toBeUndefined();
+    expect(content.plugins[0]?.license).toBeUndefined();
+    expect(content.skills[0]?.license).toBeUndefined();
+  });
+
   // A page prints what changed, so the model carries the sections and no page parses a file.
   it("carries a changelog's sections, newest first", () => {
     const log = [

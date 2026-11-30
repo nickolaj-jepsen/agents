@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Licensed under GPL-3.0-or-later. It stated no licence before.
+
 ## [0.2.0] - 2026-11-30
 
 - **Breaking:** runs unattended from start to finish. `--auto` and the stop at every gate are gone: an item that needs the owner is parked with its question, and the run goes on with everything that isn't downstream of it.

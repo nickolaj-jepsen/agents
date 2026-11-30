@@ -6,6 +6,7 @@
 - Open a local image at its original resolution from the link under its preview, even when the terminal can’t draw the file.
 - Pasted PNG/JPEG images and image blocks from tools such as MCP screenshots can now appear below their native transcript rows.
 - Compare images linked in the same reply and reveal more without leaving the transcript. Earlier galleries no longer disappear after 32 image-bearing replies.
+- Licensed under GPL-3.0-or-later. It stated no licence before.
 
 ## [0.2.0] - 2026-11-25
 

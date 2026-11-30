@@ -294,6 +294,22 @@ describe("publish", () => {
   });
 });
 
+// A unit is installed alone from dist, so the terms have to be in its folder: the repo keeps one copy.
+describe("publish licences", () => {
+  it("gives a unit the repo's licence, and leaves one that carries its own", () => {
+    const w = world();
+    write(w.root, "LICENSE", "The repo's terms.\n");
+    skill(w.root, "tdd", "0.1.0");
+    write(w.root, "skills/tdd/LICENSE", "MIT License\n\nSomeone else's.\n");
+    commit(w.root, "licences");
+    publish(planRelease(w.root, undefined), w.options);
+
+    expect(show(w.remote, "answer/LICENSE")).toBe("The repo's terms.");
+    expect(show(w.remote, "skills/grill-me/LICENSE")).toBe("The repo's terms.");
+    expect(show(w.remote, "skills/tdd/LICENSE")).toBe("MIT License\n\nSomeone else's.");
+  });
+});
+
 describe("publish bundles", () => {
   /** The world with a second skill, and a bundle of both. */
   function bundled(): World {

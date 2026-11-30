@@ -6,3 +6,4 @@
 - `/notes` lists, reads and opens what is in it, in Claude Code and pi; Claude Code's own memory for the project is listed too.
 - A note is only handed to an app that is set up: one whose `ready` check fails, such as a terminal with no terminal chosen, is passed over for the next app that takes the file.
 - When none can take a note, the message names the app that is there but not set up, or that has no terminal to run in, instead of saying no app is installed.
+- Licensed under GPL-3.0-or-later. It stated no licence before.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Licensed under GPL-3.0-or-later. It stated no licence before.
+
 ## [0.3.0] - 2026-11-30
 
 - **Breaking:** pi: a session started with `--no-session` no longer moves. It used to be written to a session file on the way; the tools now say it can't move, before a worktree is made.

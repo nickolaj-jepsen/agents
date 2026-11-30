@@ -199,6 +199,33 @@ describe("release --status", () => {
     ]);
   });
 
+  // dist holds the repo's licence in each unit that has none: that copy is no difference, and a
+  // unit released before the repo stated a licence is one.
+  it("counts the licence dist adds to a unit as part of what the unit holds", () => {
+    const root = repo();
+    write(root, "LICENSE", "The repo's terms.\n");
+    plugin(root, "answer", "0.2.0");
+    skill(root, "grill-me", "0.1.0");
+    const source = commit(root, "start");
+    const built = folder();
+    write(built, "answer/register.js", "answer 1\n");
+    const remote = bare();
+    git(root, ["remote", "add", "origin", remote]);
+    publish(planRelease(root, undefined), { root, built, remote, source, date: "2026-11-25" });
+    git(root, ["fetch", "-q", "origin", "dist"]);
+    write(root, "apps/answer/dist/register.js", "answer 1\n");
+    write(root, ".gitignore", "dist/\n");
+    commit(root, "ignore the builds");
+    expect(status(root, "FETCH_HEAD")).toEqual([]);
+
+    write(root, "LICENSE", "Other terms.\n");
+    commit(root, "relicense");
+    expect(renderStatus(status(root, "FETCH_HEAD"))).toEqual([
+      "answer 0.2.0: its build differs from dist",
+      "grill-me 0.1.0: its folder differs from dist",
+    ]);
+  });
+
   it("lists what a merge would publish: a bumped unit and a new one", () => {
     const { root } = published();
     plugin(root, "spellfix", "1.3.0");

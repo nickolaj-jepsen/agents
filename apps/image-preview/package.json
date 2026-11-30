@@ -1,6 +1,7 @@
 {
   "name": "@nickolaj-jepsen/image-preview",
   "version": "0.2.0",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
     "@agents/build": "workspace:*",

@@ -26,3 +26,7 @@ For the whole skill collection in Claude Code, install `skills@nickolaj-jepsen` 
 ## Development
 
 The [developer guide](docs/development.md) covers local setup, tests, and packaging for Claude Code, pi, and Nix.
+
+## Licence
+
+[GPL-3.0-or-later](LICENSE). A folder that carries a `LICENSE` of its own is under that one instead: the skills adapted from other people's keep the licence they came with.

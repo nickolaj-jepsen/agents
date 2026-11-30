@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Licensed under GPL-3.0-or-later. It stated no licence before.
+
 ## [0.2.0] - 2026-11-30
 
 - **Breaking:** outside `diff` and `touched` it now commits its edits as one commit, staging only the files it edited and never pushing. Say `no commit` to keep them in the working tree, or `amend` to fold each edit into the unpushed commit that introduced the line.

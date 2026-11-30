@@ -39,8 +39,16 @@ export type Still = {
  */
 export type Media = { videos: Video[]; stills: Still[] };
 
+/**
+ * The licence a unit is under: its SPDX name, and the repo path of the text. The repo's own, at
+ * its root, unless the unit's folder carries one, as a skill adapted from someone else's does.
+ */
+export type License = { id: string; file: string };
+
 export type Plugin = {
   name: string;
+  /** Absent in a checkout that states no licence. */
+  license?: License;
   /** The one version (`version` in its package.json). */
   version: string;
   /** Its `CHANGELOG.md`, repo-relative, when it ships one. */
@@ -62,6 +70,8 @@ export type Plugin = {
 
 export type Skill = {
   name: string;
+  /** Absent in a checkout that states no licence. */
+  license?: License;
   /** The one version (`metadata.version` in its SKILL.md). */
   version: string;
   description: string;
@@ -104,6 +114,8 @@ export type Meta = {
   siteUrl: string;
   inProgress: string;
   marketplaceAdd: string;
+  /** The repo's own licence; absent in a checkout that states none. */
+  license?: License;
 };
 export type Content = {
   meta: Meta;
@@ -191,6 +203,33 @@ function noStatus(file: string, data: Record<string, unknown>, field: string): v
     );
 }
 
+/** The repo's own licence: the `license` its package.json names, with the text in `LICENSE`. */
+function repoLicense(root: string): License | undefined {
+  const file = join(root, "package.json");
+  if (!existsSync(file) || !existsSync(join(root, "LICENSE"))) return undefined;
+  const id = (JSON.parse(readFileSync(file, "utf8")) as { license?: unknown }).license;
+  return typeof id === "string" && id !== "" ? { id, file: "LICENSE" } : undefined;
+}
+
+/** The licences a `LICENSE` file is told by, from the line it opens with. */
+const KNOWN_LICENSES: [RegExp, string][] = [
+  [/^MIT License\b/, "MIT"],
+  [/^\s*Apache License\b/, "Apache-2.0"],
+  [/^\s*GNU GENERAL PUBLIC LICENSE\b/, "GPL"],
+];
+
+/**
+ * The licence of a unit in `folder` (repo-relative): the one its own `LICENSE` states, named when
+ * its first line is one we know, else the repo's.
+ */
+function licenseOf(root: string, folder: string, repo: License | undefined): License | undefined {
+  const own = join(root, folder, "LICENSE");
+  if (!existsSync(own)) return repo;
+  const first = readFileSync(own, "utf8").trimStart().split("\n")[0] ?? "";
+  const id = KNOWN_LICENSES.find(([re]) => re.test(first))?.[1] ?? "its own";
+  return { id, file: `${folder}/LICENSE` };
+}
+
 /** The sections of a unit's changelog, or none when it keeps no file. */
 function readChanges(file: string): Section[] {
   return existsSync(file) ? parseChangelog(readFileSync(file, "utf8")).sections : [];
@@ -227,6 +266,7 @@ function loadPlugins(root: string): Plugin[] {
       })
     : { plugins: [] };
   const listed = new Set(marketplace.plugins.map((p) => p.name));
+  const repo = repoLicense(root);
   return dirs(join(root, "apps"))
     .flatMap((name): Plugin[] => {
       const dir = join(root, "apps", name);
@@ -262,9 +302,11 @@ function loadPlugins(root: string): Plugin[] {
       if (harness.pi)
         install.pi = `git clone --branch dist ${REPO_URL} && pi install ./agents/${name}`;
       const changelog = join(dir, "CHANGELOG.md");
+      const license = licenseOf(root, `apps/${name}`, repo);
       return [
         {
           name,
+          ...(license ? { license } : {}),
           version: pluginVersion,
           ...(existsSync(changelog) ? { changelog: `apps/${name}/CHANGELOG.md` } : {}),
           changes: readChanges(changelog),
@@ -303,6 +345,7 @@ function listFiles(dir: string, base = dir): string[] {
 
 function loadSkills(root: string): Skill[] {
   const known = new Set(CATEGORIES.map((c) => c.slug));
+  const repo = repoLicense(root);
   // Only `skills/` is read. An unreleased skill sits under `unreleased/skills/`, which no path here
   // touches: its folder is the state, so moving it into `skills/` is what lists it.
   return dirs(join(root, "skills")).map((name): Skill => {
@@ -320,8 +363,10 @@ function loadSkills(root: string): Skill[] {
     const skillVersion = version(file, meta.version, "metadata.version");
     const uses = Array.isArray(meta.uses) ? meta.uses.map(String) : [];
     noStatus(file, meta, "`metadata.status`");
+    const license = licenseOf(root, `skills/${name}`, repo);
     return {
       name,
+      ...(license ? { license } : {}),
       version: skillVersion,
       description: str(file, data, "description"),
       summary: meta.summary,
@@ -395,6 +440,7 @@ function loadBundles(root: string, skills: Skill[]): Bundle[] {
 }
 
 export function loadContent(root: string = repoRoot): Content {
+  const repo = repoLicense(root);
   const plugins = loadPlugins(root);
   const skills = loadSkills(root);
   const bundles = loadBundles(root, skills);
@@ -414,6 +460,7 @@ export function loadContent(root: string = repoRoot): Content {
       siteUrl: SITE_URL,
       inProgress: IN_PROGRESS,
       marketplaceAdd: MARKETPLACE_ADD,
+      ...(repo ? { license: repo } : {}),
     },
     intro: readPart(root, "_intro.md"),
     install: readPart(root, "_install.md"),

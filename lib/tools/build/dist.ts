@@ -82,6 +82,27 @@ export function sameTree(a: Tree, b: Tree): boolean {
   return true;
 }
 
+/** The repo's licence, at its root: what covers a unit that carries none of its own. */
+export const LICENSE_FILE = "LICENSE";
+
+/**
+ * Whether a unit's files hold a licence of their own at their root. A skill adapted from someone
+ * else's keeps the licence it came under, and that one stands.
+ */
+export const hasLicense = (paths: Iterable<string>): boolean =>
+  [...paths].some((path) => /^(LICEN[CS]E|COPYING)(\.[^/]*)?$/i.test(path));
+
+/**
+ * A unit's tree as dist holds it: with the repo's licence, when the unit has none of its own. A
+ * unit is installed alone from dist, so the terms go with it; in the repo there is the one copy.
+ * A checkout without a licence adds nothing.
+ */
+export function licensed(root: string, tree: Tree): Tree {
+  const file = join(root, LICENSE_FILE);
+  if (hasLicense(tree.keys()) || !existsSync(file)) return tree;
+  return new Map([...tree, [LICENSE_FILE, blobHash(readFileSync(file))]]);
+}
+
 /** Every file under a folder, relative to it. */
 export function filesUnder(dir: string, base = dir): string[] {
   if (!existsSync(dir)) return [];

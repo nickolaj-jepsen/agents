@@ -3,7 +3,7 @@
 import { Font } from 'astro:assets';
 import Sprite from '../components/Sprite.astro';
 import { BUILT_FROM } from '../lib/build.ts';
-import { href, REPO_URL } from '../lib/content.ts';
+import { github, href, LICENSE, REPO_URL } from '../lib/content.ts';
 import '../styles/site.css';
 
 interface Props {
@@ -71,6 +71,15 @@ const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
               </>
             )
           }.
+          {
+            LICENSE && (
+              <>
+                {' '}
+                Under <a href={github(LICENSE.file, false)}>{LICENSE.id}</a>, but for a folder that carries a licence of its
+                own.
+              </>
+            )
+          }
         </p>
       </footer>
     </div>

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Licensed under GPL-3.0-or-later. It stated no licence before.
+
 ## [0.2.0] - 2026-11-30
 
 - **Breaking:** it runs only when you type it; the agent no longer starts it on its own.

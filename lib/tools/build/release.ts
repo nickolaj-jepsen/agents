@@ -26,6 +26,7 @@ import {
   type Ledger,
   buildFiles,
   distFolder,
+  licensed,
   readLedger,
   sameTree,
   skillFiles,
@@ -132,9 +133,10 @@ export type StatusRow = {
 
 /** A unit's content as dist would hold it, or undefined for a plugin that is not built. */
 function contentOf(root: string, unit: Unit) {
-  if (unit.kind === "skill") return treeOf(join(root, unit.folder), skillFiles(root, unit.folder));
+  if (unit.kind === "skill")
+    return licensed(root, treeOf(join(root, unit.folder), skillFiles(root, unit.folder)));
   const dir = join(root, unit.folder, "dist");
-  return existsSync(dir) ? treeOf(dir, buildFiles(dir)) : undefined;
+  return existsSync(dir) ? licensed(root, treeOf(dir, buildFiles(dir))) : undefined;
 }
 
 /**

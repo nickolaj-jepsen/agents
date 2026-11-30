@@ -14,6 +14,12 @@ export function render(c: Content): string {
       c.install,
       "## Development",
       "The [developer guide](docs/development.md) covers local setup, tests, and packaging for Claude Code, pi, and Nix.",
+      ...(c.meta.license
+        ? [
+            "## Licence",
+            `[${c.meta.license.id}](${c.meta.license.file}). A folder that carries a \`LICENSE\` of its own is under that one instead: the skills adapted from other people's keep the licence they came with.`,
+          ]
+        : []),
     ].join("\n\n") + "\n"
   );
 }

@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "description": "Claude Code's native status line: the model and its effort, the context and the cost, and the checkout with its git, in the words pi's chrome uses",
+  "license": "GPL-3.0-or-later",
   "bin": {
     "claude-footer": "./dist/bin.js"
   },

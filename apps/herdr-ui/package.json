@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Herdr's own window: the nested layout and the mods that draw its tabs, spaces and status",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
     "@types/node": "catalog:",

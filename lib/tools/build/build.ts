@@ -40,6 +40,7 @@ type Pkg = {
   name: string;
   version?: string;
   description?: string;
+  license?: string;
   keywords?: string[];
   agentTools?: unknown;
   peerDependencies?: Record<string, string>;
@@ -76,8 +77,16 @@ function writeMetadata() {
       put(join(dist, "types.d.ts"), readFileSync(typesFile));
       (manifest as Record<string, unknown>).types = "./types.d.ts";
     }
-    // The package.json version is the plugin's only one: the `claude` object carries none.
-    put(join(dist, ".claude-plugin/plugin.json"), json({ ...manifest, version: pkg.version }));
+    // The package.json version is the plugin's only one: the `claude` object carries none. The
+    // licence is the package's too.
+    put(
+      join(dist, ".claude-plugin/plugin.json"),
+      json({
+        ...manifest,
+        version: pkg.version,
+        ...(pkg.license ? { license: pkg.license } : {}),
+      }),
+    );
     put(join(dist, "hooks/hooks.json"), json({ ...hooks, modules: ["../register.js"] }));
   }
   if (pi) {
@@ -87,6 +96,7 @@ function writeMetadata() {
         name: pkg.name,
         version: pkg.version,
         description: pkg.description,
+        license: pkg.license,
         keywords: pkg.keywords,
         type: "module",
         pi: { extensions: ["./pi/index.ts"] },

@@ -88,6 +88,18 @@ const toc = sections.filter((h) => h.level === 2).length >= 2 ? sections : [];
             </>
           )
         }
+        {
+          p.license && (
+            <>
+              <dt>Licence</dt>
+              <dd>
+                <a class="out" href={github(p.license.file, false)}>
+                  {p.license.id}
+                </a>
+              </dd>
+            </>
+          )
+        }
         <dt>Source</dt>
         <dd><a class="out" href={github(`${p.path}/`)}><code>{p.path}/</code></a></dd>
       </dl>

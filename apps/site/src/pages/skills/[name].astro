@@ -10,7 +10,17 @@ import Toc from '../../components/Toc.astro';
 import Version from '../../components/Version.astro';
 import Wip from '../../components/Wip.astro';
 import { changesOf, hasSection } from '../../lib/changes.ts';
-import { bundleHref, content, github, href, skillFiles, skillHref, skillInstall, type Skill } from '../../lib/content.ts';
+import {
+  bundleHref,
+  content,
+  github,
+  href,
+  skillFileHref,
+  skillFiles,
+  skillHref,
+  skillInstall,
+  type Skill,
+} from '../../lib/content.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
 import { headings, linkReferences, requirements, whenToUse } from '../../lib/skill.ts';
 import '../../styles/skill.css';
@@ -59,6 +69,8 @@ const needs = await Promise.all(requirements(s.body).map((r) => renderInline(r, 
 const usage = `/${s.name}${s.argumentHint ? ` ${s.argumentHint}` : ''}`;
 const inst = skillInstall(s);
 const changes = changesOf(s.changes);
+// A skill that came with a licence of its own has it as one of its files, with a page here.
+const ownLicence = s.license?.file === `${s.path}/LICENSE` && paged.includes('LICENSE');
 const names = (list: string[], to: (name: string) => string) => list.map((name) => ({ name, href: to(name) }));
 const related = [
   { label: 'In bundles', links: names(s.bundles, bundleHref) },
@@ -122,6 +134,22 @@ const related = [
         <>
           <dt>Credit</dt>
           <dd set:html={credit} />
+        </>
+      )
+    }
+    {
+      s.license && (
+        <>
+          <dt>Licence</dt>
+          <dd>
+            {ownLicence ? (
+              <a href={skillFileHref(s.name, 'LICENSE')}>{s.license.id}</a>
+            ) : (
+              <a class="out" href={github(s.license.file, false)}>
+                {s.license.id}
+              </a>
+            )}
+          </dd>
         </>
       )
     }

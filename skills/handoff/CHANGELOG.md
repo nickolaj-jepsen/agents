@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Licensed under GPL-3.0-or-later. It stated no licence before.
+
 ## [0.2.0] - 2026-11-30
 
 - **Breaking:** `HANDOFF.md` has a new shape. Its items form a graph that starts with a tracer, the thinnest change that runs the real product on the new code, and each item carries a check that was run while planning. `Owns`, contracts frozen at `G0`, gates, per-item budgets and Amendments are gone: two items that change the same code get a blocking edge, and the owner's later word is recorded where it applies.

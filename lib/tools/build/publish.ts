@@ -4,7 +4,8 @@
  *
  * `dist` is what the marketplace, the skills CLI and a pi install read: `<name>/` per plugin (the
  * folder `nix build .#<name>` made, here `<built>/<name>`), `skills/<name>/` per skill (what git
- * tracks in the skill's folder, less its changelog), `skills/.claude-plugin/plugin.json` (the
+ * tracks in the skill's folder, less its changelog), each with the repo's `LICENSE` when it has no
+ * licence of its own, `skills/.claude-plugin/plugin.json` (the
  * `skills` plugin Claude Code installs), `bundles/<name>/` per bundle (its skills, copied from
  * `skills/` as dist holds them once this run's skills are in, with a Claude plugin and a pi
  * package manifest) and `releases.json` (each unit's and bundle's version: the ledger the next
@@ -35,9 +36,11 @@ import { dirname, join, resolve } from "node:path";
 import {
   DIST_BRANCH,
   LEDGER_FILE,
+  LICENSE_FILE,
   type Ledger,
   distFolder,
   filesUnder,
+  hasLicense,
   readLedger,
   renderLedger,
   skillFiles,
@@ -200,14 +203,17 @@ export function publish(plan: Plan, options: PublishOptions): PublishResult {
       const now = ledger[unit.name];
       if (now && now.kind !== unit.kind) remove(distFolder({ name: unit.name, kind: now.kind }));
       remove(target);
-      if (unit.kind === "plugin") {
-        const from = join(built, unit.name);
-        if (!existsSync(from)) throw new Error(`${unit.name}: no build at ${from}`);
-        copyFiles(from, join(work, target), filesUnder(from));
-      } else {
-        const from = join(options.root, unit.folder);
-        copyFiles(from, join(work, target), skillFiles(options.root, unit.folder));
-      }
+      const from =
+        unit.kind === "plugin" ? join(built, unit.name) : join(options.root, unit.folder);
+      if (unit.kind === "plugin" && !existsSync(from))
+        throw new Error(`${unit.name}: no build at ${from}`);
+      const files =
+        unit.kind === "plugin" ? filesUnder(from) : skillFiles(options.root, unit.folder);
+      copyFiles(from, join(work, target), files);
+      // A unit is installed alone from here, so the repo's licence goes with one that has none.
+      const licence = join(options.root, LICENSE_FILE);
+      if (!hasLicense(files) && existsSync(licence))
+        writeFileSync(join(work, target, LICENSE_FILE), readFileSync(licence));
       ledger[unit.name] = {
         kind: unit.kind,
         version: unit.version,

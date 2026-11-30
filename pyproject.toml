@@ -4,6 +4,7 @@
 name = "agents-uv-root"
 version = "0.0.0"
 requires-python = ">=3.13"
+license = "GPL-3.0-or-later"
 
 [dependency-groups]
 dev = ["ruff"]

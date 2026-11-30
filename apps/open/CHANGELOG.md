@@ -6,3 +6,4 @@
 - The folder menu has a **Notes** row again, before Copy path: it runs `/notes` rather than holding a list of its own, and where that plugin is not installed the row keeps the menu open and says so, instead of closing it and failing behind it.
 - **Breaking:** the apps come from a built-in table with `~/.config/agents/open.json` laid over it, which also names self-hosted forges. `GIT_MENU_TERMINAL` and `FIREPROOF_EDITOR` are no longer read.
 - Works in pi as well as Claude Code.
+- Licensed under GPL-3.0-or-later. It stated no licence before.

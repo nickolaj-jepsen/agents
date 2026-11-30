@@ -6,6 +6,7 @@
   "keywords": [
     "pi-package"
   ],
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
     "@agents/actions": "workspace:*",

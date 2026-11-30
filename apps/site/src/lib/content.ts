@@ -58,6 +58,8 @@ const { meta } = (await getEntry("site", "site"))!.data;
 export const REPO_URL = meta.repoUrl;
 export const IN_PROGRESS = meta.inProgress;
 export const MARKETPLACE_ADD = meta.marketplaceAdd;
+/** The repo's own licence, which covers every unit that carries none of its own. */
+export const LICENSE = meta.license;
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
