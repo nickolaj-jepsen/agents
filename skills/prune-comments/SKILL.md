@@ -4,7 +4,7 @@ description: Cut the comments and docstrings in a diff, branch, repo or path dow
 disable-model-invocation: true
 argument-hint: "[hard] [diff|touched|branch|repo|<path>] [instruction]"
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   summary: "cuts comments and docstrings down to the load-bearing why."
   category: clean-up
 ---
