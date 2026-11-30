@@ -41,7 +41,7 @@
   background: linear-gradient(var(--ui-hi), var(--ui-hi)) top / 100% 1px no-repeat;
   border: 0;
   font-family: var(--mono);
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   line-height: calc(3 * var(--u));
   text-align: left;
   color: var(--text-2);
@@ -86,20 +86,20 @@
 }
 .files > summary .count {
   font-family: var(--mono);
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   color: var(--text-3);
 }
 .files > summary::after {
   content: "▾";
   color: var(--text-3);
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
 }
 .files[open] > summary::after {
   content: "▴";
 }
 .files a {
   display: block;
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   line-height: calc(3 * var(--u));
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -118,7 +118,7 @@
 }
 .files .folder {
   margin-top: var(--u);
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   line-height: calc(3 * var(--u));
   color: var(--text-3);
 }
@@ -126,7 +126,7 @@
   padding-left: calc(2 * var(--u));
 }
 .rail-source {
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   color: var(--text-2);
 }
 .rail-source a {
@@ -153,12 +153,12 @@
 
 /* A file's own page: the path as the title, the file whole. */
 h1.mono.path {
-  font-size: 1.75rem;
+  font-size: var(--fs-title);
   line-height: calc(5 * var(--u));
   overflow-wrap: anywhere;
 }
 .file-body h1 {
-  font-size: 1.5rem;
+  font-size: var(--fs-h2);
   line-height: var(--l);
   letter-spacing: 0;
 }
@@ -168,7 +168,7 @@ h1.mono.path {
 .file-body.source pre {
   border: 0;
   padding: calc(2 * var(--u)) calc(3 * var(--u));
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
 }
 .file-head span {
   white-space: nowrap;

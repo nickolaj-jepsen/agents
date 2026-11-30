@@ -38,7 +38,7 @@
   background-size: 100% 1px;
   background-repeat: no-repeat;
   font-family: var(--mono);
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   opacity: 0;
   transition: opacity 0.15s;

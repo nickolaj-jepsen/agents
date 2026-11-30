@@ -1,0 +1,82 @@
+/*
+ * The site's design tokens, in three layers. A rule elsewhere names a role or a step, never a raw
+ * colour or a raw font size.
+ *
+ *   1. Palette: the fireproof theme's colours, as they are. Named by what they are.
+ *   2. Roles: what a colour is for (--text, --rule, --focus). Rules use these.
+ *   3. Scales: the rhythm unit, the measures and the type steps.
+ *
+ * A component that needs a value of its own sets a custom property in its own style block; one
+ * that two components share belongs here.
+ */
+:root {
+  color-scheme: dark;
+
+  /* ---- 1. palette: text is fg, fg-alt or muted, each 4.5:1 or better on bg ---- */
+  --bg: #1c1b1a;
+  --bg-alt: #282726;
+  --ui: #343331;
+  --ui-alt: #403e3c;
+  --ui-hi: #575653;
+  --fg: #dad8ce;
+  --fg-alt: #b7b5ac;
+  --muted: #878580;
+  --white: #f2f0e5;
+  --accent: #cf6a4c;
+  --accent-hi: #e08a6e;
+  --green: #879a39;
+  --yellow: #d0a215;
+  --red: #db5f53;
+  --purple: #8b7ec8;
+
+  /* ---- 2. roles ---- */
+  --text: var(--fg);
+  --text-2: var(--fg-alt);
+  --text-3: var(--muted);
+  --link-line: #676764; /* ui-hi nudged to 3:1 on bg */
+  --focus: var(--accent);
+  --rule: var(--ui-alt);
+  --rule-strong: var(--ui-hi);
+  --plate-edge: var(--ui-alt);
+  --claude: var(--accent);
+  --pi: var(--purple);
+
+  /* ---- 3. scales ---- */
+
+  /* Rhythm: every line box and vertical space is a multiple of --u, written calc(n * var(--u)). */
+  --u: 0.5rem;
+  --l: calc(4 * var(--u));
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --mast: calc(10 * var(--u)); /* the masthead's height, which stays at the top */
+  --measure: 42rem;
+  --wide: 76rem;
+
+  /*
+   * Type: one step per job, each read on the line box beside it. A size that is none of these is
+   * relative to its surroundings (an em), as inline code is.
+   */
+  --fs-xs: 0.75rem; /* 12 on 2.5u: tags, key hints */
+  --fs-sm: 0.875rem; /* 14 on 3u: labels, counts, contents, notes, the footer */
+  --fs-code: 0.9375rem; /* 15 on 3u: mono names and listings */
+  --fs-ui: 1rem; /* 16 on 3u: nav, captions, facts, lists */
+  --fs-md: 1.0625rem; /* 17 on 3u: taglines, a file's body */
+  --fs-prose: 1.1875rem; /* 19 on 4u: running text */
+  --fs-h3: 1.25rem; /* 20 on 4u: a tile's name, a heading inside a file */
+  --fs-h2: 1.5rem; /* 24 on 4u */
+  --fs-lead: 1.5rem; /* 24 on 4u: the line under a title */
+  --fs-title: 1.75rem; /* 28 on 5u: a section's head */
+  --fs-h1-mono: 2.25rem; /* 36 on 6u: a name set in mono, which runs wider than the serif */
+  --fs-h1: 2.5rem; /* 40 on 6u */
+  /* Hack's x-height is 0.545em and Source Serif 4's 0.475em: inline mono at 0.87em shares it. */
+  --mono-em: 0.87em;
+}
+
+/* Phones: the large steps come down, and running text with them. */
+@media (max-width: 40rem) {
+  :root {
+    --fs-prose: 1.125rem;
+    --fs-lead: 1.25rem;
+    --fs-h1-mono: 1.75rem;
+    --fs-h1: 2rem;
+  }
+}

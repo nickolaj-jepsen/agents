@@ -80,7 +80,7 @@
   line-height: calc(4 * var(--u) - 2px);
   border: 1px solid var(--ui-hi);
   font-family: var(--mono);
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   color: var(--text);
   cursor: pointer;
   list-style: none;
@@ -206,7 +206,7 @@
   color: var(--text-3);
 }
 .mono {
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
 }
 
 /* Harness marks: the letter lit, dim, or struck. */
@@ -279,7 +279,7 @@
 /* ---- sidebar ---------------------------------------------------------------------------- */
 
 .cat-side {
-  font-size: 0.9375rem;
+  font-size: var(--fs-code);
   line-height: calc(3 * var(--u));
 }
 .cat-list a {
@@ -322,7 +322,7 @@
   margin-left: 2px;
   background: linear-gradient(var(--rule), var(--rule)) left / 1px 100% no-repeat;
   font-family: var(--mono);
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
 }
 .cat-list > li.here > .stories {
   display: block;
@@ -330,7 +330,7 @@
 /* The last entry under the stories is the props: a section, not a story, so not set as data. */
 .stories .to-props {
   font-family: var(--serif);
-  font-size: 0.9375rem;
+  font-size: var(--fs-code);
 }
 .side-h {
   display: block;
@@ -378,7 +378,7 @@
   text-decoration-color: currentColor;
 }
 .rname code {
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   font-weight: 400;
 }
 /* A doc's opening paragraph, held to two lines. */
@@ -520,7 +520,7 @@
   display: inline-flex;
   gap: calc(1.5 * var(--u));
   font-family: var(--mono);
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   color: var(--text);
 }
 .count > span:first-child {
@@ -602,7 +602,7 @@
 .rhead .title {
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 0.9375rem;
+  font-size: var(--fs-code);
   color: var(--white);
 }
 .rhead .about {
@@ -644,7 +644,7 @@
   min-height: calc(4 * var(--u));
   background: var(--bg-alt);
   box-shadow: inset 0 -1px 0 var(--ui-hi);
-  font-size: 0.9375rem;
+  font-size: var(--fs-code);
   line-height: calc(4 * var(--u) - 1px);
 }
 .cell figcaption .gl {
@@ -661,14 +661,14 @@
   color: var(--white);
 }
 .cell figcaption code {
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   color: var(--text-2);
 }
 /* The size drawn, at the bar's end; yellow when it is the nearest to the size chosen. */
 .cell figcaption .sz {
   margin-left: auto;
   font-family: var(--mono);
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   color: var(--text-2);
 }
 .cell figcaption .sz.off {
@@ -686,7 +686,7 @@
   height: auto;
 }
 .size-note {
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   color: var(--yellow);
 }
 .size-note[hidden] {
@@ -703,7 +703,7 @@
    the same box as a feature's, so the two line up. */
 .absent {
   margin-top: calc(2 * var(--u));
-  font-size: 0.9375rem;
+  font-size: var(--fs-code);
   line-height: calc(3 * var(--u));
   color: var(--text-2);
 }
@@ -763,7 +763,7 @@
 /* Features, open: the name, then a line per harness, its logo, whether it does it, and how. */
 .feats {
   margin-top: calc(2 * var(--u));
-  font-size: 0.9375rem;
+  font-size: var(--fs-code);
   line-height: calc(3 * var(--u));
 }
 .feats > li + li {
@@ -845,7 +845,7 @@
   margin-top: calc(4 * var(--u));
 }
 .api .sig pre {
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   line-height: calc(3 * var(--u));
   padding: var(--u) calc(1.5 * var(--u)) calc(var(--u) - 2px);
   white-space: pre-wrap;
@@ -880,7 +880,7 @@
 }
 .props code,
 .props-line code {
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
 .props-line {
