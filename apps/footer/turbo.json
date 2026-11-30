@@ -10,11 +10,26 @@
     "test:claude": {
       "command": ["sh", "../../lib/tools/build/claude-plugin-test.sh"]
     },
+    // The scenarios load chrome, open, notes and spellfix beside the footer, from their builds.
     "e2e": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "footer"]
+      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "footer"],
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@nickolaj-jepsen/chrome#build",
+        "@nickolaj-jepsen/open#build",
+        "@nickolaj-jepsen/notes#build",
+        "@nickolaj-jepsen/spellfix#build"
+      ]
     },
     "e2e:update": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "footer", "--update"]
+      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "footer", "--update"],
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@nickolaj-jepsen/chrome#build",
+        "@nickolaj-jepsen/open#build",
+        "@nickolaj-jepsen/notes#build",
+        "@nickolaj-jepsen/spellfix#build"
+      ]
     },
     "types": {
       "command": ["node", "../../lib/tools/drive/drive.ts", "types", "footer"]
