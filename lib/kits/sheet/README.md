@@ -13,6 +13,8 @@ pnpm drive ls kit-sheet                                    # the stories
 pnpm drive live kit-sheet <story> --harness pi --watch     # one in a real session
 ```
 
-For a compact terminal menu above a control, `@agents/kit-sheet/popover.ts` supplies `popoverSize(columns, preferred)`, `popoverLeft(columns, width, clickColumn)` and `popoverLines({ title, width, body })`. Give it kit lines with the menu's own hit IDs. The card adds two edge rows; the host chooses its vertical position, routes keys and clicks, and restores focus when it closes.
+For a dropdown rather than a sheet, use `dropdownWidth` and `dropdownLines` from `@agents/kit-sheet/dropdown.ts`. Pass all choices so their label and note columns stay aligned as the host pages. The title and optional context sit in the top border; the host supplies a bottom-border hint for the keys or clicks it actually supports.
+
+For a compact terminal sheet above a control, `@agents/kit-sheet/popover.ts` supplies `popoverSize(columns, preferred)`, `popoverLeft(columns, width, clickColumn)` and `popoverLines({ title, width, body })`. Give it kit lines with the menu's own hit IDs. The card adds two edge rows; the host chooses its vertical position, routes keys and clicks, and restores focus when it closes.
 
 What it can do on each surface is in the [catalogue](../catalog/COMPONENTS.md); how to paint and use it, in [the kit guide](../README.md).
