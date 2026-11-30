@@ -7,6 +7,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { monitorRow, clean } from "./monitor-row.js";
 import { agentName } from "./agent-name.js";
+import { repoNames } from "./repo-names.js";
 import {
   agents,
   terminals,
@@ -228,6 +229,8 @@ export default class Spaces extends View {
     this.at = {}; // space -> its where() at the last look
     this.watching = new Set(); // local repos' git folders
     this.seen = Object.fromEntries(spaces().map((s) => [s.id, 0])); // space -> first seen
+    this.given = JSON.parse(localStorage.getItem("spaces.named") ?? "{}"); // see repo-names.js
+    this.renaming = {}; // space -> { name, at }: a rename sent, until spaces() shows it
     this.machines = [];
     this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
     for (const state of Object.values(this.reconnecting)) state.busy = false;
@@ -272,8 +275,10 @@ export default class Spaces extends View {
       this.seen[s.id] ??= now;
       if (now - this.seen[s.id] < SETTLE_IN + 250) waiting = true;
     }
-    const due = this.due(now, sp, panes());
+    const ps = panes();
+    const due = this.due(now, sp, ps);
     if (due.size) this.refreshGit(due, cx);
+    this.nameSpaces(now, sp, ps);
     this.trackFailures(now, cx);
     this.trackSince(now);
     this.duePrs(now, cx);
@@ -281,6 +286,28 @@ export default class Spaces extends View {
     if (waiting || now - this.tick > 30000) {
       this.tick = now;
       cx.notify();
+    }
+  }
+
+  // Each space by its repo's name, for every client of the core doc (see repo-names.js).
+  nameSpaces(now, sp, ps) {
+    if (!sp.length) return; // not loaded yet: keep what was given
+    const repoOf = (s) => {
+      const key = where(s, ps);
+      if (!(key in this.git) || this.unsure.has(key)) return undefined;
+      return this.git[key]?.name ?? null;
+    };
+    const { renames, given } = repoNames(sp, repoOf, this.given, now);
+    for (const r of renames) {
+      const sent = this.renaming[r.id];
+      if (sent?.name === r.name && now - sent.at < 5000) continue;
+      this.renaming[r.id] = { name: r.name, at: now };
+      run("space.rename", r);
+    }
+    const saved = JSON.stringify(given);
+    if (saved !== JSON.stringify(this.given)) {
+      this.given = given;
+      localStorage.setItem("spaces.named", saved);
     }
   }
 

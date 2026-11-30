@@ -42,7 +42,7 @@ pnpm turbo run test --filter=@nickolaj-jepsen/herdr-ui  # the specs, in vitest
 nix build .#herdr-ui                                    # the artifact, and what is in it
 ```
 
-The specs cover the helpers the mods share with nothing else: `agentName` (an agent's session name out of a terminal title), `monitorRow` (a read-only pi monitor's row in place of a duplicate checkout row) and the work queue's `queue.js` (what a card says, which tab it lands in and when it folds as dormant). All three were `node:test` files in the NixOS configuration this UI came from; the same assertions run here under vitest.
+The specs cover the helpers the mods share with nothing else: `agentName` (an agent's session name out of a terminal title), `monitorRow` (a read-only pi monitor's row in place of a duplicate checkout row), the work queue's `queue.js` (what a card says, which tab it lands in and when it folds as dormant) and `repoNames` (which spaces the sidebar renames to their repo, so a worktree's space is called by its repo on every client, and which names it leaves alone). The first three were `node:test` files in the NixOS configuration this UI came from; the same assertions run here under vitest.
 
 `artifact.spec.ts` holds the artifact to its contract: exactly the mods and the layouts, every mod a `mod.json` that places nothing plus a `main.js` whose own imports ship beside it, and nothing an editor or a spec leaves behind.
 
