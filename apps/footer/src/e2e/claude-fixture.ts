@@ -51,6 +51,8 @@ export const longBranch = (ctx: SetupContext) => {
  */
 export const clickRow = (needle: string): Step => ({
   run: async (session) => {
+    // The branch arrives after the checkout and shifts its right-aligned click target.
+    if (needle === "cwd" || needle === "footer-row") await session.wait("footer-row");
     const grid = await session.term.grid();
     for (let y = grid.length - 1; y >= 0; y--) {
       const row = rowText(grid[y] ?? []);
