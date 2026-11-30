@@ -113,6 +113,20 @@ To keep a plugin unreleased, set `"private": true` in its `package.json`. It is 
 - In pi, import the [shared UI kit](../lib/kits/README.md) as packages (`@agents/kit-core/paint/pi.ts`); the build bundles them into the extension. List the packages pi ships as `peerDependencies` with `"*"` and as catalog `devDependencies` for the type-check and specs, never as `dependencies`: pi supplies them (and TypeBox) at runtime, and the build leaves them out. Import `Type` from `typebox`, not from pi-ai. Read settings inside an event or tool, not the extension factory.
 - Try new slash commands in a real session. Claude can refuse a name that conflicts with a built-in or skill even when validation and tests pass. See the [Claude guide](../skills/agent-plugin-dev/references/claude.md) if a wrapper prevents `claude plugin test` from running.
 
+### Write the plugin's README
+
+The README is the plugin's page on the site. Write it for someone who has never seen the plugin and is deciding whether to install it: say "you", in the present tense, and say what they do before how it is built.
+
+Every part is optional and a short README needs no headings. Keep the parts in this order, under these headings and no other second-level ones, so every plugin page reads alike:
+
+1. A lead with no heading: what you get, and the first thing you type or press. It does not repeat the one-liner over it.
+2. `## Use`: the commands, tools and keys, as a table when there are more than three. Give the harnesses a `### Claude Code` and a `### pi` where they differ.
+3. `## Configure`: settings, environment variables and key bindings.
+4. `## Limits`: what it leaves out, cannot do, or leaves alone.
+5. `## How it works`: what another plugin author could build on, such as a protocol, an event or a file format. What only explains our own history or setup belongs in the commit, not here.
+
+This is a guide and no check enforces it.
+
 ### An app that is a command and no plugin
 
 `apps/claude-footer` is the second shape under `apps/`: no `claude`, no `pi`, and a `bin` naming the
