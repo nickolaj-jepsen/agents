@@ -2,8 +2,9 @@
  * The pi half of open: /open and /git. What a menu holds and what a press does are the shared
  * gathering's (`./lib/gather.ts`), the one Claude Code's mod runs; this gives it node, and draws
  * the menu. A command the person types draws it in a sheet standing on the prompt; a control that
- * was clicked — the footer row's checkout — draws it as a dropdown under that control instead, in
- * the same rows and with the same presses. Outside pi's terminal UI the menu is a notice in words.
+ * was clicked — the footer row's checkout or its branch — draws it as a dropdown under that control
+ * instead, in the same rows and with the same presses. Outside pi's terminal UI the menu is a
+ * notice in words.
  */
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -52,6 +53,10 @@ type Drawing = { show(menu: Menu): void; say(said: Said): void };
 export default function open(pi: ExtensionAPI) {
   /** Closes the menu that is open, if any. */
   let closeOpen: (() => void) | undefined;
+  /** The run of the command whose menu is open, so one menu may replace another. */
+  let running: Promise<void> | undefined;
+  /** The command that opened the menu up, so a click on its own control closes it. */
+  let opened: string | undefined;
   /** When it opened, so the second click of a double click is not taken for a dismissal. */
   let openedAt = 0;
 
@@ -187,13 +192,27 @@ export default function open(pi: ExtensionAPI) {
           runAction(ctx, "notes");
           return;
         }
-        if (clicked && closeOpen) {
-          // The control clicked again while the menu it opened is up closes it, as its Escape does.
-          // A double click's second press lands while the menu is still opening, and is not one.
-          if (Date.now() - openedAt > REOPEN_GUARD_MS) closeOpen();
-          return;
+        const shown = running;
+        if (clicked && shown) {
+          // One control is up. Clicked again it closes its menu, as its Escape does — unless the
+          // press is the second of a double click, which lands while the menu is still opening.
+          if (opened === name) {
+            if (Date.now() - openedAt > REOPEN_GUARD_MS) closeOpen?.();
+            return;
+          }
+          // Clicked on the other control it swaps menus: the one up goes first, since two overlays
+          // at once would leave the first holding the keyboard under the second.
+          closeOpen?.();
+          await shown.catch(() => undefined);
         }
-        await showMenu(ctx, kind, clicked);
+        const run = showMenu(ctx, kind, clicked);
+        running = run;
+        opened = name;
+        try {
+          await run;
+        } finally {
+          if (running === run) running = undefined;
+        }
       },
       // The one argument: `/open plan` is the checkout's notes, as it was before open owned /open.
       ...(name === "open" ? { getArgumentCompletions: openArgumentCompletions } : {}),

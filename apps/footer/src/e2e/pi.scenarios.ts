@@ -86,12 +86,15 @@ const overTheFooter = region.rows(/╭─ Open folder|╭─ Git/);
 /**
  * Throws unless the open dropdown stands where the frame's did: its last row on the row right above
  * the footer's, and — when `control` is given — its left edge over the control that was clicked,
- * four cells right of it unless an edge of the screen clamps it. A cropped picture of the menu alone
- * cannot say this; the whole screen can, which is why this reads the screen, not a snapshot.
+ * four cells right of the click unless an edge of the screen clamps it. A cropped picture of the menu
+ * alone cannot say this; the whole screen can, which is why this reads the screen, not a snapshot.
+ *
+ * The click lands on the middle of the control's words, as `drive`'s do, so that is the column the
+ * menu is measured against: a branch name is long, and its first cell is not where the press was.
  *
  * `control` is left out where the click's column and the control's can no longer agree: a resize
  * keeps the column the click happened at, so at a narrower width the box holds that column and the
- * path may have moved under it.
+ * control's words may have moved under it.
  */
 const aboveTheFooter = (control?: string): Step => ({
   run: async (s: Session) => {
@@ -116,16 +119,19 @@ const aboveTheFooter = (control?: string): Step => ({
         `the dropdown's bottom edge is on row ${bottom} and the footer on row ${footer}: ${footer - bottom - 1} row(s) between them, and the footer is not above the menu`,
       );
     if (control === undefined) return;
-    const at = (lines[footer] ?? "").indexOf(control);
-    if (at < 0) throw new Error(`the footer row does not show ${control}: ${lines[footer]}`);
+    const row = lines[footer] ?? "";
+    const found = row.indexOf(control);
+    if (found < 0) throw new Error(`the footer row does not show ${control}: ${row}`);
+    // Where the pointer landed: the middle of the control's words, as `drive` clicks them.
+    const at = found + Math.floor(control.length / 2);
     if (at < left || at > right)
-      throw new Error(`the control at column ${at} is outside the dropdown's ${left}..${right}`);
+      throw new Error(`the click at column ${at} is outside the dropdown's ${left}..${right}`);
     // Four cells right of the click, as the frame had it, unless the box is against a screen edge.
     const off = at - left;
     const atEdge = left <= 1 || right >= (grid[0]?.length ?? 0) - 2;
     if (off > 4 && !atEdge)
       throw new Error(
-        `the dropdown starts ${off} cells left of the control at column ${at}, and no screen edge explains it`,
+        `the dropdown starts ${off} cells left of the click at column ${at}, and no screen edge explains it`,
       );
   },
 });
@@ -654,26 +660,144 @@ export default scenarios({
       ],
     },
     "invoked-git": {
-      about: "a click on the branch invokes /git: the same sheet the command opens, over the draft",
+      about:
+        "a click on the branch invokes /git as the same dropdown the checkout gets, standing under the branch's own cell over the draft, its rows the canonical menu's",
+      setup: withRemote,
+      start: companions,
+      region: overTheFooter,
+      sizes: [[160, 45]],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { type: DRAFT },
+        { click: BRANCH },
+        { wait: "Open repository" },
+        { wait: "Create pull request" },
+        { sleep: 700 },
+        // Under the branch's cell, not the checkout's: the press is at the middle of the branch.
+        aboveTheFooter(BRANCH),
+        logged("invoked.log", () => "open=1 git=1 notes=1"),
+      ],
+    },
+    "invoked-git-narrow": {
+      about:
+        "the branch's dropdown at 70 columns: still on the branch's cell, clamped inside the screen, with the row that cannot run saying why",
+      setup: withRemote,
+      start: companions,
+      size: [70, 24],
+      region: overTheFooter,
+      sizes: [[70, 24]],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { type: DRAFT },
+        { click: BRANCH },
+        { wait: "Open repository" },
+        { wait: "push the branch first" },
+        { sleep: 700 },
+        aboveTheFooter(BRANCH),
+      ],
+    },
+    "invoked-git-disabled": {
+      about:
+        "the branch's dropdown by keyboard: the arrows reach the row that cannot run, Enter presses it, and it closes saying why in the transcript while the draft stays",
+      setup: withRemote,
+      start: companions,
+      region: region.full,
+      sizes: [[160, 45]],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { type: DRAFT },
+        { click: BRANCH },
+        { wait: "Open repository" },
+        { sleep: 700 },
+        // The keyboard starts on the branch's row; one below it is the pull request's, which needs
+        // the branch pushed first.
+        { press: "Down" },
+        { press: "Enter" },
+        { wait: /Create pull request: push the branch first/ },
+        { wait: DRAFT },
+        { sleep: 300 },
+      ],
+    },
+    "invoked-switch": {
+      about:
+        "one control at a time: the checkout's menu is replaced by the branch's when the branch is clicked, and back again; a click on the control already open closes it",
+      setup: withRemote,
+      start: companions,
+      region: overTheFooter,
+      sizes: [[160, 45]],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { type: DRAFT },
+        { click: "cwd" },
+        { wait: "Open folder" },
+        { sleep: 700 },
+        aboveTheFooter("cwd"),
+        // The branch's click swaps the menu rather than stacking a second one.
+        { click: BRANCH },
+        { wait: "Open repository" },
+        { wait: "Open folder", gone: true },
+        { sleep: 700 },
+        aboveTheFooter(BRANCH),
+        { click: "cwd" },
+        { wait: "Open folder" },
+        { wait: "Open repository", gone: true },
+        { sleep: 700 },
+        aboveTheFooter("cwd"),
+        // And the control whose menu is up closes it, leaving the draft whole.
+        { click: "cwd" },
+        { wait: "Open folder", gone: true },
+        { type: " for the release" },
+        { wait: `${DRAFT} for the release` },
+        // Open once more, so the picture is the menu the round trip ends on.
+        { click: "cwd" },
+        { wait: "Open folder" },
+        { sleep: 700 },
+        aboveTheFooter("cwd"),
+      ],
+    },
+    "typed-open": {
+      about:
+        "a typed /open keeps the sheet in the middle of the screen, with its Close, while the controls' clicks draw the dropdown",
       setup: withRemote,
       start: companions,
       region: surface,
       sizes: [[160, 45]],
       steps: [
         ...name,
-        { type: DRAFT },
-        { click: BRANCH },
-        { wait: "Open repository" },
+        { wait: BRANCH },
+        { type: "/open" },
+        { press: "Enter" },
+        { wait: /╭─ Open folder .*Close ×/ },
+        { sleep: 700 },
+      ],
+    },
+    "typed-git-sheet": {
+      about:
+        "a typed /git keeps the sheet with its Close and its caption, the same rows the branch's dropdown carries",
+      setup: withRemote,
+      start: companions,
+      region: surface,
+      sizes: [[160, 45]],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { type: "/git" },
+        { press: "Enter" },
+        { wait: /╭─ Git .*Close ×/ },
         { wait: "Create pull request" },
-        logged("invoked.log", () => "open=1 git=1 notes=1"),
+        { sleep: 700 },
       ],
     },
     "invoked-empty": {
       about:
-        "the checkout pressed with nothing in the prompt opens its popover, and the branch the git sheet: closing one leaves the row",
+        "the checkout and then the branch pressed with nothing in the prompt: each opens its own dropdown over the row, and closing one leaves the row",
       setup: withRemote,
       start: companions,
-      region: surface,
+      region: overTheFooter,
       sizes: [[160, 45]],
       steps: [
         ...name,
@@ -684,6 +808,7 @@ export default scenarios({
         { click: BRANCH },
         { wait: "Open repository" },
         { sleep: 500 },
+        aboveTheFooter(BRANCH),
       ],
     },
     notes: {

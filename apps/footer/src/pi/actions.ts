@@ -51,28 +51,28 @@ const appAction =
   };
 
 /**
- * Invokes the checkout action another plugin owns, through pi's own command path.
+ * Invokes the checkout action another plugin owns, through pi's own command path, saying where the
+ * control was clicked: the owner draws its menu under that control, the folder's under the path and
+ * the branch's under the branch itself.
  *
- * `under` is for a control whose owner draws its menu under the click: it is told where the click
- * landed, and a click reaches it even while its own menu holds the keyboard, which is how a second
- * click on the control closes that menu. The branch keeps to the keyboard's rule — its menu has no
- * dropdown — so a click on it stands out of a picker or a dialog, since the dispatched command
- * would stack a second overlay on one.
+ * A click reaches the owner even while its own menu holds the keyboard, which is how a second click
+ * on the same control closes that menu and a click on the other control swaps one menu for the
+ * other. A control pressed while a picker or a dialog holds the keys stands out of it: the
+ * dispatched command would stack a second overlay on one.
  */
 const checkout =
-  (pi: ExtensionAPI, state: FooterState, action: CheckoutAction, under = false): FooterAction =>
+  (pi: ExtensionAPI, state: FooterState, action: CheckoutAction): FooterAction =>
   (ctx, clicked) => {
-    const at = under ? clicked : undefined;
     const focus = state.tui?.getFocusedComponent?.();
-    if (focus && !promptEditor(state) && !at) return;
-    if (!invokeAction(pi, action, at ? { click: at } : undefined))
+    if (focus && !promptEditor(state) && !clicked) return;
+    if (!invokeAction(pi, action, clicked ? { click: clicked } : undefined))
       ctx.ui.notify(`footer: no /${action} plugin is installed`, "warning");
   };
 
 export const createActions = (pi: ExtensionAPI, state: FooterState) => ({
   /** Where the session is: the folder in an editor, a terminal or the file manager, and its path. */
-  folder: checkout(pi, state, "open", true),
-  /** The branch, its repository and its pull request: the git menu. */
+  folder: checkout(pi, state, "open"),
+  /** The branch, its repository and its pull request: the git menu, under the branch's own cell. */
   git: checkout(pi, state, "git"),
   // pi's own picker. A click while it or any other dialog holds focus closes that instead of
   // stacking the picker on top: pi closes those on Escape without telling anyone.
