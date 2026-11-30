@@ -118,3 +118,19 @@ const toc = sections.filter((h) => h.level === 2).length >= 2 ? sections : [];
 <script>
   import '../../client/toc.ts';
 </script>
+
+<style>
+  .head-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--u) calc(3 * var(--u));
+    margin-top: calc(3 * var(--u));
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+  }
+  .head-meta .usage {
+    font-size: var(--fs-code);
+    color: var(--white);
+  }
+</style>

@@ -4,3 +4,18 @@ import { IN_PROGRESS } from '../lib/content.ts';
 ---
 
 <p class="notice"><span class="tag wip">in progress</span> {IN_PROGRESS}</p>
+
+<style>
+  /* An unfinished page says so under its title, on a yellow rule. */
+  .notice {
+    margin-top: calc(3 * var(--u));
+    padding: var(--u) 0 var(--u) calc(2 * var(--u));
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+    color: var(--text);
+    background: linear-gradient(var(--yellow), var(--yellow)) left / 2px 100% no-repeat;
+  }
+  .notice .tag {
+    margin-right: var(--u);
+  }
+</style>

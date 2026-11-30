@@ -89,3 +89,131 @@ const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
     </script>
   </body>
 </html>
+
+<style>
+  .skip {
+    position: absolute;
+    left: var(--gutter);
+    top: -10rem;
+    background: var(--bg);
+    padding: 0 var(--u);
+  }
+  .skip:focus {
+    top: var(--u);
+  }
+
+  /* ---- page shell ----------------------------------------------------------------------- */
+
+  .page {
+    max-width: calc(var(--wide) + 2 * var(--gutter));
+    margin: 0 auto;
+    padding: 0 var(--gutter) calc(6 * var(--u));
+  }
+  .masthead {
+    display: flex;
+    align-items: center;
+    gap: calc(2 * var(--u)) calc(4 * var(--u));
+    flex-wrap: wrap;
+    min-height: var(--mast);
+    /* Stays in view, the page's rule under it; the catalogue's bar and sidebar hang from it. */
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background:
+      linear-gradient(var(--rule-strong), var(--rule-strong)) bottom / 100% 1px no-repeat,
+      var(--bg);
+    margin-bottom: calc(6 * var(--u));
+  }
+  .brand {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: var(--fs-md);
+    line-height: var(--l);
+    color: var(--white);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+  }
+  /* transcript-tweaks' ▌ reply rule, drawn: the glyph sits high in Hack at this line height. */
+  .brand .bar {
+    display: inline-block;
+    width: 0.3em;
+    height: 1.15em;
+    background: var(--accent);
+    margin-right: 0.15em;
+  }
+  .nav {
+    display: flex;
+    gap: calc(3 * var(--u));
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: var(--fs-code);
+  }
+  .nav a {
+    color: var(--text-2);
+    padding: var(--u) 0;
+  }
+  .nav a:hover,
+  .nav a[aria-current] {
+    color: var(--text);
+  }
+  .nav a[aria-current] {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.45em;
+    text-decoration-color: var(--accent);
+  }
+
+  /* ---- footer: where the source is, and what it was built from ------------------------------ */
+
+  .foot {
+    margin-top: calc(10 * var(--u));
+    padding-top: calc(2 * var(--u));
+    background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
+    font-size: var(--fs-sm);
+    line-height: calc(3 * var(--u));
+    color: var(--text-3);
+  }
+  .foot a {
+    color: var(--text-2);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    text-decoration-color: var(--link-line);
+  }
+  .foot a:hover {
+    color: var(--white);
+    text-decoration-color: currentColor;
+  }
+  .foot code {
+    font-size: var(--mono-em);
+  }
+
+  /* ---- phones -------------------------------------------------------------------------- */
+
+  @media (max-width: 40rem) {
+    .masthead {
+      margin-bottom: calc(4 * var(--u));
+    }
+    .nav {
+      gap: calc(2 * var(--u));
+    }
+  }
+  @media (max-width: 26rem) {
+    .nav {
+      margin-left: 0;
+      width: 100%;
+      justify-content: space-between;
+    }
+    .masthead {
+      padding-top: var(--u);
+      gap: 0;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .masthead {
+      border-bottom: 1px solid CanvasText;
+    }
+  }
+</style>

@@ -9,3 +9,28 @@ const { status } = Astro.props;
 ---
 
 <span class={`status ${statusKind(status)}`} title={STATUS_HELP[status]}><span class="g" aria-hidden="true">{STATUS_GLYPH[status]}</span>{STATUS_LABEL[status]}</span>
+
+<style>
+/* Statuses: the glyph in its colour, the word in text. */
+.status {
+  white-space: nowrap;
+  color: var(--text);
+}
+.status .g {
+  font-family: var(--mono);
+  font-weight: 700;
+  margin-right: 0.4em;
+}
+.status.yes .g {
+  color: var(--green);
+}
+.status.partial .g {
+  color: var(--yellow);
+}
+.status.no .g {
+  color: var(--red);
+}
+.status.planned .g {
+  color: var(--text-3);
+}
+</style>

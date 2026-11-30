@@ -34,3 +34,45 @@ const { label, headings, changelog = false } = Astro.props;
     </nav>
   )
 }
+
+<style>
+  .toc {
+    display: none;
+  }
+  @media (min-width: 80rem) {
+    .toc {
+      display: block;
+    }
+  }
+
+  /* The contents of the page, in the rail: the entry of the heading in view is marked (toc.ts). */
+  .toc .sc {
+    display: block;
+    padding-bottom: var(--u);
+  }
+  .toc a {
+    display: block;
+    font-size: var(--fs-sm);
+    line-height: calc(3 * var(--u));
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .toc a:hover {
+    color: var(--white);
+  }
+  .toc li.sub a {
+    padding-left: calc(2 * var(--u));
+  }
+  .toc a[aria-current="location"] {
+    color: var(--white);
+    box-shadow: inset 2px 0 0 var(--accent);
+    margin-left: calc(-1.5 * var(--u));
+    padding-left: calc(1.5 * var(--u));
+  }
+  .toc li.sub a[aria-current="location"] {
+    padding-left: calc(3.5 * var(--u));
+  }
+  .toc :global(code) {
+    font-size: 0.9em;
+  }
+</style>

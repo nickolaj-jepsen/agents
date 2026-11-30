@@ -68,3 +68,70 @@ const link = (path: string) =>
     ))
   }
 </details>
+
+<style>
+  /* The rail: the skill's files, the file on this page marked, then the page's contents (site.css). */
+  .files > summary {
+    display: flex;
+    align-items: baseline;
+    gap: var(--u);
+    list-style: none;
+    cursor: pointer;
+    padding-bottom: var(--u);
+  }
+  .files > summary::-webkit-details-marker {
+    display: none;
+  }
+  .files > summary .count {
+    font-family: var(--mono);
+    font-size: var(--fs-sm);
+    color: var(--text-3);
+  }
+  .files > summary::after {
+    content: "▾";
+    color: var(--text-3);
+    font-size: var(--fs-sm);
+  }
+  .files[open] > summary::after {
+    content: "▴";
+  }
+  .files a {
+    display: block;
+    font-size: var(--fs-sm);
+    line-height: calc(3 * var(--u));
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .files a:hover {
+    color: var(--white);
+  }
+  .files a code {
+    font-family: var(--mono);
+  }
+  .files a[aria-current="page"] {
+    color: var(--white);
+    box-shadow: inset 2px 0 0 var(--accent);
+    margin-left: calc(-1.5 * var(--u));
+    padding-left: calc(1.5 * var(--u));
+  }
+  .files .folder {
+    margin-top: var(--u);
+    font-size: var(--fs-sm);
+    line-height: calc(3 * var(--u));
+    color: var(--text-3);
+  }
+  .files .folder + ul {
+    padding-left: calc(2 * var(--u));
+  }
+  @media (min-width: 80rem) {
+    /* Beside the file the list is always open, and its head is a label, not a control. */
+    .files > summary {
+      cursor: default;
+      pointer-events: none;
+    }
+    .files > summary::after,
+    .files[open] > summary::after {
+      content: none;
+    }
+  }
+</style>

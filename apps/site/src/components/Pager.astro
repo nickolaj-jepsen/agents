@@ -42,3 +42,71 @@ const { label, prev, next, all } = Astro.props;
     </nav>
   )
 }
+
+<style>
+  /* Links in running text: a quiet underline that lights on hover. */
+  .pager a {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    text-decoration-color: var(--link-line);
+  }
+  .pager a:hover {
+    text-decoration-color: currentColor;
+    color: var(--white);
+  }
+
+  /* ---- pager --------------------------------------------------------------------------- */
+
+  .pager {
+    display: flex;
+    justify-content: space-between;
+    gap: calc(2 * var(--u));
+    margin-top: calc(8 * var(--u));
+    padding-top: calc(2 * var(--u));
+    background: linear-gradient(var(--rule-strong), var(--rule-strong)) top / 100% 1px no-repeat;
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+  }
+  .pager .dir {
+    display: block;
+    color: var(--text-3);
+  }
+  .pager a {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: var(--fs-code);
+  }
+  .pager .next {
+    text-align: right;
+    margin-left: auto;
+  }
+
+  /* The pager's way back. */
+  .pager:has(.all) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .pager:has(.all) .prev {
+    grid-column: 1;
+  }
+  .pager .all {
+    grid-column: 2;
+    align-self: end;
+    text-align: center;
+  }
+  .pager:has(.all) .next {
+    grid-column: 3;
+  }
+  .pager .all a {
+    font-family: inherit;
+    font-weight: 400;
+    font-size: inherit;
+  }
+
+  @media (forced-colors: active) {
+    .pager {
+      border-bottom: 1px solid CanvasText;
+    }
+  }
+</style>

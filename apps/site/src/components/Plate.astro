@@ -44,3 +44,64 @@ const { src, width, height, alt, poster, eager = false, class: cls } = Astro.pro
   </div>
   {Astro.slots.has('default') && <figcaption><slot /></figcaption>}
 </figure>
+
+<style>
+  /* ---- plates: the terminal captures -------------------------------------------------- */
+
+  .plate {
+    container-type: inline-size;
+  }
+  .plate .well {
+    max-width: calc(var(--pw) * 1px);
+  }
+  /* The picture keeps its shape at the top; the box rounds up to the unit, so what follows stays on the grid. */
+  @supports (height: round(up, 1px, 8px)) {
+    .plate .well {
+      height: round(up, calc(min(100cqi, var(--pw) * 1px) * var(--ph) / var(--pw)), var(--u));
+    }
+  }
+  .plate .frame {
+    position: relative;
+    background: var(--bg);
+  }
+  .plate .frame::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 0 1px var(--plate-edge);
+    pointer-events: none;
+  }
+  .plate img,
+  .plate video {
+    width: 100%;
+  }
+  .plate figcaption {
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+    color: var(--text-2);
+    margin-top: var(--u);
+    max-width: var(--measure);
+    text-wrap: pretty;
+  }
+  .plate figcaption :global(.hm) {
+    margin-right: 0.5em;
+  }
+
+  /* In the gallery the stage never passes 60vh and is never enlarged. It keeps the column's left edge,
+     with its caption and the thumbnails, like the header and the body. */
+  :global(.gallery) .plate .well {
+    --w: min(calc(var(--pw) * 1px), calc(60vh * var(--pw) / var(--ph)));
+    max-width: var(--w);
+  }
+  @supports (height: round(up, 1px, 8px)) {
+    :global(.gallery) .plate .well {
+      height: round(up, calc(min(100cqi, var(--w)) * var(--ph) / var(--pw)), var(--u));
+    }
+  }
+  :global(.gallery) .plate .frame video {
+    display: block;
+  }
+  :global(.gallery.js) .plate video {
+    cursor: pointer;
+  }
+</style>

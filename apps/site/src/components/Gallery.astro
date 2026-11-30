@@ -129,3 +129,123 @@ const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) 
 <script>
   import '../client/gallery.ts';
 </script>
+
+<style>
+  /* The gallery: one item on the stage, thumbnails under it. */
+  .gallery {
+    margin-bottom: calc(6 * var(--u));
+  }
+  .g-bar {
+    display: none;
+  }
+  .gallery.js .g-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--u) calc(1.5 * var(--u));
+    margin-bottom: calc(2 * var(--u));
+  }
+  /* Claude Code's surface: a choice within the harness, so it reads on from it ("Claude Code in
+   Terminal"), and goes while pi is shown. Without a harness switch the harness is named. */
+  .g-surface {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(1.5 * var(--u));
+  }
+  .g-surface[hidden] {
+    display: none;
+  }
+  .g-in,
+  .g-of {
+    font-family: var(--mono);
+    font-size: var(--fs-sm);
+    line-height: calc(4 * var(--u));
+    color: var(--text-2);
+  }
+  .g-of {
+    display: inline-flex;
+    align-items: center;
+  }
+  .g-of .k {
+    display: inline-flex;
+    margin-right: 0.45em;
+  }
+  .g-of :global(.gl) {
+    --gl: 1.25em;
+  }
+  .g-cap .k {
+    display: inline-flex;
+    margin-right: 0.4em;
+    vertical-align: middle;
+  }
+  .g-stage > .g-item + .g-item {
+    margin-top: calc(4 * var(--u));
+  }
+  .gallery.js .g-stage > .g-item + .g-item {
+    margin-top: 0;
+  }
+  .g-cap {
+    display: flex;
+    align-items: baseline;
+    gap: calc(2 * var(--u));
+    margin-top: var(--u);
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+    color: var(--text-2);
+  }
+  .g-cap p {
+    max-width: 52rem;
+    text-wrap: pretty;
+  }
+  .g-thumbs {
+    display: flex;
+    gap: calc(1.5 * var(--u));
+    margin-top: calc(2 * var(--u));
+    overflow-x: auto;
+    padding: 2px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-hi) transparent;
+  }
+  .g-thumbs button {
+    position: relative;
+    display: block;
+    width: 9.5rem;
+    padding: 0;
+    border: 0;
+    background: var(--bg);
+    cursor: pointer;
+    outline: 1px solid var(--plate-edge);
+    outline-offset: -1px;
+    opacity: 0.6;
+    transition: opacity 0.15s;
+  }
+  .g-thumbs button:hover {
+    opacity: 0.9;
+  }
+  .g-thumbs button[aria-pressed="true"] {
+    opacity: 1;
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
+  }
+  .g-thumbs img {
+    width: 100%;
+    aspect-ratio: 1232 / 746;
+    object-fit: cover;
+    object-position: top left;
+  }
+  .g-thumbs .play {
+    position: absolute;
+    left: var(--u);
+    bottom: var(--u);
+    font-size: var(--fs-xs);
+    line-height: 1;
+    padding: 0.35em 0.5em;
+    background: var(--bg);
+    color: var(--white);
+    border: 1px solid var(--ui-hi);
+  }
+
+  .gallery .g-cap {
+    max-width: var(--measure);
+  }
+</style>

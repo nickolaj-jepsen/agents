@@ -119,3 +119,108 @@ const guiShown = gui.find((x) => x.layout === (size && size.w < WIDE_FROM ? 'nar
     </ul>
   )
 }
+
+<style>
+/* A story's renders, one above the other, each at its own size; one wider than the column scrolls
+   sideways inside its frame. A render is never enlarged, nor shrunk. */
+.pair {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--u));
+  align-items: flex-start;
+}
+
+/* A render is a terminal window, so it reads as an object among the page's hairlines: a bright
+   frame, a title bar filled a step off the page (the harness, what was drawn, at what size), and
+   the capture with a margin of its own canvas. */
+.cell {
+  flex: none;
+  /* As wide as the render: the title bar wraps inside it rather than widening it. */
+  width: min-content;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--ui-hi);
+  background: var(--bg);
+}
+.cell figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(1.5 * var(--u));
+  align-items: center;
+  padding: 0 calc(1.5 * var(--u));
+  min-height: calc(4 * var(--u));
+  background: var(--bg-alt);
+  box-shadow: inset 0 -1px 0 var(--ui-hi);
+  font-size: var(--fs-code);
+  line-height: calc(4 * var(--u) - 1px);
+}
+.cell figcaption :global(.gl) {
+  --gl: 1.25em;
+}
+.cell figcaption .k.claude {
+  color: var(--claude);
+}
+.cell figcaption .k.pi {
+  color: var(--pi);
+}
+.cell figcaption strong {
+  font-weight: 600;
+  color: var(--white);
+}
+.cell figcaption code {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+/* The size drawn, at the bar's end; yellow when it is the nearest to the size chosen. */
+.cell figcaption .sz {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.cell figcaption .sz.off {
+  color: var(--yellow);
+}
+.view {
+  padding: var(--u);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-hi) transparent;
+}
+.view img {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+/* A harness with no render of the story: one line, after the renders, saying why. Its logo sits in
+   the same box as a feature's, so the two line up. */
+.absent {
+  margin-top: calc(2 * var(--u));
+  font-size: var(--fs-code);
+  line-height: calc(3 * var(--u));
+  color: var(--text-2);
+}
+.absent li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  column-gap: var(--u);
+}
+.absent .kb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(3 * var(--u));
+}
+.absent :global(.mk) {
+  height: 1.1em;
+}
+.absent :global(.mk.claude) {
+  height: calc(1.1em * 0.9);
+}
+.absent strong {
+  font-weight: 600;
+  color: var(--text);
+}
+</style>

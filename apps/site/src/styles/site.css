@@ -85,22 +85,11 @@ a {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.skip {
-  position: absolute;
-  left: var(--gutter);
-  top: -10rem;
-  background: var(--bg);
-  padding: 0 var(--u);
-}
-.skip:focus {
-  top: var(--u);
-}
 
 /* Links in running text: a quiet underline that lights on hover. */
 .prose a,
 .facts a,
 .lnk,
-.pager a,
 .cards a.more {
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -109,8 +98,7 @@ a {
 }
 .prose a:hover,
 .facts a:hover,
-.lnk:hover,
-.pager a:hover {
+.lnk:hover {
   text-decoration-color: currentColor;
   color: var(--white);
 }
@@ -124,68 +112,6 @@ a {
   letter-spacing: 0.08em;
   color: var(--text-2);
   font-weight: 500;
-}
-
-/* ---- page shell ----------------------------------------------------------------------- */
-
-.page {
-  max-width: calc(var(--wide) + 2 * var(--gutter));
-  margin: 0 auto;
-  padding: 0 var(--gutter) calc(6 * var(--u));
-}
-.masthead {
-  display: flex;
-  align-items: center;
-  gap: calc(2 * var(--u)) calc(4 * var(--u));
-  flex-wrap: wrap;
-  min-height: var(--mast);
-  /* Stays in view, the page's rule under it; the catalogue's bar and sidebar hang from it. */
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background:
-    linear-gradient(var(--rule-strong), var(--rule-strong)) bottom / 100% 1px no-repeat,
-    var(--bg);
-  margin-bottom: calc(6 * var(--u));
-}
-.brand {
-  font-family: var(--mono);
-  font-weight: 700;
-  font-size: var(--fs-md);
-  line-height: var(--l);
-  color: var(--white);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em;
-}
-/* transcript-tweaks' ▌ reply rule, drawn: the glyph sits high in Hack at this line height. */
-.brand .bar {
-  display: inline-block;
-  width: 0.3em;
-  height: 1.15em;
-  background: var(--accent);
-  margin-right: 0.15em;
-}
-.nav {
-  display: flex;
-  gap: calc(3 * var(--u));
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: var(--fs-code);
-}
-.nav a {
-  color: var(--text-2);
-  padding: var(--u) 0;
-}
-.nav a:hover,
-.nav a[aria-current] {
-  color: var(--text);
-}
-.nav a[aria-current] {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.45em;
-  text-decoration-color: var(--accent);
 }
 
 /* ---- type ----------------------------------------------------------------------------- */
@@ -440,61 +366,12 @@ pre {
   }
 }
 
-/* An install command: a prompt, the command, a copy button; scrolls inside itself. */
-.cmd {
-  display: flex;
-  align-items: stretch;
-  border: 1px solid var(--plate-edge);
-  max-width: 100%;
-}
-.cmd + .cmd {
-  margin-top: var(--u);
-}
-.cmd pre {
-  flex: 1;
-  border: 0;
-  padding: var(--u) calc(1.5 * var(--u)) calc(var(--u) - 2px);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.cmd pre::before {
-  content: "$ ";
-  color: var(--text-3);
-}
-.cmd .copy {
-  flex: none;
-  align-self: center;
-  padding: var(--u) calc(1.5 * var(--u));
-  background: linear-gradient(var(--plate-edge), var(--plate-edge)) left / 1px 100% no-repeat;
-  height: 100%;
-}
 .cmd-label {
   color: var(--text-2);
   margin-bottom: calc(0.5 * var(--u));
   display: block;
 }
 
-/* Harness marks: the catalogue's letters, in the harness's colour. */
-.marks {
-  display: inline-flex;
-  gap: calc(1.5 * var(--u)) calc(3 * var(--u));
-  flex-wrap: wrap;
-}
-.hm {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6em;
-  white-space: nowrap;
-}
-.hm .k {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  align-self: center;
-  flex: none;
-  width: 1.75em;
-  height: 1.5em;
-}
 /* A harness logo, sized by height (--gl) in the text's em and coloured by its .k. Claude Code's
    mark is wide, so it stands a little shorter than pi's square to weigh the same. */
 .gl {
@@ -508,12 +385,6 @@ pre {
   height: calc(var(--gl) * 0.9);
   aspect-ratio: 24 / 15;
 }
-.hm.claude .k {
-  color: var(--claude);
-}
-.hm.pi .k {
-  color: var(--pi);
-}
 .flag {
   font-family: var(--mono);
   font-size: var(--fs-sm);
@@ -521,46 +392,6 @@ pre {
   white-space: nowrap;
 }
 
-/* ---- plates: the terminal captures -------------------------------------------------- */
-
-.plate {
-  container-type: inline-size;
-}
-.plate .well {
-  max-width: calc(var(--pw) * 1px);
-}
-/* The picture keeps its shape at the top; the box rounds up to the unit, so what follows stays on the grid. */
-@supports (height: round(up, 1px, 8px)) {
-  .plate .well {
-    height: round(up, calc(min(100cqi, var(--pw) * 1px) * var(--ph) / var(--pw)), var(--u));
-  }
-}
-.plate .frame {
-  position: relative;
-  background: var(--bg);
-}
-.plate .frame::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 0 1px var(--plate-edge);
-  pointer-events: none;
-}
-.plate img,
-.plate video {
-  width: 100%;
-}
-.plate figcaption {
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-  margin-top: var(--u);
-  max-width: var(--measure);
-  text-wrap: pretty;
-}
-.plate figcaption .hm {
-  margin-right: 0.5em;
-}
 /* ---- sections and rows --------------------------------------------------------------- */
 
 .section {
@@ -633,91 +464,21 @@ pre {
   }
 }
 
-/* ---- pager --------------------------------------------------------------------------- */
-
-.pager {
-  display: flex;
-  justify-content: space-between;
-  gap: calc(2 * var(--u));
-  margin-top: calc(8 * var(--u));
-  padding-top: calc(2 * var(--u));
-  background: linear-gradient(var(--rule-strong), var(--rule-strong)) top / 100% 1px no-repeat;
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-}
-.pager .dir {
-  display: block;
-  color: var(--text-3);
-}
-.pager a {
-  font-family: var(--mono);
-  font-weight: 700;
-  font-size: var(--fs-code);
-}
-.pager .next {
-  text-align: right;
-  margin-left: auto;
-}
-
-/* ---- footer: where the source is, and what it was built from ------------------------------ */
-
-.foot {
-  margin-top: calc(10 * var(--u));
-  padding-top: calc(2 * var(--u));
-  background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
-  font-size: var(--fs-sm);
-  line-height: calc(3 * var(--u));
-  color: var(--text-3);
-}
-.foot a {
-  color: var(--text-2);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-  text-decoration-color: var(--link-line);
-}
-.foot a:hover {
-  color: var(--white);
-  text-decoration-color: currentColor;
-}
-.foot code {
-  font-size: var(--mono-em);
-}
-
 /* ---- phones -------------------------------------------------------------------------- */
 
 @media (max-width: 40rem) {
   h1 {
     line-height: calc(5 * var(--u));
   }
-  .masthead {
-    margin-bottom: calc(4 * var(--u));
-  }
-  .nav {
-    gap: calc(2 * var(--u));
-  }
-}
-@media (max-width: 26rem) {
-  .nav {
-    margin-left: 0;
-    width: 100%;
-    justify-content: space-between;
-  }
-  .masthead {
-    padding-top: var(--u);
-    gap: 0;
-  }
 }
 
 @media (forced-colors: active) {
-  .masthead,
   .section-head,
   .facts,
   .facts > dt,
   .facts > dd,
   .rows > li,
-  .srows > li,
-  .pager {
+  .srows > li {
     border-bottom: 1px solid CanvasText;
   }
 }
@@ -743,75 +504,7 @@ pre {
   color: var(--muted);
   margin-left: var(--u);
 }
-/* An unfinished page says so under its title, on a yellow rule. */
-.notice {
-  margin-top: calc(3 * var(--u));
-  padding: var(--u) 0 var(--u) calc(2 * var(--u));
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  color: var(--text);
-  background: linear-gradient(var(--yellow), var(--yellow)) left / 2px 100% no-repeat;
-}
-.notice .tag {
-  margin-right: var(--u);
-}
 
-/* ---- the install control: a button, and a hairline panel under it ----------------------- */
-
-.inst {
-  position: relative;
-  display: inline-block;
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-}
-.inst > summary {
-  list-style: none;
-  cursor: pointer;
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  line-height: calc(3 * var(--u) - 2px);
-  padding: 0 var(--u);
-  border: 1px solid var(--ui-hi);
-  color: var(--text-2);
-  white-space: nowrap;
-  user-select: none;
-}
-.inst > summary::-webkit-details-marker {
-  display: none;
-}
-.inst > summary::after {
-  content: " ▾";
-  color: var(--text-3);
-}
-.inst > summary:hover,
-.inst[open] > summary {
-  color: var(--white);
-  border-color: var(--text-2);
-}
-.inst[open] > summary::after {
-  content: " ▴";
-}
-.inst-pop {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + var(--u));
-  left: 0;
-  width: min(34rem, calc(100vw - 2 * var(--gutter)));
-  padding: calc(2 * var(--u));
-  background: var(--bg);
-  border: 1px solid var(--ui-hi);
-  color: var(--text-2);
-}
-.inst[data-align="end"] .inst-pop {
-  left: auto;
-  right: 0;
-}
-.inst-pop > * + * {
-  margin-top: calc(1.5 * var(--u));
-}
-.inst-pop .cmd pre {
-  color: var(--text);
-}
 .inst-more > summary {
   cursor: pointer;
   color: var(--text-2);
@@ -826,57 +519,12 @@ pre {
   font-size: var(--fs-sm);
   color: var(--text-3);
 }
-/* In a tile or a skill row the panel hangs from the whole tile or row, so it never leaves the page. */
-.tile,
 .srows > li {
   position: relative;
-}
-.tile .inst,
-.srows .inst {
-  position: static;
-}
-.tile .inst-pop {
-  top: auto;
-  margin-top: var(--u);
-  left: 0;
-  right: 0;
-  width: auto;
-}
-.tile .inst[data-align="end"] .inst-pop {
-  left: 0;
-}
-.srows .inst-pop {
-  top: calc(100% - var(--u));
-}
-/* On a phone the panel opens in the flow, the page's width. */
-@media (max-width: 40rem) {
-  .inst {
-    position: static;
-  }
-  .inst-pop {
-    left: var(--gutter);
-    right: var(--gutter);
-    width: auto;
-  }
-  .inst[data-align="end"] .inst-pop {
-    left: var(--gutter);
-    right: var(--gutter);
-  }
 }
 
 /* ---- home ----------------------------------------------------------------------------- */
 
-/* One sentence saying what is here, small enough that the plugins start on the first screen. */
-.intro .lead {
-  margin-top: 0;
-  max-width: 44rem;
-  font-size: var(--fs-lead);
-  line-height: var(--l);
-  color: var(--white);
-}
-.intro + .section {
-  margin-top: calc(6 * var(--u));
-}
 .intro .lead a {
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -885,80 +533,6 @@ pre {
 }
 .intro .lead a:hover {
   text-decoration-color: currentColor;
-}
-
-/* Plugins: a two-column grid of posters, each with its name, marks, install and tagline. A tile is
-   three rows of the grid's own (picture, name, tagline), so the three line up across a row of tiles
-   whatever one tile's name or tagline wraps to. */
-.tiles {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(5 * var(--u)) calc(4 * var(--u));
-}
-@media (min-width: 44rem) {
-  .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.tile {
-  display: grid;
-  grid-row: span 3;
-  grid-template-rows: subgrid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 0;
-  align-items: start;
-}
-.tile[hidden] {
-  display: none;
-}
-/* With one harness chosen, an install panel lists only its command, unlabelled. */
-.plugins[data-h="claude"] .inst-cmd[data-h="pi"],
-.plugins[data-h="pi"] .inst-cmd[data-h="claude"] {
-  display: none;
-}
-.plugins[data-h="claude"] .cmd-label,
-.plugins[data-h="pi"] .cmd-label {
-  display: none;
-}
-.tile-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0 calc(1.5 * var(--u));
-  margin-top: calc(2 * var(--u));
-}
-/* The name, its tag and its marks wrap among themselves; install keeps the row's end. */
-.tile-name {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0 calc(1.5 * var(--u));
-  min-height: var(--l);
-}
-.tile-head .inst > summary {
-  margin-top: calc(0.5 * var(--u));
-}
-.tile-head h3 {
-  font-family: var(--mono);
-  font-weight: 700;
-  font-size: var(--fs-h3);
-  line-height: var(--l);
-  color: var(--white);
-}
-.tile-head h3 a:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-}
-.tile-head .marks {
-  font-size: var(--fs-ui);
-}
-.tile .tagline {
-  margin-top: var(--u);
-  font-size: var(--fs-md);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-  text-wrap: pretty;
 }
 
 /* Skills: rows under a head per category. */
@@ -1031,43 +605,6 @@ pre {
   flex-wrap: wrap;
   gap: var(--u) calc(2 * var(--u));
 }
-.head-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--u) calc(3 * var(--u));
-  margin-top: calc(3 * var(--u));
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-}
-.head-meta .usage {
-  font-size: var(--fs-code);
-  color: var(--white);
-}
-
-/* The install command, whole, under the lead: a switch when there are several ways, one shown. */
-.getit {
-  margin-top: calc(3 * var(--u));
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-}
-.getit > * + * {
-  margin-top: calc(1.5 * var(--u));
-}
-.getit .cmd pre {
-  color: var(--text);
-}
-.getit.js .getit-way .cmd-label {
-  display: none;
-}
-.getit .inst-note {
-  margin-top: var(--u);
-  max-width: var(--measure);
-}
-.getit .inst-more > .inst-cmd {
-  margin-top: var(--u);
-}
-
 /* The reading column and a rail of facts. The rail stands beside the column only where it has room
    for a path or a command on a line (80rem); narrower, it goes over the column as plain rows. */
 .spread {
@@ -1090,9 +627,6 @@ pre {
 }
 .rail > * + * {
   margin-top: calc(3 * var(--u));
-}
-.toc {
-  display: none;
 }
 @media (min-width: 80rem) {
   .spread {
@@ -1120,12 +654,6 @@ pre {
   .rail > .facts > dd {
     padding: calc(0.5 * var(--u)) 0 calc(1.5 * var(--u));
   }
-  .toc {
-    display: block;
-  }
-}
-.facts .since {
-  color: var(--text-2);
 }
 
 /* A link that leaves for GitHub says so. */
@@ -1136,216 +664,8 @@ a.out::after {
   font-size: 0.8em;
 }
 
-/* The contents of the page, in the rail: the entry of the heading in view is marked (toc.ts). */
-.toc .sc {
-  display: block;
-  padding-bottom: var(--u);
-}
-.toc a {
-  display: block;
-  font-size: var(--fs-sm);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-}
-.toc a:hover {
-  color: var(--white);
-}
-.toc li.sub a {
-  padding-left: calc(2 * var(--u));
-}
-.toc a[aria-current="location"] {
-  color: var(--white);
-  box-shadow: inset 2px 0 0 var(--accent);
-  margin-left: calc(-1.5 * var(--u));
-  padding-left: calc(1.5 * var(--u));
-}
-.toc li.sub a[aria-current="location"] {
-  padding-left: calc(3.5 * var(--u));
-}
-.toc code {
-  font-size: 0.9em;
-}
-
-/* The changelog at the end of a page: a release is its version and date over what changed. */
-.changelog {
-  max-width: var(--measure);
-  margin-top: calc(8 * var(--u));
-  padding-top: calc(3 * var(--u));
-  background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
-}
-.changelog h2 {
-  font-size: var(--fs-h2);
-  line-height: var(--l);
-  font-weight: 600;
-  color: var(--white);
-}
-.rel {
-  margin-top: calc(3 * var(--u));
-}
-.rel h3 {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 calc(1.5 * var(--u));
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  color: var(--white);
-  font-weight: 600;
-}
-.rel h3 code {
-  font-weight: 700;
-}
-.rel h3 time {
-  font-weight: 400;
-  color: var(--text-3);
-}
-.rel .prose {
-  margin-top: var(--u);
-  font-size: var(--fs-md);
-  line-height: calc(3.5 * var(--u));
-  max-width: none;
-}
-.rel-older {
-  margin-top: calc(3 * var(--u));
-}
-.rel-older > summary {
-  cursor: pointer;
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-}
-.rel-older > summary:hover {
-  color: var(--white);
-}
-
-/* The gallery: one item on the stage, thumbnails under it. */
-.gallery {
-  margin-bottom: calc(6 * var(--u));
-}
-.g-bar {
-  display: none;
-}
-.gallery.js .g-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--u) calc(1.5 * var(--u));
-  margin-bottom: calc(2 * var(--u));
-}
-/* Claude Code's surface: a choice within the harness, so it reads on from it ("Claude Code in
-   Terminal"), and goes while pi is shown. Without a harness switch the harness is named. */
-.g-surface {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(1.5 * var(--u));
-}
-.g-surface[hidden] {
-  display: none;
-}
-.g-in,
-.g-of {
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  line-height: calc(4 * var(--u));
-  color: var(--text-2);
-}
-.g-of {
-  display: inline-flex;
-  align-items: center;
-}
-.g-of .k {
-  display: inline-flex;
-  margin-right: 0.45em;
-}
-.g-of .gl {
-  --gl: 1.25em;
-}
-.g-cap .k {
-  display: inline-flex;
-  margin-right: 0.4em;
-  vertical-align: middle;
-}
-.g-stage > .g-item + .g-item {
-  margin-top: calc(4 * var(--u));
-}
-.gallery.js .g-stage > .g-item + .g-item {
-  margin-top: 0;
-}
-.g-cap {
-  display: flex;
-  align-items: baseline;
-  gap: calc(2 * var(--u));
-  margin-top: var(--u);
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-}
-.g-cap p {
-  max-width: 52rem;
-  text-wrap: pretty;
-}
-.g-thumbs {
-  display: flex;
-  gap: calc(1.5 * var(--u));
-  margin-top: calc(2 * var(--u));
-  overflow-x: auto;
-  padding: 2px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ui-hi) transparent;
-}
-.g-thumbs button {
-  position: relative;
-  display: block;
-  width: 9.5rem;
-  padding: 0;
-  border: 0;
-  background: var(--bg);
-  cursor: pointer;
-  outline: 1px solid var(--plate-edge);
-  outline-offset: -1px;
-  opacity: 0.6;
-  transition: opacity 0.15s;
-}
-.g-thumbs button:hover {
-  opacity: 0.9;
-}
-.g-thumbs button[aria-pressed="true"] {
-  opacity: 1;
-  outline: 2px solid var(--accent);
-  outline-offset: 0;
-}
-.g-thumbs img {
-  width: 100%;
-  aspect-ratio: 1232 / 746;
-  object-fit: cover;
-  object-position: top left;
-}
-.g-thumbs .play {
-  position: absolute;
-  left: var(--u);
-  bottom: var(--u);
-  font-size: var(--fs-xs);
-  line-height: 1;
-  padding: 0.35em 0.5em;
-  background: var(--bg);
-  color: var(--white);
-  border: 1px solid var(--ui-hi);
-}
-
 /* ---- skill page: the SKILL.md as a file ------------------------------------------------- */
 
-.agent-reads h2 {
-  font-size: var(--fs-h2);
-  line-height: var(--l);
-  font-weight: 600;
-  color: var(--white);
-}
-.agent-reads > .sub {
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  margin-top: var(--u);
-}
 .file {
   margin-top: calc(3 * var(--u));
   border: 1px solid var(--ui-hi);

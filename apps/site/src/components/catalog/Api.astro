@@ -109,3 +109,78 @@ const blocks = api
     )
   }
 </section>
+
+<style>
+.api h3 {
+  font-weight: 650;
+  color: var(--white);
+  margin-bottom: calc(2 * var(--u));
+}
+.api .block + .block {
+  margin-top: calc(4 * var(--u));
+}
+.api .sig :global(pre) {
+  font-size: var(--fs-sm);
+  line-height: calc(3 * var(--u));
+  padding: var(--u) calc(1.5 * var(--u)) calc(var(--u) - 2px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.api .doc {
+  font-size: var(--fs-ui);
+  line-height: calc(3 * var(--u));
+  color: var(--text-2);
+  margin-top: var(--u);
+  max-width: var(--measure);
+}
+.api h4 {
+  margin-top: calc(2 * var(--u));
+}
+.props,
+.props-line {
+  font-size: var(--fs-ui);
+  line-height: calc(3 * var(--u));
+}
+
+/* A row: the name and type, then what it is; side by side where the column is wide. */
+.prow {
+  padding: var(--u) 0;
+  background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
+}
+@media (min-width: 64rem) {
+  .prow {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 0 calc(3 * var(--u));
+  }
+}
+.props :global(code),
+.props-line code {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.props-line {
+  padding-top: var(--u);
+  background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
+}
+.props-line .sep {
+  color: var(--text-3);
+}
+.pname {
+  color: var(--white);
+  font-weight: 700;
+}
+.ptype {
+  color: var(--yellow);
+}
+.pdef {
+  color: var(--purple);
+}
+.props dd {
+  color: var(--text-2);
+}
+.props dd :global(code) {
+  font-size: var(--mono-em);
+  color: var(--text);
+}
+</style>

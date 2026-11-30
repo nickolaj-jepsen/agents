@@ -13,3 +13,51 @@ const { h, state, what = MARK_TEXT[state] } = Astro.props;
 ---
 
 <span class={`mk ${h} ${state}`} role="img" aria-label={`${TITLES[h]}: ${what}`} title={`${TITLES[h]}: ${what}`}><Glyph h={h} /></span>
+
+<style>
+/* Harness marks: the letter lit, dim, or struck. */
+.mk {
+  position: relative;
+  display: inline-block;
+  height: 1.15rem;
+  flex: none;
+}
+.mk.claude {
+  height: calc(1.15rem * 0.9);
+}
+/* Not Claude Code's mark: it is wide, and keeps the shorter height the logo's own rule gives it. */
+.mk :global(.gl:not(.claude)) {
+  height: 100%;
+}
+.mk.claude.on {
+  color: var(--claude);
+}
+
+/* Not yet: the logo greyed. Not possible: greyed further and struck through. pi's has colours of
+   its own, so the grey is a filter. */
+.mk.plan {
+  color: var(--text-3);
+}
+.mk.plan :global(.gl) {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.mk.none {
+  color: var(--ui-hi);
+}
+.mk.none :global(.gl) {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+.mk.none::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 1px),
+    var(--text-3),
+    transparent calc(50% + 1px)
+  );
+}
+</style>

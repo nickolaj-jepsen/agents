@@ -21,3 +21,33 @@ const { harnesses, short = false } = Astro.props;
     ))
   }
 </span>
+
+<style>
+  /* Harness marks: the catalogue's letters, in the harness's colour. */
+  .marks {
+    display: inline-flex;
+    gap: calc(1.5 * var(--u)) calc(3 * var(--u));
+    flex-wrap: wrap;
+  }
+  .hm {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+    white-space: nowrap;
+  }
+  .hm .k {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    flex: none;
+    width: 1.75em;
+    height: 1.5em;
+  }
+  .hm.claude .k {
+    color: var(--claude);
+  }
+  .hm.pi .k {
+    color: var(--pi);
+  }
+</style>

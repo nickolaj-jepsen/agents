@@ -31,3 +31,64 @@ const { sizes = [] } = Astro.props;
     )
   }
 </div>
+
+<style>
+/* The page's controls stay in view while it scrolls under them: the stories, then the props. */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--u) calc(3 * var(--u));
+  padding: calc(1.5 * var(--u)) 0;
+  background:
+    linear-gradient(var(--rule-strong), var(--rule-strong)) bottom / 100% 1px no-repeat,
+    var(--bg);
+  font-size: var(--fs-ui);
+  line-height: calc(3 * var(--u));
+}
+.toolbar[hidden],
+.ctl[hidden] {
+  display: none;
+}
+
+/* On a phone it wraps to several rows: too much of the screen to keep. */
+@media (max-width: 40rem) {
+  .toolbar {
+    position: static;
+  }
+}
+
+/* One row at the content's width: the buttons a little tighter than elsewhere. */
+.toolbar :global(.seg.box button),
+.toolbar :global(.toggle) {
+  padding: 0 var(--u);
+}
+.toolbar .ctl {
+  gap: var(--u) calc(1.5 * var(--u));
+}
+.ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(2 * var(--u));
+  flex-wrap: wrap;
+}
+.ctl .label {
+  color: var(--text-3);
+}
+.size-note {
+  font-size: var(--fs-sm);
+  color: var(--yellow);
+}
+.size-note[hidden] {
+  display: none;
+}
+.toolbar :global(.seg.box button:disabled) {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-3);
+  cursor: default;
+}
+</style>

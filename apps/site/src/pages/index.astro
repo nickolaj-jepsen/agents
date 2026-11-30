@@ -16,7 +16,6 @@ import {
   skillInstall,
 } from '../lib/content.ts';
 import { looksOf, uncropped } from '../lib/posters.ts';
-import '../styles/home.css';
 import { renderInline } from '../lib/markdown.ts';
 
 const c = await content();
@@ -200,3 +199,311 @@ if (cropless.length > 0)
     import '../client/home.ts';
   </script>
 </Base>
+
+<style>
+  /* ---- section head: the switch goes under the heading when it doesn't fit ------------------- */
+
+  .section-head {
+    flex-wrap: wrap;
+    row-gap: var(--u);
+  }
+  @media (max-width: 40rem) {
+    .section-head .aside {
+      flex-basis: 100%;
+      margin-left: 0;
+      align-self: flex-start;
+    }
+  }
+
+  /* ---- the skills' head: what they are for, and the filter at its end ---------------------- */
+
+  .section-head .note {
+    font-size: var(--fs-ui);
+    color: var(--text-2);
+  }
+  .group[hidden] {
+    display: none;
+  }
+  .group-head .count {
+    font-family: var(--mono);
+    font-size: var(--fs-sm);
+    color: var(--text-3);
+  }
+
+  /* ---- home ----------------------------------------------------------------------------- */
+
+  /* One sentence saying what is here, small enough that the plugins start on the first screen. */
+  .intro .lead {
+    margin-top: 0;
+    max-width: 44rem;
+    font-size: var(--fs-lead);
+    line-height: var(--l);
+    color: var(--white);
+  }
+  .intro + .section {
+    margin-top: calc(6 * var(--u));
+  }
+
+  /* Plugins: a two-column grid of posters, each with its name, marks, install and tagline. A tile is
+   three rows of the grid's own (picture, name, tagline), so the three line up across a row of tiles
+   whatever one tile's name or tagline wraps to. */
+  .tiles {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(5 * var(--u)) calc(4 * var(--u));
+  }
+  @media (min-width: 44rem) {
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .tile {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+    align-items: start;
+  }
+  .tile[hidden] {
+    display: none;
+  }
+  /* With one harness chosen, an install panel lists only its command, unlabelled. */
+  .plugins[data-h="claude"] :global(.inst-cmd[data-h="pi"]),
+  .plugins[data-h="pi"] :global(.inst-cmd[data-h="claude"]) {
+    display: none;
+  }
+  .plugins[data-h="claude"] :global(.cmd-label),
+  .plugins[data-h="pi"] :global(.cmd-label) {
+    display: none;
+  }
+  .tile-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0 calc(1.5 * var(--u));
+    margin-top: calc(2 * var(--u));
+  }
+  /* The name, its tag and its marks wrap among themselves; install keeps the row's end. */
+  .tile-name {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 calc(1.5 * var(--u));
+    min-height: var(--l);
+  }
+  .tile-head :global(.inst > summary) {
+    margin-top: calc(0.5 * var(--u));
+  }
+  .tile-head h3 {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: var(--fs-h3);
+    line-height: var(--l);
+    color: var(--white);
+  }
+  .tile-head h3 a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .tile-head :global(.marks) {
+    font-size: var(--fs-ui);
+  }
+  .tile .tagline {
+    margin-top: var(--u);
+    font-size: var(--fs-md);
+    line-height: calc(3 * var(--u));
+    color: var(--text-2);
+    text-wrap: pretty;
+  }
+
+  /* In a tile or a skill row the panel hangs from the whole tile or row, so it never leaves the page. */
+  .tile {
+    position: relative;
+  }
+
+  /* ---- posters: a crop of the capture, shown at 1:1 (never upscaled) ---------------------- */
+
+  /* The plate: a hairline frame on the capture's own ground, the crop centred in it. Every plate has
+   the one shape, so a row of tiles keeps one line of pictures. */
+  .tiles .tile-pic {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    justify-items: center;
+    aspect-ratio: 620 / 290;
+    overflow: hidden;
+    background: var(--bg);
+    border: 1px solid var(--ui-alt);
+  }
+  .tile-pic .crop {
+    position: relative;
+    display: block;
+    width: calc(var(--w) * 1px);
+    /* Never wider than the plate, so never scaled up; shrinks only when the plate is narrower. */
+    max-width: 100%;
+    aspect-ratio: calc(var(--w) / var(--h));
+    overflow: hidden;
+  }
+  .tile-pic .crop[hidden] {
+    display: none;
+  }
+  .tile-pic .crop ~ .crop {
+    display: none;
+  }
+  .plugins.js .tile-pic .crop ~ .crop:not([hidden]) {
+    display: block;
+  }
+  /* A capture nobody wrote a crop for: its top left, at the plate's width, as much as the plate holds. */
+  .tile-pic .crop.whole {
+    align-self: stretch;
+    width: 100%;
+    aspect-ratio: auto;
+  }
+  .tile-pic .crop.whole img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+  }
+  /* The image is placed by the crop's origin, in percent of the box, so it scales with it. */
+  .tile-pic .crop:not(.whole) img {
+    position: absolute;
+    width: calc(var(--iw) / var(--w) * 100%);
+    max-width: none;
+    height: auto;
+    left: calc(var(--x) / var(--w) * -100%);
+    top: calc(var(--y) / var(--h) * -100%);
+  }
+  .tiles .tile:hover .tile-pic {
+    border-color: var(--text-3);
+  }
+
+  /* ---- the skills' head: what they are for, and the filter at its end ---------------------- */
+
+  .filter {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--u);
+    padding: 0 var(--u);
+    border: 1px solid var(--ui-hi);
+  }
+  .filter:focus-within {
+    border-color: var(--text-2);
+  }
+  .filter input {
+    width: 11rem;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    font-family: var(--mono);
+    font-size: var(--fs-sm);
+    line-height: calc(4 * var(--u) - 2px);
+    color: var(--white);
+  }
+  .filter input::placeholder {
+    color: var(--text-3);
+    opacity: 1;
+  }
+  .filter input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .filter kbd {
+    font-size: var(--fs-xs);
+    line-height: calc(2.5 * var(--u));
+    padding: 0 0.5em;
+    border: 1px solid var(--ui-alt);
+    color: var(--text-3);
+  }
+  .filter:focus-within kbd {
+    visibility: hidden;
+  }
+  @media (max-width: 40rem) {
+    .filter input {
+      flex: 1;
+      width: auto;
+    }
+  }
+  @media (hover: none) {
+    .filter kbd {
+      display: none;
+    }
+  }
+  .none {
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+    color: var(--text-3);
+  }
+
+  /* ---- a folded group: its head is the control, the rows open under it ---------------------- */
+
+  .fold > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .fold > summary .sc::before {
+    content: "▸ ";
+    color: var(--text-3);
+    font-variant-caps: normal;
+    letter-spacing: 0;
+  }
+  .fold[open] > summary .sc::before {
+    content: "▾ ";
+  }
+  .fold > summary:hover .sc {
+    color: var(--white);
+  }
+
+  /* ---- plugins without a picture: rows under the tiles ------------------------------------- */
+
+  .prows {
+    margin-top: calc(5 * var(--u));
+    background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
+  }
+  .prows > li[hidden] {
+    display: none;
+  }
+  .prows :global(.marks) {
+    font-size: var(--fs-ui);
+  }
+  /* On a narrow screen the name keeps its line whole: its tag, marks and install wrap under it first. */
+  @media (max-width: 48rem) {
+    .prows > li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 calc(1.5 * var(--u));
+    }
+    .prows .name {
+      flex: 1 0 auto;
+    }
+    .prows .what {
+      order: 1;
+      flex: 1 0 100%;
+    }
+  }
+
+  /* ---- rows: install is always there, and quiet until the row is pointed at ---------------- */
+
+  @media (hover: hover) {
+    .srows .end :global(.inst) {
+      opacity: 0.55;
+      transition: opacity 0.12s;
+    }
+    .srows > li:hover .end :global(.inst),
+    .srows > li:focus-within .end :global(.inst),
+    .srows .end :global(.inst[open]) {
+      opacity: 1;
+    }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: reduce) {
+    .srows .end :global(.inst) {
+      transition: none;
+    }
+  }
+</style>

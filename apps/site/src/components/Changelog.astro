@@ -60,3 +60,57 @@ const older = await Promise.all(changes.older.map(html));
     </section>
   )
 }
+
+<style>
+  /* The changelog at the end of a page: a release is its version and date over what changed. */
+  .changelog {
+    max-width: var(--measure);
+    margin-top: calc(8 * var(--u));
+    padding-top: calc(3 * var(--u));
+    background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
+  }
+  .changelog h2 {
+    font-size: var(--fs-h2);
+    line-height: var(--l);
+    font-weight: 600;
+    color: var(--white);
+  }
+  .rel {
+    margin-top: calc(3 * var(--u));
+  }
+  .rel h3 {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 calc(1.5 * var(--u));
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+    color: var(--white);
+    font-weight: 600;
+  }
+  .rel h3 code {
+    font-weight: 700;
+  }
+  .rel h3 time {
+    font-weight: 400;
+    color: var(--text-3);
+  }
+  .rel .prose {
+    margin-top: var(--u);
+    font-size: var(--fs-md);
+    line-height: calc(3.5 * var(--u));
+    max-width: none;
+  }
+  .rel-older {
+    margin-top: calc(3 * var(--u));
+  }
+  .rel-older > summary {
+    cursor: pointer;
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+    color: var(--text-2);
+  }
+  .rel-older > summary:hover {
+    color: var(--white);
+  }
+</style>

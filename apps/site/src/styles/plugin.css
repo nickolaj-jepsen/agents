@@ -1,26 +1,5 @@
 /* A plugin page's own styles, on top of site.css. */
 
-/* The stage never passes 60vh and is never enlarged. It keeps the column's left edge, with its caption
-   and the thumbnails, like the header and the body. */
-.gallery .plate .well {
-  --w: min(calc(var(--pw) * 1px), calc(60vh * var(--pw) / var(--ph)));
-  max-width: var(--w);
-}
-@supports (height: round(up, 1px, 8px)) {
-  .gallery .plate .well {
-    height: round(up, calc(min(100cqi, var(--w)) * var(--ph) / var(--pw)), var(--u));
-  }
-}
-.gallery .g-cap {
-  max-width: var(--measure);
-}
-.gallery .plate .frame video {
-  display: block;
-}
-.gallery.js .plate video {
-  cursor: pointer;
-}
-
 /* The video's control bar: play or pause, the time, a seek slider. Shown on hover, on focus and while paused. */
 .vc {
   position: absolute;
@@ -120,26 +99,4 @@
 .vc-seek:disabled {
   opacity: 0.4;
   cursor: default;
-}
-
-/* The pager's way back. */
-.pager:has(.all) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-}
-.pager:has(.all) .prev {
-  grid-column: 1;
-}
-.pager .all {
-  grid-column: 2;
-  align-self: end;
-  text-align: center;
-}
-.pager:has(.all) .next {
-  grid-column: 3;
-}
-.pager .all a {
-  font-family: inherit;
-  font-weight: 400;
-  font-size: inherit;
 }

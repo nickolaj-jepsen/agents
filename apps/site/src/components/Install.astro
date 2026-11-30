@@ -55,3 +55,95 @@ const labelled = commands.length > 1;
     {note && <p class="inst-note" set:html={note} />}
   </div>
 </details>
+
+<style>
+  /* ---- the install control: a button, and a hairline panel under it ----------------------- */
+
+  .inst {
+    position: relative;
+    display: inline-block;
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+  }
+  .inst > summary {
+    list-style: none;
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: var(--fs-sm);
+    line-height: calc(3 * var(--u) - 2px);
+    padding: 0 var(--u);
+    border: 1px solid var(--ui-hi);
+    color: var(--text-2);
+    white-space: nowrap;
+    user-select: none;
+  }
+  .inst > summary::-webkit-details-marker {
+    display: none;
+  }
+  .inst > summary::after {
+    content: " ▾";
+    color: var(--text-3);
+  }
+  .inst > summary:hover,
+  .inst[open] > summary {
+    color: var(--white);
+    border-color: var(--text-2);
+  }
+  .inst[open] > summary::after {
+    content: " ▴";
+  }
+  .inst-pop {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + var(--u));
+    left: 0;
+    width: min(34rem, calc(100vw - 2 * var(--gutter)));
+    padding: calc(2 * var(--u));
+    background: var(--bg);
+    border: 1px solid var(--ui-hi);
+    color: var(--text-2);
+  }
+  .inst[data-align="end"] .inst-pop {
+    left: auto;
+    right: 0;
+  }
+  .inst-pop > * + * {
+    margin-top: calc(1.5 * var(--u));
+  }
+  .inst-pop :global(.cmd pre) {
+    color: var(--text);
+  }
+  /* In a tile or a skill row the panel hangs from the whole tile or row, so it never leaves the page. */
+  :global(.tile) .inst,
+  :global(.srows) .inst {
+    position: static;
+  }
+  :global(.tile) .inst-pop {
+    top: auto;
+    margin-top: var(--u);
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+  :global(.tile) .inst[data-align="end"] .inst-pop {
+    left: 0;
+  }
+  :global(.srows) .inst-pop {
+    top: calc(100% - var(--u));
+  }
+  /* On a phone the panel opens in the flow, the page's width. */
+  @media (max-width: 40rem) {
+    .inst {
+      position: static;
+    }
+    .inst-pop {
+      left: var(--gutter);
+      right: var(--gutter);
+      width: auto;
+    }
+    .inst[data-align="end"] .inst-pop {
+      left: var(--gutter);
+      right: var(--gutter);
+    }
+  }
+</style>

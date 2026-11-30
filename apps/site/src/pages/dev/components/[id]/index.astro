@@ -115,3 +115,116 @@ const unshown = c.features.filter((f) => !c.stories.some((s) => HARNESSES.some((
     </div>
   </section>
 </Shell>
+
+<style>
+/* What the page is, in a line: the kit in each harness, the counts, a way to the props. */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u) calc(4 * var(--u));
+  margin-top: calc(2 * var(--u));
+  font-size: var(--fs-ui);
+  line-height: calc(3 * var(--u));
+  color: var(--text-2);
+}
+.summary > li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5em;
+}
+.summary > li[hidden] {
+  display: none;
+}
+.summary :global(.mk) {
+  align-self: center;
+}
+.summary code {
+  font-size: var(--mono-em);
+  color: var(--white);
+}
+.summary a {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--link-line);
+}
+.summary a:hover {
+  color: var(--text);
+}
+
+/* Story rows: the state and its line, the renders, then the features. */
+.story-rows > li {
+  padding: calc(3 * var(--u)) 0;
+  background: linear-gradient(var(--rule), var(--rule)) bottom / 100% 1px no-repeat;
+}
+.story-rows > li:first-child {
+  padding-top: var(--u);
+}
+.rhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 calc(2 * var(--u));
+  font-size: var(--fs-ui);
+  line-height: calc(3 * var(--u));
+  margin-bottom: calc(2 * var(--u));
+}
+.rhead .title {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: var(--fs-code);
+  color: var(--white);
+}
+.rhead .about {
+  color: var(--text-2);
+  flex: 1;
+}
+.rhead .title:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+.rhead + :global(.absent) {
+  margin-top: 0;
+}
+
+/* Where the renders leave room, any harness without a render and the features stand beside them
+   (catalog.ts decides); else they follow. The story's name and line stay above, across. */
+.story-stage[data-beside] {
+  display: grid;
+  grid-template-columns: max-content minmax(18rem, 1fr);
+  grid-template-rows: auto auto auto 1fr;
+  column-gap: calc(4 * var(--u));
+}
+.story-stage[data-beside] > .rhead {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.story-stage[data-beside] > :global(.pair) {
+  grid-column: 1;
+  grid-row: 2 / span 3;
+}
+.story-stage[data-beside] > :global(.absent) {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0 0 calc(2 * var(--u));
+}
+.story-stage[data-beside] > :global(.feats) {
+  grid-column: 2;
+  grid-row: 3;
+  margin-top: 0;
+  align-self: start;
+}
+.unshown {
+  margin-top: calc(4 * var(--u));
+}
+
+/* Props: one harness after the other, each across the column. */
+.api-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(6 * var(--u));
+}
+</style>

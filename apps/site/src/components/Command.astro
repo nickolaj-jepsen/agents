@@ -12,3 +12,34 @@ const { command, what } = Astro.props;
   <pre tabindex="0" aria-label="command"><code>{command}</code></pre>
   <button type="button" class="copy" data-copy={command} aria-label={what ? `Copy: ${what}` : 'Copy the command'} hidden>copy</button>
 </div>
+
+<style>
+  /* An install command: a prompt, the command, a copy button; scrolls inside itself. */
+  .cmd {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--plate-edge);
+    max-width: 100%;
+  }
+  .cmd + .cmd {
+    margin-top: var(--u);
+  }
+  .cmd pre {
+    flex: 1;
+    border: 0;
+    padding: var(--u) calc(1.5 * var(--u)) calc(var(--u) - 2px);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .cmd pre::before {
+    content: "$ ";
+    color: var(--text-3);
+  }
+  .cmd .copy {
+    flex: none;
+    align-self: center;
+    padding: var(--u) calc(1.5 * var(--u));
+    background: linear-gradient(var(--plate-edge), var(--plate-edge)) left / 1px 100% no-repeat;
+    height: 100%;
+  }
+</style>

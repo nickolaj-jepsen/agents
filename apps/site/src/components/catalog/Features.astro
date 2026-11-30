@@ -56,3 +56,73 @@ const items = await Promise.all(
     </ul>
   )
 }
+
+<style>
+/* Features, open: the name, then a line per harness, its logo, whether it does it, and how. */
+.feats {
+  margin-top: calc(2 * var(--u));
+  font-size: var(--fs-code);
+  line-height: calc(3 * var(--u));
+}
+.feats > li + li {
+  margin-top: calc(2 * var(--u));
+}
+.flabel {
+  color: var(--text);
+  font-weight: 600;
+  margin-bottom: calc(0.5 * var(--u));
+}
+
+/* The logo in a box as tall as the line and as wide as the wider logo, centred both ways, so every
+   harness's logo, glyph and word sit on one line and the words start at one edge. */
+.fh {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  column-gap: var(--u);
+  color: var(--text-2);
+}
+.fh + .fh {
+  margin-top: calc(0.5 * var(--u));
+}
+.fh .k {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(3 * var(--u));
+}
+.fh :global(.gl) {
+  --gl: 1.1em;
+}
+.fh .st {
+  grid-column: 2;
+}
+.fh .fnote {
+  grid-column: 2;
+}
+.st {
+  color: var(--text);
+  white-space: nowrap;
+}
+.st .g {
+  font-family: var(--mono);
+  font-weight: 700;
+  margin-right: 0.4em;
+}
+.st.yes .g {
+  color: var(--green);
+}
+.st.partial .g {
+  color: var(--yellow);
+}
+.st.no .g {
+  color: var(--red);
+}
+.st.planned .g {
+  color: var(--text-3);
+}
+.fnote :global(code) {
+  font-size: var(--mono-em);
+  color: var(--text);
+}
+</style>

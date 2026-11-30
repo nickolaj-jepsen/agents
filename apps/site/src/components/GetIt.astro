@@ -67,3 +67,28 @@ const several = ways.length > 1;
     )
   }
 </div>
+
+<style>
+  /* The install command, whole, under the lead: a switch when there are several ways, one shown. */
+  .getit {
+    margin-top: calc(3 * var(--u));
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
+  }
+  .getit > * + * {
+    margin-top: calc(1.5 * var(--u));
+  }
+  .getit :global(.cmd pre) {
+    color: var(--text);
+  }
+  .getit.js .getit-way .cmd-label {
+    display: none;
+  }
+  .getit .inst-note {
+    margin-top: var(--u);
+    max-width: var(--measure);
+  }
+  .getit .inst-more > .inst-cmd {
+    margin-top: var(--u);
+  }
+</style>

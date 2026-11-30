@@ -115,3 +115,173 @@ const docs = (await content()).docs;
     import '../../client/catalog.ts';
   </script>
 </Base>
+
+<style>
+/* The page is as wide as every other, masthead included. The sidebar sits in the column, under the
+   masthead's brand, and the content takes the rest; where the margin can hold the whole sidebar
+   (and the gutter beside it) it hangs there instead, and the content is the masthead's width. */
+.kc {
+  --side: 10.5rem;
+  --gap: calc(3 * var(--u));
+  /* What stays at the top of the screen above the sidebar: the masthead, where it stays. */
+  --stuck: var(--mast);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(4 * var(--u));
+}
+@media (min-width: 64rem) {
+  .kc {
+    grid-template-columns: var(--side) minmax(0, 1fr);
+    column-gap: var(--gap);
+  }
+  .cat-side {
+    grid-column: 1;
+    grid-row: 1;
+    /* As tall as its content, not stretched to the row: a sticky box needs room to move. */
+    align-self: start;
+    position: sticky;
+    top: calc(var(--stuck) + 3 * var(--u));
+    max-height: calc(100vh - var(--stuck) - 6 * var(--u));
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-hi) transparent;
+  }
+  .cat-main {
+    grid-column: 2;
+  }
+  .cat-jump {
+    display: none;
+  }
+}
+
+/* 76rem of column, a 3rem gutter and the sidebar on each side. */
+@media (min-width: 106rem) {
+  .kc {
+    margin-left: calc(-1 * (var(--side) + var(--gap)));
+  }
+}
+
+/* On phones the component list follows the page, after a rule. */
+@media (max-width: 63.99rem) {
+  .cat-side {
+    padding-top: calc(3 * var(--u));
+    background: linear-gradient(var(--rule-strong), var(--rule-strong)) top / 100% 1px no-repeat;
+  }
+}
+.cat-top {
+  margin-bottom: calc(3 * var(--u));
+}
+
+/* Below 64rem the sidebar follows the page; this menu at the top stands in for it. */
+.cat-jump {
+  margin-top: calc(2 * var(--u));
+  font-size: var(--fs-ui);
+  line-height: calc(3 * var(--u));
+}
+.cat-jump > summary {
+  display: inline-flex;
+  gap: var(--u);
+  padding: 0 calc(1.5 * var(--u));
+  line-height: calc(4 * var(--u) - 2px);
+  border: 1px solid var(--ui-hi);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+}
+.cat-jump > summary::-webkit-details-marker {
+  display: none;
+}
+.cat-jump > summary::after {
+  content: "▾";
+  color: var(--text-3);
+}
+.cat-jump[open] > summary::after {
+  content: "▴";
+}
+.jump-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: calc(2 * var(--u)) calc(3 * var(--u));
+  padding: var(--u) 0 calc(2 * var(--u));
+  background: linear-gradient(var(--rule), var(--rule)) bottom / 100% 1px no-repeat;
+}
+.jump-cols a {
+  display: block;
+  padding: calc(0.5 * var(--u)) 0;
+  color: var(--text-2);
+}
+.jump-cols a:hover {
+  color: var(--text);
+}
+.jump-cols a[aria-current="page"] {
+  color: var(--white);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  text-decoration-color: var(--accent);
+}
+
+/* ---- sidebar ---------------------------------------------------------------------------- */
+
+.cat-side {
+  font-size: var(--fs-code);
+  line-height: calc(3 * var(--u));
+}
+.cat-list a {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u);
+  padding: calc(0.5 * var(--u)) 0;
+  color: var(--text-2);
+}
+.cat-list a:hover,
+.cat-list a[aria-current] {
+  color: var(--text);
+}
+
+/* The story in view: white, with the accent over the rule that runs beside the list. */
+.stories a[aria-current="location"] {
+  color: var(--white);
+  margin-left: calc(-1.5 * var(--u));
+  padding-left: calc(1.5 * var(--u));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.cat-list a[aria-current="page"] .name {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  text-decoration-color: var(--accent);
+}
+.cat-list .name {
+  flex: 1;
+  min-width: 0;
+}
+.cat-list .comp {
+  font-weight: 600;
+}
+.cat-list > li + li {
+  margin-top: calc(0.5 * var(--u));
+}
+.stories {
+  display: none;
+  padding-left: calc(1.5 * var(--u));
+  margin-left: 2px;
+  background: linear-gradient(var(--rule), var(--rule)) left / 1px 100% no-repeat;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+}
+.cat-list > li.here > .stories {
+  display: block;
+}
+
+/* The last entry under the stories is the props: a section, not a story, so not set as data. */
+.stories .to-props {
+  font-family: var(--serif);
+  font-size: var(--fs-code);
+}
+.cat-side > .side-h:first-child {
+  margin-top: 0;
+}
+</style>
