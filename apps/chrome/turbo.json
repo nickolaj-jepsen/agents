@@ -10,11 +10,24 @@
     "check-types": {
       "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json"]
     },
+    // The scenarios load open, notes and spellfix beside the frame, from their builds.
     "e2e": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "chrome"]
+      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "chrome"],
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@nickolaj-jepsen/open#build",
+        "@nickolaj-jepsen/notes#build",
+        "@nickolaj-jepsen/spellfix#build"
+      ]
     },
     "e2e:update": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "chrome", "--update"]
+      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "chrome", "--update"],
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@nickolaj-jepsen/open#build",
+        "@nickolaj-jepsen/notes#build",
+        "@nickolaj-jepsen/spellfix#build"
+      ]
     }
   }
 }
