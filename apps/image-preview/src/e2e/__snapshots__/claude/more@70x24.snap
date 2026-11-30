@@ -1,0 +1,44 @@
+# image-preview/claude/more 70x24 @0,0 (70x19)
+  /picture#1-日本語.png
+  +1 more
+
+● preview ready: result, the tall one and the animation
+[image] result.png
+
+Open original
+<tmp>
+
+[image] picture-two.png
+
+Open original
+<tmp>
+re-two.png
+
+[image] render.webp
+
+Open original
+<tmp>
+--- styles
+.x2 1x21
+.x2 1x7
+-
+2 .x16 3x6 .x2 3x12 .x5 3x13
+1x18
+-
+1x13
+1x5
+-
+1x23
+-
+1x13
+1x5
+1x10
+-
+1x19
+-
+1x13
+1x5
+--- legend
+1 fg=#999999
+2 fg=#ffffff
+3 fg=p12

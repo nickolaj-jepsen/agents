@@ -1,0 +1,79 @@
+# image-preview/claude/expanded 160x45 @0,0 (160x33)
+
+ ▐▛███▛█   Claude Code <ver>
+▝▜██████▀  <model>
+ ▝▝   ▝▝   <tmp>
+
+
+❯ show the preview
+
+● Read(a-very-long-directory-name/with-several-levels/picture#1-日本語.png)
+[image] picture#1-日本語.png
+
+Open original
+<tmp>
+
+● Read(extra.png)
+[image] extra.png
+
+Open original
+<tmp>
+
+                                                                                                                                     ••••• PM claude-sonnet-5-5
+● preview ready: result, the tall one and the animation
+[image] result.png
+
+Open original
+<tmp>
+
+[image] picture-two.png
+
+Open original
+<tmp>
+
+Show 1 more
+--- styles
+-
+1x2 2x6 .x3 3x11 . 4x5
+1x2 2x5 1x2 .x2 4x7
+1x9 .x2 4x5
+-
+-
+5x2 6x16 7x142
+-
+8 . 3x4
+4x28
+-
+4x13
+4x5 .x73 4 . 4 . 4
+-
+8 . 3x4
+4x17
+-
+4x13
+4x5
+-
+.x133 4x8 . 4x17
+9 .x16 ax6 .x2 ax12 .x5 ax13
+4x18
+-
+4x13
+4x5
+-
+4x23
+-
+4x13
+4x5
+-
+4x11
+--- legend
+1 fg=#d77757
+2 fg=#d77757 bg=#000000
+3 bold
+4 fg=#999999
+5 fg=#999999 bg=#373737
+6 fg=#ffffff bg=#373737
+7 bg=#373737
+8 fg=#4eba65
+9 fg=#ffffff
+a fg=p12

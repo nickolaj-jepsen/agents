@@ -1,4 +1,4 @@
-# image-preview/claude/read 160x45 @0,0 (160x18)
+# image-preview/claude/read 160x45 @0,0 (160x27)
 
  ▐▛███▛█   Claude Code <ver>
 ▝▜██████▀  <model>
@@ -9,14 +9,23 @@
 
   Read 2 files
   [image] picture#1-日本語.png
+
+  Open original
+  <tmp>
   +1 more
 
-● preview ready: result
-
-  another
+● preview ready: result, the tall one and the animation
 [image] result.png
 
+Open original
 <tmp>
+
+[image] picture-two.png
+
+Open original
+<tmp>
+
+Show 1 more
 --- styles
 -
 1x2 2x6 .x3 3x11 . 4x5
@@ -28,14 +37,23 @@
 -
 .x2 4x5 8 4x7
 .x2 4x28
+-
+.x2 4x13
+.x2 4x5 .x73 4 . 4 . 4
 .x2 4x7
 -
-9 .x16 ax6
--
-.x2 ax7
+9 .x16 ax6 .x2 ax12 .x5 ax13
 4x18
 -
+4x13
 4x5
+-
+4x23
+-
+4x13
+4x5
+-
+4x11
 --- legend
 1 fg=#d77757
 2 fg=#d77757 bg=#000000

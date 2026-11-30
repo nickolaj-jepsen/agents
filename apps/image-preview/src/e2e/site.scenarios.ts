@@ -101,7 +101,7 @@ export default site({
   plugin: "image-preview",
   demo: [
     {
-      caption: "A folded Read group keeps Claude’s summary and adds a compact thumbnail.",
+      caption: "A folded Read group keeps Claude’s summary and adds a thumbnail.",
       capture: "kitty",
       project: "growth-report",
       setup,
@@ -126,7 +126,7 @@ export default site({
   stills: {
     read: {
       caption:
-        "The folded thumbnail preserves the image’s aspect ratio and uses at most 24 columns and 6 rows.",
+        "The folded thumbnail preserves the image’s aspect ratio, within the terminal’s width and a third of its height.",
       capture: "kitty",
       project: "growth-report",
       setup,

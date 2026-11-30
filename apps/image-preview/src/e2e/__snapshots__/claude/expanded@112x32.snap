@@ -1,0 +1,69 @@
+# image-preview/claude/expanded 112x32 @0,0 (112x29)
+
+
+❯ show the preview
+
+● Read(a-very-long-directory-name/with-several-levels/picture#1-日本語.png)
+[image] picture#1-日本語.png
+
+Open original
+<tmp>
+
+● Read(extra.png)
+[image] extra.png
+
+Open original
+<tmp>
+
+                                                                                     ••••• PM claude-sonnet-5-5
+● preview ready: result, the tall one and the animation
+[image] result.png
+
+Open original
+<tmp>
+
+[image] picture-two.png
+
+Open original
+<tmp>
+
+Show 1 more
+--- styles
+-
+-
+1x2 2x16 3x94
+-
+4 . 5x4
+6x28
+-
+6x13
+6x5 .x73 6 . 6 . 6
+-
+4 . 5x4
+6x17
+-
+6x13
+6x5
+-
+.x85 6x8 . 6x17
+7 .x16 8x6 .x2 8x12 .x5 8x13
+6x18
+-
+6x13
+6x5
+-
+6x23
+-
+6x13
+6x5
+-
+6x11
+--- legend
+1 fg=#999999 bg=#373737
+2 fg=#ffffff bg=#373737
+3 bg=#373737
+4 fg=#4eba65
+5 bold
+6 fg=#999999
+7 fg=#ffffff
+8 fg=p12
