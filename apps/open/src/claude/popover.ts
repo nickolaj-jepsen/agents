@@ -15,7 +15,7 @@
 import { closeHit } from "@agents/kit-frame/contract.ts";
 import { cellWidth, line, span, type Line } from "@agents/kit-core/lines.ts";
 import type { List } from "@agents/kit-list/contract.ts";
-import { list } from "@agents/kit-list/terminal.ts";
+import { list, listRows as wholeRows, listTopMax } from "@agents/kit-list/terminal.ts";
 import { emptyState } from "@agents/kit-notice/terminal.ts";
 import { sheetRoom } from "@agents/kit-sheet/contract.ts";
 import { popoverLines, popoverSize } from "@agents/kit-sheet/popover.ts";
@@ -43,6 +43,13 @@ const CHROME = 3;
 /** The one control the popover adds: Close, taken as a row's own press is (`closeOf`). */
 export const CLOSE = closeHit("close");
 
+/**
+ * The control a list's own last row becomes when rows are hidden: `↓ 3 more` shows the next
+ * window. The prompt keeps the keyboard and a `Client` hears no wheel, so a click is the only way
+ * down the list; at the last window it starts again at the first.
+ */
+export const PAGE = "page";
+
 /** Whether the room can hold a popover at all; else the pane opens. */
 export const canFloat = (room: FloatRoom | undefined): room is FloatRoom =>
   room !== undefined && popoverSize(room.columns) >= MIN_COLUMNS && room.rows >= MIN_ROWS;
@@ -64,29 +71,48 @@ export const popoverWidth = (room: FloatRoom) => popoverSize(room.columns);
 export const bodyRows = (room: FloatRoom) => Math.max(1, room.rows - CHROME);
 
 /** The rows the menu's own list may fill: the body less the row that closes the popover. */
-export const listRows = (room: FloatRoom) => Math.max(1, bodyRows(room) - 1);
+export const listRoom = (room: FloatRoom) => Math.max(1, bodyRows(room) - 1);
 
-/**
- * What the body says: the menu's rows as the pane's list draws them, in a window when they do not
- * all fit, or the one line a menu with no rows has. The rows carry no key of their own, since the
- * keys are the prompt's while this is open.
- */
-export function bodyOf(m: Menu, width: number, rows: number): Line[] {
-  const room = sheetRoom(width);
-  if (m.error) return emptyState({ text: m.error, width: room });
-  if (m.rows === null) return emptyState({ text: WAITING[m.kind], width: room });
+/** The menu's rows as the pane's list draws them, in a window of `rows` from `top`. */
+function listFor(m: Menu, width: number, rows: number, top: number): List | undefined {
+  if (m.error || m.rows === null) return undefined;
   const items = menuRows(m.rows).map((row) => ({ ...row, key: undefined }));
   const aside = Math.max(0, ...items.map((row) => cellWidth(row.aside ?? "")));
-  // Two lines a row: a popover is short, and a long path wraps rather than losing its end.
-  const drawn: List = {
+  return {
     groups: [{ label: "", active: false, rows: items }],
     rail: false,
     aside,
+    // Two lines a row: a popover is short, and a long path wraps rather than losing its end.
     lines: 2,
     height: rows,
-    top: 0,
+    top,
   };
-  return list(drawn, room);
+}
+
+/**
+ * What the body says: the menu's rows as the pane's list draws them, in a window from `top`, or
+ * the one line a menu with no rows has. The rows carry no key of their own, since the keys are
+ * the prompt's while this is open.
+ */
+export function bodyOf(m: Menu, width: number, rows: number, top = 0): Line[] {
+  const room = sheetRoom(width);
+  const drawn = listFor(m, room, rows, top);
+  if (!drawn) return emptyState({ text: m.error ?? WAITING.folder, width: room });
+  const lines = list(drawn, room);
+  if (wholeRows(drawn, room) <= rows) return lines;
+  // Rows are left over: the list's own last row says how many, and a click on it shows the next.
+  const last = lines.at(-1);
+  return last ? [...lines.slice(0, -1), { ...last, hit: PAGE }] : lines;
+}
+
+/** The rows `top` after a click on that row: the next window, or the first again at the last. */
+export function nextTop(m: Menu, room: FloatRoom, top: number): number {
+  const width = popoverWidth(room);
+  const rows = listRoom(room);
+  const drawn = listFor(m, sheetRoom(width), rows, top);
+  if (!drawn) return 0;
+  const max = listTopMax(drawn, sheetRoom(width));
+  return top >= max ? 0 : Math.min(max, top + rows);
 }
 
 /** The row that closes the popover, and the only one that is not the menu's. */
@@ -96,10 +122,10 @@ const closeRow = (): Line => line([span("Close", { role: "dim" })], CLOSE);
  * The popover as lines for the room it is given, or nothing when the room cannot hold one: the
  * sheet's top edge with the menu's name, the rows, then Close.
  */
-export function popoverSheet(m: Menu, room: FloatRoom): Line[] | undefined {
+export function popoverSheet(m: Menu, room: FloatRoom, top = 0): Line[] | undefined {
   if (!canFloat(room)) return undefined;
   const width = popoverWidth(room);
-  const body = bodyOf(m, width, listRows(room));
+  const body = bodyOf(m, width, listRoom(room), top);
   return popoverLines({
     title: m.title,
     width,

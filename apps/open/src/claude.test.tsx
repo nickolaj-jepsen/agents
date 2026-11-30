@@ -6,7 +6,15 @@ import { spansWidth, type Line } from "@agents/kit-core/lines.ts";
 import { expectNative } from "@agents/kit-core/paint/checks.tsx";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { DETACH } from "@agents/launch/apps.ts";
-import { asksForFloat, bodyRows, CLOSE, popoverSheet, popoverWidth } from "./claude/popover.ts";
+import {
+  asksForFloat,
+  bodyRows,
+  CLOSE,
+  nextTop,
+  PAGE,
+  popoverSheet,
+  popoverWidth,
+} from "./claude/popover.ts";
 import { SETTLE_MS } from "./lib/gather.ts";
 import type { Menu } from "./lib/menus.ts";
 
@@ -784,6 +792,32 @@ test("the popover is the folder menu as a dense sheet: the room's width, a row p
   // A row that cannot run is drawn and is no target.
   expect(lines.some((line) => line.spans.some((s) => s.text.includes("not installed")))).toBe(true);
   expect(hits).not.toContain("zed");
+});
+
+test("the row that says how many are hidden shows the next window of rows", () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({
+    id: `app${i}`,
+    label: `App ${i}`,
+    action: { kind: "launch" as const, argv: ["app"] },
+  }));
+  const room = { columns: 40, rows: 8 };
+  const menu: Menu = { ...FOLDER, rows };
+  const first = popoverSheet(menu, room, 0) as Line[];
+  // The list's own last row is the only way down: the sheet repeats its hit on the spans it
+  // paints, which is what a click reads.
+  const said = (lines: Line[]) => lines.flatMap((l) => l.spans.map((s) => s.text)).join("");
+  expect(said(first)).not.toContain("App 9");
+  expect(first.some((line) => line.spans.some((s) => s.hit === PAGE))).toBe(true);
+  // Its click moves the window, and the rows it reaches are the ones the room cut.
+  const top = nextTop(menu, room, 0);
+  expect(top).toBeGreaterThan(0);
+  const next = popoverSheet(menu, room, top) as Line[];
+  expect(said(next)).not.toEqual(said(first));
+  // The last window starts again at the first: nothing is left unreachable.
+  expect(nextTop(menu, room, top + top + 1)).toBe(0);
+  // A menu that fits has no such row: nothing to page through.
+  const short = popoverSheet(FOLDER, room) as Line[];
+  expect(short.some((line) => line.spans.some((s) => s.hit === PAGE))).toBe(false);
 });
 
 test("a menu longer than the room is a window, and its rows keep the pane's order", () => {

@@ -3,7 +3,7 @@ import type { EngineInterface, ProcessRunResult, Register, RenderSurface } from 
 
 import { guiMenu } from "./claude/gui.tsx";
 import { type BesideEvent, resolveBeside } from "./claude/beside.ts";
-import { asksForFloat, type FloatRoom, popoverSheet } from "./claude/popover.ts";
+import { asksForFloat, type FloatRoom, nextTop, PAGE, popoverSheet } from "./claude/popover.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
@@ -74,6 +74,8 @@ let floatRoom: FloatRoom | undefined;
 let floating: { kind: MenuKind; drawn: number } | undefined;
 /** The wait on a float's first frame, while it is still owed. */
 let floatTimer: { cancel(): void } | undefined;
+/** The line of the list the popover shows first: a click on its last row moves it. */
+let floatTop = 0;
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
@@ -176,6 +178,7 @@ async function reset($: EngineInterface) {
   floatTimer?.cancel();
   floatTimer = undefined;
   floating = undefined;
+  floatTop = 0;
   await update($, menu, () => null);
   await update($, showAll, () => false);
   await update($, focus, () => null);
@@ -250,6 +253,7 @@ async function show($: EngineInterface, kind: MenuKind, { isFloat = false } = {}
   await update($, held, () => !isFloat);
   if (isFloat) {
     floating = { kind, drawn: 0 };
+    floatTop = 0;
     // The cell is the engine's to draw, on the next frame: ask for one, and watch that it comes.
     await $.ui.invalidate("ui.render");
     watchFloat($, kind);
@@ -311,7 +315,7 @@ async function onCell(
   floatRoom = { columns: cell.props.floatColumns, rows: cell.props.floatRows };
   if (!floating) return next(e);
   const m = await read($, menu);
-  const lines = m ? popoverSheet(m, floatRoom) : undefined;
+  const lines = m ? popoverSheet(m, floatRoom, floatTop) : undefined;
   if (!lines || !floating) return next(e);
   floating.drawn++;
   floatTimer?.cancel();
@@ -375,6 +379,14 @@ export const register: Register = (on) => {
     if (hit === undefined || !floating) return next(e);
     if (closeOf(hit) === "close") {
       await dismissFloat($);
+      return next(e);
+    }
+    // The popover's list cannot be moved by keys or the wheel — the prompt keeps the first and a
+    // `Client` hears neither — so a click on the row that says rows are hidden shows the next.
+    if (hit === PAGE) {
+      const m = await read($, menu);
+      if (m && floatRoom) floatTop = nextTop(m, floatRoom, floatTop);
+      await $.ui.invalidate("ui.render");
       return next(e);
     }
     const row = (await read($, menu))?.rows?.find((r) => hitOf(r) === hit);
