@@ -13,11 +13,18 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { invokeAction, type Action as CheckoutAction } from "@agents/actions/invoke.ts";
+import {
+  invokeAction,
+  type Action as CheckoutAction,
+  type ClickAnchor,
+} from "@agents/actions/invoke.ts";
 import type { FooterState } from "./state.ts";
 
-/** What a control on the row does when it is clicked. */
-export type FooterAction = (ctx: ExtensionContext) => void | Promise<void>;
+/**
+ * What a control on the row does when it is clicked: where the click landed, when there was one, so
+ * the menu it opens can stand under the control rather than in the middle of the screen.
+ */
+export type FooterAction = (ctx: ExtensionContext, clicked?: ClickAnchor) => void | Promise<void>;
 
 /** pi's app keybinding handlers, as the prompt editor carries them. */
 type Keyed = { actionHandlers?: Map<AppKeybinding, () => void> };
@@ -44,21 +51,27 @@ const appAction =
   };
 
 /**
- * Invokes the checkout action another plugin owns, through pi's own command path. Ignored while
- * another overlay has the keyboard: the dispatched command would stack a second one on it.
+ * Invokes the checkout action another plugin owns, through pi's own command path.
+ *
+ * `under` is for a control whose owner draws its menu under the click: it is told where the click
+ * landed, and a click reaches it even while its own menu holds the keyboard, which is how a second
+ * click on the control closes that menu. The branch keeps to the keyboard's rule — its menu has no
+ * dropdown — so a click on it stands out of a picker or a dialog, since the dispatched command
+ * would stack a second overlay on one.
  */
 const checkout =
-  (pi: ExtensionAPI, state: FooterState, action: CheckoutAction): FooterAction =>
-  (ctx) => {
+  (pi: ExtensionAPI, state: FooterState, action: CheckoutAction, under = false): FooterAction =>
+  (ctx, clicked) => {
+    const at = under ? clicked : undefined;
     const focus = state.tui?.getFocusedComponent?.();
-    if (focus && !promptEditor(state)) return;
-    if (!invokeAction(pi, action))
+    if (focus && !promptEditor(state) && !at) return;
+    if (!invokeAction(pi, action, at ? { click: at } : undefined))
       ctx.ui.notify(`footer: no /${action} plugin is installed`, "warning");
   };
 
 export const createActions = (pi: ExtensionAPI, state: FooterState) => ({
   /** Where the session is: the folder in an editor, a terminal or the file manager, and its path. */
-  folder: checkout(pi, state, "open"),
+  folder: checkout(pi, state, "open", true),
   /** The branch, its repository and its pull request: the git menu. */
   git: checkout(pi, state, "git"),
   // pi's own picker. A click while it or any other dialog holds focus closes that instead of

@@ -1,0 +1,26 @@
+# footer/pi/invoked-open-hover 160x45 @128,32 (24x9)
+╭─ Open folder ────────╮
+│▸ VS Code             │
+│  Zed                 │
+│  Sublime Merge       │
+│  Files               │
+│  Terminal            │
+│  Notes               │
+│  Copy path           │
+╰─────── ↑↓ enter esc ─╯
+--- styles
+1x2 2x13 1x9
+1 3x2 2x7 .x13 1
+1 3x2 4x3 .x17 1
+1 3x2 4x13 .x7 1
+1 3x2 4x5 .x15 1
+1 3x2 4x8 .x12 1
+1 3x2 4x5 .x15 1
+1 3x2 2x9 .x11 1
+1x8 5x14 1x2
+--- legend
+1 fg=#768186
+2 fg=#a798d7 bold
+3 fg=#a798d7
+4 fg=#dee0e1
+5 fg=#7e888e

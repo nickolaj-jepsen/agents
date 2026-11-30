@@ -3,9 +3,9 @@
  * configuration (`FIXTURE_GIT_ENV` in the driver), so no scenario touches a real repository, hook
  * or notes store.
  */
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { RUN_DIR } from "@agents/drive/lib/setup.ts";
+import { configHome, RUN_DIR } from "@agents/drive/lib/setup.ts";
 import type { SetupContext } from "@agents/drive/lib/session.ts";
 
 /** A branch whose name says what the session is doing, in a repository that is not pushed. */
@@ -152,6 +152,38 @@ export const CONFIG_ENV = { PI_FOOTER_CONFIG: `${RUN_DIR}/footer.json` };
 
 /** The same file named by the variable the row was configured with while it was chrome's footer. */
 export const LEGACY_CONFIG_ENV = { PI_CHROME_CONFIG: `${RUN_DIR}/footer.json` };
+
+/**
+ * An `open.json` with more apps than the popover holds, long labels and wide characters, and every
+ * other one missing from the machine: the rows the window hides, and the rows that say why they
+ * cannot run. It is written where a run's `XDG_CONFIG_HOME` points, never in the person's own.
+ */
+export const crowd = (ctx: SetupContext) => {
+  const labels = [
+    "Neovim in the terminal with the project's long-named profile and plugins",
+    "日本語のエディタ（プロジェクトを開く）",
+    "Review the checkout in the browser-based editor on the company's intranet",
+    "Helix",
+    "Emacs, started as a daemon with a very long server name",
+    "Kakoune",
+    "ターミナルで開く長い名前のアプリケーション",
+    "Micro",
+  ];
+  const dir = join(configHome(ctx.runDir), "agents");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "open.json"),
+    JSON.stringify({
+      apps: labels.map((label, i) => ({
+        id: `custom-${i + 1}`,
+        label,
+        // Every other one has no program on the machine, so its row keeps its place and says so.
+        command: i % 2 === 0 ? "code" : "missing-stub",
+        dir: ["{dir}"],
+      })),
+    }),
+  );
+};
 
 /**
  * A rebase stopped on a conflict: git leaves `rebase-merge/` with its step, and HEAD detached

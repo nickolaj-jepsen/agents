@@ -17,6 +17,7 @@ import {
   checkout,
   cherryPicking,
   CONFIG_ENV,
+  crowd,
   detached,
   dirty,
   GIT_ENV,
@@ -75,6 +76,12 @@ const stockEditorAndRow: Region = (grid) => {
 
 /** A sheet or a panel a press opened: it is the surface then, and the prompt when none is up. */
 const surface = region.any(region.standing, region.sidebar, promptAndRow);
+
+/**
+ * The popover a click on the checkout opens: a closed box standing above the prompt's rule, so a
+ * snapshot keeps its two edges and nothing else of the screen.
+ */
+const popover = region.box(/Open folder|Git/);
 
 /** pi's model picker, which is full width and has no frame of its own: its rows and its detail. */
 const picker: Region = (grid) => {
@@ -155,20 +162,25 @@ const contextMask = [
 ];
 
 /**
- * Throws unless the pointer lights `what` while it rests on it. The row lets a hover lapse, since
- * pi sends nothing when the pointer rests or leaves, so a photographed screen shows the state after
- * it; the light itself is read from the cells under the pointer.
+ * Throws unless the pointer lights `what` while it rests on it. The footer row lets a hover lapse,
+ * since pi sends nothing when the pointer rests or leaves, so a photographed screen shows the state
+ * after it; the light itself is read from the cell under the pointer, which a row brightens by
+ * colour in the row and by weight in a list.
  */
 const litByHover = (what: Pattern, text: string): Step => ({
   run: async (s: Session) => {
     const at = findText(await s.term.grid(), what)[0];
     if (!at) throw new Error(`${text} is not on screen to point at`);
-    const before = (await s.term.grid())[at.y]?.[at.x]?.fg;
+    const look = async () => {
+      const cell = (await s.term.grid())[at.y]?.[at.x];
+      return `${String(cell?.fg)}${cell?.bold ? " bold" : ""}`;
+    };
+    const before = await look();
     await s.term.move(at.x, at.y);
     await sleep(150);
-    const after = (await s.term.grid())[at.y]?.[at.x]?.fg;
+    const after = await look();
     if (after === before)
-      throw new Error(`the pointer on ${text} changed nothing; it is still ${String(before)}`);
+      throw new Error(`the pointer on ${text} changed nothing; it is still ${before}`);
   },
 });
 
@@ -417,11 +429,12 @@ export default scenarios({
     },
     "invoked-open": {
       about:
-        "a click on the checkout invokes /open: open's own sheet over the draft, and one plugin owning each action",
+        "a click on the checkout invokes /open as a popover standing under the click, over the draft, and one plugin owning each action",
       setup: withRemote,
       start: companions,
-      region: surface,
-      // A sheet closes when the session is resized under it: drawn at its own size, no resize.
+      region: popover,
+      // A popover follows a resize, but the click that anchored it was made at one size: the size
+      // the steps run at is the size the picture is taken at.
       sizes: [[160, 45]],
       steps: [
         ...name,
@@ -432,9 +445,18 @@ export default scenarios({
         logged("invoked.log", () => "open=1 git=1 notes=1"),
       ],
     },
-    "invoked-open-closed": {
+    "invoked-open-narrow": {
       about:
-        "Escape closes the invoked sheet and the draft it opened over is whole, ready for more",
+        "the popover at 70 columns: it stands under the click and is kept inside the screen's right edge",
+      setup: withRemote,
+      start: companions,
+      size: [70, 24],
+      region: popover,
+      sizes: [[70, 24]],
+      steps: [...name, { type: DRAFT }, { click: "cwd" }, { wait: "Open folder" }, { sleep: 700 }],
+    },
+    "invoked-open-closed": {
+      about: "Escape closes the popover and the draft it opened over is whole, ready for more",
       from: "invoked-open",
       region: promptAndRow,
       sizes: [[160, 45]],
@@ -444,6 +466,76 @@ export default scenarios({
         { wait: "Open folder", gone: true },
         { type: " for the release" },
         { wait: `${DRAFT} for the release` },
+      ],
+    },
+    "invoked-open-toggle": {
+      about:
+        "the checkout clicked again while its popover is open closes it, as its Escape does, and the draft is where it was",
+      from: "invoked-open",
+      region: promptAndRow,
+      sizes: [[160, 45]],
+      steps: [
+        { click: "cwd" },
+        { wait: "Open folder", gone: true },
+        { type: " for the release" },
+        { wait: `${DRAFT} for the release` },
+      ],
+    },
+    "invoked-open-copy": {
+      about:
+        "a press on the popover's Copy path row copies the path, closes it, and the draft under it is untouched",
+      from: "invoked-open",
+      region: region.full,
+      sizes: [[160, 45]],
+      steps: [
+        { click: "Copy path" },
+        { wait: "Copied the path" },
+        { wait: "Open folder", gone: true },
+        { sleep: 300 },
+      ],
+    },
+    "invoked-open-hover": {
+      about:
+        "the pointer on a row lights its label and leaves the keyboard where it was: the pointer's row is not the row Enter would press",
+      from: "invoked-open",
+      region: popover,
+      sizes: [[160, 45]],
+      steps: [litByHover(/Copy path/, "Copy path"), { sleep: 200 }],
+    },
+    "invoked-crowd": {
+      about:
+        "a folder menu with more apps than the popover holds, long labels and wide characters, every other one missing: the rows keep one label and one note column, and a row that cannot run says why",
+      setup: (ctx) => {
+        withRemote(ctx);
+        crowd(ctx);
+      },
+      start: companions,
+      region: popover,
+      extreme: true,
+      steps: [...name, { type: DRAFT }, { click: "cwd" }, { wait: "Copy path" }, { sleep: 700 }],
+    },
+    "invoked-crowd-scrolled": {
+      about:
+        "the same menu in a short terminal: the window follows the arrow keys, keeping the row they are on in sight",
+      setup: (ctx) => {
+        withRemote(ctx);
+        crowd(ctx);
+      },
+      start: companions,
+      size: [70, 20],
+      region: popover,
+      sizes: [[70, 20]],
+      steps: [
+        ...name,
+        { type: DRAFT },
+        { click: "cwd" },
+        { wait: "Neovim in the terminal" },
+        { sleep: 700 },
+        // Past the rows the window holds: it moves on and keeps the pointer's row in sight, which
+        // is how a row the window did not show — the last one here — comes into it.
+        { press: Array<string>(15).fill("Down") },
+        { wait: "Copy path" },
+        { sleep: 300 },
       ],
     },
     "invoked-git": {
@@ -463,7 +555,7 @@ export default scenarios({
     },
     "invoked-empty": {
       about:
-        "the checkout and the branch pressed with nothing in the prompt: each opens the sheet its owner draws, and closing one leaves the row",
+        "the checkout pressed with nothing in the prompt opens its popover, and the branch the git sheet: closing one leaves the row",
       setup: withRemote,
       start: companions,
       region: surface,
@@ -496,7 +588,7 @@ export default scenarios({
     },
     "notes-row": {
       about:
-        "a click on the checkout opens open's folder menu, whose Notes row runs /notes: the notes plugin's own sidebar over the draft",
+        "a click on the checkout opens the folder menu as a popover, whose Notes row runs /notes: the notes plugin's own sidebar over the draft",
       setup: withRemote,
       start: { ...companions, plugins: ["chrome", "footer", "open", "notes"] },
       region: surface,

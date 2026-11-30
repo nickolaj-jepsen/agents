@@ -1,0 +1,43 @@
+# footer/pi/invoked-crowd 160x45 @113,24 (46x17)
+╭─ Open folder ──────────────────────────────╮
+│▸ Neovim in the terminal wi…                │
+│  日本語のエディタ（プロジ…   not installed │
+│  Review the checkout in th…                │
+│  Helix                       not installed │
+│  Emacs, started as a daemo…                │
+│  Kakoune                     not installed │
+│  ターミナルで開く長い名前…                 │
+│  Micro                       not installed │
+│  VS Code                                   │
+│  Zed                                       │
+│  Sublime Merge                             │
+│  Files                                     │
+│  Terminal                                  │
+│  Notes                                     │
+│  Copy path                                 │
+╰───────────────────────────── ↑↓ enter esc ─╯
+--- styles
+1x2 2x13 1x31
+1 3x2 2x26 .x16 1
+1 3x2 4x25 .x3 5x13 . 1
+1 3x2 6x26 .x16 1
+1 3x2 4x5 .x23 5x13 . 1
+1 3x2 6x26 .x16 1
+1 3x2 4x7 .x21 5x13 . 1
+1 3x2 6x25 .x17 1
+1 3x2 4x5 .x23 5x13 . 1
+1 3x2 6x7 .x35 1
+1 3x2 6x3 .x39 1
+1 3x2 6x13 .x29 1
+1 3x2 6x5 .x37 1
+1 3x2 6x8 .x34 1
+1 3x2 6x5 .x37 1
+1 3x2 6x9 .x33 1
+1x30 4x14 1x2
+--- legend
+1 fg=#768186
+2 fg=#a798d7 bold
+3 fg=#a798d7
+4 fg=#7e888e
+5 fg=#cd9a22
+6 fg=#dee0e1

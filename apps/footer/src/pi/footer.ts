@@ -234,8 +234,13 @@ export const createFooter = (
       });
       git.schedule(0);
       git.startPolling();
+      // The row's own width on the last frame: the width a click on it is measured against.
+      let columns = 0;
       return {
-        render: (width: number) => [renderLine(width, theme, footerData)],
+        render: (width: number) => {
+          columns = width;
+          return [renderLine(width, theme, footerData)];
+        },
         invalidate: () => {},
         handleMouse: (event: TuiMouseEvent) => {
           if (event.type === "move") {
@@ -251,8 +256,11 @@ export const createFooter = (
           const region = plain ? regionAt(regions, event.x) : undefined;
           const action = region ? controls[region.action] : undefined;
           if (!action) return undefined;
+          // Where the click landed on the row, in the terminal's own columns: a part that opens a
+          // menu stands it under the click, and keeps it inside the screen.
+          const clicked = { column: event.x, columns: columns || event.width };
           void Promise.resolve()
-            .then(() => action(ctx))
+            .then(() => action(ctx, clicked))
             .catch((error: unknown) => ctx.ui.notify(`chrome: ${String(error)}`, "error"));
           return { handled: true };
         },

@@ -1,11 +1,18 @@
 /**
  * The pi half of open: /open and /git. What a menu holds and what a press does are the shared
  * gathering's (`./lib/gather.ts`), the one Claude Code's mod runs; this gives it node, and draws
- * the menu in a sheet standing on the prompt. Outside pi's terminal UI the menu is a notice in
- * words.
+ * the menu. A command the person types draws it in a sheet standing on the prompt; a control that
+ * was clicked — the footer row's checkout — draws it as a dropdown under that control instead, in
+ * the same rows and with the same presses. Outside pi's terminal UI the menu is a notice in words.
  */
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { ACTIONS, invokeAction, type Action } from "@agents/actions/invoke.ts";
+import {
+  ACTIONS,
+  invokeAction,
+  takeClickAnchor,
+  type Action,
+  type ClickAnchor,
+} from "@agents/actions/invoke.ts";
 import type { TUI } from "@earendil-works/pi-tui";
 import {
   buildMenu,
@@ -18,8 +25,9 @@ import {
   TITLES,
   type Host,
 } from "./lib/gather.ts";
-import { withNotesRow, type MenuKind } from "./lib/menus.ts";
+import { withNotesRow, type MenuKind, type Menu, type Row } from "./lib/menus.ts";
 import { nodeHost, nodePressHost } from "./pi/host.ts";
+import { dropdownOptions, dropdownSize, MenuDropdown } from "./pi/dropdown.ts";
 import {
   MenuSheet,
   PromptMark,
@@ -29,12 +37,23 @@ import {
   type Said,
 } from "./pi/sheet.ts";
 
-/** The widget's key: the empty mark above the prompt that the sheet stands on, while one is open. */
+/** The widget's key: the empty mark above the prompt that the menu stands on, while one is open. */
 const WIDGET = "open";
 
+/**
+ * How long after the menu opened a second click on the control that opened it counts as one meant
+ * to close it. A double click lands within this, and its second click is not a dismissal.
+ */
+const REOPEN_GUARD_MS = 400;
+
+/** What both drawings of the menu are: the rows come when they are found, and one line may be said. */
+type Drawing = { show(menu: Menu): void; say(said: Said): void };
+
 export default function open(pi: ExtensionAPI) {
-  /** Closes the menu that is open. */
+  /** Closes the menu that is open, if any. */
   let closeOpen: (() => void) | undefined;
+  /** When it opened, so the second click of a double click is not taken for a dismissal. */
+  let openedAt = 0;
 
   /** The menu as words, where pi draws no terminal UI. */
   async function tell(ctx: ExtensionCommandContext, kind: MenuKind) {
@@ -55,20 +74,33 @@ export default function open(pi: ExtensionAPI) {
     return false;
   }
 
-  async function showMenu(ctx: ExtensionCommandContext, kind: MenuKind) {
+  /**
+   * Opens the menu: in a sheet standing on the prompt, or — when a control was clicked — as a
+   * dropdown under that control. Both carry the same rows and the same presses; only the drawing
+   * and where it stands differ.
+   */
+  async function showMenu(ctx: ExtensionCommandContext, kind: MenuKind, clicked?: ClickAnchor) {
     if (ctx.mode !== "tui") return tell(ctx, kind);
-    // One at a time: the open sheet has the keyboard, so another can only come from elsewhere.
+    // One at a time: the open menu has the keyboard, so another can only come from elsewhere.
     if (closeOpen) return;
-    // The mark above the prompt: the sheet finds the rule it stands on by it. Mounted only while
-    // the menu is open, and drawing no row, so a session without one is unchanged.
+    // The mark above the prompt: the menu finds the rule it stands on by it. Mounted only while the
+    // menu is open, and drawing no row, so a session without one is unchanged.
     let mark: PromptMark | undefined;
     ctx.ui.setWidget(WIDGET, () => {
       mark = new PromptMark();
       return mark;
     });
     let surface: TUI | undefined;
-    // A row that names another plugin's command: taken here, run once the sheet is out of the way.
+    // A row that names another plugin's command: taken here, run once the menu is out of the way.
     let pending: Action | undefined;
+    // The menu as it is: no rows until they are found, which is what the dropdown's width follows.
+    let current: Menu = { kind, title: TITLES[kind], rows: null };
+    // What open.json got wrong is said in the menu: pi's notices go to the transcript, behind it.
+    let drawing: Drawing | undefined;
+    const report: Host["report"] = (problems) => {
+      const text = problemsText(problems);
+      if (text) drawing?.say({ text, tone: "warning" });
+    };
     // The prompt and what is under it are measured once for a render, which asks several times.
     let measured: number | undefined;
     const below = () => {
@@ -80,59 +112,63 @@ export default function open(pi: ExtensionAPI) {
       }
       return measured;
     };
+    const pressed = async (row: Row): Promise<Pressed> => {
+      const said: Said[] = [];
+      const host = nodePressHost(
+        pi,
+        report,
+        (text, tone) => said.push({ text, tone }),
+        (command) => {
+          // Only a command a plugin registered can run. An absent owner is answered here, before
+          // the menu closes, so `pressRow` keeps it open and the person reads which part of the menu
+          // has nothing behind it — the same answer `invokeAction` gives after the fact, but while
+          // there is still a menu to say it in.
+          const named = ACTIONS.includes(command as Action) ? (command as Action) : undefined;
+          const owned =
+            named !== undefined &&
+            pi.getCommands().some((c) => c.name === named && c.source === "extension");
+          pending = owned ? named : undefined;
+          return owned;
+        },
+      );
+      return { outcome: await pressRow(host, row), said };
+    };
     const title = TITLES[kind];
     try {
       const said = await ctx.ui.custom<Said[] | undefined>(
         (tui, theme, _keybindings, done) => {
           surface = tui;
           closeOpen = () => done(undefined);
-          // What open.json got wrong is said in the sheet: pi's notices go to the transcript, under it.
-          const report: Host["report"] = (problems) =>
-            sheet.say({ text: problemsText(problems) ?? "", tone: "warning" });
-          const sheet: MenuSheet = new MenuSheet(
-            tui,
-            theme,
-            { kind, title, rows: null },
-            {
-              below,
-              done,
-              async press(row): Promise<Pressed> {
-                const said: Said[] = [];
-                const host = nodePressHost(
-                  pi,
-                  report,
-                  (text, tone) => said.push({ text, tone }),
-                  (command) => {
-                    // Only a command a plugin registered can run. An absent owner is answered
-                    // here, before the sheet closes, so `pressRow` keeps it open and the person
-                    // reads which part of the menu has nothing behind it — the same answer
-                    // `invokeAction` gives after the fact, but while there is still a menu to say
-                    // it in.
-                    const named = ACTIONS.includes(command as Action)
-                      ? (command as Action)
-                      : undefined;
-                    const owned =
-                      named !== undefined &&
-                      pi.getCommands().some((c) => c.name === named && c.source === "extension");
-                    pending = owned ? named : undefined;
-                    return owned;
-                  },
-                );
-                return { outcome: await pressRow(host, row), said };
-              },
+          openedAt = Date.now();
+          const drawn = clicked
+            ? new MenuDropdown(tui, theme, current, { below, done, press: pressed })
+            : new MenuSheet(tui, theme, current, { below, done, press: pressed });
+          drawing = drawn;
+          void buildMenu(nodeHost(report), kind, ctx.cwd).then(
+            (menu) => {
+              current = kind === "folder" ? withNotesRow(menu) : menu;
+              drawn.show(current);
+            },
+            (error) => {
+              current = { kind, title, rows: [], error: String(error) };
+              drawn.show(current);
             },
           );
-          void buildMenu(nodeHost(report), kind, ctx.cwd).then(
-            (menu) => sheet.show(kind === "folder" ? withNotesRow(menu) : menu),
-            (error) => sheet.show({ kind, title, rows: [], error: String(error) }),
-          );
-          return sheet;
+          return drawn;
         },
-        { overlay: true, overlayOptions: () => sheetOptions(surface!, below) },
+        clicked
+          ? {
+              overlay: true,
+              // The dropdown hangs under the click and above the prompt's rule, its width following
+              // the rows as they arrive and the screen as it is resized.
+              overlayOptions: () =>
+                dropdownOptions(surface!, clicked, () => dropdownSize(current, clicked), below),
+            }
+          : { overlay: true, overlayOptions: () => sheetOptions(surface!, below) },
       );
       // What a press that closed the menu said, now that the transcript is in sight.
       for (const { text, tone } of said ?? []) ctx.ui.notify(text, tone);
-      // The command a row names runs now: the sheet is closed, so its own experience has the screen.
+      // The command a row names runs now: the menu is closed, so its own experience has the screen.
       if (pending) runAction(ctx, pending);
     } finally {
       closeOpen = undefined;
@@ -144,11 +180,20 @@ export default function open(pi: ExtensionAPI) {
     pi.registerCommand(name, {
       description,
       handler: async (args, ctx) => {
+        // Where a control that was clicked was, when one asked for this menu: it stands under the
+        // click. A typed command carries none, and keeps the sheet in the middle of the screen.
+        const clicked = takeClickAnchor(name);
         if (name === "open" && planRequested(args)) {
           runAction(ctx, "notes");
           return;
         }
-        await showMenu(ctx, kind);
+        if (clicked && closeOpen) {
+          // The control clicked again while the menu it opened is up closes it, as its Escape does.
+          // A double click's second press lands while the menu is still opening, and is not one.
+          if (Date.now() - openedAt > REOPEN_GUARD_MS) closeOpen();
+          return;
+        }
+        await showMenu(ctx, kind, clicked);
       },
       // The one argument: `/open plan` is the checkout's notes, as it was before open owned /open.
       ...(name === "open" ? { getArgumentCompletions: openArgumentCompletions } : {}),
