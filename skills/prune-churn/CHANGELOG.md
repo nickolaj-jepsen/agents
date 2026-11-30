@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
 - **Breaking:** in `branch`, `repo` and path scopes it now commits its edits once the checks pass, tests apart from docs, never pushing. Say `no commit` to keep them in the working tree, or `amend` to fold them into the unpushed commits that introduced the lines.
 - Anything in the arguments beyond a scope is your instruction for the run (`only the docs`) and overrides the defaults.
 - The co-change ranking no longer hides files that share a flat `tests/` or `docs/` folder, no longer ranks the source file that drove a change or files since deleted, and names the directories each file followed.
