@@ -203,4 +203,21 @@ describe("the footer's line", () => {
     expect(widthOf({ spans: line.spans })).toBeLessThanOrEqual(20);
     expect(widthOf({ spans: line.spans })).toBeGreaterThanOrEqual(cellWidth("日本語のモデル…"));
   });
+
+  it("draws a row a host has no model for yet: the checkout and its branch, and no word for the model", () => {
+    const { model: _unknown, ...rest } = input();
+    const line = layoutFooter(160, rest, undefined, 0);
+    const text = textOf({ spans: line.spans });
+    // Nothing stands in for the model: no placeholder, and no gap where it would have been. The
+    // provider word is followed by the effort chip with the one two-cell gap the row puts between
+    // its words, as if the model had never been there.
+    expect(text.trimStart().startsWith("fixture  ⚡ medium")).toBe(true);
+    expect(text).toContain("cwd");
+    expect(text).toContain("feature/frame-extract");
+    expect(text).not.toMatch(/no model/);
+    // The model's own word, which this row was never given, is nowhere in it.
+    expect(text).not.toContain("Replay (fixture)");
+    // At 70 columns too, where the model is the part the ladder squeezes first.
+    expect(widthOf({ spans: layoutFooter(70, rest, undefined, 0).spans })).toBeLessThanOrEqual(70);
+  });
 });

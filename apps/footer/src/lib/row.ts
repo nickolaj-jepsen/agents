@@ -6,11 +6,11 @@
  *
  * | pi | here | from |
  * | --- | --- | --- |
- * | provider | absent | Claude gives a mod no provider name |
- * | model (bold, dim) | the same | `$.session.model()`, and `turn.step`'s `e.model` |
+ * | provider | the machine's profile badge, when one is configured | `$CLAUDE_FOOTER_CONFIG` |
+ * | model (bold, dim) | the same, and nothing when the host has not said yet | `$.session.model()`, and `turn.step`'s `e.model` |
  * | effort chip (`⚡ medium`) | the same | `turn.step`'s `e.effort`; no other API reports it |
  * | extension statuses | absent | a mod cannot read another's status line |
- * | cache alarm | absent | no cache reading is exposed |
+ * | cache alarm | the plan's rate-limit windows, when a machine configures a threshold | `$.session.usage().rateLimits`, `session.measure`'s |
  * | context (`42% / 200k`) | the same | `$.session.usage().context` |
  * | cost | the same, once something is spent | `$.session.usage().cost`, an estimate |
  * | speed | absent | no reading is exposed |
@@ -19,8 +19,13 @@
  * | pull-request glyph | absent | no PR reading is exposed to a mod |
  *
  * Nothing is filled in for a gap: a reading the host did not report is left out, never drawn as a
- * zero. The words, the colours and the order in which a narrow row gives them away are the shared
- * ones (`@agents/status`), so a Claude row and pi's footer say the same thing at the same width.
+ * zero, and a model the host has not named yet is left out too rather than drawn as `no model` — the
+ * first frame of a session arrives before the host has answered. Fast mode is a figure the mods API
+ * does not report at all, so the row never says it, whatever a configuration asks for; the owner
+ * chose that over a second row built to carry it (see `./plan.ts` for the rest of the machine's
+ * words, which are the plan's windows and the profile badge). The words, the colours and the order
+ * in which a narrow row gives them away are the shared ones (`@agents/status`), so a Claude row and
+ * pi's footer say the same thing at the same width.
  *
  * The controls are pi's too, each on the part pi puts it on, and each one the canonical command
  * rather than a copy of a menu: the model on the model picker, the effort on the effort picker, the
@@ -35,6 +40,12 @@ import {
 import { folderName, formatCost, sanitizeLabel, splitPath } from "@agents/status/format.ts";
 import { branchPart, parseStatus } from "@agents/status/git.ts";
 import { modelAlias } from "@agents/status/model-names.ts";
+import {
+  NEUTRAL_PLAN,
+  planParts,
+  type PlanConfig,
+  type PlanReadings,
+} from "@agents/status/plan.ts";
 import { contextPart, effortPart } from "@agents/status/readings.ts";
 
 /**
@@ -62,19 +73,27 @@ export type HostSnapshot = {
   context?: { percent?: number; window?: number };
   /** What the session has cost, from `$.session.usage().cost`: an estimate, not a bill. */
   costUsd?: number;
+  /** The plan's windows, from `$.session.usage().rateLimits`: absent off a plan, or unread. */
+  limits?: PlanReadings["limits"];
 };
 
 /**
  * The parts, in pi's order: what is answering on the left, then the readings, the checkout and its
  * branch on the right. The model keeps pi's own emphasis — bold, in the neutral role — and the
  * effort chip wears the neutral one too, since Claude has no colour of its own for a level.
+ *
+ * `config` is the machine's own document, and adds the profile badge where a provider would lead and
+ * the plan's windows among the alarms; the neutral document adds neither, which is the row everyone
+ * gets. No reading is passed for fast mode, because the mods API reports none: the shared words draw
+ * it only where a host says the session is in it.
  */
-export function footerParts(host: HostSnapshot): FooterInput {
+export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLAN): FooterInput {
   const folder = host.cwd ? splitPath(host.cwd, host.home) : undefined;
   const git = host.gitOutput === undefined ? null : parseStatus(host.gitOutput);
   const name = sanitizeLabel(host.model);
   const effort = effortPart(host.effort, { role: "dim", action: HIT_EFFORT });
   const context = contextPart(host.context?.percent, host.context?.window ?? 0);
+  const plan = planParts(config, { limits: host.limits });
   const path: Part | undefined = folder
     ? {
         id: "path",
@@ -92,16 +111,28 @@ export function footerParts(host: HostSnapshot): FooterInput {
     : undefined;
 
   return {
-    model: {
-      id: "model",
-      text: name || "no model",
-      // The squeezed form is sized to the row, so it is measured in cells.
-      ...(name ? { short: sanitizeLabel(modelAlias({ id: host.model })) } : {}),
-      role: "dim",
-      bold: true,
-      action: HIT_MODEL,
-    },
+    // The badge leads the row where the provider would.
+    ...(plan.profile ? { provider: plan.profile } : {}),
+    // A model the host has not named yet is left out: the row says what it knows, and the words it
+    // does not have are not drawn as a `no model` it would have to take back.
+    ...(name
+      ? {
+          model: {
+            id: "model",
+            text: name,
+            // The squeezed form is sized to the row, so it is measured in cells.
+            short: sanitizeLabel(modelAlias({ id: host.model })),
+            role: "dim" as const,
+            bold: true,
+            action: HIT_MODEL,
+          },
+        }
+      : {}),
     ...(effort ? { effort } : {}),
+    // Fast mode is a reading this host never gives, so nothing is drawn for it however the
+    // document reads; the plan's windows are drawn from the fill the machine warns at.
+    ...(plan.statuses.length > 0 ? { statuses: plan.statuses } : {}),
+    ...(plan.alarms.length > 0 ? { alarms: plan.alarms } : {}),
     // The share of the model's window, beside the meters: absent, not zero, until a reply landed.
     ...(context ? { readings: [context] } : {}),
     // What was actually spent: a session on a plan spends no dollars, so nothing is drawn for it.
@@ -119,5 +150,8 @@ export function footerParts(host: HostSnapshot): FooterInput {
 }
 
 /** The row at `width` cells: its spans, and the cells each control sits on. */
-export const footerRow = (host: HostSnapshot, width: number): FooterLayout =>
-  layoutFooter(Math.max(1, width), footerParts(host), undefined, 0);
+export const footerRow = (
+  host: HostSnapshot,
+  width: number,
+  config: PlanConfig = NEUTRAL_PLAN,
+): FooterLayout => layoutFooter(Math.max(1, width), footerParts(host, config), undefined, 0);

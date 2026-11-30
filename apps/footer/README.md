@@ -77,6 +77,13 @@ this file only says how the row draws what pi reports.
 [chrome](../chrome/README.md) plugin's footer before it moved here, under that name. A machine that
 names both reads `$PI_FOOTER_CONFIG`.
 
+### Claude profile and plan warnings
+
+Set `CLAUDE_FOOTER_CONFIG` in Claude’s environment to the absolute path of a JSON file such as
+`{ "profile": "work", "limits": { "warn": 70 } }`. The badge leads the row, and a five-hour or
+seven-day window appears when Claude reports usage at or above the threshold. Neither requires a
+native status-line command. Without a file, neither is drawn.
+
 ### Not beside Claude Code's native status line
 
 Claude Code can draw a row under the prompt itself, from the command its `statusLine` setting names.
@@ -111,7 +118,7 @@ A Claude Code mod is told less than a pi extension, so the Claude Code row is sh
 - **A narrow row gives parts away in order.** The share of the window is a reading, and the model,
   the checkout and its branch outrank it. With no frame and a deep run folder, 70 columns keeps the
   model and the checkout and leaves the share out; from 112 it has room for both.
-- No rate limits, no profile, no fast mode, no telemetry, no daemon and no desktop service.
+- No fast mode indicator, telemetry, daemon or desktop service.
 
 ## How it works
 

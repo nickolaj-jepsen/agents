@@ -92,6 +92,12 @@ The words come from the host's own document — `fast_mode`, and `rate_limits.fi
 `rate_limits.seven_day` with their `used_percentage` and `resets_at` — so a session with no plan
 reporting them draws nothing, and nothing is invented.
 
+The [`footer`](../footer/README.md) mod reads this same file, for the same reason: the `profile`
+badge and a plan's `limits` windows, from the readings a mod is given (`$.session.usage()`'s
+`rateLimits`). It draws no `fast` word, because the mods API reports no fast-mode reading. So one
+file configures both rows — and both draw a window at the same fill, since the document and its
+policy are [the status library's](../../lib/shared/status/src/plan.ts), not a copy here.
+
 Which file a session reads is the machine's to decide: `CLAUDE_FOOTER_CONFIG` is read from the
 environment the session runs in, so a checkout that is on a different account can point at a
 different file (a per-profile variable, or a wrapper that only `export`s and `exec`s the command —

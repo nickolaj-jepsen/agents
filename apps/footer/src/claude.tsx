@@ -11,10 +11,24 @@
  *
  * What a mod is told is less than pi is told (`lib/row.ts` lists what is missing and why), so the
  * provider, the speed, the cache and pull request the pi footer draws have no part here: nothing is
- * invented to fill the row.
+ * invented to fill the row. Fast mode is one of those gaps, and a deliberate one: no mods API
+ * reports whether a session is in it, so the row never says it.
+ *
+ * A machine may add words of its own through the file `$CLAUDE_FOOTER_CONFIG` names — the same
+ * document Claude's native status line reads (`@agents/status/plan.ts`): the profile a session is
+ * on and the fill at which a plan's window is worth a warning. It is read once a session, never in a
+ * frame, and a document that does not parse costs the word it configures and never the row.
+ *
+ * The row is drawn before the session has answered: the engine asks for `PromptHint` before, or
+ * while, `session.start` runs (measured on 2.1.330 and 2.1.332). So the data has three ways in —
+ * the event's own `cwd` at `session.start`, a load the first frame starts without waiting for it,
+ * and the timer and turns after that — and whoever fills it in redraws the row, since a hook after
+ * the first frame has drawn would otherwise say nothing on screen until the next turn.
  */
 import type { EngineInterface, Register } from "claude-code";
 import { paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
+import { NEUTRAL_PLAN, readPlanConfig, type PlanConfig } from "@agents/status/plan.ts";
+import { PLAN_MAX_BYTES, planWindows } from "./lib/plan.ts";
 import {
   footerRow,
   HIT_EFFORT,
@@ -28,6 +42,11 @@ import {
 const INDENT = 4;
 /** How often the row's own readings are read again, in milliseconds: a branch moves without a turn. */
 const POLL_MS = 2000;
+/**
+ * How long before a reading the host refused is asked for again, in milliseconds. A frame comes
+ * often (a keystroke in the prompt is one), and none of them may become a request of its own.
+ */
+const RETRY_MS = 1000;
 
 /** The command each control runs, by the part id the layout carries: pi's own map, Claude's names. */
 const COMMAND_OF: Record<string, string> = {
@@ -37,29 +56,92 @@ const COMMAND_OF: Record<string, string> = {
   [HIT_GIT]: "git",
 };
 
+/** What the row says. The model and the home do not change with a turn; the readings do. */
 let host: HostSnapshot = { model: "", cwd: "", home: "" };
+/** The machine's own words: neutral until its document has been read. */
+let plan: PlanConfig = NEUTRAL_PLAN;
 let timer: { cancel(): void } | undefined;
 
-/** The model and the home do not change with a turn; the readings do. */
-async function loadHost($: EngineInterface): Promise<void> {
-  host = {
-    ...host,
-    model: await $.session.model().catch(() => host.model),
-    cwd: await $.session.cwd().catch(() => host.cwd),
-    home: (await $.env.get("HOME").catch(() => undefined)) ?? host.home,
-  };
+/** Whether the model and the checkout have answered: before that a row is worth asking again for. */
+let ready = false;
+/** The one load in flight, shared by every caller, so a frame never starts a second. */
+let loading: Promise<void> | undefined;
+/**
+ * When the model and the checkout were last asked for, to keep a redrawing row from asking again;
+ * undefined until the first ask, which is never throttled.
+ */
+let askedAt: number | undefined;
+/** The readings the host has refused, so one failure is one line in the debug log, not a stream. */
+const refused = new Set<string>();
+
+/** One reading, and whether the host answered: a refusal keeps what was known and is not a value. */
+async function ask<T>(
+  $: EngineInterface,
+  what: string,
+  read: () => Promise<T>,
+  kept: T,
+): Promise<{ value: T; read: boolean }> {
+  try {
+    const value = await read();
+    refused.delete(what);
+    return { value, read: true };
+  } catch (error) {
+    // A reading the host will not answer is not a reading of nothing: keep the last one and try
+    // again later. The debug log says which, once, since a row that is wrong is hard to tell from a
+    // hook the engine refused.
+    if (!refused.has(what)) {
+      refused.add(what);
+      $.ui.log(`footer: ${what} refused: ${String(error)}`, { to: "debug" });
+    }
+    return { value: kept, read: false };
+  }
 }
 
-/** The context window's share and what the session has spent, as `/cost` totals them. */
+/** The context window's share and its window, from either of the host's two readings of them. */
+const contextOf = (context: {
+  percent?: number;
+  window: number;
+}): HostSnapshot["context"] | undefined => {
+  if (context.percent === undefined)
+    return context.window > 0 ? { window: context.window } : undefined;
+  return { percent: context.percent, window: context.window };
+};
+
+/**
+ * The model, the checkout and the person's home: what the row needs before it says anything it
+ * would have to take back. `seed` is the session's own directory, which the `session.start` event
+ * carries and the call answers, so the first frame after startup has a checkout to draw.
+ */
+async function loadEssentials($: EngineInterface, seed?: string): Promise<void> {
+  if (seed !== undefined && seed !== "" && host.cwd === "") host = { ...host, cwd: seed };
+  const [model, cwd, home] = await Promise.all([
+    ask($, "session.model", () => $.session.model(), host.model),
+    ask($, "session.cwd", () => $.session.cwd(), host.cwd),
+    ask($, "env.get(HOME)", () => $.env.get("HOME").then((value) => value ?? host.home), host.home),
+  ]);
+  host = { ...host, model: model.value, cwd: cwd.value, home: home.value };
+  // Both answered, even with a word the row leaves out: an empty model is the host's answer, and
+  // only the poll asks again for it, once a poll rather than once a frame. A refusal is not an
+  // answer, and the frame asks again after `RETRY_MS`.
+  ready = model.read && cwd.read;
+}
+
+/**
+ * The context window's share, what the session has spent, and the plan's windows, as `/cost` totals
+ * them and the status line has them.
+ */
 async function loadReadings($: EngineInterface): Promise<void> {
-  const usage = await $.session.usage().catch(() => undefined);
-  if (!usage) return;
+  const usage = await ask($, "session.usage", () => $.session.usage(), undefined);
+  if (!usage.read || usage.value === undefined) return;
+  const value = usage.value;
+  const context = contextOf(value.context);
+  // Only the plan's own two windows: a gateway's spend limit is not one, and is not drawn.
+  const limits = planWindows(value.rateLimits);
   host = {
     ...host,
-    ...(usage.context.percent === undefined
-      ? { context: usage.context.window > 0 ? { window: usage.context.window } : undefined }
-      : { context: { percent: usage.context.percent, window: usage.context.window } }),
-    ...(usage.cost ? { costUsd: usage.cost.usd } : {}),
+    context,
+    ...(value.cost ? { costUsd: value.cost.usd } : {}),
+    limits,
   };
 }
 
@@ -72,20 +154,93 @@ async function loadGit($: EngineInterface): Promise<void> {
   host = { ...host, gitOutput: ran && ran.exitCode === 0 ? ran.stdout : undefined };
 }
 
-/** Everything the row says, read once. */
-async function loadAll($: EngineInterface): Promise<void> {
-  await loadHost($);
-  await Promise.all([loadReadings($), loadGit($)]);
+/**
+ * What the row is drawn from, asked for once and shared: a session's first frame comes before
+ * `session.start` has read anything (measured on both versions), so the drawing asks too, and waits
+ * for the answer it asked for — a few mods API calls, which the engine does not count against a
+ * hook's time. Every frame after the first draws from what is kept.
+ *
+ * This never runs git: a frame cannot start a process, so the checkout's branch is left to
+ * `session.start`, the timer and the turns. A refused reading is asked for again, but not more
+ * often than once `RETRY_MS`.
+ */
+async function ensureHost(
+  $: EngineInterface,
+  opts: { seed?: string; force?: boolean } = {},
+): Promise<void> {
+  if (ready && !opts.force) return;
+  if (loading) return loading;
+  if (!opts.force) {
+    const now = await $.clock.now().catch(() => undefined);
+    if (now !== undefined && askedAt !== undefined && now - askedAt < RETRY_MS) return;
+    if (now !== undefined) askedAt = now;
+  }
+  loading = loadEssentials($, opts.seed).finally(() => {
+    loading = undefined;
+  });
+  return loading;
+}
+
+/** Runs one reading, and asks for the frame again when what the row says has changed. */
+async function redrawIfChanged($: EngineInterface, load: () => Promise<void>): Promise<void> {
+  const before = JSON.stringify(host);
+  await load();
+  if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+}
+
+/**
+ * One poll of everything that moves without a turn: the readings, the checkout, and a retry. An
+ * empty answer for the model or the checkout is asked for again from here: a host can answer
+ * before it knows either, and a row that kept the first empty word would say nothing until a turn.
+ */
+async function refresh($: EngineInterface): Promise<void> {
+  const missing = !ready || host.model === "" || host.cwd === "";
+  await Promise.all([missing ? loadEssentials($) : undefined, loadReadings($), loadGit($)]);
+}
+
+/**
+ * The machine's own words, from the file `$CLAUDE_FOOTER_CONFIG` names: the document Claude's
+ * native status line reads, so one file on a machine says the same thing to both rows. Read once a
+ * session and never in a frame; a document that does not parse costs the word it configures, and
+ * the debug log says what was refused.
+ */
+async function loadPlan($: EngineInterface): Promise<void> {
+  // The variable is spelled out here: the engine lists what a mod reads by the literal it is given.
+  const file = await $.env
+    .get("CLAUDE_FOOTER_CONFIG")
+    .then((value) => (value ? value : undefined))
+    .catch(() => undefined);
+  if (!file) return;
+  const text = await $.fs.read(file, { length: PLAN_MAX_BYTES }).catch((error: unknown) => {
+    $.ui.log(`footer: cannot read ${file}: ${String(error)}`, { to: "debug" });
+    return undefined;
+  });
+  if (text === undefined) return;
+  const read = readPlanConfig(text);
+  plan = read.config;
+  for (const problem of read.problems)
+    $.ui.log(`footer: ${file} ${problem.where || "document"}: ${problem.problem}`, {
+      to: "debug",
+    });
 }
 
 /**
  * Forgets what belonged to the conversation that just ended. `/clear`, `/resume` and `/branch` end
  * one and start another without a `session.start`, and only a turn reports the effort it asks for,
  * so a level kept here would be the last conversation's until the new one sends its first request.
- * The checkout and the model are the process's, not the conversation's, and stay.
+ * The checkout and the model are the process's, not the conversation's, and stay — but the host is
+ * asked for them again, since a resumed conversation can be another checkout. The plan is the
+ * account's and stays too.
  */
 async function forgetConversation($: EngineInterface): Promise<void> {
-  host = { model: host.model, cwd: host.cwd, home: host.home, gitOutput: host.gitOutput };
+  host = {
+    model: host.model,
+    cwd: host.cwd,
+    home: host.home,
+    gitOutput: host.gitOutput,
+    ...(host.limits ? { limits: host.limits } : {}),
+  };
+  ready = false;
   await $.ui.invalidate("ui.render");
 }
 
@@ -113,20 +268,21 @@ export const register: Register = (on) => {
   });
 
   on("session.start", async ($, e, next) => {
-    await loadAll($);
+    await loadPlan($);
+    await ensureHost($, { seed: e.cwd, force: true });
+    await Promise.all([loadReadings($), loadGit($)]);
+    // The row the engine has already drawn may be the one from before this hook ran: ask for it
+    // again, so the model and the checkout reach the screen now and not at the next turn.
+    await $.ui.invalidate("ui.render");
     // A checkout moves without a turn (a branch switch, a commit in another terminal); pi's footer
     // polls git the same way, and the row is redrawn only when something it says has changed.
     timer?.cancel();
-    timer = $.clock.every(POLL_MS, async () => {
-      const before = JSON.stringify(host);
-      await Promise.all([loadReadings($), loadGit($)]);
-      if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
-    });
+    timer = $.clock.every(POLL_MS, () => redrawIfChanged($, () => refresh($)));
     return next(e);
   });
 
   on("turn.start", async ($, e, next) => {
-    await loadReadings($);
+    await redrawIfChanged($, () => loadReadings($));
     return next(e);
   });
 
@@ -141,6 +297,7 @@ export const register: Register = (on) => {
       ...(model ? { model } : {}),
       ...(typeof effort === "string" && effort ? { effort } : {}),
     };
+    ready = true;
     await loadReadings($);
     await $.ui.invalidate("ui.render");
     return result;
@@ -152,18 +309,36 @@ export const register: Register = (on) => {
     return next(e);
   });
 
+  // The host's own measurement, pushed rather than polled: it fires after each turn and when a plan
+  // window moves a point, and its figures are the ones `$.session.usage()` answers without a call.
+  on("session.measure", async ($, e, next) => {
+    const before = JSON.stringify(host);
+    host = {
+      ...host,
+      context: contextOf(e.context),
+      ...(e.cost ? { costUsd: e.cost.usd } : {}),
+      limits: planWindows(e.rateLimits),
+    };
+    if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+    return next(e);
+  });
+
   // A model or effort chosen from Claude's own picker: the row's words are read again, not guessed.
   on("config.set", async ($, e, next) => {
     const written = await next(e);
-    if (e.key === "model") await loadHost($);
+    if (e.key === "model") await ensureHost($, { force: true });
     await $.ui.invalidate("ui.render");
     return written;
   });
 
   on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
     const els = $.ui.resolve(e);
+    // This frame can be the session's first, drawn before `session.start` has run: what the row is
+    // missing is asked for here, and the answer is what this frame draws. No git and no file read
+    // happens in a frame.
+    if (!ready) await ensureHost($);
     const columns = Math.max(20, (e.viewport?.columns ?? 120) - INDENT);
-    const row = footerRow(host, columns);
+    const row = footerRow(host, columns, plan);
     // The engine's own drawing stays as it is (`next(e)`): its pills are live, and the interrupt
     // and permission words are its own. The footer's row takes the row under it.
     const theirs = await next(e);

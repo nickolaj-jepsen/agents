@@ -29,17 +29,27 @@ const width = (spans: readonly { text: string }[]) => cellWidth(spans.map((s) =>
 describe("footerParts", () => {
   it("says the model on the left and the checkout with its branch on the right", () => {
     const parts = footerParts(host());
-    expect(parts.model.text).toBe("claude-sonnet-5-5");
-    expect(parts.model.bold).toBe(true);
+    expect(parts.model?.text).toBe("claude-sonnet-5-5");
+    expect(parts.model?.bold).toBe(true);
     expect(parts.path?.spans?.map((s) => s.text)).toEqual(["~/work/", "agents"]);
     expect(parts.git?.("full")?.text).toContain("footer-row");
   });
 
   it("makes each control pi's, on the part pi puts it on", () => {
-    expect(footerParts(host()).model.action).toBe(HIT_MODEL);
+    expect(footerParts(host()).model?.action).toBe(HIT_MODEL);
     expect(footerParts(host()).path?.action).toBe(HIT_OPEN);
     expect(footerParts(host()).git?.("full")?.action).toBe(HIT_GIT);
     expect(footerParts(host({ effort: "medium" })).effort?.action).toBe(HIT_EFFORT);
+  });
+
+  it("draws no model at all until the host names one, rather than `no model`", () => {
+    const parts = footerParts(host({ model: "" }));
+    expect(parts.model).toBeUndefined();
+    // The words the row does know are still there: the checkout and its branch.
+    expect(parts.path?.text).toBe("~/work/agents");
+    expect(parts.git?.("full")?.text).toContain("footer-row");
+    // A host's empty answer draws nothing, and a name of only control characters is empty too.
+    expect(footerParts(host({ model: "\u001b[2J\u0007" })).model).toBeUndefined();
   });
 
   it("draws no reading the host has not made: no percent, no cost, no effort", () => {
@@ -75,6 +85,55 @@ describe("footerParts", () => {
     const parts = footerParts(host({ gitOutput: undefined }));
     expect(parts.git?.("full")).toBeNull();
     expect(parts.path?.text).toBe("~/work/agents");
+  });
+
+  it("leads with the profile a machine configured, and nothing when it configured none", () => {
+    const configured = footerParts(host(), {
+      profile: "work",
+      fast: true,
+      limits: { warn: 70 },
+    });
+    expect(configured.provider?.text).toBe("work");
+    expect(configured.provider?.role).toBe("warning");
+    // The model is still the row's own word, right after the badge.
+    expect(configured.model?.text).toBe("claude-sonnet-5-5");
+  });
+
+  it("never says fast, because the mods API reports no fast-mode reading", () => {
+    const configured = footerParts(host(), {
+      profile: "work",
+      fast: true,
+      limits: undefined,
+    });
+    expect(configured.statuses).toBeUndefined();
+    expect(
+      words(footerRow(host(), 156, { profile: undefined, fast: true, limits: undefined }).spans),
+    ).not.toContain("fast");
+  });
+
+  it("warns about a plan window the machine set a threshold for, and about none otherwise", () => {
+    const limits = {
+      fiveHour: { percent: 71, resetsAt: 1_796_061_600 },
+      sevenDay: { percent: 70 },
+    };
+    const warned = footerParts(host({ limits }), {
+      profile: undefined,
+      fast: false,
+      limits: { warn: 70 },
+    });
+    expect(warned.alarms?.map((a) => a.id)).toEqual(["limit-5h", "limit-7d"]);
+    expect(warned.alarms?.[0]?.text).toMatch(/^5h 71% ↻\d\d:\d\d$/);
+    expect(warned.alarms?.[1]?.text).toBe("7d 70%");
+    // The windows are readings the machine has to ask for: no threshold, no alarm.
+    expect(footerParts(host({ limits })).alarms).toBeUndefined();
+    // And no window under the threshold.
+    expect(
+      footerParts(host({ limits: { fiveHour: { percent: 69 } } }), {
+        profile: undefined,
+        fast: false,
+        limits: { warn: 70 },
+      }).alarms,
+    ).toBeUndefined();
   });
 });
 
@@ -115,5 +174,16 @@ describe("footerRow", () => {
     const row = footerRow(host({ model: "a-very-long-model-name-from-a-gateway" }), 40);
     expect(width(row.spans)).toBe(40);
     expect(words(row.spans)).not.toContain("footer-row");
+  });
+
+  it("draws the checkout and its branch while the host has named no model", () => {
+    const row = footerRow(host({ model: "" }), 66);
+    const text = words(row.spans);
+    expect(width(row.spans)).toBe(66);
+    expect(text).toContain("agents");
+    expect(text).toContain("footer-row");
+    expect(text).not.toMatch(/no model/);
+    // Nothing is left clickable where the model's word would have been.
+    expect(row.spans.some((s) => s.hit === HIT_MODEL)).toBe(false);
   });
 });

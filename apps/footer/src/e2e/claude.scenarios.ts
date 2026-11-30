@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Region } from "@agents/drive/lib/screen.ts";
 import { scenarios } from "@agents/drive/lib/scenario.ts";
+import type { SetupContext } from "@agents/drive/lib/session.ts";
 import { checkout, clickRow, dirty, longBranch } from "./claude-fixture.ts";
 import { machine } from "./fixture.ts";
 
@@ -24,6 +25,15 @@ const MODEL = "claude-sonnet-5-5";
 
 /** One canned reply, so the readings a turn produces are real ones the host computed. */
 const turn = { turns: [{ text: "ok" }] };
+
+/**
+ * A machine's own words, written where the session can read them: the document Claude's native
+ * status line reads too, named by `$CLAUDE_FOOTER_CONFIG` in the session's environment — which a
+ * machine exports where it starts Claude, so the row and the native line read one file.
+ */
+const machineConfig = (ctx: SetupContext, value: Record<string, unknown>) => {
+  writeFileSync(join(ctx.runDir, "footer-plan.json"), `${JSON.stringify(value, null, 2)}\n`);
+};
 
 export default scenarios({
   plugin: "footer",
@@ -53,6 +63,17 @@ export default scenarios({
       about: "a checkout with an uncommitted change: the branch's dirty mark",
       setup: dirty,
       steps: [{ wait: /footer-row\*/ }],
+    },
+    configured: {
+      about:
+        "the machine's own words, from the document its environment names: the profile badge leads the row, and the plan's windows stay absent because this session reported none",
+      setup: (ctx) => {
+        machineConfig(ctx, { profile: "work", limits: { warn: 70 } });
+        checkout(ctx);
+      },
+      start: { env: { CLAUDE_FOOTER_CONFIG: "{run}/footer-plan.json" } },
+      steps: [{ wait: "work" }, { wait: MODEL }, { wait: "footer-row" }],
+      extreme: true,
     },
     moved: {
       about: "a file changed after the session started: the poll redraws the branch with no turn",

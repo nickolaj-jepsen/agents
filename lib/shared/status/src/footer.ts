@@ -29,8 +29,12 @@ export type BranchMode = "full" | "glyph" | "none";
 
 export type FooterInput = {
   provider?: Part;
-  /** The model, which collapses to `short` and is the part that truncates. */
-  model: Part;
+  /**
+   * The model, which collapses to `short` and is the part that truncates. Absent where the host has
+   * not said which model is answering yet: the row draws the words it has and no placeholder, so a
+   * row drawn before a session's first answer is not a row that got the model wrong.
+   */
+  model?: Part;
   effort?: Part;
   /** What other extensions put in pi's footer, already one line each. */
   statuses?: readonly Part[];
@@ -79,7 +83,7 @@ export const layoutFooter = (
   let path = true;
   let pathShort = false;
   let shortModel = false;
-  let modelText = input.model.text;
+  let modelText = input.model?.text ?? "";
   let branch: BranchMode = "full";
 
   const compose = () => {
@@ -89,7 +93,7 @@ export const layoutFooter = (
           ? squeezed(input.provider)
           : input.provider
         : undefined,
-      {
+      input.model && {
         ...input.model,
         text: modelText,
         // The painted form is bound to the text it was built for; a swapped or truncated text has
@@ -129,6 +133,7 @@ export const layoutFooter = (
     () => (effort = false),
     () => (provider = false),
     () => {
+      if (!input.model) return;
       shortModel = true;
       modelText = input.model.short ?? input.model.text;
     },
@@ -136,6 +141,7 @@ export const layoutFooter = (
     () => (branch = "glyph"),
     () => (alarms = false),
     () => {
+      if (!input.model) return;
       const room = inner - (layout.used - cellWidth(modelText));
       modelText = truncate(
         shortModel ? (input.model.short ?? input.model.text) : input.model.text,

@@ -17,9 +17,10 @@ import { folderName, formatCost, sanitizeLabel, splitPath } from "@agents/status
 import type { BranchMode, FooterInput, Part } from "@agents/status/footer.ts";
 import { branchPart, type GitState, type PrKind, type PrRef } from "@agents/status/git.ts";
 import { modelAlias } from "@agents/status/model-names.ts";
+import { planParts } from "@agents/status/plan.ts";
 import { contextPart, effortPart } from "@agents/status/readings.ts";
 import { NEUTRAL, type FooterConfig } from "./config.ts";
-import type { NativePr, RateWindow, StatusInput } from "./input.ts";
+import type { NativePr, StatusInput } from "./input.ts";
 
 /** What a row is drawn for: the session's home, its configuration, and the machine's own words. */
 export type FooterEnv = {
@@ -37,73 +38,30 @@ const prKind = (reviewState: string | undefined): PrKind =>
 export const prRef = (pr: NativePr | undefined): PrRef | null =>
   pr ? { url: pr.url ?? "", number: pr.number, state: prKind(pr.reviewState) } : null;
 
-/** The profile badge: the word a machine calls the account this session is on. */
-const profilePart = (config: FooterConfig): Part | undefined => {
-  const text = config.profile ? sanitizeLabel(config.profile) : "";
-  return text ? { id: "profile", text, short: text, role: "warning" } : undefined;
-};
-
-/** Fast mode, named plain after the effort, only when the host is in it and the machine asks. */
-const fastPart = (config: FooterConfig, fast: boolean | undefined): Part | undefined =>
-  config.fast && fast ? { id: "fast", text: "fast" } : undefined;
-
-/**
- * The five-hour and weekly windows, from the fill the machine calls worth a word. The five-hour one
- * carries the wall clock it resets at, which is when a person can spend again.
- */
-const limitAlarms = (windows: StatusInput["limits"], config: FooterConfig): Part[] => {
-  const warn = config.limits?.warn;
-  if (warn === undefined || windows === undefined) return [];
-  const part = (
-    id: string,
-    label: string,
-    window: RateWindow | undefined,
-    clock: boolean,
-  ): Part[] =>
-    window === undefined || window.percent < warn
-      ? []
-      : [
-          {
-            id,
-            text: `${label} ${Math.floor(window.percent)}%${
-              clock && window.resetsAt !== undefined ? ` ↻${wallClock(window.resetsAt)}` : ""
-            }`,
-            role: "warning",
-          },
-        ];
-  return [
-    ...part("limit-5h", "5h", windows.fiveHour, true),
-    ...part("limit-7d", "7d", windows.sevenDay, false),
-  ];
-};
-
-/** An epoch second as the local wall clock a person reads, `HH:MM`. */
-const wallClock = (epochSeconds: number) => {
-  const date = new Date(epochSeconds * 1000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
-
 /**
  * What the line draws for one session. `git` is the checkout as it was read (`null` for a folder
  * that is no repository); the path it was read in, and the folder a branch is compared with, are the
- * real ones — only what the row reads is cleaned.
+ * real ones — only what the row reads is cleaned. The model is always drawn here: a native status
+ * line has no frame before the host has said which model answers, and the command only runs once it
+ * has been handed one, so `no model` is the line's own word for a host that named none.
  */
 export const footerInput = (
   input: StatusInput,
   git: GitState | null,
   env: FooterEnv,
-): FooterInput => {
+): FooterInput & { model: Part } => {
   const config = env.config ?? NEUTRAL;
   const folder = input.cwd ? splitPath(input.cwd, env.home) : undefined;
   const name = sanitizeLabel(input.model?.name ?? input.model?.id ?? "");
   const effort = effortPart(input.effort);
   const context = contextPart(input.context?.percent, input.context?.window ?? 0);
-  const fast = fastPart(config, input.fast);
+  // The machine's own words, in the slots the shared ladder has for them: the badge where the
+  // provider would lead, fast mode among the statuses, the windows among the alarms.
+  const plan = planParts(config, { fast: input.fast, limits: input.limits });
   const pr = prRef(input.pr);
 
   return {
-    ...(profilePart(config) ? { provider: profilePart(config) } : {}),
+    ...(plan.profile ? { provider: plan.profile } : {}),
     model: {
       id: "model",
       text: name || "no model",
@@ -121,8 +79,8 @@ export const footerInput = (
       bold: true,
     },
     ...(effort ? { effort } : {}),
-    statuses: fast ? [fast] : [],
-    alarms: limitAlarms(input.limits, config),
+    statuses: plan.statuses,
+    alarms: plan.alarms,
     // The share of the model's window, beside the meters: absent, not zero, until a reply landed.
     readings: context ? [context] : [],
     ...(input.costUsd === undefined

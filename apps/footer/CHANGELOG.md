@@ -6,6 +6,9 @@
 - A reading a frame's border had no room for stays the row's to draw, and one the row has no room for is absent from both rather than drawn twice.
 - Claude Code: a `/clear`, a resume or a branch ends the conversation's effort with it, so a new conversation's row no longer shows the level the old one asked for until its first request.
 - Licensed under GPL-3.0-or-later. It stated no licence before.
+- Claude Code: the row is drawn from the session's first frame, so the model and the checkout are there when the prompt appears instead of arriving a turn late — and a host that has not named a model yet leaves that word out rather than drawing `no model`.
+- Claude Code: a machine can add two words of its own through `$CLAUDE_FOOTER_CONFIG`, the document `apps/claude-footer` (Claude's native status line) already reads — the **profile** badge that leads the row, and a plan's **rate-limit windows** once their share reaches a configurable fill, with the five-hour one carrying the clock it resets at. Nothing is drawn without a document. Fast mode is not among them: the mods API reports no such reading.
+- Claude Code: the plan's windows are read as the host measures them (`five_hour`, `seven_day`), so a gateway's spend limit is not drawn as one, and a window the plan never reported is absent rather than a zero.
 
 ## [0.0.1] - 2026-11-30
 
