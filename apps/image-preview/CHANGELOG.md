@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Pi now previews local images linked in replies. Expand to compare more images, or follow **Open original** to the source file.
+
 - Folded previews now grow with the terminal; expanded images have more room, and JPEGs retain more detail when the inline byte limit allows.
 - Open a local image at its original resolution from the link under its preview, even when the terminal can’t draw the file.
 - Pasted PNG/JPEG images and image blocks from tools such as MCP screenshots can now appear below their native transcript rows.

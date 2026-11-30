@@ -1,7 +1,10 @@
 {
   "name": "@nickolaj-jepsen/image-preview",
   "version": "0.2.0",
-  "description": "Previews local PNG and JPEG images in the Claude Code terminal transcript.",
+  "description": "Previews local PNG and JPEG images in the Claude Code and pi terminal transcripts.",
+  "keywords": [
+    "pi-package"
+  ],
   "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
@@ -10,15 +13,26 @@
     "@agents/kit-core": "workspace:*",
     "@agents/kit-image": "workspace:*",
     "@agents/kit-notice": "workspace:*",
+    "@earendil-works/pi-coding-agent": "catalog:",
+    "@earendil-works/pi-tui": "catalog:",
     "@types/node": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
   },
   "claude": {
     "name": "image-preview",
     "author": {
       "name": "Nickolaj Jepsen"
     }
+  },
+  "pi": {
+    "extensions": [
+      "./src/pi.ts"
+    ]
   }
 }

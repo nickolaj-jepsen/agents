@@ -2,14 +2,25 @@
 featured: false
 requires:
   - "A terminal with inline graphics for pictures; other terminals show a readable image label"
-  - "ImageMagick (`magick` on PATH) for JPEG previews"
+  - "ImageMagick (`magick` on PATH) for JPEG previews in Claude Code"
 order: 12
 ---
 
-When Claude reads, sends or links a picture, you see the picture in the transcript and not only its
-path. There is nothing to run: install it and ask Claude to look at an image.
+See the pictures Claude Code or pi links in a reply, not just their paths.
 
-## Use
+## In pi
+
+Ask pi to share a screenshot or compare two pictures. The plugin asks pi to use Markdown links and
+previews the first two linked files beneath its reply. Use pi's expand-tools shortcut (normally
+`Ctrl+O`) to see the rest, up to 24 per reply. **Open original** links to the full file.
+
+Only paths are added to the session, not image bytes or extra model messages. PNGs and JPEGs up to
+2 MiB and 16 megapixels can preview inline. Larger files, GIFs, WebPs, missing files and terminals
+without graphics get labels and paths instead. The gallery respects pi's `terminal.showImages` and
+`terminal.imageWidthCells` settings. Pi still handles image reads, pasted images and tool results
+itself; the plugin doesn't add a second copy of those previews.
+
+## In Claude Code
 
 - **A file Claude reads.** A folded `Read` group shows its first picture at up to a third of the
   terminal's height. Press `Ctrl+O` to see each result fitted to the viewport.
@@ -31,7 +42,7 @@ If images don't appear in tmux, enable `allow-passthrough` and `focus-events`.
 
 ## Limits
 
-- Claude Code's terminal only.
+- The plugin draws in terminal transcripts, not graphical Claude clients.
 - GIF and WebP files get a link and no inline picture, as do JPEGs that can't be converted.
 - A gallery of linked files keeps their paths, not copies: scrolling back shows the files as they
   are now.
