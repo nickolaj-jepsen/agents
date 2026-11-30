@@ -1,15 +1,16 @@
-# footer-probe/claude/typed 70x24 @0,20 (70x4)
-❯ some words more
+# footer-probe/claude/long 70x24 @0,20 (70x4)
+❯
 ──────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on
-                         claude-sonnet-5-5  cwd  probe-footer* Open
+  ⏸ manual mode on · ? for shortcuts
+  claude-sonnet-5-5                                            cwd 
 --- styles
-.x17 1
+.x2 1
 2x70
-.x2 3x16
-.x48 4 3x13 4 3x5
+.x2 3x34
+.x2 4x17 .x48 5
 --- legend
 1 inverse
 2 fg=#888888
 3 fg=#999999
-4 fg=#ff6b80
+4 fg=#999999 bold
+5 fg=#4eba65

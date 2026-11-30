@@ -1,10 +1,13 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Region } from "@agents/drive/lib/screen.ts";
-import { scenarios } from "@agents/drive/lib/scenario.ts";
-import { checkout } from "./fixture.ts";
+import { rowText } from "@agents/drive/lib/screen.ts";
+import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
+import { checkout, dirty, longBranch } from "./fixture.ts";
 
 /**
- * The hint rows and the prompt above them, the rows the probe draws in: everything else on the
- * screen is the engine's, and at 70x24 the transcript above is empty.
+ * The engine's hint line and the footer's row under it, with the prompt above them: everything
+ * else on the screen is the engine's.
  */
 const footRows: Region = (grid) => ({
   x: 0,
@@ -13,100 +16,197 @@ const footRows: Region = (grid) => ({
   h: 4,
 });
 
-/** The label's words: the checkout it is on. */
-const LABEL = "probe-footer";
-
-/** The whole screen, where the pane a press opened is the point. */
+/** The whole screen, where a picker or a pane the row opened is the point. */
 const whole: Region = (grid) => ({ x: 0, y: 0, w: grid[0]?.length ?? 0, h: grid.length });
+
+/** The model's word in the row; the same at every width, since it is the last thing to give way. */
+const MODEL = "claude-sonnet-5-5";
+
+/**
+ * Clicks the lowest row of the screen that holds `needle`, which is the footer's row even when the
+ * header shows the same path: a cell is read from the row's own cells, so a wide character counts
+ * for the two it takes.
+ */
+const clickRow = (needle: string): Step => ({
+  run: async (session) => {
+    const grid = await session.term.grid();
+    for (let y = grid.length - 1; y >= 0; y--) {
+      const row = rowText(grid[y] ?? []);
+      const at = row.text.indexOf(needle);
+      if (at < 0) continue;
+      const x = row.at[at + Math.floor(needle.length / 2)] ?? 0;
+      await session.term.click(x, y);
+      await session.settle(300, 4000);
+      return;
+    }
+    throw new Error(`no row holds "${needle}"`);
+  },
+});
+
+/** One canned reply, so the readings a turn produces are real ones the host computed. */
+const turn = { turns: [{ text: "ok" }] };
 
 export default scenarios({
   plugin: "footer-probe",
   harness: "claude",
-  // Hermetic: its own config, the probe and the canonical `open` plugin, and no model turn.
+  // Hermetic: its own config, the probe and the canonical `open` plugin, and no model turn but the
+  // ones a scenario names.
   start: { hermetic: true, plugins: ["footer-probe", "open"], turns: [] },
   region: footRows,
   scenarios: {
     plain: {
-      about: "the engine's own hint line, the probe turned off: the baseline the probe replaces",
+      about: "the engine's own hint line, the probe turned off: the baseline the row replaces",
       setup: checkout,
       start: { env: { FOOTER_PROBE: "off" } },
     },
-    label: {
+    row: {
       about:
-        "the status line's words under the engine's hint line: the model, and the checkout with its branch, as one control at the right edge",
+        "the footer's row at full width: the model on the left, the checkout and its branch on the right; no reading the host has not made",
       setup: checkout,
-      steps: [{ wait: LABEL }],
+      steps: [{ wait: MODEL }],
+      extreme: true,
+    },
+    dirty: {
+      about: "a checkout with an uncommitted change: the branch's dirty mark",
+      setup: dirty,
+      steps: [{ wait: /probe-footer\*/ }],
+    },
+    moved: {
+      about: "a file changed after the session started: the poll redraws the branch with no turn",
+      setup: checkout,
+      steps: [
+        { wait: MODEL },
+        {
+          run: async (session) => {
+            writeFileSync(join(session.cwd, "README.md"), "# footer-probe\n\nlater\n");
+          },
+        },
+        { wait: /probe-footer\*/, timeout: 15_000 },
+      ],
+    },
+    long: {
+      about:
+        "a long, wide branch name at all four sizes: the row gives its words away, never wraps",
+      setup: longBranch,
+      steps: [{ wait: MODEL }],
       extreme: true,
     },
     draft: {
-      extreme: true,
-      about: "a draft in the prompt: the engine's hint gives way to it, the label stays",
+      about: "a draft in the prompt: the engine's hint gives way to it, the row stays",
       setup: checkout,
-      steps: [{ wait: LABEL }, { type: "a draft" }],
+      steps: [{ wait: MODEL }, { type: "a draft" }],
     },
-    clicked: {
-      region: whole,
-      extreme: true,
-      about: "a click on the label opens the probe's menu in a pane, and the draft is kept",
-      setup: checkout,
-      steps: [{ wait: LABEL }, { type: "a draft" }, { click: LABEL }, { wait: "Folder menu" }],
-    },
-    closed: {
-      region: whole,
-      extreme: true,
-      about: "the menu's Close row closes the pane and the label is there again",
-      setup: checkout,
-      steps: [
-        { wait: LABEL },
-        { click: LABEL },
-        { wait: "Folder menu" },
-        { click: "Close [c]" },
-        { wait: "Folder menu", gone: true },
-      ],
-    },
-    escapeClosed: {
-      region: whole,
+    readings: {
       about:
-        "a click on the pane's body gives it the keyboard, and Escape then closes it; the draft stays",
+        "after one canned turn: the effort chip, the context share and window, and what the session has cost",
       setup: checkout,
+      start: turn,
       steps: [
-        { wait: LABEL },
-        { type: "a draft" },
-        { click: LABEL },
-        { wait: "Folder menu" },
-        { click: "Footer probe" },
+        { wait: MODEL },
+        { type: "say ok" },
+        { press: "Enter" },
+        { wait: "ok" },
+        { wait: "medium" },
+      ],
+    },
+    hover: {
+      about: "the pointer on the model: the kit's soft fill, the words bright",
+      setup: checkout,
+      steps: [{ wait: MODEL }, { hover: MODEL }],
+    },
+    modelOpen: {
+      about: "a click on the model opens Claude's own model picker",
+      setup: checkout,
+      region: whole,
+      steps: [{ wait: MODEL }, clickRow(MODEL), { wait: "Select model" }],
+    },
+    model: {
+      about: "a click on the model opens Claude's own model picker, and the draft is kept",
+      setup: checkout,
+      region: whole,
+      steps: [
+        { wait: MODEL },
+        { type: "keep me" },
+        clickRow(MODEL),
+        { wait: "Select model" },
         { press: "Escape" },
-        { wait: "Folder menu", gone: true },
+        { wait: "keep me" },
       ],
     },
-    canonical: {
-      region: whole,
-      about: "the menu's first row runs /open: the engine's own folder menu takes the pane over",
+    effortOpen: {
+      about: "a click on the effort chip opens Claude's own effort picker",
       setup: checkout,
+      start: turn,
+      region: whole,
       steps: [
-        { wait: LABEL },
-        { click: LABEL },
-        { wait: "Folder menu" },
-        { click: "Folder menu [o]" },
-        { wait: "Close ×" },
+        { wait: MODEL },
+        { type: "say ok" },
+        { press: "Enter" },
+        { wait: "medium" },
+        clickRow("medium"),
+        { wait: "Effort" },
       ],
     },
-    canonicalGit: {
-      region: whole,
-      about: "the menu's second row runs /git",
+    effort: {
+      about: "a click on the effort chip opens Claude's own effort picker, and the draft is kept",
       setup: checkout,
+      start: turn,
+      region: whole,
       steps: [
-        { wait: LABEL },
-        { click: LABEL },
-        { wait: "Folder menu" },
-        { click: "Git menu [g]" },
+        { wait: MODEL },
+        { type: "say ok" },
+        { press: "Enter" },
+        { wait: "medium" },
+        { type: "keep me" },
+        clickRow("medium"),
+        { wait: "Effort" },
+        { press: "Escape" },
+        { wait: "keep me" },
+      ],
+    },
+    openPane: {
+      about: "a click on the checkout runs /open: its folder menu takes the pane, the draft stays",
+      setup: checkout,
+      region: whole,
+      steps: [{ wait: MODEL }, { type: "keep me" }, clickRow("cwd"), { wait: "Open folder" }],
+    },
+    open: {
+      about:
+        "a click on the checkout runs /open: its folder menu takes the pane, the draft is kept",
+      setup: checkout,
+      region: whole,
+      steps: [
+        { wait: MODEL },
+        { type: "keep me" },
+        clickRow("cwd"),
+        { wait: "Open folder" },
+        { click: "Close ×" },
+        { wait: "keep me" },
+      ],
+    },
+    gitPane: {
+      about: "a click on the branch runs /git: its menu takes the pane, the draft stays",
+      setup: checkout,
+      region: whole,
+      steps: [
+        { wait: MODEL },
+        { type: "keep me" },
+        clickRow("probe-footer"),
         { wait: "Open repository" },
       ],
     },
-    typed: {
-      about: "typing after the label was drawn: the label keeps its place and the hint row redraws",
+    git: {
+      about: "a click on the branch runs /git: its menu takes the pane, the draft is kept",
       setup: checkout,
-      steps: [{ wait: LABEL }, { type: "some words" }, { type: " more" }],
+      region: whole,
+      steps: [
+        { wait: MODEL },
+        { type: "keep me" },
+        clickRow("probe-footer"),
+        { wait: "Open repository" },
+        { click: "Close ×" },
+        { wait: "keep me" },
+      ],
     },
   },
 });

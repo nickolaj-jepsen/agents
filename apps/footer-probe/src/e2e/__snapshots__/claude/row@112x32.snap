@@ -1,15 +1,16 @@
-# footer-probe/claude/label 112x32 @0,28 (112x4)
+# footer-probe/claude/row 112x32 @0,28 (112x4)
 ❯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ⏸ manual mode on · ? for shortcuts
-                                                                   claude-sonnet-5-5  cwd  probe-footer* Open
+  claude-sonnet-5-5                                                         <tmp>                probe-footer
 --- styles
 .x2 1
 2x112
 .x2 3x34
-.x90 4 3x13 4 3x5
+.x2 4x17 .x57 3x5 .x15 5 3x13
 --- legend
 1 inverse
 2 fg=#888888
 3 fg=#999999
-4 fg=#ff6b80
+4 fg=#999999 bold
+5 fg=#4eba65

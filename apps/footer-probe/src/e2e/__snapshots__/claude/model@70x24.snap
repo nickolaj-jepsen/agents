@@ -1,12 +1,12 @@
-# footer-probe/claude/escapeClosed 70x24 @0,0 (70x24)
+# footer-probe/claude/model 70x24 @0,0 (70x24)
 
  ▐▛███▛█   Claude Code <ver>
 ▝▜██████▀  <model>
  ▝▝   ▝▝   <tmp>
 
 
-
-
+❯ /model
+  ⎿  Kept model as Sonnet 5.5
 
 
 
@@ -19,10 +19,10 @@
 
 
 ──────────────────────────────────────────────────────────────────────
-❯ a draft
+❯ keep me
 ──────────────────────────────────────────────────────────────────────
   ⏸ manual mode on
-                         claude-sonnet-5-5  cwd  probe-footer* Open
+  claude-sonnet-5-5               <tmp>                probe-footer
 --- styles
 -
 1x2 2x6 .x3 3x11 . 4x5
@@ -30,6 +30,8 @@
 1x9 .x2 4x5
 -
 -
+5 6 7x6 6
+4x5 .x14 8x10
 -
 -
 -
@@ -41,18 +43,21 @@
 -
 -
 -
--
--
-5x70
-.x9 6
-5x70
+9x70
+.x9 a
+9x70
 .x2 4x16
-.x48 7 4x13 7 4x5
+.x2 bx17 .x15 4x5 .x15 c 4x13
 --- legend
 1 fg=#d77757
 2 fg=#d77757 bg=#000000
 3 bold
 4 fg=#999999
-5 fg=#888888
-6 inverse
-7 fg=#ff6b80
+5 fg=#999999 bg=#373737
+6 bg=#373737
+7 fg=#ffffff bg=#373737
+8 fg=#b1b9f9
+9 fg=#888888
+a inverse
+b fg=#999999 bold
+c fg=#4eba65
