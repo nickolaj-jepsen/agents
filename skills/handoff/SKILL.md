@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "[scope] [--quick]"
 arguments: scope
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [grilling, run-handoff]
   summary: "writes a finished plan up as a short handoff for another agent: the owner's decisions, a tracer first, and items whose checks were run."
   category: plan-build-ship
