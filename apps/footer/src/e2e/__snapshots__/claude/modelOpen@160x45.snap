@@ -1,0 +1,101 @@
+# footer/claude/modelOpen 160x45 @0,0 (160x45)
+
+ ▐▛███▛█   Claude Code <ver>
+▝▜██████▀  <model>
+ ▝▝   ▝▝   <tmp>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+
+    1. Default (recommended)  Use the default model (currently Opus 5.5) · ••/••• per Mtok
+    2. Opus                   Opus 5.5 · Best for everyday, complex tasks · ••/••• per Mtok
+    3. Fable                  Fable 5.2 · Most capable for your hardest and longest-running tasks · ••/••• per Mtok
+  ❯ 4. Sonnet ✔               Sonnet 5.5 · Efficient for routine tasks · ••/••• per Mtok
+    5. Haiku                  Haiku 5.5 · Fastest for quick answers · •••••/••••• per Mtok (•••••/••••• for prompts over 100k)
+
+  ◐ Medium effort (default) ←/→ to adjust
+
+  s to use this session only · Enter to save · Esc to cancel
+--- styles
+-
+1x2 2x6 .x3 3x11 . 4x5
+1x2 2x5 1x2 .x2 4x7
+1x9 .x2 4x5
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+5x160
+.x2 6x12
+.x2 4x73
+-
+.x4 4x3 .x23 4x60
+.x4 4x3 .x23 4x61
+.x4 4x3 .x23 1x9 4x76
+.x2 5 . 4x3 7x6 . 7 .x15 4x58
+.x4 4x3 .x23 4x96
+-
+.x2 1 4x38
+-
+.x2 8x58
+--- legend
+1 fg=#d77757
+2 fg=#d77757 bg=#000000
+3 bold
+4 fg=#999999
+5 fg=#b1b9f9
+6 fg=#b1b9f9 bold
+7 fg=#4eba65
+8 fg=#999999 italic

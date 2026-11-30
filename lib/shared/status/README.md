@@ -1,10 +1,11 @@
 # @agents/status
 
 The status line both harnesses draw: what a session's readings are called, how a label is cleaned,
-how a checkout's git state reads, and the order in which a narrow row gives its words away. The two
-hosts' adapters collect their own data and paint their own way — pi's footer with pi's theme and its
-clicks, Claude's native status line with the terminal's own colours and no controls at all — so this
-package is the words and the rules, not a UI either host is pushed through.
+how a checkout's git state reads, and the order in which a narrow row gives its words away. The hosts'
+adapters collect their own data and paint their own way — pi's footer with pi's theme and its
+clicks, a Claude mod's hint row with the kit's painter, Claude's native status line with the
+terminal's own colours and no controls at all — so this package is the words and the rules, not a UI
+any host is pushed through.
 
 ```ts
 import { layoutFooter, type FooterInput } from "@agents/status/footer.ts";
@@ -14,14 +15,14 @@ import { folderName, formatCost, sanitizeLabel, splitPath } from "@agents/status
 import { modelAlias } from "@agents/status/model-names.ts";
 ```
 
-| Module           | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `line.ts`        | A row's vocabulary: `Part` (one thing a row says, with how it is painted and what a click does), `Region` (where a control sits), and the measuring and hit-testing over them.                                                                                                                                                                                                                                                |
-| `footer.ts`      | `layoutFooter(width, input, hovered?, inset?)`: the left zone and the right one, the checkout before git, and the ladder in which parts give way. Regions come back for a host that has clicks.                                                                                                                                                                                                                               |
-| `format.ts`      | `sanitizeLabel` (terminal sequences and every C0, DEL and C1 control out), `oneLine`, `formatTokens`, `formatCost`, `formatAge`, `splitPath` and `shortPath` (a path's segments cleaned for a row — display only), and `folderName`, the name a folder really has, for comparing it with a branch.                                                                                                                            |
-| `model-names.ts` | The provider and model names as a narrow row reads them (`DeepSeek V4.1 Flash` → `DS V4.1 Flash`).                                                                                                                                                                                                                                                                                                                            |
-| `git.ts`         | `parseStatus` over `git status --porcelain=v2 --branch`, `branchPart` (the glyph, the name, the dirty mark, a pull request, an operation, conflicts, upstream arrows), and `detectOperation(files, gitDir)` — what git is in the middle of, read through the host's own `exists`/`read`. Running `git`, the timeout and the filesystem are the host adapter's (`apps/chrome/src/pi/git.ts`, `apps/claude-footer/src/git.ts`). |
-| `readings.ts`    | The context reading (its share, its window, the two thresholds that leave the neutral colour) and the effort chip.                                                                                                                                                                                                                                                                                                            |
+| Module           | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `line.ts`        | A row's vocabulary: `Part` (one thing a row says, with how it is painted and what a click does), `Region` (where a control sits), and the measuring and hit-testing over them.                                                                                                                                                                                                                                                                              |
+| `footer.ts`      | `layoutFooter(width, input, hovered?, inset?)`: the left zone and the right one, the checkout before git, and the ladder in which parts give way. Regions come back for a host that has clicks.                                                                                                                                                                                                                                                             |
+| `format.ts`      | `sanitizeLabel` (terminal sequences and every C0, DEL and C1 control out), `oneLine`, `formatTokens`, `formatCost`, `formatAge`, `splitPath` and `shortPath` (a path's segments cleaned for a row — display only), and `folderName`, the name a folder really has, for comparing it with a branch.                                                                                                                                                          |
+| `model-names.ts` | The provider and model names as a narrow row reads them (`DeepSeek V4.1 Flash` → `DS V4.1 Flash`).                                                                                                                                                                                                                                                                                                                                                          |
+| `git.ts`         | `parseStatus` over `git status --porcelain=v2 --branch`, `branchPart` (the glyph, the name, the dirty mark, a pull request, an operation, conflicts, upstream arrows), and `detectOperation(files, gitDir)` — what git is in the middle of, read through the host's own `exists`/`read`. Running `git`, the timeout and the filesystem are the host adapter's (`apps/footer/src/pi/git.ts` for pi, `apps/claude-footer/src/git.ts` for the native command). |
+| `readings.ts`    | The context reading (its share, its window, the two thresholds that leave the neutral colour) and the effort chip.                                                                                                                                                                                                                                                                                                                                          |
 
 The ladder is one list for both hosts, and the reason the two lines agree at 70 columns: the model
 and the checkout it is working in come last, so a narrow terminal keeps what the line is for. Its
@@ -43,5 +44,6 @@ A reading a host did not measure is absent, never a zero: `contextPart` takes `n
 pnpm turbo run test --filter=@agents/status   # the specs
 ```
 
-`apps/chrome` (pi's footer and border) and `apps/claude-footer` (Claude's native status line) are
-its two callers; a change to a word or to the ladder is felt by both, which is the point.
+`apps/footer` (pi's footer and Claude's hint row), `apps/chrome` (pi's editor top border, which
+draws the footer's readings there) and `apps/claude-footer` (Claude's native status line) are its
+callers; a change to a word or to the ladder is felt by all of them, which is the point.

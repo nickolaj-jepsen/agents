@@ -19,6 +19,15 @@
       }
     },
     {
+      "name": "footer",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "footer",
+        "ref": "dist"
+      }
+    },
+    {
       "name": "spellfix",
       "source": {
         "source": "git-subdir",

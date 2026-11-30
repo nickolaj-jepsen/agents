@@ -1,0 +1,26 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "command": ["node", "../../lib/tools/build/build.ts"]
+    },
+    "test": {
+      "command": ["./node_modules/.bin/vitest", "run"]
+    },
+    "test:claude": {
+      "command": ["sh", "../../lib/tools/build/claude-plugin-test.sh"]
+    },
+    "e2e": {
+      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "footer"]
+    },
+    "e2e:update": {
+      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "footer", "--update"]
+    },
+    "types": {
+      "command": ["node", "../../lib/tools/drive/drive.ts", "types", "footer"]
+    },
+    "check-types": {
+      "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json", "tsconfig.claude.json"]
+    }
+  }
+}

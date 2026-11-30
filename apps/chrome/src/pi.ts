@@ -1,9 +1,12 @@
 /**
  * The frame around pi's prompt: the editor's top border naming the session, the terminal title and
- * the footer with the model and the checkout it is working in, and the readings that go on the
- * border's other end. The pieces are the frame's own (`./pi/`); what a control does belongs to the
- * plugin that draws the experience, and is invoked through `@agents/actions` rather than copied
- * here.
+ * the readings that go on the border's other end. The pieces are the frame's own (`./pi/`); what a
+ * control does belongs to the plugin that draws the experience, and is invoked through
+ * `@agents/actions` rather than copied here.
+ *
+ * The line under the editor is not this app's: `apps/footer` draws it, offers the readings the
+ * border shows, and needs no frame beside it. A session with the frame alone keeps its border, its
+ * label and its title, and the border reads the window's share itself.
  *
  * Only the session a person started draws it: a headless session, and a plugin manifest that does
  * not offer its tools to subagents, leave it out.
@@ -12,15 +15,12 @@ import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding
 import { liveFrame } from "./lib/frame.ts";
 import { createActions, type ChromeAction } from "./pi/actions.ts";
 import { createBorder } from "./pi/border.ts";
-import { loadConfig, reportConfig } from "./pi/config.ts";
 import { PromptEditor, type Painters } from "./pi/editor.ts";
 import { createEditorHooks, publishEditorHooks } from "./pi/editor-hooks.ts";
-import { createFooter } from "./pi/footer.ts";
-import { createGit } from "./pi/git.ts";
 import { createIdentity } from "./pi/identity.ts";
 import { createMeasurements } from "./pi/measurements.ts";
+import { createReadings } from "./pi/readings.ts";
 import { createState } from "./pi/state.ts";
-import { createStats } from "./pi/stats.ts";
 import { createTitle } from "./pi/title.ts";
 import { createUserWait } from "./pi/user-wait.ts";
 
@@ -28,9 +28,6 @@ import { createUserWait } from "./pi/user-wait.ts";
 type EditorFactory = NonNullable<Parameters<ExtensionUIContext["setEditorComponent"]>[0]>;
 
 export default function chrome(pi: ExtensionAPI) {
-  // The host's own palette, watched providers, routers and short model names: read once, and a
-  // typo is a notification rather than a frame that breaks.
-  const loaded = loadConfig();
   const state = createState();
   const userWait = createUserWait(pi);
   const identity = createIdentity(pi, userWait);
@@ -46,36 +43,26 @@ export default function chrome(pi: ExtensionAPI) {
     state.live = liveFrame(ctx.mode, ctx.hasUI);
   });
 
-  let reported = false;
-  pi.on("session_start", (_event, ctx) => {
-    if (!state.live || reported) return;
-    reported = true;
-    reportConfig(ctx, loaded);
-  });
+  const actions = createActions(state);
 
-  const git = createGit(state);
-  const actions = createActions(pi, state);
-  const stats = createStats();
-
-  /** What a control named on either row does; the footer and the border share one map. */
+  /** What a control on the top border does, by the name its region carries. */
   const controls: Record<string, ChromeAction> = {
-    model: actions.model,
-    effort: actions.effort,
-    open: actions.folder,
-    git: actions.git,
     tools: actions.tools,
     thinking: actions.thinking,
     tree: actions.tree,
   };
 
-  const footer = createFooter(pi, state, git, stats, loaded.config, controls);
+  // The footer measures the session once and offers what the border draws; with no footer, the
+  // border takes the window's share itself. It asks at each draw, which is how the footer learns
+  // the border carried the readings.
+  const readings = createReadings(pi, state);
   const measurements = createMeasurements(pi, state);
 
   createTitle(pi, state, identity, userWait);
   const border = createBorder(state, identity);
   const painters: Painters = {
     top: (width, hidden, paint, status) =>
-      border.drawTop(width, hidden, paint, status, measurements.levels(footer.measurements())),
+      border.drawTop(width, hidden, paint, status, measurements.levels(readings.forBorder())),
   };
 
   const factory: EditorFactory = (tui, theme, keybindings) => {

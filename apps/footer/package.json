@@ -1,0 +1,38 @@
+{
+  "name": "@nickolaj-jepsen/footer",
+  "version": "0.0.1",
+  "description": "The line under the prompt in both harnesses: the model and its effort, the checkout and its branch, and the readings — each part a control that opens the canonical command",
+  "keywords": [
+    "pi-package"
+  ],
+  "type": "module",
+  "devDependencies": {
+    "@agents/actions": "workspace:*",
+    "@agents/build": "workspace:*",
+    "@agents/drive": "workspace:*",
+    "@agents/kit-core": "workspace:*",
+    "@agents/status": "workspace:*",
+    "@earendil-works/pi-coding-agent": "catalog:",
+    "@earendil-works/pi-tui": "catalog:",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "claude": {
+    "name": "footer",
+    "description": "The line under the prompt: the model and its effort, the checkout and its branch, each opening the canonical command",
+    "author": {
+      "name": "Nickolaj Jepsen"
+    }
+  },
+  "pi": {
+    "extensions": [
+      "./src/pi.ts"
+    ]
+  }
+}

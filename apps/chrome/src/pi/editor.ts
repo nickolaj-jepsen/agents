@@ -61,8 +61,6 @@ export class PromptEditor extends CustomEditor implements PromptDraft {
     // pi reassigns borderColor as the thinking level or bash mode changes.
     const top = this.painters.top(width, hidden, (text) => this.borderColor(text), this.status);
     this.topRegions = top.regions;
-    // The footer renders after the editor, and reads this as "the border carried the meters".
-    this.chrome.borderDrawn = true;
     return top.line;
   }
 

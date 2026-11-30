@@ -1,12 +1,13 @@
 /**
- * The two condense toggles ahead of the border's measurements, and the readings the footer
- * measured turned into the rows the border can afford. Each toggle reports the flag pi already
+ * The two condense toggles ahead of the border's measurements, and the readings it is given turned
+ * into the rows the border can afford — the footer's own when one is installed, and this editor's
+ * context share when not. Each toggle reports the flag pi already
  * owns — ctrl+o and alt+t stay authoritative, and a click reads as one more key.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Part } from "@agents/status/line.ts";
 import { measurementLevels } from "../lib/measurements.ts";
-import type { BorderInput } from "./footer.ts";
+import type { BorderReadings } from "./readings.ts";
 import type { ChromeState } from "./state.ts";
 
 // The Nerd Font range: present in Hack Nerd Font, where a text glyph like U+2692 would come from
@@ -35,7 +36,7 @@ export const createMeasurements = (pi: ExtensionAPI, state: ChromeState) => {
   ];
 
   /** The border's right-hand rows, fullest first. Nothing to right-align without a model. */
-  const levels = (input: BorderInput): Part[][] => {
+  const levels = (input: BorderReadings): Part[][] => {
     const ctx = state.ctx;
     if (!ctx?.model) return [];
     return measurementLevels({

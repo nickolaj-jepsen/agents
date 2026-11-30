@@ -1,0 +1,16 @@
+# footer/claude/draft 70x24 @0,20 (70x4)
+❯ a draft
+──────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on
+  claude-sonnet-5-5                 <tmp>                footer-row
+--- styles
+.x9 1
+2x70
+.x2 3x16
+.x2 4x17 .x17 3x5 .x15 5 3x11
+--- legend
+1 inverse
+2 fg=#888888
+3 fg=#999999
+4 fg=#999999 bold
+5 fg=#4eba65

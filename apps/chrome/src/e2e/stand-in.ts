@@ -1,21 +1,13 @@
 /**
  * The stand-ins the frame's scenarios load beside it, so a screen can be reached without a paid
- * model, a real server or a person: another extension's footer statuses, a tool whose run asks the
- * person something, and the two dialogs a frame must tell apart.
+ * model, a real server or a person: a tool whose run asks the person something, and the two dialogs
+ * a frame must tell apart.
  *
  * It is a scenario asset, not part of the plugin: the driver loads it with `-e`, and nothing ships
  * from it.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-
-// What another extension may put in pi's footer. The first carries a terminal colour, a newline and
-// a tab: the frame draws it as one plain line, never trusting it to keep the row's shape. The
-// second is wide, so the row's measure is in cells rather than characters.
-const STATUSES = {
-  "a-lint": "lint \u001b[32mok\u001b[0m",
-  "b-build": "build\tone\ntwo  一斉",
-};
 
 /** `apps/claude-peers`' notification around an inbound approval, as its README states it. */
 const APPROVAL_STATE = "agents:claude-peers:approval-state";
@@ -42,10 +34,6 @@ const ask = (ctx: ExtensionContext, question: string) =>
   );
 
 export default function standIn(pi: ExtensionAPI) {
-  pi.on("session_start", (_event, ctx) => {
-    for (const [key, text] of Object.entries(STATUSES)) ctx.ui.setStatus(key, text);
-  });
-
   /**
    * A tool that asks the person to confirm while it runs: `ui_prompt_start` fires while the call is
    * in flight, which is the frame's `waiting` state. Its parameters are a plain JSON schema, so no

@@ -1,9 +1,13 @@
 # claude-footer
 
-Claude Code's own status line, in the words and the priority [pi's chrome](../chrome/) uses. It is
+Claude Code's own status line, in the words and the priority [pi's footer](../footer/) uses. It is
 not a plugin: it is one command, which Claude runs through its native `statusLine` setting and draws
 under the prompt, so the session keeps Claude's own footer and this command adds no band, no key and
 no click.
+
+It is the way into that line for a session that installs no plugin. With the
+[`footer`](../footer/) mod installed, a `statusLine` naming this command draws a second row under
+the prompt, so leave one of the two out.
 
 ```
 src/bin.ts        the command: the JSON on stdin in, one row on stdout
@@ -14,7 +18,7 @@ src/lib/paint.ts  the kit's colour roles as the SGR sequences every terminal has
 src/e2e/          a real Claude session in which the settings name this command
 ```
 
-What it shares with [chrome](../chrome/) is [the status library](../../lib/shared/status/README.md),
+What it shares with [pi's footer](../footer/) is [the status library](../../lib/shared/status/README.md),
 not a copy of it: the same words, the same cell-accurate layout, the same order of giving way as the
 row narrows, and the same rule that a reading the host did not give is left out rather than drawn as
 a zero.
@@ -54,7 +58,7 @@ plan's windows when a machine asks for them, and, at the right edge, **the check
 the branch, a dirty mark, an in-progress merge or rebase, untracked files, conflicts, how far it is
 from its upstream, and the pull request Claude's own badge reports.
 
-Below, the row gives way in the order chrome's footer does — [the shared ladder](../../lib/shared/status/README.md)
+Below, the row gives way in the order pi's footer does — [the shared ladder](../../lib/shared/status/README.md)
 is where that order is written down, step by step, for both hosts — so at 70 columns the model, the
 checkout's own name and the branch are still there. What goes before them are the secondary words
 (the cost, the window, the effort, a profile badge and fast mode), then the model's long name, then

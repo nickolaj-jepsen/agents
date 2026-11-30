@@ -30,7 +30,6 @@
 
 
 
-
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
    Session Tree
   ↑/↓ move · ←/→ page · ctrl+←/→ branch · ctrl+x copy · shift+l label · shift+t label time · filters ctrl+d/t/u/l/a · cycle ctrl+o/shift+ctrl+o
@@ -43,7 +42,8 @@
   (3/3)
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  fixture  Replay (fixture)                                                                         ctx ••  •••••  <tmp>                feature/frame-extract
+<tmp>               (feature/frame-extract) • Release cleanup
+↑12k ↓250 •••••• ••••/200k (auto)                                                                                                                         replay
 --- styles
 -
 . 1x63
@@ -54,7 +54,6 @@
 3x160
 3 4x24 3x135
 3x160
--
 -
 -
 -
@@ -89,7 +88,8 @@ ax4 bx11 cx40
 7x7
 -
 5x160
-.x2 2x7 .x2 dx16 .x73 2x6 .x9 2x5 .x15 e 2x22
+2x5 .x14 2x42
+2x160
 --- legend
 1 fg=#cd9a22
 2 fg=#7e888e
@@ -103,5 +103,3 @@ ax4 bx11 cx40
 a fg=#a798d7 bg=#213b49
 b fg=#68b78d bg=#213b49 bold
 c bg=#213b49 bold
-d fg=#7e888e bold
-e fg=#68b78d
