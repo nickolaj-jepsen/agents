@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-11-30
+
 - The border says which readings it drew, so one it had no room for is drawn by the footer's row instead of being dropped by both.
 - **Breaking:** the line under the editor is no longer this plugin's. The model, the effort, the checkout, its branch, the other extensions' statuses, the cache alarm and the host's configuration file (`$PI_FOOTER_CONFIG`, which still reads `$PI_CHROME_CONFIG`) are now the [`footer`](../footer/) plugin. Install it beside this one. The border's readings come from it, and a session with this plugin alone keeps the border, its label and its title over pi's own footer.
 - The editor's top border carries the session's readings: the share used of the model's window and the window itself, what the session was priced at, how fast the model answered, and the two chips that condense the transcript. The context pill opens pi's session tree.
