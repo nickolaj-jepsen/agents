@@ -17,7 +17,7 @@ One question decides every finding: **when something else in the repo changes, d
 
 ## Scope
 
-The arguments name a scope, `diff` when none is given. Anything else in them is the owner's instruction for this run (`only the docs`, `and commit`), and it overrides the defaults in this file.
+The arguments name a scope, `diff` when none is given. Anything else in them is the owner's instruction for this run (`only the docs`, `amend`, `no commit`), and it overrides the defaults in this file.
 
 - `diff` (default): what the uncommitted change added or modified, `git diff HEAD` plus untracked files (`git ls-files --others --exclude-standard`).
 - `touched`: whole files the diff touches.
@@ -48,7 +48,7 @@ For `diff` and `branch`, edit only added or changed hunks. Never touch gitignore
 - **Brittle-but-valuable tests are rewritten, not deleted**: assert the observable outcome, not the path to it.
 - **Never introduce doc tooling** or new test dependencies; use what the repo has.
 - **Don't trade churn for abstraction.** Two similar copies are cheaper than one wrong abstraction.
-- Never stage or commit. Leave everything as working-tree changes.
+- In `diff` and `touched` the edits join the uncommitted change: never stage or commit there. In `branch`, `repo` or a path, once step 6 passes, commit them by the repository's conventions, tests apart from docs, staging only the files this pass edited. `amend` as an instruction folds each edit into the unpushed commit that introduced its line. Never push.
 
 ## Procedure
 
@@ -56,7 +56,7 @@ For `diff` and `branch`, edit only added or changed hunks. Never touch gitignore
    - Set aside generated, vendored and lock files, and files matching `repo.md`'s session-artifact tells (those go to step 4 only).
    - If tests are in scope and the repo has coverage tooling, record coverage of the production files they reach now, as the baseline.
 2. For `branch`, `repo` or a directory, mine history first: `python3 <skill-dir>/scripts/cochange.py [--branch <default-branch>] [pathspec]`.
-   - It ranks files by _tag-along_ commits: commits where the file changed but nothing near it did.
+   - It ranks files by _tag-along_ commits: commits where the file changed but nothing near it did. The `with` column names the directories it followed.
    - High-ranked tests and docs are where the churn lives; audit them first.
    - Hub files (registries, barrels, inventories) surface here too and feed step 4.
    - Open a few of the counted commits before citing a number. A commit is evidence when a refactor, an added feature or a bug fix still forced an edit to an existing test or doc. A behaviour change that edits its own test is the healthy case.
@@ -70,7 +70,7 @@ For `diff` and `branch`, edit only added or changed hunks. Never touch gitignore
    - Source files get no unit; step 4 covers them.
    - With dozens of units (`repo` scope), batch tests and small docs by directory into about 10 units; keep top-ranked step-2 files as units of their own.
    - Subagents may read and grep the whole repo but edit only their unit.
-   - Tell them explicitly never to `git add`, and to return one line per finding: `path:line  <deleted|rewritten|edited|report|route structure|route repo> (<why>)`.
+   - Tell them explicitly never to `git add` or commit, and to return one line per finding: `path:line  <deleted|rewritten|edited|report|route structure|route repo> (<why>)`.
 
 4. Then, sequentially, one cross-file pass with `structure.md` and `repo.md` over the whole scope.
    - Give it the step-2 output, every `route` verdict from step 3, the session artifacts set aside in step 1, and the user's original request if you have it.
@@ -87,4 +87,5 @@ For `diff` and `branch`, edit only added or changed hunks. Never touch gitignore
    - Frame each one as coupling to remove, with any drift as its evidence, not as a bug in one site.
    - Findings without evidence go in a one-line **Considered, low** list (`structure.md`, Report shape).
    - Then any content moved out of deleted session artifacts, for the PR description.
-   - End with `review: git diff`, showing the checks that passed, and `/prune-comments <same scope>` for the comments this pass left alone.
+   - End with the commits made, or `review: git diff` where the edits stay uncommitted, the checks that passed, and `/prune-comments <same scope>` for the comments this pass left alone.
+   - In `repo` scope, when one habit produced most of the findings, name it and offer the line for the agent instruction file that would stop it (one line per habit, in that file's style). Write it only on a yes.
