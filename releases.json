@@ -23,17 +23,17 @@
     "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
     "date": "2026-11-26"
   },
-  "bg-herdr": {
-    "kind": "plugin",
-    "version": "0.0.1",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
-  },
   "brainstorm": {
     "kind": "skill",
     "version": "0.0.1",
     "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
     "date": "2026-11-26"
+  },
+  "chrome": {
+    "kind": "plugin",
+    "version": "0.0.1",
+    "source": "58fda3e64db57b458daf3beacc6873fe8e7190a8",
+    "date": "2026-11-30"
   },
   "claude-compat": {
     "kind": "plugin",
@@ -139,9 +139,9 @@
   },
   "handoff": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "58fda3e64db57b458daf3beacc6873fe8e7190a8",
+    "date": "2026-11-30"
   },
   "harnesses": {
     "kind": "bundle",
@@ -217,9 +217,9 @@
   },
   "plan-build-ship": {
     "kind": "bundle",
-    "version": "789f6765dc92",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "d5db7bd10c67",
+    "source": "58fda3e64db57b458daf3beacc6873fe8e7190a8",
+    "date": "2026-11-30"
   },
   "pricerunner": {
     "kind": "skill",
@@ -265,21 +265,9 @@
   },
   "run-handoff": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
-  },
-  "run-slices": {
-    "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
-  },
-  "slices": {
-    "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "58fda3e64db57b458daf3beacc6873fe8e7190a8",
+    "date": "2026-11-30"
   },
   "spec-to-ship": {
     "kind": "bundle",

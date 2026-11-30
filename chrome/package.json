@@ -1,0 +1,18 @@
+{
+  "name": "@nickolaj-jepsen/chrome",
+  "version": "0.0.1",
+  "description": "The frame around pi's prompt: a title, the editor's top border and the line under it with the model, the checkout and its git",
+  "keywords": [
+    "pi-package"
+  ],
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./pi/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  }
+}
