@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import TypedDict
 
 BASE = "https://www.pricerunner.dk"
 API = f"{BASE}/dk/api"
@@ -322,6 +323,12 @@ def cmd_filters(a):
     out(res)
 
 
+class FacetOption(TypedDict):
+    id: str
+    value: str
+    count: int
+
+
 def cmd_facets(a):
     params = {"ids": ",".join(a.ids), **filters(a.filter)}
     d = get(
@@ -333,7 +340,7 @@ def cmd_facets(a):
         item = {"id": fid, "name": f.get("name"), "unit": f.get("unit")}
         buckets = f.get("options") or f.get("counts") or []
         if buckets and "optionId" in buckets[0]:
-            opts = [
+            opts: list[FacetOption] = [
                 {
                     "id": str(o["optionId"]),
                     "value": o["optionValue"],
