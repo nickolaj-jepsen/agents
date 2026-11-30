@@ -6,8 +6,13 @@ commit shares F's directory or name stem; i.e. F was edited to keep up with a ch
 somewhere else. Tests, docs and hub files (registries, barrels, inventory READMEs)
 with high tag-along counts are churn magnets.
 
+Two files of the same flat tests/ or docs/ directory do not vouch for each other, and
+a code file is not a tag-along of the tests and docs it drove: it counts only beside
+unrelated code. The `with` column names the directories a file most often followed.
+
 History is always scanned whole; PATHSPEC and --branch only filter which files are
-ranked, so co-changes outside the filter still count.
+ranked, so co-changes outside the filter still count. Files no longer tracked are
+left out.
 """
 
 import argparse
@@ -16,7 +21,8 @@ import os.path
 import re
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
+from functools import cache
 from pathlib import PurePosixPath
 
 LOCKFILES = re.compile(
@@ -46,6 +52,7 @@ GENERIC = {
 }
 
 
+@cache
 def kind(path):
     for name, rx in (
         ("snapshot", SNAPSHOT),
@@ -63,8 +70,12 @@ def stem(path):
     return re.sub(r"^test_|_test$|_spec$", "", s)
 
 
+def same_dir(a, b):
+    return PurePosixPath(a).parent == PurePosixPath(b).parent
+
+
 def related(a, b):
-    if PurePosixPath(a).parent == PurePosixPath(b).parent:
+    if same_dir(a, b):
         return True
     sa, sb = stem(a), stem(b)
     if sa in GENERIC or sb in GENERIC or min(len(sa), len(sb)) < 3:
@@ -88,12 +99,22 @@ def git(*args):
     return proc.stdout
 
 
-def commits(n, max_files):
+def commits(n):
     out = git("log", "--no-merges", "--name-only", f"-n{n}", "--format=%x00")
     for block in out.split("\0"):
         files = [f for f in block.split("\n") if f and not LOCKFILES.search(f)]
-        if files and len(files) <= max_files:
+        if files:
             yield files
+
+
+def followed(f, files):
+    """The files F tagged along with in this commit, or none."""
+    others = [o for o in files if o != f]
+    if kind(f) != "code":
+        others = [o for o in others if kind(o) == "code" or not same_dir(f, o)]
+    elif not any(kind(o) == "code" for o in others):
+        return []
+    return [] if any(related(f, o) for o in others) else others
 
 
 def main():
@@ -114,16 +135,19 @@ def main():
     )
     args = ap.parse_args()
 
-    total, tag, spread = defaultdict(int), defaultdict(int), defaultdict(set)
-    sizes = []
-    for files in commits(args.n, args.max_files):
+    total, tag, partners = defaultdict(int), defaultdict(int), defaultdict(Counter)
+    sizes, bulk = [], 0
+    for files in commits(args.n):
+        if len(files) > args.max_files:
+            bulk += 1
+            continue
         sizes.append(len(files))
         for f in files:
-            others = [o for o in files if o != f]
             total[f] += 1
-            if others and not any(related(f, o) for o in others):
+            others = followed(f, files)
+            if others:
                 tag[f] += 1
-                spread[f].update(str(PurePosixPath(o).parent) for o in others)
+                partners[f].update({str(PurePosixPath(o).parent) for o in others})
 
     # git paths are repo-root-relative; accept paths relative to the cwd too.
     prefix = git("rev-parse", "--show-prefix").strip()
@@ -139,18 +163,28 @@ def main():
         if args.branch
         else None
     )
+    tracked = set(git("ls-files", "--full-name", ":/").splitlines())
     ranked = sorted(
-        (f for f in tag if tag[f] > 1 and wanted(f) and (focus is None or f in focus)),
-        key=lambda f: (tag[f], len(spread[f])),
+        (
+            f
+            for f in tag
+            if tag[f] > 1
+            and f in tracked
+            and wanted(f)
+            and (focus is None or f in focus)
+        ),
+        key=lambda f: (tag[f], len(partners[f])),
         reverse=True,
     )
     if sizes:
         print(
-            f"# {len(sizes)} commits, mean {sum(sizes) / len(sizes):.1f} files/commit"
+            f"# {len(sizes)} commits, mean {sum(sizes) / len(sizes):.1f} files/commit, "
+            f"{bulk} skipped over {args.max_files} files"
         )
-    print("tag_along\tcommits\tspread\tkind\tpath")
+    print("tag_along\tcommits\tspread\tkind\tpath\twith")
     for f in ranked[: args.top]:
-        print(f"{tag[f]}\t{total[f]}\t{len(spread[f])}\t{kind(f)}\t{f}")
+        top = ", ".join(f"{d}×{n}" for d, n in partners[f].most_common(3))
+        print(f"{tag[f]}\t{total[f]}\t{len(partners[f])}\t{kind(f)}\t{f}\t{top}")
 
 
 if __name__ == "__main__":

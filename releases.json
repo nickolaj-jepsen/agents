@@ -31,8 +31,8 @@
   },
   "chrome": {
     "kind": "plugin",
-    "version": "0.0.1",
-    "source": "58fda3e64db57b458daf3beacc6873fe8e7190a8",
+    "version": "0.0.2",
+    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
     "date": "2026-11-30"
   },
   "claude-compat": {
@@ -49,9 +49,9 @@
   },
   "clean-up": {
     "kind": "bundle",
-    "version": "14eb24b955e7",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "ead91c29fb09",
+    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
+    "date": "2026-11-30"
   },
   "code-review": {
     "kind": "skill",
@@ -91,9 +91,9 @@
   },
   "docs": {
     "kind": "bundle",
-    "version": "87a5d615b157",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "442784fd238c",
+    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
+    "date": "2026-11-30"
   },
   "domain-modeling": {
     "kind": "skill",
@@ -118,6 +118,12 @@
     "version": "0.1.0",
     "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
     "date": "2026-11-26"
+  },
+  "footer": {
+    "kind": "plugin",
+    "version": "0.0.1",
+    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
+    "date": "2026-11-30"
   },
   "grill-me": {
     "kind": "skill",
@@ -229,21 +235,21 @@
   },
   "prune-churn": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
+    "date": "2026-11-30"
   },
   "prune-comments": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
+    "date": "2026-11-30"
   },
   "prune-docs": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
+    "date": "2026-11-30"
   },
   "questions": {
     "kind": "plugin",
@@ -343,9 +349,9 @@
   },
   "worktree": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.3.0",
+    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
+    "date": "2026-11-30"
   },
   "writing-for-agents": {
     "kind": "skill",

@@ -1,0 +1,8 @@
+{
+  "name": "footer",
+  "description": "The line under the prompt: the model and its effort, the checkout and its branch, each opening the canonical command",
+  "author": {
+    "name": "Nickolaj Jepsen"
+  },
+  "version": "0.0.1"
+}

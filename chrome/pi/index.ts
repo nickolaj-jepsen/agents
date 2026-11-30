@@ -1,24 +1,9 @@
-import { CustomEditor, createLocalBashOperations } from "@earendil-works/pi-coding-agent";
+import { CustomEditor } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { execFile } from "node:child_process";
-import { basename } from "node:path";
 
 // src/lib/frame.ts
 const liveFrame = (mode, hasUI) => mode === "tui" && hasUI;
-
-// ../../lib/shared/actions/src/invoke.ts
-/**
-* Runs `/<action>` the way its own command does, and returns whether a plugin was there to run it:
-* false when none registered it, so the caller can say which part of its frame has nothing behind
-* it.
-*/
-const invokeAction = (host, action) => {
-	if (!host.getCommands().some((c) => c.name === action && c.source === "extension")) return false;
-	host.sendUserMessage(`/${action}`, { expandPromptTemplates: true });
-	return true;
-};
 
 // src/pi/actions.ts
 /**
@@ -30,29 +15,7 @@ const appAction = (state, id, hint) => (ctx) => {
 	if (handler) handler();
 	else ctx.ui.notify(`chrome: ${hint}`, "info");
 };
-/**
-* Invokes the checkout action another plugin owns, through pi's own command path. Ignored while
-* another overlay has the keyboard: the dispatched command would stack a second one on it.
-*/
-const checkout = (pi, state, action) => (ctx) => {
-	const focus = state.tui?.getFocusedComponent?.();
-	if (focus && focus !== state.editor) return;
-	if (!invokeAction(pi, action)) ctx.ui.notify(`chrome: no /${action} plugin is installed`, "warning");
-};
-const createActions = (pi, state) => ({
-	/** Where the session is: the folder in an editor, a terminal or the file manager, and its path. */
-	folder: checkout(pi, state, "open"),
-	/** The branch, its repository and its pull request: the git menu. */
-	git: checkout(pi, state, "git"),
-	model: ((ctx) => {
-		const focus = state.tui?.getFocusedComponent?.();
-		if (focus && focus !== state.editor) {
-			focus.handleInput?.("\x1B");
-			return;
-		}
-		return appAction(state, "app.model.select", "press ctrl+l")(ctx);
-	}),
-	effort: appAction(state, "app.thinking.cycle", "press shift+tab"),
+const createActions = (state) => ({
 	tools: ((ctx) => ctx.ui.setToolsExpanded(!ctx.ui.getToolsExpanded())),
 	thinking: appAction(state, "app.thinking.toggle", "press ctrl+t"),
 	tree: appAction(state, "app.session.tree", "pi binds no key to its session tree here")
@@ -573,20 +536,12 @@ const paintSpans = (theme, spans) => spans.map((s) => paintSpan(theme, s)).join(
 const paintedWidth = (text) => visibleWidth(text);
 
 // ../../lib/shared/status/src/line.ts
-/**
-* The vocabulary the frame's two lines share: one part of a row, and where on the row a control
-* sits. The footer and the editor's top border are both a row of parts painted into a width, with
-* the regions a pointer and a click are read against, so the words and the hit-testing live here
-* once instead of in each row.
-*/
 /** The spans a part draws, with its own style when it gives no spans of its own. */
 const spansOf = (part) => part.spans && part.spans.map((s) => s.text).join("") === part.text ? part.spans : [{
 	text: part.text,
 	role: part.role,
 	bold: part.bold
 }];
-/** What a part reads as when the row is squeezed, and whether that is a shorter form. */
-const shownText = (part, short) => short ? part.short ?? part.text : part.text;
 /** The control at cell `x`, if a row has one there. */
 const regionAt = (regions, x) => {
 	for (const region of regions) if (x >= region.x0 && x < region.x1) return region;
@@ -607,8 +562,6 @@ const splitOverlaps = (regions) => {
 	}
 	return regions;
 };
-/** Cells `parts` take, with the gap between each two. */
-const partsWidth = (parts, gap = 2) => parts.reduce((sum, part, i) => sum + (i === 0 ? 0 : gap) + cellWidth(part.text), 0);
 
 // src/pi/border.ts
 /**
@@ -642,7 +595,8 @@ const createBorder = (state, label) => {
 		const ctx = state.ctx;
 		if (!ctx || width <= 0) return {
 			line: border("─".repeat(Math.max(0, width))),
-			regions: []
+			regions: [],
+			drawn: []
 		};
 		const theme = ctx.ui.theme;
 		const name = label.current()?.text ?? "";
@@ -698,234 +652,17 @@ const createBorder = (state, label) => {
 					...control,
 					x0: rightStart + control.x0,
 					x1: rightStart + control.x1
-				})))
+				}))),
+				drawn: parts.map((part) => part.id)
 			};
 		}
 		return {
 			line: border("─".repeat(width)),
-			regions: []
+			regions: [],
+			drawn: []
 		};
 	};
 	return { drawTop };
-};
-
-// src/lib/config.ts
-const ROLES = [
-	"text",
-	"dim",
-	"accent",
-	"success",
-	"warning",
-	"error",
-	"code",
-	"link",
-	"border"
-];
-/** Every value `roles.effort` takes. */
-const EFFORT_ROLES = [...ROLES, "thinking"];
-/** The frame as anyone gets it: pi's theme, and no assumption about anyone's account. */
-const NEUTRAL = {
-	roles: {
-		provider: "dim",
-		model: "dim",
-		effort: "thinking",
-		path: "dim"
-	},
-	watched: [],
-	routed: [],
-	names: {}
-};
-const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-const isRole = (value) => ROLES.includes(value);
-/** `provider/id`, split at the first slash; undefined when it is not one. */
-const routedModel = (entry) => {
-	const cut = entry.indexOf("/");
-	if (cut <= 0 || cut === entry.length - 1) return void 0;
-	return {
-		provider: entry.slice(0, cut),
-		id: entry.slice(cut + 1)
-	};
-};
-const strings = (value, where, problems) => {
-	if (!Array.isArray(value)) {
-		problems.push({
-			where,
-			problem: "expected a list of words"
-		});
-		return;
-	}
-	const kept = [];
-	value.forEach((entry, i) => {
-		if (typeof entry === "string" && entry.trim() !== "") kept.push(entry.trim());
-		else problems.push({
-			where: `${where}[${i}]`,
-			problem: "expected a word"
-		});
-	});
-	return kept;
-};
-/** What the frame makes of a parsed configuration file, and what it had to refuse. */
-const parseConfig = (value) => {
-	const problems = [];
-	const config = {
-		roles: { ...NEUTRAL.roles },
-		watched: [],
-		routed: [],
-		names: {}
-	};
-	if (value === void 0) return {
-		config,
-		problems
-	};
-	if (!isRecord(value)) {
-		problems.push({
-			where: "",
-			problem: "expected an object"
-		});
-		return {
-			config,
-			problems
-		};
-	}
-	for (const key of Object.keys(value)) if (![
-		"roles",
-		"watched",
-		"routed",
-		"names"
-	].includes(key)) problems.push({
-		where: key,
-		problem: "unknown setting, ignored"
-	});
-	if (value.roles !== void 0) {
-		if (!isRecord(value.roles)) problems.push({
-			where: "roles",
-			problem: "expected an object"
-		});
-		else for (const [key, role] of Object.entries(value.roles)) {
-			if (!(key in NEUTRAL.roles)) {
-				problems.push({
-					where: `roles.${key}`,
-					problem: "unknown word, ignored"
-				});
-				continue;
-			}
-			if (key === "effort" ? !EFFORT_ROLES.includes(role) : !isRole(role)) {
-				problems.push({
-					where: `roles.${key}`,
-					problem: `expected one of ${(key === "effort" ? EFFORT_ROLES : ROLES).join(", ")}`
-				});
-				continue;
-			}
-			if (key === "effort") config.roles.effort = role;
-			else config.roles[key] = role;
-		}
-	}
-	if (value.watched !== void 0) {
-		const watched = strings(value.watched, "watched", problems);
-		if (watched) config.watched = watched;
-	}
-	if (value.routed !== void 0) {
-		const routed = strings(value.routed, "routed", problems);
-		if (routed) config.routed = routed.filter((entry) => {
-			if (routedModel(entry)) return true;
-			problems.push({
-				where: "routed",
-				problem: `"${entry}" is not provider/id`
-			});
-			return false;
-		});
-	}
-	if (value.names !== void 0) {
-		if (!isRecord(value.names)) problems.push({
-			where: "names",
-			problem: "expected an object"
-		});
-		else {
-			const names = {};
-			for (const [id, name] of Object.entries(value.names)) {
-				if (typeof name !== "string" || name.trim() === "") {
-					problems.push({
-						where: `names.${id}`,
-						problem: "expected a word"
-					});
-					continue;
-				}
-				names[id] = name.trim();
-			}
-			config.names = names;
-		}
-	}
-	return {
-		config,
-		problems
-	};
-};
-/** The configuration file's text, parsed and validated; absent text is the neutral configuration. */
-const readConfig = (text) => {
-	if (text === void 0) return {
-		config: NEUTRAL,
-		problems: []
-	};
-	let parsed;
-	try {
-		parsed = JSON.parse(text);
-	} catch (error) {
-		return {
-			config: NEUTRAL,
-			problems: [{
-				where: "",
-				problem: `not JSON: ${error.message}`
-			}]
-		};
-	}
-	return parseConfig(parsed);
-};
-/** The role a word is painted in; the effort chip's `thinking` is painted by pi's own level colour. */
-const roleFor = (config, word) => config.roles[word];
-/** A model's short name for a narrow row: the configured one, or the catalogue's own collapsed. */
-const nameFor = (config, model, fallback) => config.names[model.id] ?? fallback;
-
-// src/pi/config.ts
-/**
-* The configuration the host supplies, if it supplies one: `$PI_CHROME_CONFIG` names a JSON file
-* with the person's roles, watched providers, router models and short model names. The palette
-* itself stays pi's own theme, and no preferred model is chosen here — which model answers is pi's
-* setting. Reading it at the boundary is what keeps a typo a notification rather than a broken
-* frame: what does not parse falls back to the neutral value.
-*
-* A session that never sets the variable gets the neutral frame, so the plugin is installable with
-* no configuration at all.
-*/
-/** The variable that names the configuration file, as a host writes it. */
-const CONFIG_ENV = "PI_CHROME_CONFIG";
-/** The host's configuration, or the neutral one: a file that cannot be read is a problem, not a throw. */
-const loadConfig = (env = process.env) => {
-	const file = env[CONFIG_ENV];
-	if (!file) return {
-		config: NEUTRAL,
-		problems: []
-	};
-	let text;
-	try {
-		text = readFileSync(file, "utf8");
-	} catch (error) {
-		return {
-			config: NEUTRAL,
-			problems: [{
-				where: "",
-				problem: `cannot be read: ${error.message}`
-			}],
-			source: file
-		};
-	}
-	return {
-		...readConfig(text),
-		source: file
-	};
-};
-/** Says what of the host's configuration the frame refused, and what it used instead. */
-const reportConfig = (ctx, loaded) => {
-	for (const { where, problem } of loaded.problems) ctx.ui.notify(`chrome: ${loaded.source ?? "PI_CHROME_CONFIG"}${where ? ` ${where}:` : ""} ${problem}`, "warning");
 };
 
 // src/pi/editor.ts
@@ -962,7 +699,6 @@ var PromptEditor = class extends CustomEditor {
 		if (!this.chrome.live || width <= 0) return super.renderTopBorder(width, hidden);
 		const top = this.painters.top(width, hidden, (text) => this.borderColor(text), this.status);
 		this.topRegions = top.regions;
-		this.chrome.borderDrawn = true;
 		return top.line;
 	}
 	render(width) {
@@ -1085,16 +821,6 @@ const formatTokens = (count) => {
 	}
 	return `${Math.round(count / 1e6)}M`;
 };
-/**
-* What a host reports the session has cost, as dollars. It is the host's estimate from the model's
-* own prices, not a bill; below a tenth of a cent a rounded figure would read as nothing.
-*/
-const formatCost = (cost) => {
-	if (cost === 0) return "$0.00";
-	if (cost < .001) return "<$0.001";
-	if (cost < .01) return `$${cost.toFixed(3)}`;
-	return `$${cost.toFixed(2)}`;
-};
 /** A coarse age: minutes, hours up to two days, then days; `fresh` under a minute. */
 const formatAge = (ms, fresh) => {
 	const minutes = Math.floor(ms / 6e4);
@@ -1111,34 +837,6 @@ const formatAge = (ms, fresh) => {
 const displaySegment = (segment) => segment.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " ").replace(/\s+/g, " ");
 /** The parts of `path` below `home`, or undefined when it is not under it. */
 const underHome = (path, home) => path === home ? [] : path.startsWith(`${home}/`) ? path.slice(home.length + 1).split("/").filter(Boolean) : void 0;
-/**
-* A directory as its parent prefix and final name, so a footer can dim the road and light the
-* place: the last segment is the worktree or checkout the session is on, the one part that has to
-* read. What it reads is the name cleaned for a terminal, never the path itself.
-*/
-const splitPath = (cwd, home) => {
-	const below = underHome(cwd, home);
-	if (below !== void 0) {
-		const parts = below.map(displaySegment);
-		if (parts.length === 0) return {
-			parent: "",
-			name: "~"
-		};
-		return {
-			parent: parts.length > 1 ? `~/${parts.slice(0, -1).join("/")}/` : "~/",
-			name: parts[parts.length - 1] ?? ""
-		};
-	}
-	const parts = cwd.split("/").filter(Boolean).map(displaySegment);
-	if (parts.length === 0) return {
-		parent: "/",
-		name: ""
-	};
-	return {
-		parent: `/${parts.slice(0, -1).join("/")}${parts.length > 1 ? "/" : ""}`,
-		name: parts[parts.length - 1] ?? ""
-	};
-};
 /** A directory as `~/a/b`, eliding the middle of deep paths; the name cleaned for a terminal. */
 const shortPath = (cwd, home) => {
 	const below = underHome(cwd, home);
@@ -1149,869 +847,6 @@ const shortPath = (cwd, home) => {
 	}
 	const parts = cwd.split("/").filter(Boolean).map(displaySegment);
 	return parts.length <= 2 ? `/${parts.join("/")}` : `/${parts[0]}/…/${parts[parts.length - 1]}`;
-};
-
-// ../../lib/shared/status/src/footer.ts
-/**
-* The line under the editor: what is answering on the left, where the session is on the right, and
-* git after it. Pure: it is given the parts and a width and says which spans to paint and where the
-* pointer may click, so a spec can ask what fits at 70 columns without a terminal.
-*
-* The model and the checkout it is working in, with the branch, are what the line is for, so a
-* narrow terminal keeps them and gives up everything else first: the extension's own statuses and
-* the steady meters go before the path is shortened, and the checkout keeps its own name after the
-* branch has collapsed to a glyph. The ladder is the two hosts' one list: pi's footer gives it
-* clicks and a hover, Claude's status line paints its spans and names no control.
-*/
-/** The line's own inset, left and right, where the host draws it to the edge. */
-const PAD = 2;
-/** Between the left zone and the right one. */
-const ZONE_GAP = 2;
-/** Git follows the path as one phrase (`~/nixos  branch`); the branch glyph is the separator. */
-const PATH_GIT_GAP = 1;
-const GIT_GAP = 3;
-/** The model keeps at least this many columns when it is the last thing to truncate. */
-const MODEL_MIN = 8;
-/** A part as the squeezed form reads, dropping spans painted for the longer text. */
-const squeezed = (part) => {
-	const text = shownText(part, true);
-	return {
-		...part,
-		text,
-		spans: text === part.text ? part.spans : void 0
-	};
-};
-/**
-* The line: words on the left, the path before git on the right, right-aligned as one block. When
-* it does not fit, parts give way in the order of `steps`: model and checkout last.
-*/
-const layoutFooter = (width, input, hovered, inset = PAD) => {
-	if (width <= inset * 2) return {
-		spans: [],
-		regions: []
-	};
-	const inner = width - inset * 2;
-	let provider = true;
-	let providerShort = false;
-	let statuses = true;
-	let speed = true;
-	let cost = true;
-	let readings = true;
-	let effort = true;
-	let alarms = true;
-	let path = true;
-	let pathShort = false;
-	let shortModel = false;
-	let modelText = input.model.text;
-	let branch = "full";
-	const compose = () => {
-		const left = [
-			provider && input.provider ? providerShort ? squeezed(input.provider) : input.provider : void 0,
-			{
-				...input.model,
-				text: modelText,
-				spans: modelText === input.model.text ? input.model.spans : void 0
-			},
-			effort ? input.effort : void 0,
-			...statuses ? input.statuses ?? [] : []
-		].filter((part) => part !== void 0);
-		const right = [
-			...alarms ? input.alarms ?? [] : [],
-			...readings ? input.readings ?? [] : [],
-			cost ? input.cost : void 0,
-			speed ? input.speed : void 0,
-			path && input.path ? pathShort ? squeezed(input.path) : input.path : void 0
-		].filter((part) => part !== void 0);
-		const git = input.git?.(branch) ?? null;
-		const leftWidth = partsWidth(left, ZONE_GAP);
-		const rightWidth = partsWidth(right, ZONE_GAP);
-		const gitWidth = git ? cellWidth(git.text) : 0;
-		const gitGap = path && input.path ? PATH_GIT_GAP : GIT_GAP;
-		return {
-			left,
-			right,
-			git,
-			leftWidth,
-			rightWidth,
-			gitWidth,
-			gitGap,
-			used: leftWidth + (rightWidth > 0 ? ZONE_GAP + rightWidth : 0) + (git ? gitGap + gitWidth : 0)
-		};
-	};
-	let layout = compose();
-	const steps = [
-		() => providerShort = true,
-		() => statuses = false,
-		() => speed = false,
-		() => cost = false,
-		() => readings = false,
-		() => effort = false,
-		() => provider = false,
-		() => {
-			shortModel = true;
-			modelText = input.model.short ?? input.model.text;
-		},
-		() => pathShort = true,
-		() => branch = "glyph",
-		() => alarms = false,
-		() => {
-			const room = inner - (layout.used - cellWidth(modelText));
-			modelText = truncate(shortModel ? input.model.short ?? input.model.text : input.model.text, Math.max(MODEL_MIN, room));
-		},
-		() => branch = "none",
-		() => path = false
-	];
-	for (const step of steps) {
-		if (layout.used <= inner) break;
-		step();
-		layout = compose();
-	}
-	if (layout.used > inner) {
-		const spans = [];
-		let used = 0;
-		for (const part of layout.left) {
-			const gap = spans.length > 0 ? ZONE_GAP : 0;
-			if (width - inset - used - gap <= 0) break;
-			if (spans.length > 0) spans.push({ text: " ".repeat(gap) });
-			used += gap;
-			for (const s of spansOf(part)) {
-				const w = cellWidth(s.text);
-				if (used + w <= width) {
-					spans.push({
-						...s,
-						hit: part.action ? part.id : s.hit
-					});
-					used += w;
-					continue;
-				}
-				const left = width - used;
-				if (left > 0) spans.push({
-					...s,
-					text: truncate(s.text, left),
-					hit: void 0
-				});
-				used = width;
-				break;
-			}
-			if (used >= width) break;
-		}
-		return {
-			spans: [{ text: " ".repeat(inset) }, ...spans],
-			regions: []
-		};
-	}
-	const spans = [{ text: " ".repeat(inset) }];
-	const regions = [];
-	const place = (parts, at) => {
-		let x = at;
-		parts.forEach((part, index) => {
-			if (index > 0) {
-				spans.push({ text: " ".repeat(ZONE_GAP) });
-				x += ZONE_GAP;
-			}
-			const partWidth = cellWidth(part.text);
-			const lit = part.action !== void 0 && part.id === hovered;
-			for (const s of spansOf(part)) spans.push({
-				...s,
-				role: lit && s.role === "dim" ? "text" : s.role,
-				bold: lit ? true : s.bold,
-				hit: part.action ? part.id : s.hit
-			});
-			if (part.action) {
-				const pad = part.hitPad ?? 0;
-				regions.push({
-					x0: x - pad,
-					x1: x + partWidth + pad,
-					id: part.id,
-					action: part.action
-				});
-			}
-			x += partWidth;
-		});
-		return x;
-	};
-	const leftEnd = place(layout.left, inset);
-	const fill = Math.max(0, inner - layout.leftWidth - layout.rightWidth - (layout.git ? layout.gitGap + layout.gitWidth : 0));
-	const rightStart = leftEnd + fill;
-	if (fill > 0) spans.push({ text: " ".repeat(fill) });
-	const rightEnd = place(layout.right, rightStart);
-	if (layout.git) {
-		const start = rightEnd + layout.gitGap;
-		spans.push({ text: " ".repeat(layout.gitGap) });
-		const lit = layout.git.action !== void 0 && layout.git.id === hovered;
-		for (const s of spansOf(layout.git)) spans.push({
-			...s,
-			role: lit && s.role === "dim" ? "text" : s.role,
-			bold: lit ? true : s.bold,
-			hit: layout.git.action ? layout.git.id : s.hit
-		});
-		if (layout.git.action) regions.push({
-			x0: start,
-			x1: start + layout.gitWidth,
-			id: layout.git.id,
-			action: layout.git.action
-		});
-	}
-	spans.push({ text: " ".repeat(inset) });
-	return {
-		spans,
-		regions: splitOverlaps(regions)
-	};
-};
-
-// ../../lib/shared/status/src/readings.ts
-/** A fill at or above these is worth looking at. */
-const WARN_PCT = 60;
-const ERROR_PCT = 85;
-/** Only a context fill worth acting on leaves the neutral colour. */
-const contextRole = (percent) => percent !== void 0 && percent >= 85 ? "error" : percent !== void 0 && percent >= 60 ? "warning" : "dim";
-/**
-* The context reading: its share of the window, and the window itself dimmed after it. Absent when
-* the host reports no percentage, since a `?` would read as a measurement that went wrong; the
-* window is left out when the model declares none. `action` names what a click does, where the host
-* has a control there.
-*/
-const contextPart = (percent, window = 0, action) => {
-	if (percent === void 0 || percent === null || !Number.isFinite(percent)) return void 0;
-	const share = Math.max(0, Math.min(100, percent));
-	const pct = `${Math.floor(share)}%`;
-	const rest = window > 0 ? ` / ${formatTokens(window)}` : "";
-	return {
-		id: "context",
-		...action ? { action } : {},
-		text: `${pct}${rest}`,
-		spans: [{
-			text: pct,
-			role: contextRole(share)
-		}, ...rest ? [{
-			text: rest,
-			role: "dim"
-		}] : []]
-	};
-};
-const EFFORT_GLYPH = "";
-/** The effort level the session is reasoning at, as the chip both hosts draw it. */
-const effortPart = (level, style = {}) => {
-	const text = (level ?? "").trim();
-	if (!text) return void 0;
-	return {
-		id: "effort",
-		text: `${""} ${text}`,
-		...style
-	};
-};
-
-// ../../lib/shared/status/src/model-names.ts
-/**
-* Long, well-known lab names only; Qwen, GLM, Kimi, Nemotron and LongCat keep their catalogue
-* names. Claude is redundant next to the spelled-out provider.
-*/
-const ALIAS_PATTERNS = [
-	[/\bDeepSeek\b/gi, "DS"],
-	[/\bMiniMax\b/gi, "MM"],
-	[/\bClaude\s+/gi, ""]
-];
-/** The name as the catalogue spells it, e.g. `DeepSeek V4.1 Flash`. */
-const modelName = (model) => (model.name || model.id).trim();
-/** The provider squeezed for a narrow line: `OpenCode Go` collapses to its last word. */
-const providerShortName = (name) => name.slice(name.lastIndexOf(" ") + 1) || name;
-/** The name collapsed for a narrow line; the footer's second tier. */
-const modelAlias = (model) => {
-	let alias = modelName(model);
-	for (const [pattern, replacement] of ALIAS_PATTERNS) alias = alias.replace(pattern, replacement);
-	return alias.replace(/\s+/g, " ").trim() || modelName(model);
-};
-
-// ../../lib/shared/status/src/git.ts
-const trim = (text) => text.trim();
-const step = (files, numFile, endFile) => {
-	const num = trim(files.read(numFile));
-	const end = trim(files.read(endFile));
-	return num && end ? `${num}/${end}` : void 0;
-};
-/**
-* The operation the repository is in the middle of, from the files git leaves under its dir: a
-* rebase's step, an `am`, a merge, a cherry-pick or a revert, named the way git's own prompts do.
-*/
-const detectOperation = (files, gitDir) => {
-	const rebaseMerge = `${gitDir}/rebase-merge`;
-	if (files.exists(rebaseMerge)) {
-		const at = step(files, `${rebaseMerge}/msgnum`, `${rebaseMerge}/end`);
-		return at ? `rebase ${at}` : "rebase";
-	}
-	const rebaseApply = `${gitDir}/rebase-apply`;
-	if (files.exists(rebaseApply)) {
-		const op = files.exists(`${rebaseApply}/applying`) ? "am" : "rebase";
-		const at = step(files, `${rebaseApply}/next`, `${rebaseApply}/last`);
-		return at ? `${op} ${at}` : op;
-	}
-	if (files.exists(`${gitDir}/MERGE_HEAD`)) return "merge";
-	if (files.exists(`${gitDir}/CHERRY_PICK_HEAD`)) return "cherry-pick";
-	if (files.exists(`${gitDir}/REVERT_HEAD`)) return "revert";
-	const next = trim(files.read(`${gitDir}/sequencer/todo`)).split("\n").find((line) => {
-		const trimmed = line.trim();
-		return trimmed !== "" && !trimmed.startsWith("#");
-	});
-	if (next?.startsWith("pick ") || next?.startsWith("p ")) return "cherry-pick";
-	if (next?.startsWith("revert ")) return "revert";
-};
-const BRANCH_GLYPH = "";
-const DETACHED_GLYPH = "";
-const PR_GLYPHS = {
-	open: "",
-	draft: "",
-	merged: "",
-	closed: ""
-};
-/**
-* `git status --porcelain=v2 --branch` as the footer's state. `operation` is what the repository is
-* in the middle of, which only the filesystem under `.git` says.
-*/
-const parseStatus = (output, operation) => {
-	let branch = null;
-	let detached = false;
-	let oid = "";
-	let upstream = false;
-	let ahead = 0;
-	let behind = 0;
-	let staged = 0;
-	let unstaged = 0;
-	let untracked = 0;
-	let conflicts = 0;
-	for (const line of output.split("\n")) if (line.startsWith("# branch.head ")) {
-		const head = line.slice(14);
-		if (head === "(detached)") detached = true;
-		else branch = head;
-	} else if (line.startsWith("# branch.oid ")) oid = line.slice(13);
-	else if (line.startsWith("# branch.upstream ")) upstream = true;
-	else if (line.startsWith("# branch.ab ")) {
-		const match = /\+(\d+) -(\d+)/.exec(line);
-		if (match) {
-			ahead = Number(match[1]);
-			behind = Number(match[2]);
-		}
-	} else if (line.startsWith("? ")) untracked++;
-	else if (line.startsWith("u ")) conflicts++;
-	else if (line.startsWith("1 ") || line.startsWith("2 ")) {
-		const xy = line.slice(2, 4);
-		if (xy[0] !== ".") staged++;
-		if (xy[1] !== ".") unstaged++;
-	}
-	return {
-		branch,
-		detached,
-		oid,
-		upstream,
-		staged,
-		unstaged,
-		untracked,
-		conflicts,
-		ahead,
-		behind,
-		operation
-	};
-};
-/** A span that follows another on the same block: a space parts the two. */
-const after = (text, role, attached = false) => ({
-	text: `${attached ? "" : " "}${text}`,
-	role
-});
-/**
-* The branch block: its glyph, the name when it says something the folder does not, the dirty
-* mark attached to it, and the parts that only sometimes exist. `null` when there is no branch to
-* show, which is a directory that is not a repository yet.
-*/
-const branchPart = (state, pr, mode, folder) => {
-	if (mode === "none" || !state) return null;
-	const raw = state.detached ? state.oid.slice(0, 7) : state.branch ?? "";
-	const name = sanitizeLabel(raw);
-	const glyph = state.detached ? DETACHED_GLYPH : BRANCH_GLYPH;
-	const stateRole = state.operation ? "accent" : state.unstaged > 0 || state.conflicts > 0 ? "error" : state.staged > 0 ? "warning" : "success";
-	const dirtyRole = state.unstaged > 0 ? "error" : state.staged > 0 ? "warning" : void 0;
-	const prRole = !pr ? void 0 : pr.state === "draft" ? "dim" : pr.state === "merged" ? "success" : pr.state === "closed" ? "error" : "accent";
-	const spans = [{
-		text: glyph,
-		role: stateRole
-	}];
-	if (mode === "full" && name && raw !== folder) spans.push(after(name, "dim"));
-	if (dirtyRole) spans.push(after("*", dirtyRole, true));
-	if (pr) spans.push(after(PR_GLYPHS[pr.state], prRole ?? "dim"));
-	if (state.operation) spans.push(after(state.operation, "accent"));
-	if (state.untracked > 0) spans.push(after("?", "warning"));
-	if (state.conflicts > 0) spans.push(after(`~${state.conflicts}`, "error"));
-	if (state.ahead > 0 || state.behind > 0) spans.push(after(`${state.ahead > 0 ? `⇡${state.ahead}` : ""}${state.behind > 0 ? `⇣${state.behind}` : ""}`, "dim"));
-	return {
-		id: "branch",
-		text: spans.map((s) => s.text).join(""),
-		spans
-	};
-};
-
-// src/pi/git.ts
-/**
-* Git branch, status and pull request for the footer, refreshed off the render path:
-* `git status --porcelain=v2` runs asynchronously, so rendering never waits on a subprocess, and it
-* is asked again on a timer as well as after pi's own events because other sessions share the
-* checkout. The branch's pull request is a linked glyph, looked up with `gh` only when something
-* could have changed it: the session starting, the branch moving, a first push, or a command that
-* pushes or edits a pull request.
-*/
-const PR_TIMEOUT_MS = 5e3;
-const PR_COMMAND = /\bgit\s+push\b|\bgh\s+pr\s+(create|merge|close|reopen|edit|ready)\b/;
-const POLL_MS = 2e3;
-/** The files git leaves under `.git`, as this process can reach them. */
-const gitFiles = {
-	exists: (path) => existsSync(path),
-	read: (path) => {
-		try {
-			return readFileSync(path, "utf8");
-		} catch {
-			return "";
-		}
-	}
-};
-/** Git branch, status and pull request for the footer, refreshed off the render path. */
-const createGit = (chrome) => {
-	let gitState;
-	let gitDir;
-	let gitBusy = false;
-	let gitQueued = false;
-	let gitTimer;
-	let pollTimer;
-	let polling = false;
-	let activeCwd = "";
-	let currentPr = null;
-	let prLookup = 0;
-	let prDirty = false;
-	let ghMissing = false;
-	const runGit = (cwd, args) => new Promise((resolve) => {
-		execFile("git", [
-			"--no-optional-locks",
-			"-C",
-			cwd,
-			...args
-		], {
-			timeout: 3e3,
-			maxBuffer: 32 << 20
-		}, (error, stdout) => resolve(error ? null : stdout));
-	});
-	/** The branch's pull request, `null` for none, `undefined` when gh could not say. */
-	const fetchPr = (cwd) => new Promise((resolve) => {
-		execFile("gh", [
-			"pr",
-			"view",
-			"--json",
-			"url,number,state,isDraft"
-		], {
-			cwd,
-			timeout: PR_TIMEOUT_MS,
-			maxBuffer: 65536
-		}, (error, stdout, stderr) => {
-			if (error) {
-				if (error.code === "ENOENT") ghMissing = true;
-				resolve(/no pull requests found|no git remotes found/.test(stderr) ? null : void 0);
-				return;
-			}
-			try {
-				const data = JSON.parse(stdout);
-				const state = data.isDraft ? "draft" : data.state === "MERGED" ? "merged" : data.state === "CLOSED" ? "closed" : "open";
-				resolve({
-					url: data.url,
-					number: data.number,
-					state
-				});
-			} catch {
-				resolve(void 0);
-			}
-		});
-	});
-	const setPr = (pr) => {
-		if (currentPr?.url === pr?.url && currentPr?.state === pr?.state) return;
-		currentPr = pr;
-		chrome.tui?.requestRender();
-	};
-	/** Looks the branch's pull request up again; a failed lookup keeps the branch's last answer. */
-	const refreshPr = async (state) => {
-		const lookup = ++prLookup;
-		if (!state.branch || !state.upstream) {
-			setPr(null);
-			return;
-		}
-		if (ghMissing) return;
-		const pr = await fetchPr(activeCwd);
-		if (lookup !== prLookup || pr === void 0) return;
-		setPr(pr);
-	};
-	const resolveGitDir = async (cwd) => {
-		if (gitDir) return gitDir;
-		gitDir = (await runGit(cwd, [
-			"rev-parse",
-			"--path-format=absolute",
-			"--git-dir"
-		]))?.trim() || void 0;
-		return gitDir ?? null;
-	};
-	/** Serialized state, so a poll that learned nothing new does not repaint the TUI. */
-	const stateKey = (state) => state ? JSON.stringify(state) : "";
-	const refreshGit = async () => {
-		if (gitBusy) {
-			gitQueued = true;
-			return;
-		}
-		gitBusy = true;
-		const cwd = activeCwd;
-		try {
-			const dir = await resolveGitDir(cwd);
-			if (!dir) {
-				const changed = gitState !== null;
-				gitState = null;
-				prDirty = false;
-				prLookup++;
-				setPr(null);
-				if (changed) chrome.tui?.requestRender();
-				return;
-			}
-			const status = await runGit(cwd, [
-				"status",
-				"--porcelain=v2",
-				"--branch"
-			]);
-			if (!status) {
-				gitDir = void 0;
-				return;
-			}
-			const previous = gitState;
-			const next = parseStatus(status, detectOperation(gitFiles, dir));
-			const changed = stateKey(previous) !== stateKey(next);
-			gitState = next;
-			const lookup = prDirty || previous == null || previous.branch !== next.branch || previous.upstream !== next.upstream;
-			prDirty = false;
-			if (previous?.branch !== next.branch) setPr(null);
-			if (lookup) refreshPr(next);
-			if (changed) chrome.tui?.requestRender();
-		} finally {
-			gitBusy = false;
-			if (gitQueued) {
-				gitQueued = false;
-				scheduleGit(50);
-			}
-		}
-	};
-	const scheduleGit = (delay = 400) => {
-		if (gitTimer) clearTimeout(gitTimer);
-		gitTimer = setTimeout(() => {
-			gitTimer = void 0;
-			refreshGit().catch(() => {});
-		}, delay);
-		gitTimer.unref?.();
-	};
-	const armPoll = () => {
-		if (!polling || pollTimer) return;
-		pollTimer = setTimeout(() => {
-			pollTimer = void 0;
-			refreshGit().catch(() => {}).finally(armPoll);
-		}, POLL_MS);
-		pollTimer.unref?.();
-	};
-	return {
-		view: (mode) => branchPart(gitState, currentPr, mode, basename(activeCwd)),
-		schedule: scheduleGit,
-		/** Keep asking while the footer is on screen; stops on `dispose`. */
-		startPolling: () => {
-			polling = true;
-			armPoll();
-		},
-		/** Looks the pull request up again with the next status, which sees the command's effect. */
-		markPrDirty: () => {
-			prDirty = true;
-		},
-		/** Points this at the session's cwd, which never changes, and asks git once. */
-		start: (cwd) => {
-			activeCwd = cwd;
-			scheduleGit(0);
-		},
-		dispose: () => {
-			polling = false;
-			if (gitTimer) clearTimeout(gitTimer);
-			if (pollTimer) clearTimeout(pollTimer);
-			pollTimer = void 0;
-		}
-	};
-};
-
-// src/pi/footer.ts
-/**
-* The line under the editor: the model answering, and where the session is working. The parts are
-* the footer's (`../lib/footer.ts`); this finds the words and paints them, follows the pointer and
-* sends a click to the action the part names.
-*
-* The meters live on the editor's top border while it is drawn, and come here when it is not: a
-* dialog over the editor takes the border with it, and the context pressure does not stop being
-* true because a picker is open.
-*/
-const CACHE_WARN_PCT = 90;
-const CACHE_ERROR_PCT = 50;
-/** pi's colour for a thinking level, as its editor border paints it; the text is left uncoloured on error. */
-const thinkingBorderColour = (theme, level) => {
-	try {
-		return theme.getThinkingBorderColor(level);
-	} catch {
-		return;
-	}
-};
-const providerName = (ctx, provider) => {
-	try {
-		return ctx.modelRegistry.getProviderDisplayName(provider);
-	} catch {
-		return;
-	}
-};
-/** The physical provider behind the session's last reply, which a router's own name hides. */
-const answeringProvider = (ctx) => {
-	const branch = ctx.sessionManager.getBranch();
-	for (let i = branch.length - 1; i >= 0; i--) {
-		const entry = branch[i];
-		if (entry?.type !== "message" || entry.message.role !== "assistant") continue;
-		if (entry.message.stopReason === "error" || entry.message.stopReason === "aborted") continue;
-		return entry.message.provider;
-	}
-};
-const createFooter = (pi, state, git, stats, config, controls) => {
-	let regions = [];
-	/** Cost and speed as text; `undefined` when there is nothing worth showing. */
-	const meterTexts = (ctx, model) => {
-		const s = stats.statsFor(ctx, model);
-		const paid = (model?.cost.input ?? 0) > 0 || (model?.cost.output ?? 0) > 0;
-		return {
-			cost: s.cost > 0 || paid ? formatCost(s.cost) : void 0,
-			speed: !ctx.isIdle() && s.speed !== void 0 && Number.isFinite(s.speed) && s.speed > 0 ? `${Math.round(s.speed)} t/s` : void 0
-		};
-	};
-	/** What the editor's top border shows: the context, then the meters. */
-	const measurements = () => {
-		const ctx = state.ctx;
-		if (!ctx) return {
-			percent: void 0,
-			window: 0,
-			meters: []
-		};
-		const model = ctx.model;
-		const usage = stats.contextFor(ctx, model);
-		const { cost, speed } = meterTexts(ctx, model);
-		const meters = [];
-		if (cost !== void 0) meters.push({
-			id: "cost",
-			text: cost
-		});
-		if (speed !== void 0) meters.push({
-			id: "speed",
-			text: speed
-		});
-		return {
-			percent: usage?.percent ?? void 0,
-			window: usage?.contextWindow || model?.contextWindow || 0,
-			meters
-		};
-	};
-	/** The provider a router model reached, when the host named the model as a router. */
-	const routedName = (ctx, model) => {
-		if (!config.routed.some((entry) => {
-			const name = routedModel(entry);
-			return name?.provider === model.provider && name.id === model.id;
-		})) return void 0;
-		const provider = answeringProvider(ctx);
-		if (!provider || provider === model.provider) return void 0;
-		return providerName(ctx, provider);
-	};
-	/** The parts the footer asks the layout for. */
-	const partsFor = (ctx, footerData) => {
-		const model = ctx.model;
-		const thinking = ctx.thinkingLevel ?? pi.getThinkingLevel();
-		const provider = model ? providerName(ctx, model.provider) : void 0;
-		const path = splitPath(ctx.cwd, homedir());
-		const s = stats.statsFor(ctx, model);
-		const alarms = [];
-		if (s.cacheHit !== void 0 && s.cacheHit < CACHE_WARN_PCT) alarms.push({
-			id: "cache",
-			text: `cache ${Math.round(s.cacheHit)}%`,
-			role: s.cacheHit < CACHE_ERROR_PCT ? "error" : "warning"
-		});
-		const bordered = state.borderDrawn;
-		state.borderDrawn = false;
-		const percent = bordered ? void 0 : stats.contextFor(ctx, model)?.percent;
-		if (percent != null) alarms.push({
-			id: "context",
-			text: `ctx ${Math.floor(percent)}%`,
-			role: contextRole(percent)
-		});
-		const { cost, speed } = meterTexts(ctx, model);
-		const reached = model ? routedName(ctx, model) : void 0;
-		const modelText = model ? sanitizeLabel(`${model.name || model.id}${reached ? ` (${reached})` : ""}`) : "no model";
-		const statuses = [...footerData.getExtensionStatuses()].sort(([a], [b]) => a.localeCompare(b)).flatMap(([, text], index) => {
-			const plain = sanitizeLabel(text);
-			return plain ? [{
-				id: `status-${index}`,
-				text: plain,
-				role: "dim"
-			}] : [];
-		});
-		return {
-			provider: provider === void 0 ? void 0 : {
-				id: "model",
-				text: sanitizeLabel(provider),
-				short: providerShortName(sanitizeLabel(provider)),
-				role: roleFor(config, "provider"),
-				action: "model"
-			},
-			model: {
-				id: "model",
-				text: modelText,
-				...model ? { short: sanitizeLabel(nameFor(config, { id: model.id }, modelAlias(model))) } : {},
-				role: model && config.watched.includes(model.provider) ? "error" : roleFor(config, "model"),
-				bold: true,
-				action: "model"
-			},
-			effort: model?.reasoning && thinking ? effortPart(thinking, {
-				...roleFor(config, "effort") === "thinking" ? {} : { role: roleFor(config, "effort") },
-				action: "effort"
-			}) : void 0,
-			statuses,
-			alarms,
-			cost: cost !== void 0 && !bordered ? {
-				id: "cost",
-				text: cost
-			} : void 0,
-			speed: speed !== void 0 && !bordered ? {
-				id: "speed",
-				text: speed
-			} : void 0,
-			path: {
-				id: "path",
-				text: path.parent + path.name,
-				short: path.name,
-				role: "text",
-				spans: [{
-					text: path.parent,
-					role: roleFor(config, "path")
-				}, {
-					text: path.name,
-					role: "text"
-				}],
-				action: "open"
-			},
-			git: (mode) => {
-				const part = git.view(mode);
-				return part ? {
-					...part,
-					action: "git"
-				} : null;
-			}
-		};
-	};
-	const renderLine = (width, theme, footerData) => {
-		const ctx = state.ctx;
-		if (!ctx) {
-			regions = [];
-			return "";
-		}
-		const layout = layoutFooter(width, partsFor(ctx, footerData), state.hover);
-		regions = layout.regions;
-		const thinking = ctx.thinkingLevel ?? pi.getThinkingLevel();
-		const levelColour = config.roles.effort === "thinking" ? thinkingBorderColour(theme, thinking) : void 0;
-		const paint = (span) => {
-			if (span.hit !== "effort") return paintSpan(theme, span);
-			if (state.hover === "effort") return paintSpan(theme, {
-				text: span.text,
-				role: "text",
-				bold: true
-			});
-			return levelColour ? levelColour(span.text) : paintSpan(theme, span);
-		};
-		return layout.spans.map(paint).join("");
-	};
-	const mount = (ctx) => {
-		ctx.ui.setFooter((tui, theme, footerData) => {
-			state.tui = tui;
-			const unsubscribe = footerData.onBranchChange(() => {
-				git.schedule(0);
-				tui.requestRender();
-			});
-			git.schedule(0);
-			git.startPolling();
-			return {
-				render: (width) => [renderLine(width, theme, footerData)],
-				invalidate: () => {},
-				handleMouse: (event) => {
-					if (event.type === "move") {
-						state.setHover(regionAt(regions, event.x)?.id);
-						return;
-					}
-					const region = event.type === "click" && event.button === "left" && !event.alt && !event.shift && !event.ctrl ? regionAt(regions, event.x) : void 0;
-					const action = region ? controls[region.action] : void 0;
-					if (!action) return void 0;
-					Promise.resolve().then(() => action(ctx)).catch((error) => ctx.ui.notify(`chrome: ${String(error)}`, "error"));
-					return { handled: true };
-				},
-				dispose: () => {
-					unsubscribe();
-					git.dispose();
-				}
-			};
-		});
-	};
-	pi.on("session_start", (_event, ctx) => {
-		if (!state.live) return;
-		git.start(ctx.cwd);
-		mount(ctx);
-	});
-	const repaint = () => {
-		if (!state.live) return;
-		state.tui?.requestRender();
-	};
-	const repaintAndGit = () => {
-		repaint();
-		git.schedule();
-	};
-	const rescan = () => {
-		stats.reset();
-		repaint();
-	};
-	pi.on("model_select", repaint);
-	pi.on("thinking_level_select", repaint);
-	pi.on("message_start", repaint);
-	pi.on("message_end", repaint);
-	pi.on("agent_start", repaint);
-	pi.on("session_info_changed", repaint);
-	pi.on("turn_end", repaintAndGit);
-	pi.on("agent_end", repaintAndGit);
-	pi.on("session_compact", rescan);
-	pi.on("session_tree", rescan);
-	pi.on("tool_result", (event) => {
-		const input = event.input;
-		if (event.toolName === "bash" && typeof input?.command === "string") {
-			if (PR_COMMAND.test(input.command)) git.markPrDirty();
-		}
-	});
-	pi.on("tool_execution_end", repaintAndGit);
-	const bash = createLocalBashOperations();
-	pi.on("user_bash", (event) => {
-		if (!state.live) return;
-		const prCommand = PR_COMMAND.test(event.command);
-		return { operations: { exec: async (command, cwd, options) => {
-			try {
-				return await bash.exec(command, cwd, options);
-			} finally {
-				if (prCommand) git.markPrDirty();
-				repaint();
-				git.schedule(0);
-			}
-		} } };
-	});
-	pi.on("session_shutdown", () => {
-		git.dispose();
-		regions = [];
-	});
-	return { measurements };
 };
 
 // src/pi/identity.ts
@@ -2061,6 +896,37 @@ const createIdentity = (pi, userWait) => {
 		onChange: (listener) => {
 			listeners.add(listener);
 		}
+	};
+};
+
+// ../../lib/shared/status/src/readings.ts
+/** A fill at or above these is worth looking at. */
+const WARN_PCT = 60;
+const ERROR_PCT = 85;
+/** Only a context fill worth acting on leaves the neutral colour. */
+const contextRole = (percent) => percent !== void 0 && percent >= 85 ? "error" : percent !== void 0 && percent >= 60 ? "warning" : "dim";
+/**
+* The context reading: its share of the window, and the window itself dimmed after it. Absent when
+* the host reports no percentage, since a `?` would read as a measurement that went wrong; the
+* window is left out when the model declares none. `action` names what a click does, where the host
+* has a control there.
+*/
+const contextPart = (percent, window = 0, action) => {
+	if (percent === void 0 || percent === null || !Number.isFinite(percent)) return void 0;
+	const share = Math.max(0, Math.min(100, percent));
+	const pct = `${Math.floor(share)}%`;
+	const rest = window > 0 ? ` / ${formatTokens(window)}` : "";
+	return {
+		id: "context",
+		...action ? { action } : {},
+		text: `${pct}${rest}`,
+		spans: [{
+			text: pct,
+			role: contextRole(share)
+		}, ...rest ? [{
+			text: rest,
+			role: "dim"
+		}] : []]
 	};
 };
 
@@ -2130,6 +996,39 @@ const createMeasurements = (pi, state) => {
 	return { levels };
 };
 
+// src/pi/readings.ts
+/** Emitted by the footer for a frame that draws its readings, carrying its offer. */
+const READINGS_OFFER = "agents:footer:readings:offer";
+/** Emitted at session start by a frame that may have missed the offer: answered with another. */
+const READINGS_REQUEST = "agents:footer:readings:request";
+const createReadings = (pi, state) => {
+	let offer;
+	pi.events.on(READINGS_OFFER, (event) => {
+		const candidate = event;
+		if (typeof candidate?.border !== "function") return;
+		offer = candidate;
+		state.tui?.requestRender();
+	});
+	pi.on("session_start", () => pi.events.emit(READINGS_REQUEST, void 0));
+	pi.on("session_shutdown", () => {
+		offer = void 0;
+	});
+	return { 
+	/** What the border draws, and the ask that tells the footer it is drawing it. */
+forBorder: () => {
+		if (offer) try {
+			return offer.border();
+		} catch {}
+		const ctx = state.ctx;
+		const usage = ctx?.getContextUsage();
+		return {
+			percent: usage?.percent ?? void 0,
+			window: usage?.contextWindow || ctx?.model?.contextWindow || 0,
+			meters: []
+		};
+	} };
+};
+
 // src/pi/state.ts
 const HOVER_MS = 1500;
 const createState = () => {
@@ -2139,7 +1038,6 @@ const createState = () => {
 		live: false,
 		tui: void 0,
 		editor: void 0,
-		borderDrawn: false,
 		hover: void 0,
 		setHover: (group) => {
 			if (timer) clearTimeout(timer);
@@ -2151,101 +1049,6 @@ const createState = () => {
 		}
 	};
 	return state;
-};
-
-// src/lib/stats.ts
-/** What a session entry cost, by pi's own accounting across every branch the session took. */
-const entryCost = (entry) => {
-	const usd = (usage) => usage?.cost?.total ?? 0;
-	switch (entry.type) {
-		case "message": return entry.message?.role === "assistant" || entry.message?.role === "toolResult" ? usd(entry.message.usage) : 0;
-		case "usage":
-		case "compaction":
-		case "branch_summary": return usd(entry.usage);
-		default: return 0;
-	}
-};
-const MIN_SPEED_OUTPUT_TOKENS = 100;
-const MIN_CACHE_PROMPT_TOKENS = 2e3;
-const MIN_SPEED_MS = 500;
-/**
-* Cost, cache health and speed over the session's entries. `model` is the one answering now, so a
-* speed measured for another model is not passed off as this one's.
-*/
-const collectStats = (entries, model) => {
-	let cost = 0;
-	let cacheHit;
-	let lastSpeed;
-	let warmModel;
-	const caching = /* @__PURE__ */ new Set();
-	for (const entry of entries) {
-		cost += entryCost(entry);
-		if (entry.type === "compaction" || entry.type === "branch_summary") {
-			warmModel = void 0;
-			cacheHit = void 0;
-			continue;
-		}
-		const message = entry.type === "message" ? entry.message : void 0;
-		if (!message || message.role !== "assistant" || !message.usage) continue;
-		const usage = message.usage;
-		const key = `${message.provider}/${message.model}`;
-		const prompt = usage.input + usage.cacheRead + usage.cacheWrite;
-		if (usage.cacheRead + usage.cacheWrite > 0) caching.add(key);
-		if (key !== warmModel) {
-			warmModel = key;
-			cacheHit = void 0;
-		} else if (prompt >= 2e3) cacheHit = usage.cacheRead / prompt * 100;
-		if (message.durationMs !== void 0 && message.durationMs >= 500 && usage.output >= 100 && message.stopReason !== "error" && message.stopReason !== "aborted" && message.provider !== void 0 && message.model !== void 0) lastSpeed = {
-			provider: message.provider,
-			model: message.model,
-			value: usage.output / (message.durationMs / 1e3)
-		};
-	}
-	const speed = model && lastSpeed?.provider === model.provider && lastSpeed.model === model.id ? lastSpeed.value : void 0;
-	return {
-		cost,
-		cacheHit: warmModel && caching.has(warmModel) ? cacheHit : void 0,
-		speed
-	};
-};
-
-// src/pi/stats.ts
-const modelKey = (model) => model ? `${model.provider}/${model.id}` : "";
-const memoizeOnSession = (compute) => {
-	let cache;
-	const get = (ctx, ...args) => {
-		const session = ctx.sessionManager;
-		const key = [
-			session.getSessionId(),
-			session.getLeafId(),
-			modelKey(args[0])
-		].join("\n");
-		if (cache?.key === key) return cache.value;
-		const value = compute(ctx, ...args);
-		cache = {
-			key,
-			value
-		};
-		return value;
-	};
-	return {
-		get,
-		reset: () => cache = void 0
-	};
-};
-/** Cost, cache health, speed and context usage for the session, recomputed when either moves. */
-const createStats = () => {
-	const stats = memoizeOnSession((ctx, model) => collectStats(ctx.sessionManager.getEntries(), model));
-	const context = memoizeOnSession((ctx) => ctx.getContextUsage());
-	return {
-		statsFor: (ctx, model) => stats.get(ctx, model),
-		contextFor: (ctx, model) => context.get(ctx, model),
-		/** After a compaction or a move through the session tree, which rewrite or rewind the leaf. */
-		reset: () => {
-			stats.reset();
-			context.reset();
-		}
-	};
 };
 
 // src/lib/title.ts
@@ -2407,7 +1210,6 @@ waitingOnUser(ctx) {
 
 // src/pi.ts
 function chrome(pi) {
-	const loaded = loadConfig();
 	const state = createState();
 	const userWait = createUserWait(pi);
 	const identity = createIdentity(pi, userWait);
@@ -2417,30 +1219,23 @@ function chrome(pi) {
 		state.ctx = ctx;
 		state.live = liveFrame(ctx.mode, ctx.hasUI);
 	});
-	let reported = false;
-	pi.on("session_start", (_event, ctx) => {
-		if (!state.live || reported) return;
-		reported = true;
-		reportConfig(ctx, loaded);
-	});
-	const git = createGit(state);
-	const actions = createActions(pi, state);
-	const stats = createStats();
-	/** What a control named on either row does; the footer and the border share one map. */
+	const actions = createActions(state);
+	/** What a control on the top border does, by the name its region carries. */
 	const controls = {
-		model: actions.model,
-		effort: actions.effort,
-		open: actions.folder,
-		git: actions.git,
 		tools: actions.tools,
 		thinking: actions.thinking,
 		tree: actions.tree
 	};
-	const footer = createFooter(pi, state, git, stats, loaded.config, controls);
+	const readings = createReadings(pi, state);
 	const measurements = createMeasurements(pi, state);
 	createTitle(pi, state, identity, userWait);
 	const border = createBorder(state, identity);
-	const painters = { top: (width, hidden, paint, status) => border.drawTop(width, hidden, paint, status, measurements.levels(footer.measurements())) };
+	const painters = { top: (width, hidden, paint, status) => {
+		const given = readings.forBorder();
+		const top = border.drawTop(width, hidden, paint, status, measurements.levels(given));
+		given.drew?.(top.drawn);
+		return top;
+	} };
 	const factory = (tui, theme, keybindings) => {
 		const editor = new PromptEditor(tui, theme, keybindings, state, painters, hooks, controls);
 		state.tui = tui;

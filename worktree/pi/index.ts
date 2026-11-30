@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { Type } from "typebox";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
@@ -18,8 +18,11 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 * pi rebuilds the whole runtime there (tools, context files, footer, git). Only
 * a command context may switch sessions, so the `enter_worktree` and `exit_worktree`
 * tools use an internal command after the turn settles to get that context.
+* The move needs no UI, but it does need a saved session and a host that
+* switches sessions; where either is missing the tools say so.
 */
 const MOVED = "worktree-moved";
+const STAYED = "worktree-stayed";
 const ENTER_WORKTREE_TOOL = "enter_worktree";
 const EXIT_WORKTREE_TOOL = "exit_worktree";
 const MOVE_COMMAND = "_worktree-move";
@@ -38,18 +41,26 @@ const resolveWorktree = (target, cwd, base) => {
 		base
 	] : ["new", target], cwd);
 };
-/** Writes the active branch of the conversation to a new session file rooted at `cwd`. */
+/** A tool's answer that is not an error: an agent retries an error, and one did so 240 times in a single run. */
+const says = (text, details = {}) => ({
+	content: [{
+		type: "text",
+		text
+	}],
+	details
+});
+/**
+* Writes the active branch of the conversation to a new session file rooted at `cwd`, as pi's
+* own fork does. A session directory the person chose holds every checkout's sessions, so the
+* file goes there; pi's default is a directory per cwd.
+*/
 function forkInto(ctx, cwd) {
 	const source = ctx.sessionManager.getSessionFile();
-	const target = SessionManager.create(cwd, void 0, { parentSession: source && existsSync(source) ? source : void 0 });
-	const file = target.getSessionFile();
-	const header = target.getHeader();
-	if (!file || !header) throw new Error("pi could not prepare a session for the worktree");
-	const lines = [header, ...ctx.sessionManager.getBranch()].map((entry) => JSON.stringify(entry));
-	writeFileSync(file, `${lines.join("\n")}\n`, {
-		flag: "wx",
-		mode: 384
-	});
+	const leaf = ctx.sessionManager.getLeafId();
+	if (!source || !leaf || !existsSync(source)) throw new Error("this session has no saved conversation to carry over");
+	const dir = SessionManager.open(source).usesDefaultSessionDir() ? SessionManager.create(cwd).getSessionDir() : ctx.sessionManager.getSessionDir();
+	const file = SessionManager.open(source, dir, cwd).createBranchedSession(leaf);
+	if (!file) throw new Error("pi could not prepare a session for the worktree");
 	return file;
 }
 /**
@@ -65,8 +76,27 @@ const follow = (cwd) => {
 function pi_default(pi) {
 	let pending;
 	let settled;
-	const moveTo = async ({ path, close }, ctx) => {
-		if (path === ctx.cwd) {
+	/** Why no move can work in this host, once one has shown it: the tools then answer without trying. */
+	let hostCannot;
+	/** Why this session can't move at all, if it can't. */
+	const stuck = (ctx) => ctx.sessionManager.getSessionFile() ? hostCannot : "it is not saved to a file (pi --no-session), so there is no conversation to carry over";
+	/** The move didn't happen. The agent ended its turn expecting one, and a notice reaches only a UI. */
+	const stay = async ({ path, close }, ctx, why) => {
+		pi.sendMessage({
+			customType: STAYED,
+			content: `This session did not move to ${path}: ${why}. Your cwd is still ${ctx.cwd}${close ? ", and the worktree was not closed" : ""}. Tell the user, and don't try the move again unless they ask.`,
+			display: true,
+			details: {
+				from: ctx.cwd,
+				to: path
+			}
+		}, { triggerTurn: true });
+		await ctx.waitForIdle();
+	};
+	const moveTo = async (move, ctx) => {
+		const { path, close } = move;
+		const from = ctx.cwd;
+		if (path === from) {
 			ctx.ui.notify(`Already in ${path}`, "info");
 			return;
 		}
@@ -74,11 +104,12 @@ function pi_default(pi) {
 		try {
 			file = forkInto(ctx, path);
 		} catch (error) {
-			ctx.ui.notify(`Could not move session: ${error.message}`, "error");
+			await stay(move, ctx, error.message);
 			return;
 		}
-		const from = ctx.cwd;
-		await ctx.switchSession(file, { withSession: async (next) => {
+		let moved = false;
+		const { cancelled } = await ctx.switchSession(file, { withSession: async (next) => {
+			moved = true;
 			follow(path);
 			next.ui.notify(`Moved session to ${path}`, "info");
 			let outcome = "";
@@ -99,20 +130,16 @@ function pi_default(pi) {
 				}
 			}, { triggerTurn: true });
 		} });
+		if (moved) return;
+		rmSync(file, { force: true });
+		if (!cancelled) hostCannot = "this host can't switch sessions";
+		await stay(move, ctx, hostCannot ?? "the switch was cancelled");
 	};
-	pi.on("session_start", (_event, ctx) => {
-		const active = pi.getActiveTools();
-		if (!ctx.hasUI || active.includes(ENTER_WORKTREE_TOOL)) return;
-		pi.setActiveTools([
-			...active,
-			ENTER_WORKTREE_TOOL,
-			EXIT_WORKTREE_TOOL
-		]);
-	});
 	pi.on("tool_call", () => {
 		if (pending) return {
 			block: true,
-			reason: `This session moves to ${pending.path} when the turn ends; end your turn now and continue there.`
+			reason: `This session moves to ${pending.path} when the turn ends; end your turn now and continue there.`,
+			terminate: true
 		};
 	});
 	pi.on("agent_settled", (event, ctx) => {
@@ -152,20 +179,16 @@ function pi_default(pi) {
 			base: Type.Optional(Type.String({ description: "Ref a new worktree branches from; ignored for an existing one" }))
 		}),
 		exposure: "model-only",
-		defaultActive: false,
 		executionMode: "sequential",
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-			if (!ctx.hasUI) throw new Error("enter_worktree needs an interactive session");
+			const why = stuck(ctx);
+			if (why) return says(`This session can't move to a worktree: ${why}. Carry on here.`);
 			if (params.path !== void 0 && (params.name !== void 0 || params.base !== void 0)) throw new Error("Use path for an open worktree, or name and base to create or reopen one");
 			const path = params.path === void 0 ? await resolveWorktree(params.name ?? `worktree-${randomBytes(4).toString("hex")}`, ctx.cwd, params.base) : await wt(["cd", resolve(ctx.cwd, params.path)], ctx.cwd);
-			if (path === ctx.cwd) throw new Error(`Already working in ${path}`);
+			if (path === ctx.cwd) return says(`This session is already in ${path}. Nothing to move: carry on with the work here.`, { path });
 			pending = { path };
 			return {
-				content: [{
-					type: "text",
-					text: `Worktree ready at ${path}. This session moves there when this turn ends; stop now and you will be prompted to continue.`
-				}],
-				details: { path },
+				...says(`Worktree ready at ${path}. This session moves there when this turn ends; stop now and you will be prompted to continue.`, { path }),
 				terminate: true
 			};
 		}
@@ -180,10 +203,10 @@ function pi_default(pi) {
 			discard_changes: Type.Optional(Type.Boolean({ description: "Required with remove as confirmation. wt close preserves work on the branch." }))
 		}),
 		exposure: "model-only",
-		defaultActive: false,
 		executionMode: "sequential",
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-			if (!ctx.hasUI) throw new Error("exit_worktree needs an interactive session");
+			const why = stuck(ctx);
+			if (why) return says(`This session can't move to the primary checkout: ${why}. Carry on here.`);
 			const remove = params.action === "remove";
 			if (remove && params.discard_changes !== true) throw new Error("Use action keep, or confirm an explicit request to close with discard_changes: true");
 			const from = await wt(["cd", "."], ctx.cwd);
@@ -193,11 +216,7 @@ function pi_default(pi) {
 				close: remove ? from : void 0
 			};
 			return {
-				content: [{
-					type: "text",
-					text: `This session moves to ${path} when this turn ends. ${remove ? "It will then try to close the worktree." : "The worktree stays open."} Stop now and you will be prompted to continue.`
-				}],
-				details: { path },
+				...says(`This session moves to ${path} when this turn ends. ${remove ? "It will then try to close the worktree." : "The worktree stays open."} Stop now and you will be prompted to continue.`, { path }),
 				terminate: true
 			};
 		}

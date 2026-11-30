@@ -60,7 +60,7 @@ expect(await repo.get(1)).toMatchObject({ status: "paid" });
 
 ### Registry mirrors and counts
 
-- **Tell**: on a module-level registry, enum or config collection: `toHaveLength(12)`, `len(COMMANDS) == 17`, `assert_eq!(x.len(), 9)`, `Object.keys(routes).sort()).toEqual([...])`, `sorted(REGISTRY) == [...]`, `set(FLAGS) == {...}`, "all 12 providers load". Adding any item breaks it.
+- **Tell**: on a module-level registry, enum or config collection: `toHaveLength(12)`, `len(COMMANDS) == 17`, `assert_eq!(x.len(), 9)`, `Object.keys(routes).sort()).toEqual([...])`, `sorted(REGISTRY) == [...]`, `set(FLAGS) == {...}`, "all 12 providers load". The same shape on anything listable: a module's exports, a directory's files, a manifest's entries, the names of tools or skills, hard-coded so the test fails only when someone edits both. Adding any item breaks it.
 - **Do**: rewrite to iterate the real registry and assert per-item invariants (each route has an auth policy, each command has help and a handler, names unique). Assert membership of the one item a test cares about, never the total. For exhaustiveness, use the type system (`assert_never`, `satisfies never`, non-wildcard `match`).
 - **Keep when**: closed sets where the count is the spec (weekdays, HTTP methods); counts of the SUT's computed output (pagination, dedup, filtering); security tripwires where adding an item must be a reviewed decision (public unauthenticated routes, permission grants, CORS origins); a deliberate API-surface lock via a dedicated report tool, updated on purpose.
 
@@ -72,6 +72,24 @@ assert len(COMMANDS) == 17
 def test_command_is_documented(name, cmd):
     assert cmd.help and callable(cmd.handler)
 ```
+
+### Change certificates
+
+- **Tell**: a test added with a change that asserts the change's own artifact and nothing a caller relies on: the new constant has its value, the renamed symbol exists, the new helper returns what its body says, a config key is present. The name echoes the commit ("uses the new client", "adds the retry flag"). It fails only when the diff is reverted.
+- **Do**: rewrite to the outcome the change was for (the retried request succeeds). Delete one that only restates a declaration, as under coverage padding.
+- **Keep when**: the artifact is the contract: a published config key or option name, a wire constant, a migration's resulting schema.
+
+### Absence tests
+
+- **Tell**: a test asserting that something removed stays gone: a deleted export is `undefined`, a removed route answers 404, a dropped flag is rejected, a string no longer appears in output. Usually added by the commit that removed the feature, with `removed`, `no longer` or `gone` in its name.
+- **Do**: delete. Bringing the feature back would be a decision, and this test would only be deleted with it.
+- **Keep when**: the absence is itself promised: an endpoint unreachable without authentication, a destructive action off by default, a secret never in output or logs, a removal announced as a breaking change that old inputs must fail loudly on.
+
+### Source greps and prose pins
+
+- **Tell**: a test reads a source file, script, prompt, skill or doc as text and asserts on the text: `readFileSync(...)` then `toContain`, `assert "..." in Path(...).read_text()`, a snapshot of a prompt or instruction file, checks of headings, section order, phrase counts or length. It proves the source is the source.
+- **Do**: where the text drives behaviour, rewrite to that behaviour (the parser that reads the heading, the command the script runs, the request the prompt produces from a fixed input). Otherwise delete.
+- **Keep when**: reading the source is the cheapest independent guard of a user-facing key, byte or path, and it survives a refactor that only renames identifiers; a lint written as a test (no debug prints, license headers); a check that a generated file matches its generator.
 
 ### Expected value computed like the code computes it
 
