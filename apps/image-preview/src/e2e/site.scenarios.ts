@@ -39,12 +39,18 @@ function png(width: number, height: number, pixel: (x: number, y: number) => Rgb
   ]);
 }
 
-/** A bar chart of weekly signups, in the site's own palette: a picture with a shape to read. */
-const signups = () => {
+/** Eight weeks of signups: the run the report covers, and the eight weeks before it. */
+const WEEKS = [42, 55, 49, 63, 71, 68, 84, 96];
+const EARLIER = [38, 41, 36, 44, 40, 47, 43, 42];
+
+/**
+ * A bar chart of weekly signups, in the site's own palette: a picture with a shape to read. `strip`
+ * is a low one, so two of them and the reply that links them fit one screen.
+ */
+const signups = (values = WEEKS, strip = false) => {
   const width = 640;
-  const height = 360;
-  const [left, right, top, bottom] = [56, 24, 40, 44];
-  const values = [42, 55, 49, 63, 71, 68, 84, 96];
+  const height = strip ? 160 : 360;
+  const [left, right, top, bottom] = strip ? [56, 24, 20, 20] : [56, 24, 40, 44];
   const floor = 24;
   const ceiling = 100;
   const chartWidth = width - left - right;
@@ -69,7 +75,8 @@ const signups = () => {
         const shade = bars[i % bars.length]!;
         const edge = y - column < 3 || x - start < 1;
         const [r, g, b] = [1, 3, 5].map((at) => parseInt(shade.slice(at, at + 2), 16)) as Rgb;
-        return edge ? [r, g, b] : [r - 28, g - 28, b - 24];
+        // Darker inside its edge, and never below black: a channel that wraps reads as another hue.
+        return edge ? [r, g, b] : [Math.max(0, r - 28), Math.max(0, g - 28), Math.max(0, b - 24)];
       }
     }
     // A little texture, so the picture does not read as a flat block of colour.
@@ -97,6 +104,36 @@ const turns: Turn[] = [
 
 const ASK = "What do the signups look like?";
 
+/** Two charts a reply links, so the plugin draws them side by side under it. */
+const BEFORE = "reports/before.png";
+const AFTER = "reports/after.png";
+const pair: SiteScenario["setup"] = (ctx) => {
+  mkdirSync(join(ctx.cwd, "reports"), { recursive: true });
+  writeFileSync(join(ctx.cwd, BEFORE), signups(EARLIER, true));
+  writeFileSync(join(ctx.cwd, AFTER), signups(WEEKS, true));
+};
+const COMPARE = "Compare signups before and after the banner";
+const linked: Turn[] = [
+  {
+    text: `Signups sat near 40 a week [before the banner](${BEFORE}) and more than doubled in the eight weeks [after it](${AFTER}).`,
+  },
+];
+const COMPARED = "more than doubled";
+
+const claudeLinked = {
+  hermetic: true,
+  plugins: ["image-preview"],
+  turns: linked,
+  env: { CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1" },
+};
+/** pi is told the terminal draws Kitty graphics, which the capture's own terminal then does. */
+const piLinked = {
+  hermetic: true,
+  plugins: ["image-preview"],
+  turns: linked,
+  env: { PI_IMAGE_PROTOCOL: "kitty" },
+};
+
 export default site({
   plugin: "image-preview",
   demo: [
@@ -122,6 +159,23 @@ export default site({
         { sleep: 4000 },
       ],
     },
+    {
+      harness: "pi",
+      caption:
+        "pi previews the pictures a reply links under the reply, each with a link to its original.",
+      capture: "kitty",
+      project: "growth-report",
+      setup: pair,
+      start: piLinked,
+      steps: [
+        { sleep: 500 },
+        slow(COMPARE),
+        { press: "Enter" },
+        { wait: COMPARED, timeout: 20_000 },
+        { wait: "Open original", timeout: 20_000 },
+        { sleep: 5000 },
+      ],
+    },
   ],
   stills: {
     read: {
@@ -138,6 +192,37 @@ export default site({
         env: { CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1" },
       },
       steps: [{ type: ASK }, { press: "Enter" }, { wait: "steepest run", timeout: 20_000 }],
+    },
+    linked: {
+      caption:
+        "Pictures Claude links in a reply are drawn under it at the terminal's width, each with Open original for the source file.",
+      capture: "kitty",
+      project: "growth-report",
+      // Each picture takes the width, so two of them and their reply need a taller terminal.
+      size: [120, 54],
+      setup: pair,
+      start: claudeLinked,
+      steps: [
+        { type: COMPARE },
+        { press: "Enter" },
+        { wait: COMPARED, timeout: 20_000 },
+        { wait: "Open original", timeout: 20_000 },
+      ],
+    },
+    pi: {
+      caption:
+        "In pi the first two linked pictures are previewed beneath the reply; ctrl+o shows the rest.",
+      harness: "pi",
+      capture: "kitty",
+      project: "growth-report",
+      setup: pair,
+      start: piLinked,
+      steps: [
+        { type: COMPARE },
+        { press: "Enter" },
+        { wait: COMPARED, timeout: 20_000 },
+        { wait: "Open original", timeout: 20_000 },
+      ],
     },
   },
 });

@@ -30,31 +30,73 @@ const EXCHANGE: Step[] = [
   { press: "Enter" },
   { wait: "gives up after five tries", timeout: 20_000 },
 ];
+/**
+ * The same in pi, whose replay gives the turns in order: the exchange, then the review's side
+ * call, which is pointed at the replay provider so no real model is asked.
+ */
+const piStart = {
+  hermetic: true,
+  plugins: ["spellfix"],
+  turns,
+  env: {
+    PI_SPELLFIX_MODEL: "fixture/replay",
+    PI_SPELLFIX_DICTS: "en_US",
+    PI_SPELLFIX_PERSONAL: "",
+  },
+};
+/** pi's review, drawn once the model's answer has landed. */
+const REVIEW = { wait: /spellfix · \d+ to apply · [1-9]\d* found/ } as const;
 /** The picker's keys, drawn once the batch has landed. */
 const PICKER = { wait: /fix all \[a\]/ } as const;
 
 export default site({
   plugin: "spellfix",
-  demo: {
-    caption:
-      "Typos in the draft are counted above the prompt. The picker offers hunspell's fix or Haiku's, one word at a time or all at once.",
-    project: "app",
-    start,
-    prepare: EXCHANGE,
-    steps: [
-      { sleep: 400 },
-      slow(DRAFT),
-      { sleep: 1800 },
-      { press: "Ctrl+q" },
-      PICKER,
-      { sleep: 3200 },
-      poster,
-      { press: "1" },
-      { sleep: 2600 },
-      { press: "a" },
-      { sleep: 5000 },
-    ],
-  },
+  demo: [
+    {
+      caption:
+        "Typos in the draft are counted above the prompt. The picker offers hunspell's fix or Haiku's, one word at a time or all at once.",
+      project: "app",
+      start,
+      prepare: EXCHANGE,
+      steps: [
+        { sleep: 400 },
+        slow(DRAFT),
+        { sleep: 1800 },
+        { press: "Ctrl+q" },
+        PICKER,
+        { sleep: 3200 },
+        poster,
+        { press: "1" },
+        { sleep: 2600 },
+        { press: "a" },
+        { sleep: 5000 },
+      ],
+    },
+    {
+      harness: "pi",
+      caption:
+        "In pi, ctrl+q opens the draft as a review standing on the prompt: a row per word with its fix in green, the model's real-word catch among them. The arrows move between the rows, and a writes every checked fix into the draft.",
+      project: "app",
+      start: piStart,
+      prepare: EXCHANGE,
+      steps: [
+        { sleep: 400 },
+        slow(DRAFT),
+        { sleep: 1800 },
+        { press: "Ctrl+q" },
+        REVIEW,
+        { sleep: 3200 },
+        poster,
+        { press: "Up" },
+        { sleep: 1100 },
+        { press: "Up" },
+        { sleep: 2000 },
+        { press: "a" },
+        { wait: /spellfix ·/, gone: true },
+        { sleep: 4500 },
+      ],
+    },
+  ],
   stills: {
     counted: {
       caption:
@@ -75,6 +117,14 @@ export default site({
         { press: "Ctrl+q" },
         PICKER,
       ],
+    },
+    pi: {
+      caption:
+        "pi's review lists every finding at once, hunspell's and the model's, over a draft that stays in sight.",
+      harness: "pi",
+      project: "app",
+      start: piStart,
+      steps: [...EXCHANGE, { type: DRAFT }, { press: "Ctrl+q" }, REVIEW],
     },
   },
   vscode: {

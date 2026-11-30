@@ -56,6 +56,8 @@ const repo = (ctx: SetupContext) => {
 };
 
 const start = (verdict: string) => ({ hermetic: true, mcp: linearMcp, turns: drafting(verdict) });
+/** The same in pi, which asks its two side calls in the order `drafting` gives them. */
+const piStart = { ...start(NONE), plugins: ["linear-issue"] };
 
 /**
  * Until the fake Linear server has listed its tools. It starts with the session, and a /linear
@@ -78,42 +80,83 @@ const DRAFTED: Step[] = [
   { wait: "Then open in Linear", timeout: 60_000 },
 ];
 
+/** /linear with a note in pi, until the draft is on screen and the duplicate search has answered. */
+const PI_DRAFTED: Step[] = [
+  { type: `/linear ${NOTE}` },
+  { press: "Enter" },
+  { wait: "Then open in Linear", timeout: 60_000 },
+  { wait: "Looking for an issue", gone: true, timeout: 30_000 },
+];
+
 export default site({
   plugin: "linear-issue",
-  demo: {
-    caption:
-      "/linear drafts an issue from a note: a title, lettered fields that open under their row, and a description. Esc puts the draft aside, 8 brings it back.",
-    project: "sync-worker",
-    setup: repo,
-    start: start(NONE),
-    steps: [
-      { sleep: 500 },
-      slow(`/linear ${NOTE}`),
-      { press: "Enter" },
-      { wait: "Then open in Linear", timeout: 60_000 },
-      { sleep: 2800 },
-      poster,
-      // A field's letter opens its choices under it; a choice's letter picks.
-      { press: "p" },
-      { sleep: 1400 },
-      { press: "b" },
-      { sleep: 1400 },
-      // The title, in the engine's own field.
-      { press: "e" },
-      { sleep: 900 },
-      slow(" first"),
-      { sleep: 900 },
-      { press: "Enter" },
-      { sleep: 1400 },
-      // Esc puts the draft aside; 8 brings it back.
-      { press: "Escape" },
-      { wait: /Linear draft.*Open \[8\]/ },
-      { sleep: 2200 },
-      { press: "8" },
-      { wait: "Then open in Linear" },
-      { sleep: 2800 },
-    ],
-  },
+  demo: [
+    {
+      caption:
+        "/linear drafts an issue from a note: a title, lettered fields that open under their row, and a description. Esc puts the draft aside, 8 brings it back.",
+      project: "sync-worker",
+      setup: repo,
+      start: start(NONE),
+      steps: [
+        { sleep: 500 },
+        slow(`/linear ${NOTE}`),
+        { press: "Enter" },
+        { wait: "Then open in Linear", timeout: 60_000 },
+        { sleep: 2800 },
+        poster,
+        // A field's letter opens its choices under it; a choice's letter picks.
+        { press: "p" },
+        { sleep: 1400 },
+        { press: "b" },
+        { sleep: 1400 },
+        // The title, in the engine's own field.
+        { press: "e" },
+        { sleep: 900 },
+        slow(" first"),
+        { sleep: 900 },
+        { press: "Enter" },
+        { sleep: 1400 },
+        // Esc puts the draft aside; 8 brings it back.
+        { press: "Escape" },
+        { wait: /Linear draft.*Open \[8\]/ },
+        { sleep: 2200 },
+        { press: "8" },
+        { wait: "Then open in Linear" },
+        { sleep: 2800 },
+      ],
+    },
+    {
+      harness: "pi",
+      caption:
+        "In pi the draft is a sheet standing on the prompt, with the same lettered fields. Esc puts it aside as a line above the prompt, and /linear brings it back.",
+      project: "sync-worker",
+      setup: repo,
+      start: piStart,
+      steps: [
+        { sleep: 500 },
+        slow(`/linear ${NOTE}`),
+        { press: "Enter" },
+        { wait: "Then open in Linear", timeout: 60_000 },
+        { wait: "Looking for an issue", gone: true, timeout: 30_000 },
+        { sleep: 2800 },
+        poster,
+        // A field's letter opens its choices under it; a choice's letter picks.
+        { press: "p" },
+        { wait: "No priority" },
+        { sleep: 1400 },
+        { press: "b" },
+        { sleep: 2200 },
+        // Esc puts the draft aside; /linear brings it back as it was left.
+        { press: "Escape" },
+        { wait: "Open [/linear]" },
+        { sleep: 2200 },
+        slow("/linear"),
+        { press: "Enter" },
+        { wait: "Then open in Linear" },
+        { sleep: 3000 },
+      ],
+    },
+  ],
   stills: {
     draft: {
       caption:
@@ -138,6 +181,15 @@ export default site({
       setup: repo,
       start: start(NONE),
       steps: [...DRAFTED, { press: "Escape" }, { wait: /Linear draft.*Open \[8\]/ }],
+    },
+    pi: {
+      caption:
+        "pi draws the same draft as a sheet over the transcript, a field's choices opening under its row.",
+      harness: "pi",
+      project: "sync-worker",
+      setup: repo,
+      start: piStart,
+      steps: [...PI_DRAFTED, { press: "p" }, { wait: "No priority" }],
     },
   },
   vscode: {
