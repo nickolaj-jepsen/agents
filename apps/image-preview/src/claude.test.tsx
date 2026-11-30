@@ -1,3 +1,5 @@
+import "./claude/replies.test";
+import "./claude/media.test";
 import type { On } from "claude-code";
 import { expect, test } from "claude-code/testing";
 import { notice } from "@agents/kit-notice/terminal.ts";
@@ -9,7 +11,7 @@ const READ = { type: "image", file: { type: "image/png", base64: PNG, originalSi
 const JPEG = { type: "image", file: { type: "image/jpeg", base64: "/9j/4A==" } };
 const viewport = { columns: 120, rows: 45 };
 
-function world(on: On) {
+function world(on: On, conversionFails = false) {
   const reads: string[] = [];
   const placed: string[] = [];
   on("session.cwd", () => ({ value: "/project" }));
@@ -24,7 +26,7 @@ function world(on: On) {
   });
   on("process.run", () => ({
     value: {
-      exitCode: 0,
+      exitCode: conversionFails ? 1 : 0,
       stdout: `data:image/png;base64,${PNG}`,
       stderr: "",
       isStdoutTruncated: false,
@@ -54,12 +56,13 @@ const call = (id: string, output: unknown, isRunning = false) => ({
   output,
 });
 
-test("standalone Read grows with the viewport, and desktop keeps the native renderer", async ($, on) => {
+test("standalone Read grows with the terminal viewport and leaves graphical clients native", async ($, on) => {
   world(on);
   for (const [surface, columns, rows] of [
     ["terminal", 70, 24],
     ["terminal", 240, 80],
     ["desktop", 120, 45],
+    ["vscode", 120, 45],
   ] as const) {
     const ui = await $.ui.mount({
       plugin: "image-preview",
@@ -72,7 +75,7 @@ test("standalone Read grows with the viewport, and desktop keeps the native rend
     if (surface === "terminal") {
       expect(image?.props).toMatchObject({
         source: { png: PNG },
-        columns: columns === 70 ? 50 : 144,
+        columns: columns === 70 ? 64 : 236,
       });
     } else {
       expect(image).toBeUndefined();
@@ -99,7 +102,10 @@ test("folded Read keeps the native summary, one thumbnail and the remaining imag
   expect(await ui.find({ type: "Text", text: "+1 more" })).toBeDefined();
   const images = await ui.findAll({ type: "Image" });
   expect(images).toHaveLength(1);
-  expect(images[0]?.props).toMatchObject({ columns: 21, rows: 6, alt: "[image] one.png" });
+  expect(images[0]?.props).toMatchObject({ columns: 53, rows: 15, alt: "[image] one.png" });
+  expect((await ui.find({ type: "Link" }))?.props).toMatchObject({
+    href: "file:///project/one.png",
+  });
   await ui.unmount();
 });
 
@@ -118,6 +124,32 @@ test("expanded JPEG uses the same ToolResult path as standalone Read", async ($,
     alt: "[image] image.jpg",
   });
   await ui.unmount();
+});
+
+test("a resumed JPEG Read with no converter keeps a link to the original", async ($, on) => {
+  world(on, true);
+  const props = call("replayed", JPEG);
+  props.input.file_path = "a photo.jpg";
+  const row = await $.ui.mount({
+    plugin: "image-preview",
+    component: "ToolUse",
+    surface: "terminal",
+    viewport,
+    props,
+  });
+  const ui = await $.ui.mount({
+    plugin: "image-preview",
+    component: "ToolResult",
+    surface: "terminal",
+    viewport,
+    props,
+  });
+  expect(await ui.find({ type: "Image" })).toBeUndefined();
+  expect((await ui.find({ type: "Link" }))?.props).toMatchObject({
+    href: "file:///project/a%20photo.jpg",
+  });
+  await ui.unmount();
+  await row.unmount();
 });
 
 test("sent previews extend the native result without replacing attachments", async ($, on) => {
@@ -144,27 +176,5 @@ test("sent previews extend the native result without replacing attachments", asy
   expect(w.reads).toEqual(["/tmp/chart.png", "/tmp/photo.jpg"]);
   await ui.redraw({ ...props, output: { ...output, display: "attach" } });
   expect(await ui.findAll({ type: "Image" })).toHaveLength(0);
-  await ui.unmount();
-});
-
-test("one placed preview per completed reply, not one per paragraph", async ($, on) => {
-  const w = world(on);
-  const complete = { reason: "answer", durationMs: 0, isAborted: false } as const;
-  await $.turn.complete({
-    ...complete,
-    turnId: "first",
-    answer: "[missing extension](text.txt)\n\n![first](first.jpg)\n\n[second](second.png)",
-  });
-  await $.turn.complete({ ...complete, turnId: "second", answer: "plain second.png" });
-  expect(w.placed).toEqual(["reply-first"]);
-  expect(w.reads).toEqual(["/project/first.jpg"]);
-  const ui = await $.ui.mount({
-    plugin: "image-preview",
-    component: "Placed",
-    surface: "terminal",
-    viewport,
-    props: { plugin: "image-preview", id: "reply-first" },
-  });
-  expect((await ui.find({ type: "Image" }))?.props).toMatchObject({ alt: "[image] first.jpg" });
   await ui.unmount();
 });

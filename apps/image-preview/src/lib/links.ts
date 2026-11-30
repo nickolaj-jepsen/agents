@@ -1,4 +1,4 @@
-const imageExtension = /\.(png|jpe?g)$/i;
+const imageExtension = /\.(png|jpe?g|webp|gif)$/i;
 const unsafePath = /[\x00-\x1f\x7f\\]/;
 
 /** Accept local Markdown destinations, not network URLs (including file://host). */

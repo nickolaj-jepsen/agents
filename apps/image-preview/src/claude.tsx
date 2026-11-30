@@ -1,19 +1,19 @@
 import type { EngineInterface as Engine, Register } from "claude-code";
 import {
-  MAX_DIMENSION_READ_BYTES,
-  MAX_INLINE_BYTES,
   attachmentImages,
-  base64ByteLength,
+  localAbsolute,
   imageAlt,
-  imageFormat,
-  isJpeg,
+  ORIGINAL_LABEL,
+  safeLocalPath,
   pngSize,
   readJpeg,
+  readOriginal,
   readPreview,
-  type LocalImage,
   type Preview,
 } from "./lib/images";
-import { imageLinks } from "./lib/links";
+import { loadLocal, jpegToPng, remember, type PreviewCache } from "./claude/local";
+import { registerReplies } from "./claude/replies";
+import { registerMedia } from "./claude/media";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
 import type { ImageGalleryTerminal, ImageItem } from "@agents/kit-image/contract.ts";
 import { blank } from "@agents/kit-core/lines.ts";
@@ -21,67 +21,37 @@ import { notice } from "@agents/kit-notice/terminal.ts";
 import { paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
 
 const fullSize = (viewport?: { columns: number; rows: number }) => ({
-  columns: Math.max(1, Math.min(144, (viewport?.columns ?? 84) - 4)),
-  rows: Math.max(1, Math.min(42, Math.floor((viewport?.rows ?? 48) * 0.6))),
+  columns: Math.max(1, Math.min(255, (viewport?.columns ?? 84) - 4)),
+  rows: Math.max(1, Math.min(255, (viewport?.rows ?? 48) - 6)),
 });
 /** The images as the terminal draws them: the kit's lines, painted with the event's elements. */
 const gallery = (
   els: Parameters<typeof paintLines>[0],
   images: readonly ImageItem[],
   options: Pick<ImageGalleryTerminal, "columns" | "rows">,
-) => paintLines(els, imageGallery({ images, ...options }));
+) =>
+  paintLines(
+    els,
+    imageGallery({
+      images: images.map((image) => ({ ...image, linkLabel: ORIGINAL_LABEL })),
+      ...options,
+    }),
+  );
 
-const thumbnail = { columns: 24, rows: 6 };
+const foldedSize = (viewport?: { columns: number; rows: number }) => ({
+  columns: fullSize(viewport).columns,
+  rows: Math.max(1, Math.floor((viewport?.rows ?? 48) / 3)),
+});
 
-function remember<T>(map: Map<string, T>, key: string, value: T, cap: number) {
-  map.delete(key);
-  map.set(key, value);
-  if (map.size > cap) {
-    const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
-  }
-}
-
-const absolute = (cwd: string, path: string) => (path.startsWith("/") ? path : `${cwd}/${path}`);
-const safeLocal = (path: string) => !/^\/(?:dev|proc|sys)(?:\/|$)/.test(path);
 const inputPath = (input: unknown) => {
   const path = (input as { file_path?: unknown } | null)?.file_path;
   return typeof path === "string" ? path : undefined;
 };
 
-async function jpegToPng($: Engine, bytes: string) {
-  if (!isJpeg(bytes) || base64ByteLength(bytes) > MAX_DIMENSION_READ_BYTES) return null;
-  try {
-    // The pipeline is fixed. Only base64 bytes, never a filename or command, enter stdin.
-    const result = await $.process.run(
-      [
-        "sh",
-        "-c",
-        "base64 -d | magick -limit thread 1 -limit memory 64MiB -limit map 64MiB -limit disk 0 jpeg:- -auto-orient -thumbnail '640x640>' -strip inline:png:-",
-      ],
-      { stdin: bytes, timeoutMs: 2000 },
-    );
-    const png = result.stdout
-      .trim()
-      .match(/^data:image\/png;base64,([\s\S]+)$/)?.[1]
-      ?.replace(/\s/g, "");
-    return result.exitCode === 0 &&
-      !result.isStdoutTruncated &&
-      png &&
-      base64ByteLength(png) <= MAX_INLINE_BYTES &&
-      pngSize(png)
-      ? png
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-type PreviewCache = Map<string, Promise<Preview | null>>;
-
 async function pathFor($: Engine, path?: string) {
   if (!path) return undefined;
-  return path.startsWith("/") ? path : absolute(await $.session.cwd(), path);
+  const file = path.startsWith("/") ? path : localAbsolute(await $.session.cwd(), path);
+  return safeLocalPath(file) ? file : undefined;
 }
 
 async function fromRead(
@@ -94,7 +64,7 @@ async function fromRead(
   const png = readPreview(output, path, key);
   if (png) return png;
   const jpeg = readJpeg(output);
-  if (!jpeg) return null;
+  if (!jpeg) return readOriginal(output, path, key);
   const cached = readJpegCache.get(key);
   if (cached) return cached;
   const pending = jpegToPng($, jpeg).then((png): Preview | null =>
@@ -106,59 +76,29 @@ async function fromRead(
           alt: imageAlt(path ?? "image.jpg"),
           path,
         }
-      : null,
+      : readOriginal(output, path, key),
   );
   remember(readJpegCache, key, pending, 16);
   return pending;
 }
 
-async function loadLocal(
-  $: Engine,
-  image: LocalImage,
-  localCache: PreviewCache,
-): Promise<Preview | null> {
-  try {
-    const stat = await $.fs.stat(image.path, { resolve: true });
-    const file = stat.realPath;
-    if (stat.kind !== "file" || !file || !safeLocal(file)) return null;
-    const generation = image.generation ?? Math.floor(stat.mtimeMs);
-    const key = `${image.format}:${file}:${stat.size}:${stat.mtimeMs}:${generation}`;
-    let pending = localCache.get(key);
-    if (!pending) {
-      pending = (async (): Promise<Preview | null> => {
-        const preview = { key, alt: imageAlt(image.path) };
-        if (image.format === "png" && stat.size > MAX_DIMENSION_READ_BYTES) {
-          return {
-            ...preview,
-            size: image.size ?? null,
-            source: { file, format: "png", generation },
-          };
-        }
-        if (stat.size <= 0 || stat.size > MAX_DIMENSION_READ_BYTES) return null;
-        const { base64 } = await $.fs.read(file, { as: "bytes" });
-        if (image.format === "png") {
-          const size = pngSize(base64);
-          if (!size) return null;
-          return { ...preview, size, source: { file, format: "png", generation } };
-        }
-        const png = await jpegToPng($, base64);
-        return png ? { ...preview, size: pngSize(png), source: { png } } : null;
-      })().catch(() => null);
-      remember(localCache, key, pending, 16);
-    }
-    const preview = await pending;
-    if (!preview && localCache.get(key) === pending) localCache.delete(key);
-    return preview ? { ...preview, alt: imageAlt(image.path), path: image.path } : null;
-  } catch {
-    return null;
-  }
-}
-
 export const register: Register = (on) => {
   const readPaths = new Map<string, string>();
-  const placed = new Map<string, Preview>();
   const localCache = new Map() as PreviewCache;
   const readJpegCache = new Map() as PreviewCache;
+
+  // A resumed session redraws tool calls without executing them again. ToolResult has no input.
+  on("ui.render", { component: "ToolUse" }, async ($, e, next) => {
+    if (
+      e.surface === "terminal" &&
+      e.props.tool === "Read" &&
+      !readPaths.has(e.props.tool_use_id)
+    ) {
+      const path = await pathFor($, inputPath(e.props.input));
+      if (path) remember(readPaths, e.props.tool_use_id, path, 500);
+    }
+    return next(e);
+  });
 
   on("tool.call", { tool: "Read" }, async ($, e, next) => {
     const path = await pathFor($, e.file_path);
@@ -185,16 +125,21 @@ export const register: Register = (on) => {
       if (!first) {
         first = await fromRead($, call.output, path, key, readJpegCache);
         if (first) count++;
-      } else if (readPreview(call.output, path, key) || readJpeg(call.output)) {
+      } else if (
+        readOriginal(call.output, path, key) ||
+        readPreview(call.output, path, key) ||
+        readJpeg(call.output)
+      ) {
         count++;
       }
     }
     const native = await next(e);
     if (!first) return native;
     const els = $.ui.resolve(e);
-    const columns = Math.min(thumbnail.columns, fullSize(e.viewport).columns);
+    const thumbnail = foldedSize(e.viewport);
+    const columns = thumbnail.columns;
     const lines = [
-      ...imageGallery({ images: [{ ...first, path: undefined }], ...thumbnail, columns }),
+      ...imageGallery({ images: [{ ...first, linkLabel: ORIGINAL_LABEL }], ...thumbnail }),
       ...(count > 1 ? notice({ text: `+${count - 1} more`, width: columns, status: "dim" }) : []),
     ];
     return stack(els, native, paintLines(els, lines, { indent: 2 }));
@@ -210,10 +155,11 @@ export const register: Register = (on) => {
     }
     if (e.props.tool !== "SendUserFile") return next(e);
     const native = await next(e);
-    const images: Preview[] = [];
+    const images: ImageItem[] = [];
     for (const [index, image] of attachmentImages(e.props.output).entries()) {
       const preview = await loadLocal($, image, localCache);
-      if (preview) images.push({ ...preview, key: `${index}:${preview.key}`, path: undefined });
+      if (preview)
+        images.push({ ...preview, key: `${index}:${preview.key}`, linkLabel: ORIGINAL_LABEL });
     }
     return images.length
       ? stack(
@@ -224,28 +170,6 @@ export const register: Register = (on) => {
       : native;
   });
 
-  on("turn.complete", async ($, e, next) => {
-    if (e.agentId || e.reason !== "answer" || !e.answer.includes("](")) return next(e);
-    if (!(await $.session.surfaces()).includes("terminal")) return next(e);
-    let attempts = 0;
-    const cwd = await $.session.cwd();
-    for (const path of imageLinks(e.answer)) {
-      if (++attempts > 8) break;
-      const format = imageFormat(path);
-      if (!format) continue;
-      const image = await loadLocal($, { path: absolute(cwd, path), format }, localCache);
-      if (!image) continue;
-      const id = `reply-${e.turnId}`;
-      remember(placed, id, image, 32);
-      await $.ui.place({ id });
-      break;
-    }
-    return next(e);
-  }).catch(($, e, next) => next(e));
-
-  on("ui.render", { component: "Placed" }, ($, e, next) => {
-    if (e.surface !== "terminal" || e.props.plugin !== "image-preview") return next(e);
-    const image = placed.get(e.props.id);
-    return image ? gallery($.ui.resolve(e), [image], fullSize(e.viewport)) : next(e);
-  });
+  registerReplies(on, localCache, fullSize);
+  registerMedia(on, fullSize);
 };

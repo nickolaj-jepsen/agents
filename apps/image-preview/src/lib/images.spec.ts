@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_INLINE_BYTES,
+  ORIGINAL_LABEL,
   attachmentImages,
+  drawnFormat,
+  imageFormat,
   readJpeg,
+  readOriginal,
+  originalPreview,
   base64ByteLength,
   pngSize,
   readPreview,
+  safeLocalPath,
 } from "./images.ts";
 
 const PNG =
@@ -77,6 +83,103 @@ describe("readPreview", () => {
   });
 });
 
+describe("imageFormat", () => {
+  it("knows the formats it draws, and the ones it only opens", () => {
+    expect(imageFormat("/a/b.PNG")).toBe("png");
+    expect(imageFormat("/a/b.jpeg")).toBe("jpeg");
+    expect(imageFormat("/a/b.jpg")).toBe("jpeg");
+    expect(imageFormat("/a/b.gif")).toBe("gif");
+    expect(imageFormat("/a/b.webp")).toBe("webp");
+    expect(imageFormat("/a/b.pdf")).toBeNull();
+    expect(imageFormat("/a/bpng")).toBeNull();
+  });
+
+  it("takes no inherited key for a format", () => {
+    for (const key of ["constructor", "toString", "__proto__", "hasOwnProperty"])
+      expect(imageFormat(`/a/b.${key}`)).toBeNull();
+  });
+
+  it("draws only PNG and JPEG", () => {
+    expect(drawnFormat("png")).toBe(true);
+    expect(drawnFormat("jpeg")).toBe(true);
+    expect(drawnFormat("gif")).toBe(false);
+    expect(drawnFormat("webp")).toBe(false);
+    expect(drawnFormat(null)).toBe(false);
+  });
+});
+
+describe("originalPreview", () => {
+  it("names a local file and links it, with nothing to draw", () => {
+    expect(originalPreview("/tmp/a picture.webp", "call-1")).toEqual({
+      key: "call-1",
+      size: null,
+      alt: "[image] a picture.webp",
+      path: "/tmp/a picture.webp",
+      linkLabel: ORIGINAL_LABEL,
+    });
+    expect(originalPreview("/tmp/a.webp")?.source).toBeUndefined();
+  });
+
+  it("takes no unsafe path", () => {
+    for (const path of ["a.webp", "//host/a.webp", "/proc/a.webp", "/tmp/../a.webp"])
+      expect(originalPreview(path)).toBeNull();
+  });
+});
+
+describe("readOriginal", () => {
+  const unsupported = { type: "image", file: { type: "image/webp" } };
+
+  it("names the file and links it when the terminal cannot draw it", () => {
+    expect(readOriginal(unsupported, "/tmp/a picture.webp", "call-1")).toEqual({
+      key: "call-1",
+      size: null,
+      alt: "[image] a picture.webp",
+      path: "/tmp/a picture.webp",
+      linkLabel: ORIGINAL_LABEL,
+    });
+    expect(ORIGINAL_LABEL).toBe("Open original");
+  });
+
+  it("falls back to the path as its key", () => {
+    expect(readOriginal(unsupported, "/tmp/a.webp")?.key).toBe("/tmp/a.webp");
+  });
+  it("leaves anything that is not a safe local image to the host", () => {
+    expect(readOriginal(unsupported)).toBeNull();
+    expect(readOriginal(unsupported, "a.webp")).toBeNull();
+    expect(readOriginal(unsupported, "/dev/zero.webp")).toBeNull();
+    expect(readOriginal(unsupported, "/proc/self/a.webp")).toBeNull();
+    expect(readOriginal(unsupported, "/tmp/../etc/a.webp")).toBeNull();
+    expect(readOriginal(unsupported, "/tmp/a\u0000.webp")).toBeNull();
+    expect(readOriginal(unsupported, "//host/a.webp")).toBeNull();
+    expect(readOriginal({ type: "text", file: { type: "image/webp" } }, "/tmp/a.webp")).toBeNull();
+    expect(readOriginal({ type: "image", file: { type: "text/html" } }, "/tmp/a.html")).toBeNull();
+    expect(
+      readOriginal({ type: "image", file: { type: "image/png", base64: PNG } }, "/tmp/a.png"),
+    ).toMatchObject({ path: "/tmp/a.png", linkLabel: ORIGINAL_LABEL });
+  });
+
+  it("accepts every image media type the host names", () => {
+    for (const type of ["image/png", "image/gif", "image/webp", "image/svg+xml"])
+      expect(readOriginal({ type: "image", file: { type } }, "/tmp/a")?.path).toBe("/tmp/a");
+  });
+});
+
+describe("safeLocalPath", () => {
+  it("takes an absolute local path and refuses a device, a kernel file or an escape", () => {
+    expect(safeLocalPath("/tmp/a b.png")).toBe(true);
+    expect(safeLocalPath("a.png")).toBe(false);
+    expect(safeLocalPath("/dev/shm/a.png")).toBe(false);
+    expect(safeLocalPath("/proc/a.png")).toBe(false);
+    expect(safeLocalPath("/sys/a.png")).toBe(false);
+    expect(safeLocalPath("/.//./sys/a.png")).toBe(false);
+    expect(safeLocalPath("/tmp/../a.png")).toBe(false);
+    expect(safeLocalPath("/tmp/a\\b.png")).toBe(false);
+    expect(safeLocalPath("/tmp/a\nb.png")).toBe(false);
+    expect(safeLocalPath("//host/a.png")).toBe(false);
+    expect(safeLocalPath("/developed/a.png")).toBe(true);
+  });
+});
+
 describe("attachmentImages", () => {
   const png = {
     path: "/tmp/chart.png",
@@ -105,10 +208,27 @@ describe("attachmentImages", () => {
           { ...png, partial_error: "failed" },
           { ...png, pathValidated: false },
           { ...png, path: "chart.png" },
-          { ...png, media_type: "image/gif" },
+          { ...png, path: "/dev/chart.png" },
+          { ...png, path: "//host/chart.png" },
+          { ...png, media_type: "image/tiff" },
+          { ...png, media_type: "constructor" },
         ],
       }),
     ).toEqual([]);
+  });
+
+  it("names an unsupported raster format as one to open instead", () => {
+    expect(
+      attachmentImages({
+        attachments: [
+          { path: "/tmp/a.webp", isImage: true },
+          { path: "/tmp/b.gif", isImage: true, media_type: "image/gif" },
+        ],
+      }),
+    ).toMatchObject([
+      { path: "/tmp/a.webp", format: "webp" },
+      { path: "/tmp/b.gif", format: "gif" },
+    ]);
   });
 
   it("uses the upload UUID as content generation", () => {

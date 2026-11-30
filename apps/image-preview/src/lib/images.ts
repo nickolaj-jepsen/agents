@@ -5,11 +5,38 @@ export type Size = { width: number; height: number };
 export type ImageSource = { png: string } | { file: string; format: "png"; generation?: number };
 export type Preview = {
   key: string;
-  source: ImageSource;
+  /** Omitted when the terminal cannot draw the file: its name and its link stand in its place. */
+  source?: ImageSource;
   size: Size | null;
   alt: string;
   path?: string;
+  /** The words of the path's link, as the image gallery's items take them. */
+  linkLabel?: string;
 };
+
+/** The words on the link that opens a file the terminal cannot draw. */
+export const ORIGINAL_LABEL = "Open original";
+
+/** The formats the terminal draws. */
+export const DRAWN_FORMATS = ["png", "jpeg"] as const;
+
+/** Raster formats Read returns that the terminal cannot draw: the person opens the original. */
+export const OPEN_FORMATS = ["gif", "webp"] as const;
+
+export type ImageFormat = (typeof DRAWN_FORMATS)[number] | (typeof OPEN_FORMATS)[number];
+
+/** The media type Read reports for each format, and any other image type the host names. Never an
+ * inherited key: `constructor` and `toString` are not a format. */
+const MIMES = new Map<string, ImageFormat>([
+  ["image/png", "png"],
+  ["image/jpeg", "jpeg"],
+  ["image/gif", "gif"],
+  ["image/webp", "webp"],
+]);
+const IMAGE_MIME = /^image\/[a-z0-9.+-]+$/i;
+
+const mediaFormat = (type: unknown): ImageFormat | null =>
+  typeof type === "string" ? (MIMES.get(type.toLowerCase()) ?? null) : null;
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -114,12 +141,12 @@ export const readPreview = (output: unknown, path?: string, key?: string): Previ
   const imageSize = pngSize(file.base64) ?? dimensionsSize;
   if (!imageSize) return null;
 
-  const canReadFile = path?.startsWith("/") === true;
+  const local = path !== undefined && safeLocalPath(path) ? path : null;
   const source: ImageSource | null =
     base64ByteLength(file.base64) <= MAX_INLINE_BYTES
       ? { png: file.base64 }
-      : canReadFile && typeof file.originalSize === "number"
-        ? { file: path, format: "png", generation: file.originalSize }
+      : local && typeof file.originalSize === "number"
+        ? { file: local, format: "png", generation: file.originalSize }
         : null;
   if (!source) return null;
 
@@ -128,7 +155,7 @@ export const readPreview = (output: unknown, path?: string, key?: string): Previ
     source,
     size: imageSize,
     alt: imageAlt(path ?? "image.png"),
-    ...(path && canReadFile ? { path } : {}),
+    ...(local ? { path: local } : {}),
   };
 };
 
@@ -147,16 +174,70 @@ type Attachment = {
   };
 };
 
+/**
+ * A Preview of a local file alone, for one the terminal cannot draw: its name, and a link to open
+ * the original. Only a safe local path: anything else is left to the host.
+ */
+export const originalPreview = (path: string, key?: string): Preview | null =>
+  safeLocalPath(path)
+    ? { key: key ?? path, size: null, alt: imageAlt(path), path, linkLabel: ORIGINAL_LABEL }
+    : null;
+
+/**
+ * A Read the terminal cannot draw, as the name of its file and a link to open the original. Only a
+ * Read the host called an image, of a safe local path: anything else is left to the host.
+ */
+export const readOriginal = (output: unknown, path?: string, key?: string): Preview | null => {
+  const read = output as ReadOutput | null;
+  const type = read?.file?.type;
+  if (read?.type !== "image" || typeof type !== "string" || !IMAGE_MIME.test(type)) return null;
+  return path === undefined ? null : originalPreview(path, key);
+};
+
 type SendOutput = { display?: unknown; attachments?: unknown };
 export type LocalImage = {
   path: string;
-  format: "png" | "jpeg";
+  format: ImageFormat;
   size?: Size | null;
   generation?: number;
 };
 
-export const imageFormat = (path: string) =>
-  /\.png$/i.test(path) ? "png" : /\.jpe?g$/i.test(path) ? "jpeg" : null;
+const EXTENSIONS = new Map<string, ImageFormat>([
+  ["png", "png"],
+  ["jpg", "jpeg"],
+  ["jpeg", "jpeg"],
+  ["gif", "gif"],
+  ["webp", "webp"],
+]);
+
+/** The image format a path names, drawn or opened, or null for a file we do not know. */
+export const imageFormat = (path: string): ImageFormat | null =>
+  EXTENSIONS.get(/\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "") ?? null;
+
+/** Whether the terminal draws that format, rather than handing out a link to open it. */
+export const drawnFormat = (format: ImageFormat | null | undefined): format is "png" | "jpeg" =>
+  format === "png" || format === "jpeg";
+
+/** Join without resolving symlinks or turning a network path into a local path. */
+export const localAbsolute = (cwd: string, path: string) =>
+  (path.startsWith("/") ? path : `${cwd.replace(/\/+$/, "")}/${path}`).replace(
+    /(?:\/\.)+(?=\/)/g,
+    "",
+  );
+
+const UNSAFE_CHARS = /[\x00-\x1f\x7f\\]/;
+const UNSAFE_ROOT = /^\/(?:\.?\/)*(?:dev|proc|sys)(?:\/|$)/;
+
+/**
+ * An absolute local path a link may point at: no network host, device, kernel file, escape or
+ * control character.
+ */
+export const safeLocalPath = (path: string) =>
+  path.startsWith("/") &&
+  !path.startsWith("//") &&
+  !UNSAFE_CHARS.test(path) &&
+  !UNSAFE_ROOT.test(path) &&
+  !path.split("/").includes("..");
 
 /** Select previews only; Claude still draws every attachment and the caption. */
 export const attachmentImages = (output: unknown): LocalImage[] => {
@@ -167,20 +248,14 @@ export const attachmentImages = (output: unknown): LocalImage[] => {
       !file ||
       file.isImage !== true ||
       typeof file.path !== "string" ||
-      !file.path.startsWith("/") ||
+      !safeLocalPath(file.path) ||
       file.pathValidated === false ||
       file.upload_error ||
       file.partial_error
     )
       return [];
     const format =
-      file.media_type === "image/png"
-        ? "png"
-        : file.media_type === "image/jpeg"
-          ? "jpeg"
-          : file.media_type == null
-            ? imageFormat(file.path)
-            : null;
+      mediaFormat(file.media_type) ?? (file.media_type == null ? imageFormat(file.path) : null);
     if (!format) return [];
     let generation: number | undefined;
     if (typeof file.file_uuid === "string" && file.file_uuid) {
