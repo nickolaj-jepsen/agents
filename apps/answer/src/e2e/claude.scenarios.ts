@@ -1,4 +1,10 @@
-import { region, type Region } from "@agents/drive/lib/screen.ts";
+import {
+  findText,
+  gridLines,
+  region,
+  type Pattern,
+  type Region,
+} from "@agents/drive/lib/screen.ts";
 import { scenarios, type Scenario, type Step } from "@agents/drive/lib/scenario.ts";
 import type { Session } from "@agents/drive/lib/session.ts";
 import { fixtureScenarios, says } from "./fixture.ts";
@@ -10,12 +16,87 @@ const answer: Step[] = [{ type: "/answer" }, { press: "Enter" }];
 // snapped while it still scrolls.
 const round: Step[] = [...ask, { wait: /(?:^|\s)Q?1\/\d/ }, ...answer, { wait: /▎ ❯ \S+ {2}/ }];
 // Claude keeps the transcript pinned to its end until something scrolls it, and the card's own
-// scrolls (the mod's, after a pick or a save) let go of it. The "◐ medium · /effort" hint going,
-// about nine seconds after the start, pins it again, so a screen that fits at the scenario's size
-// and not at 70x24 would be snapshotted scrolled to the top or the end by whether the last scroll
-// came before the hint went. A screen that resizes through a larger size and back is pinned
-// whatever the order, which is the one these snapshots hold.
-const pinned: Step[] = [{ resize: [160, 45] }, { resize: [96, 34] }];
+// scrolls (the mod's, after a pick or a save, and its reveal on `/answer`) let go of it. A card
+// that fits at the scenario's size but is taller than the transcript at 70x24 was then snapshotted
+// at its start or at its end by whichever scroll came last, which a loaded machine decides. The
+// snapshots of the screens whose card fills the narrow screen hold the transcript's end, and their
+// steps end there, at 70x24 itself: neither a resize having kept the transcript's place nor the
+// moment the start-up hint goes decides the frame.
+/** Pins the transcript to its end at 70x24, and again whenever it moves after that. */
+const ended: Step[] = [{ resize: [70, 24] }, pinEnd()];
+
+/** The same, once the start-up hint is out of the way: it moves the whole layout when it goes. */
+const pinned: Step[] = [{ wait: /\/effort/, gone: true }, ...ended];
+
+/**
+ * Waits until the screen's text and `target`'s row have both held still for `quiet` ms; a scroll
+ * leaves the text's characters alone while it moves every row of them, so the text alone is not
+ * enough. Answers where the target is now.
+ */
+async function holdStill(session: Session, target: Pattern, quiet: number) {
+  const look = async () => {
+    const grid = await session.term.grid();
+    return { text: gridLines(grid).join("\n"), y: findText(grid, target)[0]?.y };
+  };
+  const began = Date.now();
+  let last = await look();
+  let since = Date.now();
+  while (Date.now() - since < quiet) {
+    if (Date.now() - began > 20_000)
+      throw new Error(`${String(target)} never held still; screen:\n${last.text}`);
+    await new Promise((done) => setTimeout(done, 200));
+    const now = await look();
+    if (now.y === undefined || now.y !== last.y || now.text !== last.text) since = Date.now();
+    last = now;
+  }
+  return last.y;
+}
+
+/** Pins the transcript to its end, and again if a late scroll lets go of it. */
+function pinEnd(quiet = 2500): Step {
+  return {
+    run: async (session) => {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        await session.press(["Ctrl+End"], { settle: false });
+        const began = Date.now();
+        let last = gridLines(await session.term.grid()).join("\n");
+        while (Date.now() - began < quiet) {
+          await new Promise((done) => setTimeout(done, 200));
+          const now = gridLines(await session.term.grid()).join("\n");
+          if (now !== last) break;
+          last = now;
+        }
+        if (Date.now() - began >= quiet) return;
+      }
+      throw new Error("the transcript kept scrolling after Ctrl+End");
+    },
+  };
+}
+
+/**
+ * Clicks a card's row, and clicks it again where it has moved to if a scroll came between the
+ * click and what it makes. The mouse lands where the text was when the screen was read, and
+ * Claude's scroll as a turn's message lands, or the mod's reveal, can arrive after that read: the
+ * click then picks the row above. A click that changed nothing, with its row where it was, is the
+ * product's: this leaves it to the `wait` that follows, which reports the screen.
+ */
+const clickCard = (target: Pattern, until: Pattern): Step => ({
+  run: async (session) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = await holdStill(session, target, 1500);
+      // Not on screen: the `wait` that follows says so with the screen it saw.
+      if (before === undefined) return;
+      await session.click(target, 1, { settle: false });
+      try {
+        await session.wait(until, { timeout: 3000 });
+        return;
+      } catch {
+        if ((await findText(await session.term.grid(), target)[0]?.y) === before) return;
+      }
+    }
+  },
+});
+
 const turn = (fixture: string): Scenario["start"] => ({
   hermetic: true,
   plugins: ["answer"],
@@ -72,7 +153,12 @@ export default scenarios({
       about: "what the message says after its last question is drawn after the cards",
       start: turn("closing"),
       size: [96, 34],
-      steps: [...ask, { wait: "shared understanding" }, { wait: "write the plan to the notes" }],
+      steps: [
+        ...ask,
+        { wait: "shared understanding" },
+        { wait: "write the plan to the notes" },
+        ...ended,
+      ],
     },
     menu: {
       about: "a list of alternatives is one card whose rows keep the list's numbers",
@@ -95,6 +181,7 @@ export default scenarios({
         ...ask,
         { wait: /Q3\s+Who holds the spare key/ },
         { wait: /2\s+Is the slab still sound/ },
+        ...ended,
       ],
     },
     picked: {
@@ -261,6 +348,7 @@ export default scenarios({
         { run: expectPrompt("draft to keep") },
         { press: "j" },
         { wait: "Q2/2" },
+        ...ended,
       ],
     },
     cleared: {
@@ -281,7 +369,7 @@ export default scenarios({
     "long-title": {
       about: "a title longer than the transcript's reading width",
       start: turn("long-title"),
-      steps: round,
+      steps: [...round, ...ended],
       extreme: true,
     },
     "long-body": {
@@ -307,7 +395,7 @@ export default scenarios({
     "inline-markdown": {
       about: "an option's code, bold and link are set, and a click on its last line picks it",
       start: turn("inline-markdown"),
-      steps: [...round, { click: "permanentRedirect()" }, { wait: /A ● A 200 response/ }],
+      steps: [...round, { click: "permanentRedirect()" }, { wait: /A ● A 200 response/ }, ...ended],
     },
     "wide-chars": {
       about: "CJK and emoji in titles and options",
@@ -317,7 +405,7 @@ export default scenarios({
     "table-code": {
       about: "a Markdown table and code block in a question body",
       start: turn("table-code"),
-      steps: round,
+      steps: [...round, ...ended],
     },
     many: {
       about: "twelve questions and eight letter keys, including H",
@@ -356,6 +444,7 @@ export default scenarios({
         { press: "j" },
         { wait: "❯ 1 of 12 answered" },
         { resize: [70, 24] },
+        ...ended,
       ],
     },
     "count-click": {
@@ -371,7 +460,7 @@ export default scenarios({
     numbered: {
       about: "questions with write-in answers only",
       start: turn("numbered"),
-      steps: round,
+      steps: [...round, ...ended],
     },
     "recommend-no": {
       about: "a recommendation of No is a choice, not an affirmative answer",
@@ -389,9 +478,9 @@ export default scenarios({
       size: [96, 34],
       steps: [
         ...round,
-        { click: "A □ lint" },
+        clickCard("A □ lint", "A ■ lint"),
         { wait: "A ■ lint" },
-        { click: "C □ tests" },
+        clickCard("C □ tests", "C ■ tests"),
         { wait: "C ■ tests" },
         ...keys("Alt+a", "b", "a"),
         { wait: "B ■ types" },
@@ -401,7 +490,7 @@ export default scenarios({
     recommended: {
       about: "recommendations and their rationale remain visible in the cards",
       start: turn("recommended"),
-      steps: round,
+      steps: [...round, ...ended],
     },
     none: {
       about: "a turn ending without a round leaves nothing to answer",
@@ -416,11 +505,11 @@ export default scenarios({
       steps: [
         ...ask,
         { wait: /❯\s+1\s+The default bar/ },
-        { click: "B ○ Route to /grill-me" },
+        clickCard(/B ○ Route to \/grill-me/, "B ● Route to /grill-me"),
         { wait: "B ● Route to /grill-me" },
-        { click: "C ○ Something else" },
+        clickCard("C ○ Something else", "Answer: Write your own answer"),
         { wait: "Answer: Write your own answer" },
-        { click: "Answer: Write your own answer" },
+        clickCard("Answer: Write your own answer", /Answer:.*⏎ save/),
         { wait: /Answer:.*⏎ save/ },
         { type: "Fold it into the funnel" },
         { press: "Enter" },
