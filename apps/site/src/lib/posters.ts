@@ -21,23 +21,24 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   // The task's result as `bg_wait` returns it, and the top of the completion message under it.
   bg: { pi: { rect: R(16, 112, 620, 270) } },
   // The peer's message with its reply address, and `list_agents` under it.
-  "claude-peers": { pi: { rect: R(16, 70, 620, 250) } },
+  "claude-peers": { pi: { rect: R(16, 150, 620, 250) } },
   // The border is as wide as the terminal, so the still from a narrow one holds it whole: the name,
   // the chips and the share of the window, under the reply that filled it.
   chrome: { pi: { still: "narrow.png", rect: R(16, 146, 640, 264) } },
   // The poster is pi's empty startup screen; the still has the stashed-draft line beside the editor.
   // A short crop, centred in the plate, so it is the stash and the editor and not black.
   "claude-compat": { pi: { still: "stashed.png", rect: R(0, 586, 640, 120) } },
-  // Panes start at their own left rule (x 722), so no neighbouring pane shows.
+  // Panes start at their own left rule (x 722), so no neighbouring pane shows; pi's sidebar starts
+  // at its own (x 660), with nothing but the empty transcript to its left.
   docfix: {
     claude: { rect: R(724, 30, 508) },
-    pi: { still: "pi.png", rect: R(20, 207, 652, 290) },
+    pi: { still: "pi.png", rect: R(664, 16, 560, 250) },
   },
   exa: { pi: { rect: R(16, 84, 620, 280) } },
   // The line is as wide as the terminal too: the narrow stills hold it whole, under a reply.
   footer: {
     claude: { still: "narrow.png", rect: R(16, 128, 640, 280) },
-    pi: { still: "pi-narrow.png", rect: R(16, 128, 640, 280) },
+    pi: { still: "pi-narrow.png", rect: R(16, 4, 640, 280) },
   },
   // The demo's poster is the session before the read; the still has the thumbnail under its group.
   // pi's poster is the reply with its two linked pictures: the reply and the first of them.
@@ -52,7 +53,7 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   questions: { pi: { still: "review.png", rect: R(8, 450, 620, 232) } },
   // pi's review stands on the prompt: the sheet with its rows, and the draft under it.
   spellfix: { claude: { rect: R(0, 470, 640) }, pi: { rect: R(266, 370, 700, 300) } },
-  "transcript-tweaks": { pi: { rect: R(16, 324, 620, 244) } },
+  "transcript-tweaks": { pi: { rect: R(16, 283, 620, 244) } },
   // The tool's result and the message that tells the moved session where it is now.
   worktree: { pi: { rect: R(16, 100, 620, 290) } },
 };
