@@ -49,6 +49,13 @@ export default defineComponent({
       story: "sheet/standing",
     },
     {
+      id: "dense",
+      label: "No blank row under the top edge, for a sheet given a fixed few rows",
+      fields: ["isDense"],
+      needs: ["cells", "framesPane:false"],
+      story: "sheet/dense",
+    },
+    {
       id: "head",
       label: "The top edge alone: the title, and the question Close asks",
       story: "sheet/head",

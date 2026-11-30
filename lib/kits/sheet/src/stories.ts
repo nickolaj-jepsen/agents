@@ -54,6 +54,14 @@ export const sheetStories: Story<SheetModelOf, StageExt, GuiExt>[] = [
   },
   {
     component: "sheet",
+    state: "dense",
+    about: "No blank row under the top edge: a sheet with a fixed few rows keeps one for its body",
+    settings: "sheet({isDense: true})",
+    model: { title: "Linear draft", close: {}, body: BODY, footer: FOOTER, isDense: true },
+    ext: DIALOG,
+  },
+  {
+    component: "sheet",
     state: "head",
     about: "The top edge alone, for a host that frames the panel itself",
     settings: "sheetHead({title, close: {confirming: true, question}})",

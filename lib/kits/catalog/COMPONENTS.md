@@ -241,6 +241,7 @@ A panel laid over the screen, closed on every side: the title and Close in its t
 | Close asks before it throws the work away, in the place it stood | **yes** | **partial** — in `sheetHead`: the question stands at the right of the title | **yes** |
 | A notice in a row of its own above the buttons | **yes** | **partial** — without the edges a mod sets the row itself, above its button row | **yes** |
 | No bottom edge, where it stands on a rule the host draws | **yes** | **no** — a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body | **no** — the host lays out and wraps; the kit sets no width in cells |
+| No blank row under the top edge, for a sheet given a fixed few rows | **yes** | **no** — a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body | **no** — the host lays out and wraps; the kit sets no width in cells |
 | The top edge alone: the title, and the question Close asks | **yes** | **yes** | **yes** |
 | The pane's own title, and its own actions, where the host frames the pane | **no** — the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw | **no** — the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw | **yes** |
 

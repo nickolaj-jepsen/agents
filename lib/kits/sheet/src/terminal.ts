@@ -66,7 +66,7 @@ export function sheet(s: Sheet): Line[] {
   const top = frameTop({ ...s, width: Math.max(0, width - 2) });
   return [
     line([edge(EDGE.topLeft), ...top.spans, edge(EDGE.topRight)]),
-    row(undefined),
+    ...(s.isDense ? [] : [row(undefined)]),
     ...s.body.map(row),
     ...(s.notice ? [row(s.notice)] : []),
     ...(s.footer ?? []).map(row),

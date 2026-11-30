@@ -122,6 +122,7 @@ const sheetLines = (story: Story, width: number): Line[] => {
       room - 2 * CARD_INSET.length,
     ).map(set),
     foot: m.foot,
+    isDense: m.isDense,
   });
 };
 

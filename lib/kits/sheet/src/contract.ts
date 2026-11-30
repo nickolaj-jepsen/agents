@@ -16,9 +16,9 @@ export const sheetLayout = {
   chrome: 3,
 } as const;
 
-/** The rows of `sheetLayout.chrome` a sheet takes: one fewer where it has no bottom edge. */
-export const sheetChrome = (foot: Sheet["foot"] = "edge") =>
-  sheetLayout.chrome - (foot === "none" ? 1 : 0);
+/** The rows of `sheetLayout.chrome` a sheet takes: one fewer with no bottom edge, one fewer dense. */
+export const sheetChrome = (foot: Sheet["foot"] = "edge", isDense = false) =>
+  sheetLayout.chrome - (foot === "none" ? 1 : 0) - (isDense ? 1 : 0);
 
 /** The cells a body row has in a sheet `width` cells wide. */
 export const sheetRoom = (width: number) => Math.max(0, width - 2 * sheetLayout.x);
@@ -33,14 +33,20 @@ export type SheetModel<S extends Slots> = Omit<Frame<S>, "end"> & {
    * draws, such as the one over pi's prompt. @default "edge"
    */
   foot?: "edge" | "none";
+  /**
+   * No blank row under the top edge: for a sheet given a fixed few rows, such as a card floating
+   * beside Claude Code's prompt, where that row would push out a line of the body. @default false
+   */
+  isDense?: boolean;
 };
 
-/** The capability each gated field needs: a frame's, and the cells `foot` is set in. */
-export const sheetNeeds = { ...frameNeeds, foot: "cells" } as const;
+/** The capability each gated field needs: a frame's, and the cells `foot` and `isDense` are set in. */
+export const sheetNeeds = { ...frameNeeds, foot: "cells", isDense: "cells" } as const;
 
 export const sheetFields = modelFields<SheetModel<Slots>>()([
   ...frameFields.filter((k): k is Exclude<(typeof frameFields)[number], "end"> => k !== "end"),
   "foot",
+  "isDense",
 ]);
 
 /** What a terminal lays out: the body's lines, each starting with the pointer's column, and button rows. */
