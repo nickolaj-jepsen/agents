@@ -194,7 +194,8 @@ export default scenarios({
       ],
     },
     "cards-recommendation": {
-      about: "a bundled recommendation can be accepted, but individual choices are single-select",
+      about:
+        "a bundled recommendation can be accepted, and a letter or a click then takes a row out or adds it",
       start: cards("several"),
       region: CARD,
       steps: [
@@ -203,6 +204,11 @@ export default scenarios({
         { wait: "Take recommendation [y]" },
         { press: "y" },
         { wait: /A ■/ },
+        { wait: /C ■/ },
+        { press: "b" },
+        { wait: /B □/ },
+        { click: /A ■ lint/ },
+        { wait: /A □/ },
         { wait: /C ■/ },
       ],
     },

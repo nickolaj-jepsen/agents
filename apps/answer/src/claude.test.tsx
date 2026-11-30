@@ -651,6 +651,33 @@ test("a pick list is cards on a terminal: each row lettered, the write-in last",
   await cards.unmount();
 });
 
+const SEVERAL =
+  "**Q1. Which checks should run?**\n\n- **A.** lint\n- **B.** types\n- **C.** tests\n\n> **Recommended:** A and C.";
+
+test("a card whose recommendation names several takes several: a press adds a row or takes it out", async ($, on) => {
+  const w = world(on);
+  const cards = await terminalRound($, on, SEVERAL);
+  const row = async (at: number) =>
+    (await cards.find({ key: `question-0-choose-${at}` }))?.props.label as string;
+  expect(await row(0)).toMatch(/^\s*A □ lint/);
+  await cards.press({ key: "question-0-choose-0" });
+  await cards.press({ key: "question-0-choose-1" });
+  // Both stay taken, and the marks stay the several kind.
+  expect(await row(0)).toMatch(/^\s*A ■ lint/);
+  expect(await row(1)).toMatch(/^\s*B ■ types/);
+  expect(await row(2)).toMatch(/^\s*C □ tests/);
+  // The band's letters add and take out too.
+  const bar = await band($);
+  await bar.press({ key: "kit-key-c" });
+  await bar.press({ key: "kit-key-a" });
+  await bar.unmount();
+  expect(await row(0)).toMatch(/^\s*A □ lint/);
+  expect(await row(2)).toMatch(/^\s*C ■ tests/);
+  await cards.press({ key: "round-fill" });
+  expect(w.box).toBe("Q1: B, C");
+  await cards.unmount();
+});
+
 test("on a terminal the band is the cards' key guide, never a form", async ($, on) => {
   const w = world(on);
   const cards = await terminalRound($, on, GRILLING);
@@ -918,6 +945,27 @@ for (const surface of ["desktop", "vscode"] as const) {
     await drawn.unmount();
     // Every answer is spelt out: "yes" for the whole round is one to type, not one to write.
     expect(w.box).toBe("Q1: A, B, C");
+  });
+
+  test(`${surface}: where the recommendation names several, each press adds an option or takes it out`, async ($, on) => {
+    const w = world(on);
+    await start($, surface);
+    await ends($, SEVERAL);
+    const drawn = await form($, surface);
+    await pick(w, drawn, "e0");
+    await pick(w, drawn, "e1");
+    // Both are taken and the question is still the one shown: Next is the way on.
+    expect(await chosen(drawn)).toBe(2);
+    expect(await asking(drawn, /Which checks should run/)).toBeDefined();
+    await expectNative(drawn);
+    await pick(w, drawn, "e0");
+    expect(await chosen(drawn)).toBe(1);
+    await pick(w, drawn, "e2");
+    await drawn.press({ key: "next" });
+    expect(await drawn.find({ type: "Text", text: "B, C: types; tests" })).toBeDefined();
+    await drawn.press({ key: "fill" });
+    await drawn.unmount();
+    expect(w.box).toBe("Q1: B, C");
   });
 
   test(`${surface}: a pick list and a long body keep every entry, the whole body and the style`, async ($, on) => {

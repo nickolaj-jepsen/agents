@@ -379,6 +379,22 @@ export default scenarios({
         { wait: "A ● No. A plain reply is enough." },
       ],
     },
+    several: {
+      about:
+        "where the recommendation names several, a click or a letter adds a row or takes it out",
+      start: turn("several"),
+      size: [96, 34],
+      steps: [
+        ...round,
+        { click: "A □ lint" },
+        { wait: "A ■ lint" },
+        { click: "C □ tests" },
+        { wait: "C ■ tests" },
+        ...keys("Alt+a", "b", "a"),
+        { wait: "B ■ types" },
+        { wait: "A □ lint" },
+      ],
+    },
     recommended: {
       about: "recommendations and their rationale remain visible in the cards",
       start: turn("recommended"),

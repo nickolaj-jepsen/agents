@@ -19,7 +19,7 @@ If you send a different message, run `/answer` to reopen the round. Submitted ro
 
 ## Terminal
 
-Every round, a numbered pick list included, appears as cards in the transcript. Click an answer to pick it; click the chosen one again to take it back. A pick list's rows are lettered by place, with **Something else** last.
+Every round, a numbered pick list included, appears as cards in the transcript. Click an answer to pick it; click the chosen one again to take it back. A question whose recommendation names several options takes several: its marks are squares, each click or letter adds an option or takes it out, and **Take A, C** takes the recommended ones. A pick list's rows are lettered by place, with **Something else** last.
 
 To use the keys below, give the cards the keyboard first: in Claude Code press `Ctrl+x Tab` or bind `Alt+a`; in pi press `Alt+a` or run `/answer`.
 
@@ -50,4 +50,4 @@ To add the optional Claude Code binding, merge this entry into `~/.claude/keybin
 
 ## VS Code and Desktop
 
-Each answer is a button of its letter, and a write-in or note opens in place. `/answer` opens the round as a form above the prompt, with a tab for each question and **Review**, and **Close** to fold it. In VS Code, use **Add line** to add a line to a note or write-in, then **Save** or **Cancel**. The footer offers **Fill prompt** and **Send reply**. In Desktop, click **Review answers** and pick a question number to go back to its card.
+Each answer is a button of its letter, and a write-in or note opens in place. Where a question takes several, each button adds its option or takes it out. `/answer` opens the round as a form above the prompt, with a tab for each question and **Review**, and **Close** to fold it. In VS Code, use **Add line** to add a line to a note or write-in, then **Save** or **Cancel**. The footer offers **Fill prompt** and **Send reply**. In Desktop, click **Review answers** and pick a question number to go back to its card.

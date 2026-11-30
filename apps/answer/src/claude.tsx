@@ -213,7 +213,8 @@ async function keepNote($: EngineInterface, text: string) {
 /**
  * A press on an answer. A new one is taken and opens its note; a press on the answer already
  * taken goes on to the next question, so a second click is the way on and no timer is needed.
- * The write-in opens its field.
+ * Where the question takes several, a press adds the option or takes it out and the ring stays on
+ * its row: Next is the way on. The write-in opens its field.
  */
 async function choose($: EngineInterface, entry: Entry, index: number) {
   if (entry.kind === "write") return askAbout($, WRITE);
@@ -221,7 +222,11 @@ async function choose($: EngineInterface, entry: Entry, index: number) {
   if (!c) return;
   // A note being typed is this question's, so it is kept whichever answer is picked.
   if (typed?.field === NOTE && !(await keepTyped($))) return;
-  if (entry.isChosen && !c.view.item?.isSeveral) return move($, { do: "next" });
+  if (c.view.item?.isSeveral) {
+    if (await step($, { do: "pick", entry: index })) await focus($, answerKey(index));
+    return;
+  }
+  if (entry.isChosen) return move($, { do: "next" });
   // Observed, not documented: the note field takes the keys only from a ring below its place, so
   // the ring goes below first.
   await focus($, answerKey(index + 1));

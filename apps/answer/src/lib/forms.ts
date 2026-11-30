@@ -66,7 +66,7 @@ export type ItemView = {
   start: number;
   /** What it recommends among its options and why, "" with none. */
   recommended: string;
-  /** Whether the recommendation or answer is a bundle of options. */
+  /** Whether several of its options make one answer: a pick adds one or takes it out. */
   isSeveral: boolean;
   /** Whether there is a recommendation to take. */
   canAccept: boolean;
@@ -215,6 +215,18 @@ function record(form: Form, draft: Draft, value: Answer): Draft {
   return withAnswer(draft, value);
 }
 
+/** A question whose recommendation names several options takes several: its picks add up. */
+const takesSeveral = (item: FormItem) => item.recommendedOptions !== undefined;
+
+/** Adds an option to the shown item's answer, or takes it out; the last one out clears it. */
+function toggle(form: Form, draft: Draft, index: number): Draft {
+  const answer = draft.answers[draft.step];
+  const held =
+    answer?.kind === "options" ? answer.indices : answer?.kind === "option" ? [answer.index] : [];
+  const indices = held.includes(index) ? held.filter((i) => i !== index) : [...held, index];
+  return record(form, draft, { kind: "options", indices: indices.sort((a, b) => a - b) });
+}
+
 /**
  * After an answer: the next item still unanswered, looking on and then from the top, or the
  * review when every item has one.
@@ -239,7 +251,8 @@ function setNote(form: Form, draft: Draft, text: string): Draft {
  * The draft after one thing a person did; what can't apply changes nothing.
  *
  * `pick` takes `entry`, an index into the shown item's entries (a write-in has nothing to
- * record until `write`); `write` records text and goes on;
+ * record until `write`), and where the item takes several adds the option or takes it out;
+ * `write` records text and goes on;
  * `accept` takes the item's recommendation, whatever it names; `next` goes on to the next item
  * unanswered. Throws for a word it doesn't know.
  */
@@ -250,6 +263,8 @@ export function apply(form: Form, draft: Draft, action: Action): Draft {
     case "pick": {
       const row = item ? entries(item)[action.entry] : undefined;
       if (!row || row.kind === "write") return draft;
+      if (row.kind === "option" && item && takesSeveral(item))
+        return toggle(form, draft, row.index);
       return record(form, draft, row);
     }
     case "write": {
@@ -426,7 +441,7 @@ function itemView(form: Form, draft: Draft): ItemView | null {
     start: startEntry(item, answer),
     // What it recommends among its options and why; with no options that is the accept entry.
     recommended: item.options.length ? (item.recommended ?? "") : "",
-    isSeveral: answer ? answer.kind === "options" : item.recommendedOptions !== undefined,
+    isSeveral: takesSeveral(item),
     canAccept: canAccept(item),
     accepts:
       item.recommendedOption !== undefined || item.recommendedOptions

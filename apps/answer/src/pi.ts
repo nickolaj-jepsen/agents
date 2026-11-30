@@ -580,9 +580,11 @@ export default function (pi: ExtensionAPI) {
           editText(ctx, "write");
           return;
         }
-        advance(ctx, target, entry.isChosen ? { do: "next" } : { do: "pick", entry: action.entry });
-        // The first pick doesn't move away: its note and every other card remain clickable.
-        if (!entry.isChosen) return;
+        // The chosen answer again is the way on; where the question takes several it is taken out.
+        const isAgain = entry.isChosen && !viewOf(target)?.item?.isSeveral;
+        advance(ctx, target, isAgain ? { do: "next" } : { do: "pick", entry: action.entry });
+        // A pick doesn't move away: its note and every other card remain clickable.
+        if (!isAgain) return;
         break;
       }
     }

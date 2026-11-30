@@ -407,3 +407,20 @@ describe("the round's own reply", () => {
     expect(answered(h.lastSaved()?.held)?.answered).toBe(2);
   });
 });
+
+describe("a question whose recommendation names several", () => {
+  it("adds a letter's option or takes it out, where one answer would go on", async () => {
+    const h = host();
+    await h.start();
+    await h.turn(fixture("several"));
+    await h.open();
+    h.keys("a");
+    h.keys("c");
+    expect(answered(h.lastSaved()?.held)?.reply).toBe("Q1: A, C");
+    // The chosen letter again takes it out and stays on the question.
+    h.keys("a");
+    expect(answered(h.lastSaved()?.held)?.reply).toBe("Q1: C");
+    expect(answered(h.lastSaved()?.held)?.isReview).toBe(false);
+    expect(stepOf(h.lastSaved()?.held, 0)?.isSeveral).toBe(true);
+  });
+});

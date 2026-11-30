@@ -468,13 +468,43 @@ describe("apply", () => {
       ).toBe(keys);
       expect(reply(form, steps(form, [pick(0)]))).toBe("Q1: A");
       expect(reply(form, steps(form, [ACCEPT]))).toBe(`Q1: ${keys}`);
-      expect(reply(form, steps(form, [ACCEPT, pick(5)]))).toBe("Q1: F");
+      // A pick after it adds to what was taken.
+      expect(reply(form, steps(form, [ACCEPT, pick(5)]))).toBe(`Q1: ${keys}, F`);
     }
     // One letter is still one pick, and a sentence that starts on "A" names none.
     const single = formOf(GRILLING_ROUND);
     expect(reply(single, steps(single, [ACCEPT]))).toBe("Q1: A");
     expect(itemOf(single, newDraft(single)).isSeveral).toBe(false);
     expect(steps(single, [FORWARD, FORWARD, ACCEPT])).toEqual(steps(single, [FORWARD, FORWARD]));
+  });
+
+  test("where the recommendation names several, picks add up and the marks stay several", () => {
+    const form = formOf(
+      "**Q1. Which go in?**\n\n- **A.** lint\n- **B.** types\n- **C.** tests\n\n> **Recommended:** A and C.\n",
+    );
+    const chosen = (draft: Draft) => itemOf(form, draft).entries.map((entry) => entry.isChosen);
+    // Out of order, and the reply still reads in the options' order.
+    const draft = steps(form, [pick(2), pick(0)]);
+    expect(draft.step).toBe(0);
+    expect(chosen(draft)).toEqual([true, false, true, false]);
+    expect(itemOf(form, draft).isSeveral).toBe(true);
+    expect(reply(form, draft)).toBe("Q1: A, C");
+    expect(view(form, draft).review[0]?.shown).toBe("A, C: lint; tests");
+    // The same option again takes it out; the last one out leaves no answer.
+    const one = apply(form, draft, pick(2));
+    expect(reply(form, one)).toBe("Q1: A");
+    expect(itemOf(form, one).isSeveral).toBe(true);
+    const none = apply(form, one, pick(0));
+    expect(none.answers[0]).toBeNull();
+    expect(itemOf(form, none).isSeveral).toBe(true);
+    // A write-in replaces the picks, and a pick after it starts over.
+    expect(reply(form, steps(form, [pick(0), write("all but B")]))).toBe("Q1: all but B");
+    expect(reply(form, steps(form, [write("all but B"), { do: "go", step: 0 }, pick(1)]))).toBe(
+      "Q1: B",
+    );
+    // A question that recommends one option, or none, takes one answer.
+    const single = formOf(GRILLING_ROUND);
+    expect(reply(single, steps(single, [pick(0), pick(2)]))).toBe("Q1: C");
   });
 
   test("what cannot apply changes nothing and an unknown word is refused", () => {
