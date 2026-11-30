@@ -40,7 +40,7 @@ const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
     <meta property="og:type" content="website" />
     {canonical && <meta property="og:url" content={canonical} />}
     <Font cssVariable="--serif" preload={[{ style: 'normal' }]} />
-    <Font cssVariable="--mono" preload={[{ weight: '700' }]} />
+    <Font cssVariable="--mono" preload={[{ weight: '400' }, { weight: '700' }]} />
     {/* What only script can work (`data-js`) is drawn from the start, so nothing moves when the script
         arrives; a visitor without script never sees it. */}
     <noscript><style is:inline>[data-js]{display:none!important}</style></noscript>

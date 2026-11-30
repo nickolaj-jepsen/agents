@@ -87,7 +87,7 @@ export default defineConfig({
       name: "Source Serif 4",
       cssVariable: "--serif",
       fallbacks: ["Georgia", "serif"],
-      display: "swap",
+      display: "optional",
       options: {
         variants: [
           {
@@ -108,7 +108,7 @@ export default defineConfig({
       name: "Hack",
       cssVariable: "--mono",
       fallbacks: ["ui-monospace", "DejaVu Sans Mono", "Menlo", "monospace"],
-      display: "swap",
+      display: "optional",
       options: {
         variants: [
           { src: [`${fonts}/hack-regular.woff2`], weight: "400", style: "normal" },
