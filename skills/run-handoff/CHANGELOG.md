@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- **Breaking:** runs unattended from start to finish. `--auto` and the stop at every gate are gone: an item that needs the owner is parked with its question, and the run goes on with everything that isn't downstream of it.
+- **Breaking:** builds a `HANDOFF.md` in the new shape only (a tracer first, `Blocked by` edges, no `Owns` or gates).
+- **Breaking:** the watchdog script, the worker report files and `references/runtime.md` are gone. A worker commits each green step and reports `PARTIAL` when the work outgrows its item, and the lead sets one deadline alarm per item.
+- **Breaking:** `--review-model` is gone. Words after the directory are read as your word on models or pace.
+- Dispatches the whole frontier without asking, up to the plan's concurrency. An item in flight alone builds in the integration worktree.
+- Revises the plan's items as the build teaches it, logs each decision it takes as a ruling, and lists the rulings in the final report.
+- Reviews the tracer, each item marked `review` and the whole branch, one round each, ended by a check of the fix.
+- Harness specifics (models, starting and stopping a worker) moved to `references/claude-code.md` and `references/pi.md`.
 - Writes to `.agents/store/` in the checkout the session started in, creating it when it is missing, without the `agent-notes` command; from another worktree it uses that folder's absolute path.
 
 ## [0.1.0] - 2026-11-25
