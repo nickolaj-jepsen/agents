@@ -4,7 +4,7 @@ description: Cut an overgrown repository's documentation back to what its reader
 disable-model-invocation: true
 argument-hint: "[audit|refresh|decisions] [path]"
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [prune-comments]
   summary: "audits overgrown docs, reviews what can go, and consolidates owner-approved project direction."
   category: clean-up
