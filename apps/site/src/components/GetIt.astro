@@ -2,8 +2,8 @@
 /**
  * The install command in a page's header, in full: installing is what the page is for. With more
  * than one way (a harness each, or the skills CLI) a switch picks which is shown. The switch is
- * radio buttons and the choosing is CSS, so it needs no script; site.ts only starts it on the
- * harness the visitor chose before.
+ * radio buttons and the choosing is CSS, so it needs no script, and it starts on the harness the
+ * visitor chose before (Pick.astro).
  */
 import Command from './Command.astro';
 import Pick from './Pick.astro';
@@ -35,6 +35,7 @@ const several = ways.length > 1;
       <Pick
         name="way"
         label={`Install ${what} with`}
+        store="agents-h"
         options={ways.map((w, i) => ({ value: String(i), label: w.label ?? `Way ${i + 1}`, h: w.h }))}
       />
     )

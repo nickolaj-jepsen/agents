@@ -31,8 +31,8 @@
 }
 /* ---- the harness switch hides the other harness's columns and renders ---------------------- */
 
-:root[data-kit-h="pi"] [data-h="claude"],
-:root[data-kit-h="claude"] [data-h="pi"] {
+:root:has(input[name="kit-h"][value="pi"]:checked) [data-h="claude"],
+:root:has(input[name="kit-h"][value="claude"]:checked) [data-h="pi"] {
   display: none !important;
 }
 .cat-section.first {

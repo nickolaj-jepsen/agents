@@ -1,35 +1,68 @@
 ---
 /**
  * The catalogue's controls, one sticky bar for the whole page: the harness (both, one above the
- * other, or one alone) and the terminal size. A size no shown harness was drawn at is greyed out;
- * when a harness shows its nearest size instead, one note here says so. It starts hidden.
+ * other, or one alone) and the terminal size. Both are radio buttons that CSS reads (Pick.astro),
+ * so they work without script and the page is drawn on the remembered choice from the start. A
+ * size none of the shown harnesses was drawn at is struck through, and a harness that shows its
+ * nearest size instead gets one note here saying so.
  */
-import HarnessSwitch from '../HarnessSwitch.astro';
-import { sizeKey, sizeLabel, type Harness } from '../../lib/catalog.ts';
+import Pick from '../Pick.astro';
+import { sizeKey, sizeLabel, TITLES, type Harness } from '../../lib/catalog.ts';
 
 interface Props {
-  /** The terminal sizes the stories were drawn at, with the harnesses drawn at each; none, or one, hides the size switch. */
-  sizes?: { w: number; h: number; by: Harness[] }[];
+  /**
+   * The terminal sizes the stories were drawn at; none, or one, hides the size switch. `by` is the
+   * harnesses drawn at the size, `near` the ones with a story that shows its nearest size for it.
+   */
+  sizes?: { w: number; h: number; by: Harness[]; near: Harness[] }[];
 }
 const { sizes = [] } = Astro.props;
+// What a size shows carries the sizes it stands for (`data-at`, Renders.astro), and a size tag the
+// size it is (`data-size`). One rule per size, since CSS cannot compare the chosen value itself.
+const chosen = (k: string) => `.kc:has(input[name="kit-size"][value="${k}"]:checked)`;
+const rules = sizes
+  .map(sizeKey)
+  .map(
+    (k) =>
+      `${chosen(k)} :is(.view,.sz,.size-note):not([data-at~="${k}"]){display:none}` +
+      `${chosen(k)} .sz[data-size]:not([data-size="${k}"]){color:var(--yellow)}`,
+  )
+  .join('');
 ---
 
-<div class="toolbar" data-js hidden>
-  <HarnessSwitch options={['claude', 'pi']} both />
+<div class="toolbar">
+  <Pick
+    name="kit-h"
+    label="Harness"
+    store="agents-h"
+    query="h"
+    options={[
+      { value: 'both', label: 'Both', h: 'both' },
+      { value: 'claude', label: TITLES.claude, h: 'claude' },
+      { value: 'pi', label: TITLES.pi, h: 'pi' },
+    ]}
+  />
   {
     sizes.length > 1 && (
-      <div class="ctl">
-        <div class="seg box" role="group" aria-label="Terminal size, columns by rows" title="Terminal size, columns by rows" data-sizes>
-          {sizes.map((x, i) => (
-            <button type="button" data-set-size={sizeKey(x)} data-has={x.by.join(' ')} aria-pressed={i === 0 ? 'true' : 'false'}>
-              {sizeLabel(x)}
-            </button>
-          ))}
-        </div>
-        <span class="size-note" data-size-note hidden />
+      <div class="ctl" title="Terminal size, columns by rows">
+        <Pick
+          name="kit-size"
+          label="Terminal size, columns by rows"
+          store="kit-size"
+          query="size"
+          options={sizes.map((x) => ({ value: sizeKey(x), label: sizeLabel(x), as: sizeKey(x), data: { 'data-has': x.by.join(' ') } }))}
+        />
+        {sizes.flatMap((x) =>
+          x.near.map((h) => (
+            <span class="size-note" data-at={sizeKey(x)} data-h={h}>
+              No {sizeLabel(x)} for {TITLES[h]}: the nearest is shown
+            </span>
+          )),
+        )}
       </div>
     )
   }
+  {sizes.length > 1 && <style is:inline set:html={rules} />}
 </div>
 
 <style>
@@ -49,10 +82,6 @@ const { sizes = [] } = Astro.props;
   font-size: var(--fs-ui);
   line-height: calc(3 * var(--u));
 }
-.toolbar[hidden],
-.ctl[hidden] {
-  display: none;
-}
 
 /* On a phone it wraps to several rows: too much of the screen to keep. */
 @media (max-width: 40rem) {
@@ -61,34 +90,25 @@ const { sizes = [] } = Astro.props;
   }
 }
 
-/* One row at the content's width: the buttons a little tighter than elsewhere. */
-.toolbar :global(.seg.box button),
-.toolbar :global(.toggle) {
+/* One row at the content's width: the choices a little tighter than elsewhere. */
+.toolbar :global(.pick label) {
   padding: 0 var(--u);
-}
-.toolbar .ctl {
-  gap: var(--u) calc(1.5 * var(--u));
 }
 .ctl {
   display: inline-flex;
   align-items: center;
-  gap: calc(2 * var(--u));
+  gap: var(--u) calc(1.5 * var(--u));
   flex-wrap: wrap;
-}
-.ctl .label {
-  color: var(--text-3);
 }
 .size-note {
   font-size: var(--fs-sm);
   color: var(--yellow);
 }
-.size-note[hidden] {
-  display: none;
-}
-.toolbar :global(.seg.box button:disabled) {
+/* A size none of the harnesses on screen was drawn at: it can be chosen, and shows the nearest. */
+.toolbar:has(input[name="kit-h"][value="claude"]:checked) :global(label:has(input[data-has]:not([data-has~="claude"]))),
+.toolbar:has(input[name="kit-h"][value="pi"]:checked) :global(label:has(input[data-has]:not([data-has~="pi"]))) {
   color: var(--text-3);
   text-decoration: line-through;
   text-decoration-color: var(--text-3);
-  cursor: default;
 }
 </style>

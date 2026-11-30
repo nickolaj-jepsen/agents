@@ -43,11 +43,18 @@ if (cropless.length > 0)
   <section class="section" id="plugins" aria-labelledby="plugins-h">
     <div class="section-head">
       <h2 id="plugins-h">Plugins</h2>
-      <span class="count" data-count>{c.plugins.length}</span>
+      <span class="count">
+        {
+          (['both', 'claude', 'pi'] as const).map((h) => (
+            <span data-n={h}>{h === 'both' ? c.plugins.length : c.plugins.filter((p) => harnesses(p).includes(h)).length}</span>
+          ))
+        }
+      </span>
       <div class="aside">
         <Pick
           name="harness"
           label="Show the plugins for"
+          store="agents-h"
           options={[
             { value: 'both', label: 'Both', h: 'both' },
             { value: 'claude', label: HARNESS.claude, h: 'claude' },
@@ -128,7 +135,7 @@ if (cropless.length > 0)
       <h2 id="skills-h">Skills</h2>
       <span class="count" data-skill-count>{c.skills.length}</span>
       <span class="note">For any agent that reads skills</span>
-      <label class="filter aside" data-js hidden>
+      <label class="filter aside" data-js>
         <span class="vh">Filter the skills and bundles</span>
         <input type="search" placeholder="Filter" autocomplete="off" spellcheck="false" data-filter />
         <kbd aria-hidden="true">/</kbd>
@@ -280,6 +287,15 @@ if (cropless.length > 0)
   #plugins:has(input[name="harness"][value="pi"]:checked) [data-harnesses]:not([data-harnesses~="pi"]) {
     display: none;
   }
+  /* the number beside the heading is how many that leaves, each count written at build: */
+  .count [data-n]:not([data-n="both"]),
+  #plugins:has(input[name="harness"]:not([value="both"]):checked) .count [data-n="both"] {
+    display: none;
+  }
+  #plugins:has(input[name="harness"][value="claude"]:checked) .count [data-n="claude"],
+  #plugins:has(input[name="harness"][value="pi"]:checked) .count [data-n="pi"] {
+    display: inline;
+  }
   /* an install panel lists only the chosen harness's command, unlabelled: */
   #plugins:has(input[name="harness"][value="claude"]:checked) :global(.inst-cmd[data-h="pi"]),
   #plugins:has(input[name="harness"][value="pi"]:checked) :global(.inst-cmd[data-h="claude"]) {
@@ -314,7 +330,7 @@ if (cropless.length > 0)
     gap: 0 calc(1.5 * var(--u));
     min-height: var(--l);
   }
-  .tile-head :global(.inst > summary) {
+  .tile-head :global(.inst > button) {
     margin-top: calc(0.5 * var(--u));
   }
   .tile-head h3 {
@@ -505,18 +521,18 @@ if (cropless.length > 0)
   /* ---- rows: install is always there, and quiet until the row is pointed at ---------------- */
 
   @media (hover: hover) {
-    .srows .end :global(.inst) {
+    .srows .end :global(.inst > button) {
       opacity: 0.55;
       transition: opacity 0.12s;
     }
-    .srows > li:hover .end :global(.inst),
-    .srows > li:focus-within .end :global(.inst),
-    .srows .end :global(.inst[open]) {
+    .srows > li:hover .end :global(.inst > button),
+    .srows > li:focus-within .end :global(.inst > button),
+    .srows .end :global(.inst:has(:popover-open) > button) {
       opacity: 1;
     }
   }
   @media (hover: hover) and (prefers-reduced-motion: reduce) {
-    .srows .end :global(.inst) {
+    .srows .end :global(.inst > button) {
       transition: none;
     }
   }

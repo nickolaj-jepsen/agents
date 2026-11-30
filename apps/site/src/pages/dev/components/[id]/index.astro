@@ -3,6 +3,7 @@ import type { GetStaticPaths } from 'astro';
 import Shell from '../../../../components/catalog/Shell.astro';
 import Mark from '../../../../components/catalog/Mark.astro';
 import Status from '../../../../components/catalog/Status.astro';
+import Absent from '../../../../components/catalog/Absent.astro';
 import Renders from '../../../../components/catalog/Renders.astro';
 import Features from '../../../../components/catalog/Features.astro';
 import Toolbar from '../../../../components/catalog/Toolbar.astro';
@@ -26,8 +27,15 @@ interface Props {
   c: Component;
 }
 const { c } = Astro.props;
-const sizes = sizesOf(c.stories);
-const size = sizes[0];
+// A size is one a harness shows its nearest for when a story it drew was not drawn at that size.
+const sizes = sizesOf(c.stories).map((size) => ({
+  ...size,
+  near: HARNESSES.filter((h) =>
+    c.stories.some((s) => (s.shots[h] ?? []).length > 0 && !s.shots[h]!.some((x) => x.w === size.w && x.h === size.h)),
+  ),
+}));
+// The sizes the renders are marked for: the switch's, when the page has one.
+const switched = sizes.length > 1 ? sizes : [];
 const nd = c.features.filter(differs).length;
 // A feature no story shows has no story to sit under: it closes the list.
 const unshown = c.features.filter((f) => !c.stories.some((s) => HARNESSES.some((h) => f.story[h] === s.id)));
@@ -79,6 +87,8 @@ const unshown = c.features.filter((f) => !c.stories.some((s) => HARNESSES.some((
         <ul class="story-rows">
           {c.stories.map((s) => {
             const about = HARNESSES.map((h) => s.by[h]?.about).find(Boolean);
+            const features = c.features.filter((f) => HARNESSES.some((h) => f.story[h] === s.id));
+            const undrawn = HARNESSES.some((h) => (s.shots[h] ?? []).length === 0);
             return (
               <li id={storyAnchor(s)} class="story-stage">
                 <div class="rhead">
@@ -87,8 +97,13 @@ const unshown = c.features.filter((f) => !c.stories.some((s) => HARNESSES.some((
                   </a>
                   {about && <span class="about">{about}</span>}
                 </div>
-                <Renders c={c} s={s} size={size} />
-                <Features features={c.features.filter((f) => HARNESSES.some((h) => f.story[h] === s.id))} about={about} />
+                <Renders s={s} sizes={switched} />
+                {(undrawn || features.length > 0) && (
+                  <div class="story-text">
+                    <Absent c={c} s={s} />
+                    <Features features={features} about={about} />
+                  </div>
+                )}
               </li>
             );
           })}
@@ -169,7 +184,6 @@ const unshown = c.features.filter((f) => !c.stories.some((s) => HARNESSES.some((
   gap: 0 calc(2 * var(--u));
   font-size: var(--fs-ui);
   line-height: calc(3 * var(--u));
-  margin-bottom: calc(2 * var(--u));
 }
 .rhead .title {
   font-family: var(--mono);
@@ -186,36 +200,30 @@ const unshown = c.features.filter((f) => !c.stories.some((s) => HARNESSES.some((
   text-decoration-thickness: 1px;
   text-underline-offset: 0.25em;
 }
-.rhead + :global(.absent) {
-  margin-top: 0;
-}
 
-/* Where the renders leave room, any harness without a render and the features stand beside them
-   (catalog.ts decides); else they follow. The story's name and line stay above, across. */
-.story-stage[data-beside] {
-  display: grid;
-  grid-template-columns: max-content minmax(18rem, 1fr);
-  grid-template-rows: auto auto auto 1fr;
-  column-gap: calc(4 * var(--u));
+/* A story is a row that wraps: its name and line across the top, then the renders at their own
+   width and the text (any harness without a render, and the features). The text stands beside the
+   renders where they leave it 18rem, and follows them where they do not. */
+.story-stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: calc(2 * var(--u)) calc(4 * var(--u));
 }
-.story-stage[data-beside] > .rhead {
-  grid-column: 1 / -1;
-  grid-row: 1;
+.story-stage > .rhead {
+  flex: 0 0 100%;
 }
-.story-stage[data-beside] > :global(.pair) {
-  grid-column: 1;
-  grid-row: 2 / span 3;
+.story-stage > :global(.pair) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
-.story-stage[data-beside] > :global(.absent) {
-  grid-column: 2;
-  grid-row: 2;
-  margin: 0 0 calc(2 * var(--u));
+.story-text {
+  flex: 1 1 18rem;
+  min-width: 0;
 }
-.story-stage[data-beside] > :global(.feats) {
-  grid-column: 2;
-  grid-row: 3;
+.story-text > :global(:first-child) {
   margin-top: 0;
-  align-self: start;
 }
 .unshown {
   margin-top: calc(4 * var(--u));

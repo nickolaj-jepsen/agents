@@ -63,14 +63,19 @@ const { label, headings, changelog = false } = Astro.props;
   .toc li.sub a {
     padding-left: calc(2 * var(--u));
   }
+  /* The accent is drawn beside the link, which keeps its box: marking moves nothing. */
+  .toc a {
+    position: relative;
+  }
   .toc a[aria-current="location"] {
     color: var(--white);
-    box-shadow: inset 2px 0 0 var(--accent);
-    margin-left: calc(-1.5 * var(--u));
-    padding-left: calc(1.5 * var(--u));
   }
-  .toc li.sub a[aria-current="location"] {
-    padding-left: calc(3.5 * var(--u));
+  .toc a[aria-current="location"]::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 calc(-1.5 * var(--u));
+    width: 2px;
+    background: var(--accent);
   }
   .toc :global(code) {
     font-size: 0.9em;

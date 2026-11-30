@@ -1,29 +1,12 @@
 /**
- * The home page. Its harness switch is CSS (index.astro reads the chosen radio); what is left to
- * script is the number beside "Plugins", which says how many the switch leaves. And the filter,
- * which narrows the skills and bundles to the rows whose name or line has what is typed.
+ * The home page's filter, which narrows the skills and bundles to the rows whose name or line has
+ * what is typed, and a link to a folded group, which opens it. The harness switch and the number
+ * beside "Plugins" are CSS (index.astro).
  */
-
-const plugins = document.getElementById("plugins");
-const count = plugins?.querySelector<HTMLElement>("[data-count]");
-if (plugins && count) {
-  const all = [...plugins.querySelectorAll<HTMLElement>("[data-harnesses]")];
-  const tally = (): void => {
-    const h = plugins.querySelector<HTMLInputElement>('input[name="harness"]:checked')?.value;
-    const shown = all.filter(
-      (p) => !h || h === "both" || p.dataset.harnesses!.split(" ").includes(h),
-    );
-    count.textContent = String(shown.length);
-  };
-  // site.ts restores the remembered harness and says so with a `change`, whichever runs first.
-  plugins.addEventListener("change", tally);
-  tally();
-}
 
 const input = document.querySelector<HTMLInputElement>("[data-filter]");
 const skills = document.getElementById("skills");
 if (input && skills) {
-  input.closest<HTMLElement>("[data-js]")!.hidden = false;
   const groups = [...skills.querySelectorAll<HTMLElement>(".group")].map((group) => ({
     group,
     rows: [...group.querySelectorAll<HTMLElement>(".srows > li")].map((row) => ({
@@ -82,7 +65,8 @@ if (input && skills) {
   apply();
 }
 
-// A link to a folded group opens it: the browser has nowhere to scroll to in a closed one.
+// A link to a folded group opens it, for the browsers that do not open it themselves (Chrome and
+// Firefox do): there is nowhere to scroll to in a closed one.
 const unfold = (): void => {
   const target = location.hash
     ? document.getElementById(decodeURIComponent(location.hash.slice(1)))
@@ -94,3 +78,5 @@ const unfold = (): void => {
 };
 addEventListener("hashchange", unfold);
 unfold();
+
+export {};

@@ -1,0 +1,62 @@
+---
+/**
+ * The harnesses with no render of a story: one line each, after the renders, saying why, not an
+ * empty frame.
+ */
+import Mark from './Mark.astro';
+import { HARNESSES, storyMark, TITLES, whyNot, type Component, type Story } from '../../lib/catalog.ts';
+
+interface Props {
+  c: Component;
+  s: Story;
+}
+const { c, s } = Astro.props;
+const absent = HARNESSES.filter((h) => (s.shots[h] ?? []).length === 0);
+---
+
+{
+  absent.length > 0 && (
+    <ul class="absent">
+      {absent.map((h) => (
+        <li data-h={h}>
+          <span class="kb">
+            <Mark h={h} state={storyMark(c, s, h)} />
+          </span>
+          <span>
+            <strong>{TITLES[h]}</strong> {whyNot(c, s, h)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+<style>
+/* Its logo sits in the same box as a feature's, so the two line up. */
+.absent {
+  font-size: var(--fs-code);
+  line-height: calc(3 * var(--u));
+  color: var(--text-2);
+}
+.absent li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  column-gap: var(--u);
+}
+.absent .kb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(3 * var(--u));
+}
+.absent :global(.mk) {
+  height: 1.1em;
+}
+.absent :global(.mk.claude) {
+  height: calc(1.1em * 0.9);
+}
+.absent strong {
+  font-weight: 600;
+  color: var(--text);
+}
+</style>

@@ -1,8 +1,9 @@
 ---
 /**
  * An install control: a small button that opens the commands for each harness, each with a copy
- * button, under it. A `<details>`, so it opens without script, and one of a `name` the others
- * share, so opening one closes the rest; site.ts closes it on Escape or a click elsewhere.
+ * button, under it. The panel is a popover, so the browser opens it without script, closes it on
+ * Escape or a click elsewhere, and keeps one open at a time; CSS anchors it under its button and
+ * inside the page. A browser without anchor positioning opens it in the middle of the screen.
  */
 import Command from './Command.astro';
 
@@ -26,11 +27,14 @@ interface Props {
 }
 const { what, commands, more = [], note, align = 'start' } = Astro.props;
 const labelled = commands.length > 1;
+// One id per control on the page, for the button to name its panel and the panel its anchor.
+const locals = Astro.locals as { installs?: number };
+const id = `inst-${(locals.installs = (locals.installs ?? 0) + 1)}`;
 ---
 
-<details class="inst" name="inst" data-align={align}>
-  <summary aria-label={`Install ${what}`}>install</summary>
-  <div class="inst-pop">
+<span class="inst" data-align={align}>
+  <button type="button" popovertarget={id} aria-label={`Install ${what}`} style={`anchor-name: --${id}`}>install</button>
+  <div class="inst-pop" popover id={id} style={`position-anchor: --${id}`}>
     {
       commands.map((c) => (
         <div class="inst-cmd" data-h={c.h}>
@@ -54,96 +58,70 @@ const labelled = commands.length > 1;
     }
     {note && <p class="inst-note" set:html={note} />}
   </div>
-</details>
+</span>
 
 <style>
   /* ---- the install control: a button, and a hairline panel under it ----------------------- */
 
   .inst {
-    position: relative;
     display: inline-block;
     font-size: var(--fs-ui);
     line-height: calc(3 * var(--u));
   }
-  .inst > summary {
-    list-style: none;
+  .inst > button {
+    display: block;
     cursor: pointer;
     font-family: var(--mono);
     font-size: var(--fs-sm);
     line-height: calc(3 * var(--u) - 2px);
     padding: 0 var(--u);
+    background: none;
     border: 1px solid var(--ui-hi);
+    border-radius: 0;
     color: var(--text-2);
     white-space: nowrap;
     user-select: none;
   }
-  .inst > summary::-webkit-details-marker {
-    display: none;
-  }
-  .inst > summary::after {
+  .inst > button::after {
     content: " ▾";
     color: var(--text-3);
   }
-  .inst > summary:hover,
-  .inst[open] > summary {
+  .inst > button:hover,
+  .inst:has(:popover-open) > button {
     color: var(--white);
     border-color: var(--text-2);
   }
-  .inst[open] > summary::after {
+  .inst:has(:popover-open) > button::after {
     content: " ▴";
   }
   .inst-pop {
-    position: absolute;
-    z-index: 20;
-    top: calc(100% + var(--u));
-    left: 0;
-    width: min(34rem, calc(100vw - 2 * var(--gutter)));
+    --w: min(34rem, calc(100% - 2 * var(--gutter)));
+    width: var(--w);
     padding: calc(2 * var(--u));
     background: var(--bg);
     border: 1px solid var(--ui-hi);
     color: var(--text-2);
+    font-size: var(--fs-ui);
+    line-height: calc(3 * var(--u));
   }
-  .inst[data-align="end"] .inst-pop {
-    left: auto;
-    right: 0;
+  /* Under its button, starting at the button's left edge or ending at its right, and pushed in from
+     either side of the screen: it never leaves the page. The lengths are of the screen, where a
+     popover is laid out. */
+  @supports (top: anchor(bottom)) {
+    .inst-pop {
+      inset: auto;
+      margin: 0;
+      top: calc(anchor(bottom) + var(--u));
+      left: max(var(--gutter), min(anchor(left), calc(100% - var(--w) - var(--gutter))));
+    }
+    .inst[data-align="end"] .inst-pop {
+      left: max(var(--gutter), min(calc(anchor(right) - var(--w)), calc(100% - var(--w) - var(--gutter))));
+    }
   }
   .inst-pop > * + * {
     margin-top: calc(1.5 * var(--u));
   }
   .inst-pop :global(.cmd pre) {
     color: var(--text);
-  }
-  /* In a tile or a skill row the panel hangs from the whole tile or row, so it never leaves the page. */
-  :global(.tile) .inst,
-  :global(.srows) .inst {
-    position: static;
-  }
-  :global(.tile) .inst-pop {
-    top: auto;
-    margin-top: var(--u);
-    left: 0;
-    right: 0;
-    width: auto;
-  }
-  :global(.tile) .inst[data-align="end"] .inst-pop {
-    left: 0;
-  }
-  :global(.srows) .inst-pop {
-    top: calc(100% - var(--u));
-  }
-  /* On a phone the panel opens in the flow, the page's width. */
-  @media (max-width: 40rem) {
-    .inst {
-      position: static;
-    }
-    .inst-pop {
-      left: var(--gutter);
-      right: var(--gutter);
-      width: auto;
-    }
-    .inst[data-align="end"] .inst-pop {
-      left: var(--gutter);
-      right: var(--gutter);
-    }
   }
 </style>

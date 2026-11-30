@@ -70,6 +70,17 @@ export function resolveLink(target: string, from: string, image = false): string
   return github(resolved, folder || !posix.extname(resolved)) + hash;
 }
 
+const SHELL = new Set(["bash", "sh", "shell"]);
+
+const el = (tagName: string, properties: Record<string, unknown>, children: Node[]): Node => ({
+  type: "element",
+  tagName,
+  properties,
+  children,
+});
+
+const textOf = (node: Node): string => node.value ?? (node.children ?? []).map(textOf).join("");
+
 /** Rewrites the links and images of a document from `file`, and marks its scrolling blocks. */
 function rehypeRepoLinks(options: { file: string }) {
   const walk = (node: Node) => {
@@ -92,6 +103,36 @@ function rehypeRepoLinks(options: { file: string }) {
         props.tabIndex = 0;
         const lang = typeof props.dataLanguage === "string" ? props.dataLanguage : undefined;
         props.ariaLabel = lang && lang !== "plaintext" ? `${lang} listing` : "listing";
+        // A shell listing is something to run: it gets a head with its language and a copy button,
+        // which copies the commands without their trailing comments. site.ts does the copying.
+        if (lang && SHELL.has(lang)) {
+          const pre = { ...node };
+          const commands = textOf(pre)
+            .split("\n")
+            .map((line) => line.replace(/\s+#\s.*$/, ""))
+            .join("\n")
+            .trim();
+          node.tagName = "div";
+          node.properties = { className: ["listing"] };
+          node.children = [
+            el("div", { className: ["listing-head"] }, [
+              el("span", {}, [{ type: "text", value: lang }]),
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: ["copy"],
+                  dataCopy: commands,
+                  dataJs: "",
+                  ariaLabel: "Copy the commands",
+                },
+                [{ type: "text", value: "copy" }],
+              ),
+            ]),
+            pre,
+          ];
+          return;
+        }
       }
       if (node.tagName === "table") {
         const table = { ...node };

@@ -3,10 +3,14 @@
  * A plugin's media as one stage: the item shown full width with its caption, a strip of thumbnails
  * under it, and, when both harnesses have media, a switch between them. When Claude Code has
  * pictures in VS Code too, a second switch, Terminal or VS Code, follows as a choice within Claude
- * Code. Without script every item is shown, one under another. gallery.ts does the switching.
+ * Code.
+ *
+ * All of it is radio buttons read by CSS, so it works without script and is drawn right the first
+ * time: the two switches are `Pick`s, and a thumbnail is a radio of its harness's and surface's own
+ * strip, so each strip keeps its place while another is shown. gallery.ts adds the swipe.
  */
 import Glyph from './Glyph.astro';
-import HarnessSwitch from './HarnessSwitch.astro';
+import Pick from './Pick.astro';
 import Plate from './Plate.astro';
 import { HARNESS, SURFACE, mediaUrl, type Harness, type Plugin, type Surface } from '../lib/content.ts';
 
@@ -52,15 +56,27 @@ const items: Item[] = [
 const harnesses = (['claude', 'pi'] as const).filter((h) => items.some((i) => i.harness === h));
 // Claude Code's surfaces: a switch only when it has pictures in both.
 const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) => i.harness === 'claude' && i.surface === s));
+// A strip of thumbnails for each harness and surface with items, in the order the switches list them.
+const strips = harnesses.flatMap((h) =>
+  (['terminal', 'vscode'] as const)
+    .map((s) => ({ h, s, items: items.map((it, i) => ({ it, i })).filter(({ it }) => it.harness === h && it.surface === s) }))
+    .filter((strip) => strip.items.length > 0),
+);
+// Each strip starts on its first item; the page starts on the first strip's, the one picture to load at once.
+const first = new Set(strips.map((strip) => strip.items[0]!.i));
+const opening = strips[0]?.items[0]?.i;
+// An item is on the stage while its thumbnail is the chosen one of its strip. One rule per item,
+// since CSS cannot pair the nth radio with the nth item itself.
+const staged = items.map((_, i) => `.gallery:has(.g-thumbs input[value="${i}"]:not(:checked)) .g-item[data-i="${i}"]`).join(',');
 ---
 
 {
   items.length > 0 && (
-    <section class="gallery" aria-label={`${plugin.name} in use`} data-gallery data-default={harnesses[0]}>
+    <section class="gallery" aria-label={`${plugin.name} in use`} data-gallery>
       {(harnesses.length > 1 || surfaces.length > 1) && (
         <div class="g-bar">
           {harnesses.length > 1 ? (
-            <HarnessSwitch options={harnesses} />
+            <Pick name="g-h" label="Harness" store="agents-h" options={harnesses.map((h) => ({ value: h, label: HARNESS[h], h }))} />
           ) : (
             <span class="g-of">
               <span class="k claude">
@@ -70,17 +86,16 @@ const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) 
             </span>
           )}
           {surfaces.length > 1 && (
-            <div class="g-surface" data-surfaces data-js hidden>
+            <div class="g-surface">
               <span class="g-in" aria-hidden="true">
                 in
               </span>
-              <div class="seg box" role="group" aria-label={`${HARNESS.claude} in`}>
-                {surfaces.map((s, i) => (
-                  <button type="button" data-set-s={s} aria-pressed={i === 0 ? 'true' : 'false'}>
-                    {SURFACE[s]}
-                  </button>
-                ))}
-              </div>
+              <Pick
+                name="g-s"
+                label={`${HARNESS.claude} in`}
+                store="agents-s"
+                options={surfaces.map((s) => ({ value: s, label: SURFACE[s], as: s }))}
+              />
             </div>
           )}
         </div>
@@ -91,7 +106,7 @@ const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) 
             {it.kind === 'video' ? (
               <Plate src={it.src} poster={it.poster} width={it.width} height={it.height} alt={it.caption} />
             ) : (
-              <Plate src={it.src} width={it.width} height={it.height} alt={it.caption} eager={i === 0} />
+              <Plate src={it.src} width={it.width} height={it.height} alt={it.caption} eager={i === opening} />
             )}
             <div class="g-cap">
               <p>
@@ -106,22 +121,29 @@ const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) 
           </div>
         ))}
       </div>
-      {items.length > 1 && (
-        <ol class="g-thumbs" data-js hidden aria-label="Pictures">
-          {items.map((it, i) => (
-            <li data-h={it.harness}>
-              <button type="button" data-show={i} aria-label={`${it.kind === 'video' ? 'Video' : 'Picture'}: ${it.caption}`} aria-pressed="false">
+      {items.length > 1 &&
+        strips.map((strip) => (
+          <div class="g-thumbs" role="radiogroup" aria-label="Pictures" data-h={strip.h} data-s={strip.s}>
+            {strip.items.map(({ it, i }) => (
+              <label>
+                <input
+                  type="radio"
+                  name={`g-${strip.h}-${strip.s}`}
+                  value={i}
+                  checked={first.has(i)}
+                  aria-label={`${it.kind === 'video' ? 'Video' : 'Picture'}: ${it.caption}`}
+                />
                 <img src={it.thumb} width={it.width} height={it.height} alt="" loading="lazy" decoding="async" />
                 {it.kind === 'video' && (
                   <span class="play" aria-hidden="true">
                     ▶
                   </span>
                 )}
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
+              </label>
+            ))}
+          </div>
+        ))}
+      {items.length > 1 && <style is:inline set:html={`${staged}{display:none}`} />}
     </section>
   )
 }
@@ -136,14 +158,19 @@ const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) 
     margin-bottom: calc(6 * var(--u));
   }
   .g-bar {
-    display: none;
-  }
-  .gallery.js .g-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--u) calc(1.5 * var(--u));
     margin-bottom: calc(2 * var(--u));
+  }
+  /* The switches are radio buttons (Pick.astro): what is not of the chosen harness goes, items and
+     strips alike, and within Claude Code what is not of the chosen surface. pi is its terminal's. */
+  .gallery:has(input[name="g-h"][value="claude"]:checked) :is(.g-item, .g-thumbs)[data-h="pi"],
+  .gallery:has(input[name="g-h"][value="pi"]:checked) :is(.g-item, .g-thumbs)[data-h="claude"],
+  .gallery:has(input[name="g-s"][value="terminal"]:checked) :is(.g-item, .g-thumbs)[data-h="claude"][data-s="vscode"],
+  .gallery:has(input[name="g-s"][value="vscode"]:checked) :is(.g-item, .g-thumbs)[data-h="claude"][data-s="terminal"] {
+    display: none;
   }
   /* Claude Code's surface: a choice within the harness, so it reads on from it ("Claude Code in
    Terminal"), and goes while pi is shown. Without a harness switch the harness is named. */
@@ -152,7 +179,7 @@ const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) 
     align-items: center;
     gap: calc(1.5 * var(--u));
   }
-  .g-surface[hidden] {
+  .gallery:has(input[name="g-h"][value="pi"]:checked) .g-surface {
     display: none;
   }
   .g-in,
@@ -178,12 +205,6 @@ const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) 
     margin-right: 0.4em;
     vertical-align: middle;
   }
-  .g-stage > .g-item + .g-item {
-    margin-top: calc(4 * var(--u));
-  }
-  .gallery.js .g-stage > .g-item + .g-item {
-    margin-top: 0;
-  }
   .g-cap {
     display: flex;
     align-items: baseline;
@@ -206,12 +227,12 @@ const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) 
     scrollbar-width: thin;
     scrollbar-color: var(--ui-hi) transparent;
   }
-  .g-thumbs button {
+  /* A thumbnail is a radio button under its picture: not drawn, and where the keyboard finds it. */
+  .g-thumbs label {
     position: relative;
+    flex: none;
     display: block;
     width: 9.5rem;
-    padding: 0;
-    border: 0;
     background: var(--bg);
     cursor: pointer;
     outline: 1px solid var(--plate-edge);
@@ -219,15 +240,28 @@ const surfaces = (['terminal', 'vscode'] as const).filter((s) => items.some((i) 
     opacity: 0.6;
     transition: opacity 0.15s;
   }
-  .g-thumbs button:hover {
+  .g-thumbs label:hover {
     opacity: 0.9;
   }
-  .g-thumbs button[aria-pressed="true"] {
+  .g-thumbs label:has(:checked) {
     opacity: 1;
     outline: 2px solid var(--accent);
     outline-offset: 0;
   }
+  .g-thumbs label:has(:focus-visible) {
+    opacity: 1;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .g-thumbs input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
   .g-thumbs img {
+    display: block;
     width: 100%;
     aspect-ratio: 1232 / 746;
     object-fit: cover;

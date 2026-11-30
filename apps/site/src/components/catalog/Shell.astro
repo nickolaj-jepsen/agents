@@ -241,12 +241,20 @@ const docs = (await content()).docs;
   color: var(--text);
 }
 
-/* The story in view: white, with the accent over the rule that runs beside the list. */
+/* The story in view: white, with the accent over the rule that runs beside the list. The accent is
+   drawn beside the link, which keeps its box: marking moves nothing. */
+.stories a {
+  position: relative;
+}
 .stories a[aria-current="location"] {
   color: var(--white);
-  margin-left: calc(-1.5 * var(--u));
-  padding-left: calc(1.5 * var(--u));
-  box-shadow: inset 2px 0 0 var(--accent);
+}
+.stories a[aria-current="location"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(-1.5 * var(--u));
+  width: 2px;
+  background: var(--accent);
 }
 .cat-list a[aria-current="page"] .name {
   text-decoration: underline;

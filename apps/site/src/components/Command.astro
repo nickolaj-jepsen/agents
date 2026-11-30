@@ -1,5 +1,8 @@
 ---
-/** A shell command to copy: a prompt, the command scrolling inside its frame, a copy button. */
+/**
+ * A shell command to copy: a prompt, the command scrolling inside its frame, a copy button. The
+ * button needs script (`data-js`), so a visitor without it sees none.
+ */
 interface Props {
   command: string;
   /** What it installs, for the button's name. */
@@ -10,7 +13,7 @@ const { command, what } = Astro.props;
 
 <div class="cmd">
   <pre tabindex="0" aria-label="command"><code>{command}</code></pre>
-  <button type="button" class="copy" data-copy={command} aria-label={what ? `Copy: ${what}` : 'Copy the command'} hidden>copy</button>
+  <button type="button" class="copy" data-copy={command} aria-label={what ? `Copy: ${what}` : 'Copy the command'} data-js>copy</button>
 </div>
 
 <style>

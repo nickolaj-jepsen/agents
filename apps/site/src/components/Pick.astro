@@ -2,8 +2,10 @@
 /**
  * A switch that works without script: radio buttons drawn as the boxed row of choices. Whatever
  * the choice changes reads it in CSS, with `:has(input[value="…"]:checked)` on an ancestor of both.
- * A choice that names a harness (`h`) is remembered across the site by site.ts, which is all the
- * script a switch has.
+ *
+ * A switch with a `store` is remembered: site.ts saves the choice there, and the line of script
+ * after the radios puts it back before anything under them is drawn, so the page never starts on
+ * one choice and jumps to another. A `query` is a URL parameter that says the choice, and wins.
  */
 import Glyph from './Glyph.astro';
 import type { Harness } from '../lib/content.ts';
@@ -11,8 +13,12 @@ import type { Harness } from '../lib/content.ts';
 interface Option {
   value: string;
   label: string;
-  /** The harness this choice is, or `both` for the choice that is neither: what is remembered. */
+  /** The harness this choice is, or `both` for the choice that is neither: drawn with its mark. */
   h?: Harness | 'both';
+  /** What is remembered for this choice, when it is not the harness. A choice with neither forgets. */
+  as?: string;
+  /** Other attributes of the radio, for the page's CSS to read. */
+  data?: Record<string, string>;
 }
 interface Props {
   /** The radio group's name: one per switch on a page. */
@@ -21,15 +27,24 @@ interface Props {
   label: string;
   /** The choices, the first one chosen to begin with. */
   options: Option[];
+  /** The localStorage key the choice is kept under, shared by every switch that chooses the same thing. */
+  store?: 'agents-h' | 'agents-s' | 'kit-size';
+  /** The URL parameter that names the choice. */
+  query?: string;
 }
-const { name, label, options } = Astro.props;
+const { name, label, options, store, query } = Astro.props;
+// Runs where it stands, straight after the radios: the choice named in the URL, else the one kept.
+const RESTORE =
+  '{const g=document.currentScript.previousElementSibling,d=g.dataset;let v;' +
+  'try{v=(d.query&&new URLSearchParams(location.search).get(d.query))||localStorage.getItem(d.store)}catch{}' +
+  'if(v)for(const r of g.querySelectorAll("input"))if(r.dataset.as===v)r.checked=true}';
 ---
 
-<div class="pick" role="radiogroup" aria-label={label}>
+<div class="pick" role="radiogroup" aria-label={label} data-store={store} data-query={query}>
   {
     options.map((o, i) => (
       <label>
-        <input type="radio" name={name} value={o.value} data-h={o.h} checked={i === 0} />
+        <input type="radio" name={name} value={o.value} data-as={o.as ?? o.h} checked={i === 0} {...o.data} />
         {(o.h === 'claude' || o.h === 'pi') && (
           <span class={`k ${o.h}`}>
             <Glyph h={o.h} />
@@ -40,6 +55,7 @@ const { name, label, options } = Astro.props;
     ))
   }
 </div>
+{(store || query) && <script is:inline set:html={RESTORE} />}
 
 <style>
   /* A hairline row of choices, the chosen one lit with the accent under it. */

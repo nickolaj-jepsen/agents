@@ -1,67 +1,72 @@
 ---
 /**
- * A story's renders, one figure per harness that has any: every size it was drawn at, the one
- * nearest the chosen size shown (catalog.ts switches them and decides whether two fit side by
- * side). A harness with none is one line after them, saying why, not an empty frame. A story the
- * graphical clients draw has a figure of its pane in VS Code too, Claude Code's: a wide window's
- * docked pane for a wide terminal size, a narrow one's pane above the prompt for a narrow size.
+ * A story's renders, one figure per harness that has any: every size it was drawn at, each marked
+ * with the chosen sizes it is the one to show for (`data-at`): that size's own render, else the
+ * nearest by width. The size switch's CSS shows the one (Toolbar.astro). A story the graphical
+ * clients draw has a figure of its pane in VS Code too, Claude Code's: a wide window's docked pane
+ * for a wide terminal size, a narrow one's pane above the prompt for a narrow size.
  */
 import Glyph from '../Glyph.astro';
-import Mark from './Mark.astro';
 import {
   guiShots,
   HARNESSES,
   LAYOUT_LABEL,
   sizeKey,
   sizeLabel,
-  storyMark,
   TITLES,
   WIDE_FROM,
-  whyNot,
-  type Component,
   type Story,
 } from '../../lib/catalog.ts';
 
 interface Props {
-  c: Component;
   s: Story;
-  size?: { w: number; h: number };
+  /** The sizes the page's switch chooses between; none when the page has no switch. */
+  sizes?: { w: number; h: number }[];
   /** Load the pictures at once. */
   eager?: boolean;
 }
-const { c, s, size, eager = false } = Astro.props;
+const { s, sizes = [], eager = false } = Astro.props;
+const switched = sizes.length > 0;
+/**
+ * The chosen sizes that show `x` of `all`, as the switch's CSS reads them; `shown` says which shot
+ * a size shows. Without a switch the first is the one shown, and the rest are hidden outright.
+ */
+function marks<T>(all: T[], x: T, shown: (size: { w: number; h: number }) => T | undefined) {
+  return switched
+    ? { 'data-at': sizes.filter((size) => shown(size) === x).map(sizeKey).join(' ') }
+    : { hidden: x !== all[0] };
+}
+type Shot = NonNullable<Story['shots']['pi']>[number];
 /** The shot at the size, else the nearest by width. */
-const pick = (shots: NonNullable<Story['shots']['pi']>) =>
-  size && shots.length
-    ? (shots.find((x) => x.w === size.w && x.h === size.h) ??
-      shots.reduce((a, b) => (Math.abs(b.w - size.w) < Math.abs(a.w - size.w) ? b : a)))
-    : shots[0];
+const nearest = (shots: Shot[]) => (size: { w: number; h: number }) =>
+  shots.find((x) => x.w === size.w && x.h === size.h) ??
+  shots.reduce((a, b) => (Math.abs(b.w - size.w) < Math.abs(a.w - size.w) ? b : a));
 const drawn = HARNESSES.filter((h) => (s.shots[h] ?? []).length > 0);
-const absent = HARNESSES.filter((h) => !drawn.includes(h));
 const gui = guiShots(s);
-const guiShown = gui.find((x) => x.layout === (size && size.w < WIDE_FROM ? 'narrow' : 'wide')) ?? gui[0];
+const layoutFor = (size: { w: number }) => gui.find((x) => x.layout === (size.w < WIDE_FROM ? 'narrow' : 'wide')) ?? gui[0];
 ---
 
 {
-  (drawn.length > 0 || guiShown) && (
+  (drawn.length > 0 || gui.length > 0) && (
     <div class="pair">
       {drawn.map((h) => {
         const shots = s.shots[h]!;
-        const shown = pick(shots)!;
         return (
-          <figure class="cell" data-h={h} style={`--nat: ${shown.width}px`}>
+          <figure class="cell" data-h={h}>
             <figcaption>
               <span class={`k ${h}`}>
                 <Glyph h={h} />
               </span>
               <strong>{TITLES[h]}</strong>
               {s.by[h]?.settings && <code>{s.by[h]!.settings}</code>}
-              <span class="sz" data-sz>
-                {sizeLabel(shown)}
-              </span>
+              {shots.map((x) => (
+                <span class="sz" data-size={sizeKey(x)} {...marks(shots, x, nearest(shots))}>
+                  {sizeLabel(x)}
+                </span>
+              ))}
             </figcaption>
             {shots.map((x) => (
-              <div class="view" data-size={sizeKey(x)} data-w={x.w} data-px={x.width} hidden={x !== shown}>
+              <div class="view" {...marks(shots, x, nearest(shots))}>
                 <img
                   src={x.src}
                   width={x.width}
@@ -75,19 +80,21 @@ const guiShown = gui.find((x) => x.layout === (size && size.w < WIDE_FROM ? 'nar
           </figure>
         );
       })}
-      {guiShown && (
-        <figure class="cell gui" data-h="claude" data-wide-from={WIDE_FROM} style={`--nat: ${guiShown.width}px`}>
+      {gui.length > 0 && (
+        <figure class="cell gui" data-h="claude">
           <figcaption>
             <span class="k claude">
               <Glyph h="claude" />
             </span>
             <strong>VS Code</strong>
-            <span class="sz" data-sz>
-              {LAYOUT_LABEL[guiShown.layout]}
-            </span>
+            {gui.map((x) => (
+              <span class="sz" {...marks(gui, x, layoutFor)}>
+                {LAYOUT_LABEL[x.layout]}
+              </span>
+            ))}
           </figcaption>
           {gui.map((x) => (
-            <div class="view" data-layout={x.layout} data-label={LAYOUT_LABEL[x.layout]} data-px={x.width} hidden={x !== guiShown}>
+            <div class="view" {...marks(gui, x, layoutFor)}>
               <img
                 src={x.src}
                 width={x.width}
@@ -101,22 +108,6 @@ const guiShown = gui.find((x) => x.layout === (size && size.w < WIDE_FROM ? 'nar
         </figure>
       )}
     </div>
-  )
-}
-{
-  absent.length > 0 && (
-    <ul class="absent">
-      {absent.map((h) => (
-        <li data-h={h}>
-          <span class="kb">
-            <Mark h={h} state={storyMark(c, s, h)} />
-          </span>
-          <span>
-            <strong>{TITLES[h]}</strong> {whyNot(c, s, h)}
-          </span>
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -172,15 +163,12 @@ const guiShown = gui.find((x) => x.layout === (size && size.w < WIDE_FROM ? 'nar
   color: var(--text-2);
 }
 
-/* The size drawn, at the bar's end; yellow when it is the nearest to the size chosen. */
+/* The size drawn, at the bar's end; yellow when it is the nearest to the size chosen (Toolbar.astro). */
 .cell figcaption .sz {
   margin-left: auto;
   font-family: var(--mono);
   font-size: var(--fs-sm);
   color: var(--text-2);
-}
-.cell figcaption .sz.off {
-  color: var(--yellow);
 }
 .view {
   padding: var(--u);
@@ -192,35 +180,5 @@ const guiShown = gui.find((x) => x.layout === (size && size.w < WIDE_FROM ? 'nar
   display: block;
   max-width: none;
   height: auto;
-}
-
-/* A harness with no render of the story: one line, after the renders, saying why. Its logo sits in
-   the same box as a feature's, so the two line up. */
-.absent {
-  margin-top: calc(2 * var(--u));
-  font-size: var(--fs-code);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-}
-.absent li {
-  display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr);
-  column-gap: var(--u);
-}
-.absent .kb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: calc(3 * var(--u));
-}
-.absent :global(.mk) {
-  height: 1.1em;
-}
-.absent :global(.mk.claude) {
-  height: calc(1.1em * 0.9);
-}
-.absent strong {
-  font-weight: 600;
-  color: var(--text);
 }
 </style>
