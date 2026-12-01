@@ -3,7 +3,7 @@ name: research
 description: "Save findings from primary sources to the workflow notes."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [to-spec]
   summary: "Saves findings from primary sources to the workflow notes."
   category: modified-public
