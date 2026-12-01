@@ -19,7 +19,7 @@ import { cellWidth, type Line } from "@agents/kit-core/lines.ts";
 import { closeHit } from "@agents/kit-frame/contract.ts";
 import { dropdownLines, dropdownWidth, type DropdownRow } from "@agents/kit-sheet/dropdown.ts";
 import { popoverSize } from "@agents/kit-sheet/popover.ts";
-import type { Menu, Row } from "../lib/menus.ts";
+import type { Menu, MenuKind, Row } from "../lib/menus.ts";
 import { WAITING } from "../lib/screen.ts";
 
 /** What a `BesidePrompt` cell is given to float in: the engine's own figures for it. */
@@ -51,7 +51,18 @@ export const CLOSE = closeHit("close");
 export const PAGE = "page";
 
 /** The plugin whose click opens the dropdown: the footer's checkout, and no other plugin's. */
-const FOOTER = "footer";
+export const FOOTER = "footer";
+
+/**
+ * The footer's controls whose menus are this mod's, by the keys the footer draws them under
+ * (`HIT_OPEN` and `HIT_GIT` in `apps/footer/src/lib/row.ts`). A press on one opens the menu here,
+ * in the press itself, so no `/open` or `/git` is queued behind a turn or written to the transcript.
+ */
+export const FOOTER_MENUS: Readonly<Record<string, MenuKind>> = { path: "folder", branch: "git" };
+
+/** Whether a press on the footer floats its menu: a fullscreen terminal whose cell left room. */
+export const pressFloats = (isFullscreen: boolean, room: FloatRoom | undefined): boolean =>
+  isFullscreen && canFloat(room);
 
 /** Whether the room can hold a dropdown at all; else the pane opens. */
 export const canFloat = (room: FloatRoom | undefined): room is FloatRoom =>

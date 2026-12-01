@@ -906,6 +906,69 @@ test("a click on the checkout with no cell beside the prompt takes the pane, as 
   expect(await paneText($)).toContain("Open folder");
 });
 
+/**
+ * The footer, as far as a press needs it: its checkout, branch and model, keyed as the real one
+ * keys them. Its own `onPress` — the real one runs the command — says it ran with a toast.
+ */
+const footer = {
+  name: "footer",
+  register(on: On) {
+    // An inline mod is loaded on its own, without this file's imports, so the kit's `paintLines`
+    // can't draw it: these are the elements the kit would have drawn.
+    /* oxlint-disable react/forbid-elements */
+    on("ui.render", { component: "PromptHint" }, async ($, e) => {
+      const { Box, Button, Text } = $.ui.resolve(e);
+      return (
+        <Box flexDirection="row">
+          <Button key="path" label="checkout" onPress={() => $.ui.toast("open")}>
+            <Text>~/repo</Text>
+          </Button>
+          <Button key="branch" label="branch" onPress={() => $.ui.toast("git")}>
+            <Text>main</Text>
+          </Button>
+          <Button key="model" label="model" onPress={() => $.ui.toast("model")}>
+            <Text>opus</Text>
+          </Button>
+        </Box>
+      );
+    });
+    /* oxlint-enable react/forbid-elements */
+  },
+};
+
+test(
+  "a press on the footer's checkout or branch opens the menu here, and runs no command",
+  { plugins: [footer] },
+  async ($, on) => {
+    const w = world(on);
+    await start($, on);
+    const hint = await $.ui.mount({
+      plugin: "footer",
+      component: "PromptHint",
+      requestId: "footer",
+      props: { isDraft: false, isWorking: false, hint: "? for shortcuts" },
+      surface: "terminal",
+      viewport: { columns: 160, rows: 45 },
+    });
+
+    // With no `BesidePrompt` render there is no room to float in, so the pane is what opens.
+    await hint.press({ key: "path" });
+    await clock.advance(SETTLE_MS);
+    expect(w.opened).toEqual(["open"]);
+    expect(await paneText($)).toContain("Open folder");
+
+    await hint.press({ key: "branch" });
+    await clock.advance(SETTLE_MS);
+    expect(await paneText($)).toContain("Git");
+
+    // The footer's own `onPress`, which runs `/open` or `/git`, was not reached; a control this
+    // mod has no menu for still is.
+    await hint.press({ key: "model" });
+    expect(w.toasts).toEqual(["model"]);
+    await hint.unmount();
+  },
+);
+
 test("a typed /open is the pane on every terminal", async ($, on) => {
   const w = world(on);
   await start($, on);

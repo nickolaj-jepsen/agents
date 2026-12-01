@@ -27,8 +27,8 @@ with no configuration.
 | -------- | ------------------- | ------------------------------ |
 | model    | pi's model picker   | `/model`, Claude's own picker  |
 | effort   | pi's thinking cycle | `/effort`, Claude's own slider |
-| checkout | `/open`             | `/open`                        |
-| branch   | `/git`              | `/git`                         |
+| checkout | `/open`             | the `/open` menu               |
+| branch   | `/git`              | the `/git` menu                |
 
 `/open` and `/git` come from the [open](../open/README.md) plugin. A click opens the folder or Git dropdown directly above the control in pi. Typing the command opens the same actions in a sheet. Neither loses the draft.
 
@@ -41,7 +41,9 @@ keyboard, so the row needs no frame beside it, and its clicks are the keys ctrl+
 ### Claude Code
 
 The line is the hint row under the prompt. Each control runs the engine's canonical command, not a
-copy of a menu. The folder and Git dropdowns float beside the prompt in supported fullscreen terminals. Click a choice or the bottom-edge Close; the prompt keeps the keyboard. Where a float isn’t available, the usual pane opens instead.
+copy of a menu. The checkout and the branch are the exception: open answers their click itself and
+opens its menu at once, so no `/open` or `/git` waits for a turn to end or lands in the
+transcript. Without open, the click runs the command. The folder and Git dropdowns float beside the prompt in supported fullscreen terminals. Click a choice or the bottom-edge Close; the prompt keeps the keyboard. Where a float isn’t available, the usual pane opens instead.
 
 ## Configure
 

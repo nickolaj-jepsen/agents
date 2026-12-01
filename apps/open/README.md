@@ -32,7 +32,7 @@ number in a terminal, or click its action in Desktop or VS Code.
 
 ### From the footer
 
-Click the checkout for folder actions or the branch for Git actions. In pi, the dropdown sits directly above the clicked control; use the arrows and Enter, click a row, or press Escape. In a supported fullscreen Claude terminal, the dropdown floats beside the prompt instead; click a row or the bottom-edge Close. Without room or support for a float, Claude uses the pane.
+Click the checkout for folder actions or the branch for Git actions. In pi, the dropdown sits directly above the clicked control; use the arrows and Enter, click a row, or press Escape. In a supported fullscreen Claude terminal, the dropdown floats beside the prompt instead; click a row or the bottom-edge Close. Without room or support for a float, Claude uses the pane. In Claude Code the click opens the menu without running `/open` or `/git`, so it opens at once mid-turn and leaves nothing in the transcript.
 
 ### pi
 

@@ -3,7 +3,16 @@ import type { EngineInterface, ProcessRunResult, Register, RenderSurface } from 
 
 import { guiMenu } from "./claude/gui.tsx";
 import { type BesideEvent, resolveBeside } from "./claude/beside.ts";
-import { asksForFloat, type FloatRoom, drawPopover, nextStart, PAGE } from "./claude/popover.ts";
+import {
+  asksForFloat,
+  drawPopover,
+  type FloatRoom,
+  FOOTER,
+  FOOTER_MENUS,
+  nextStart,
+  PAGE,
+  pressFloats,
+} from "./claude/popover.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
@@ -67,6 +76,8 @@ let isBusy = false;
  * proof the engine has the site at all: 2.1.331 and later raise it, 2.1.330 never does.
  */
 let floatRoom: FloatRoom | undefined;
+/** Whether that cell was drawn on a fullscreen terminal: a footer press floats only there. */
+let isCellFullscreen = false;
 /**
  * The menu floating above the prompt, and the frames that have drawn it. A float no frame has
  * drawn by `FLOAT_WAIT_MS` is not a click swallowed: the pane takes the menu instead.
@@ -331,6 +342,7 @@ async function onCell(
   if (e.component !== "BesidePrompt" || e.surface !== "terminal") return next(e);
   const cell = e as BesideEvent;
   floatRoom = { columns: cell.props.floatColumns, rows: cell.props.floatRows };
+  isCellFullscreen = cell.viewport?.isFullscreen === true;
   if (!floating) return next(e);
   const m = await read($, menu);
   const lines = m ? drawPopover(m, floatRoom, floatTop) : undefined;
@@ -394,6 +406,18 @@ export const register: Register = (on) => {
     const isFloat = asksForFloat(e, floatRoom);
     await show($, "folder", { isFloat });
     return { text: "Opened the folder menu." };
+  });
+
+  // The footer's checkout and branch, pressed: the menu opens here, in the press, and the
+  // footer's own `onPress` — which would run `/open` or `/git` — is not reached. A command a mod
+  // runs is queued until the session is idle and leaves its lines in the transcript; a press is
+  // neither. Without this mod the footer's press still runs the command.
+  on("ui.press", { plugin: FOOTER }, async ($, e, next) => {
+    const kind = FOOTER_MENUS[e.element];
+    if (!kind) return next(e);
+    const isFloat = e.surface === "terminal" && pressFloats(isCellFullscreen, floatRoom);
+    await show($, kind, { isFloat });
+    return { element: e.element };
   });
 
   // The checkout's menu above the prompt, drawn from a `BesidePrompt` cell that measures 0

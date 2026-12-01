@@ -22,6 +22,8 @@ import type { EngineInterface, RenderComponent } from "claude-code";
  */
 export type BesideEvent = {
   surface: "terminal";
+  /** The terminal's layout, as every drawing has it: a footer press floats only in fullscreen. */
+  viewport?: { isFullscreen?: boolean };
   props: {
     /**
      * Columns a floating Box may reach, in from the right edge of the terminal. The popover's
