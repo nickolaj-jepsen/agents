@@ -4,7 +4,7 @@ description: Find what is worth doing with a repo, one area of it or a tool, and
 disable-model-invocation: true
 argument-hint: "<area, question or problem> [--big|--quick] [--no-web]"
 metadata:
-  version: 0.0.1
+  version: 0.0.2
   summary: "Finds what is worth doing in a repo or one area of it, as ranked ideas with evidence."
   category: understand-decide
 ---
