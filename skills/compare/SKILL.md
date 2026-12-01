@@ -4,7 +4,7 @@ description: Research a choice between tools, libraries, services or products an
 disable-model-invocation: true
 argument-hint: "<candidates, category or question> [--quick]"
 metadata:
-  version: 0.1.0
+  version: 0.1.1
   uses: [pricerunner]
   summary: "Researches a choice or a category and says whether to pick, keep or build, with sources."
   category: understand-decide
