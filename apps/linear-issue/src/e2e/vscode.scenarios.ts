@@ -69,6 +69,7 @@ const fill = (placeholder: string, text: string) =>
   `(() => { const i = document.querySelector('input[placeholder="${placeholder}"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event("input", { bubbles: true })); })()`;
 
 const start = (answer: object, verdict = NONE) => ({
+  plugins: ["linear-issue"],
   mcp: linearMcp,
   turns: drafting(answer, verdict),
 });
@@ -155,13 +156,13 @@ export default vscodeScenarios({
     drafting: {
       about: "the draft being written: one line and Discard (Linear signed out, so it waits)",
       setup: repo,
-      start: { mcp: signedOut, turns: drafting(draft(), NONE) },
+      start: { plugins: ["linear-issue"], mcp: signedOut, turns: drafting(draft(), NONE) },
       steps: [{ type: `/linear ${NOTE}` }, { press: "Enter" }, { wait: "Drafting the issue" }],
     },
     failed: {
       about: "drafting failed: what went wrong, in the error colour, and Discard",
       setup: repo,
-      start: { mcp: signedOut, turns: drafting(draft(), NONE) },
+      start: { plugins: ["linear-issue"], mcp: signedOut, turns: drafting(draft(), NONE) },
       steps: [
         { type: `/linear ${NOTE}` },
         { press: "Enter" },

@@ -55,9 +55,15 @@ const repo = (ctx: SetupContext) => {
   ctx.git("checkout", "-q", "-b", "fix/retry-after");
 };
 
-const start = (verdict: string) => ({ hermetic: true, mcp: linearMcp, turns: drafting(verdict) });
+/** This plugin alone: a hermetic Claude that names none loads every mod the checkout has built. */
+const start = (verdict: string) => ({
+  hermetic: true,
+  plugins: ["linear-issue"],
+  mcp: linearMcp,
+  turns: drafting(verdict),
+});
 /** The same in pi, which asks its two side calls in the order `drafting` gives them. */
-const piStart = { ...start(NONE), plugins: ["linear-issue"] };
+const piStart = start(NONE);
 
 /**
  * Until the fake Linear server has listed its tools. It starts with the session, and a /linear

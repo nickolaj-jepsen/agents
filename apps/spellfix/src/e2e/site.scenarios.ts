@@ -24,7 +24,7 @@ const turns: Turn[] = [
   },
 ];
 
-const start = { hermetic: true, turns };
+const start = { hermetic: true, plugins: ["spellfix"], turns };
 const EXCHANGE: Step[] = [
   { type: "Where does the sync worker retry?" },
   { press: "Enter" },
