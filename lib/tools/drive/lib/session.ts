@@ -25,6 +25,7 @@ import {
   DaemonTerm,
   LibTerm,
   sleep,
+  type Grid,
   type ImageOptions,
   type RecordOptions,
   type Term,
@@ -34,17 +35,17 @@ export type { SetupContext };
 
 export type Size = readonly [cols: number, rows: number];
 
-/** Every state is snapshotted at the first two; an extreme-text state at all four. */
-export const SIZES: Size[] = [
-  [70, 24],
-  [160, 45],
-];
-export const EXTREME_SIZES: Size[] = [
-  [70, 24],
-  [112, 32],
-  [160, 45],
-  [240, 60],
-];
+/** The size a screen's snapshot is committed at. */
+export const SIZE: Size = [160, 45];
+/**
+ * The size every such screen is played at too, with no snapshot: its region must be on screen, its
+ * rules and frame edges must hold (`narrow.ts`) and the `wait`s it ends on must still pass.
+ */
+export const NARROW: Size = [70, 24];
+/** An extreme-text state is committed at the narrowest and the widest instead. */
+export const EXTREME_SIZES: Size[] = [NARROW, [240, 60]];
+/** What `sweep` photographs: the sizes a screen has to hold at. */
+export const SWEEP_SIZES: Size[] = [NARROW, [112, 32], SIZE, [240, 60]];
 
 /**
  * The in-process sessions still open. An interrupted run closes them on its way out, so no agent
@@ -357,6 +358,17 @@ export class Session {
   stopRecording = () => this.term.stopRecording();
 
   // ---- snapshots
+
+  /** The region's cells as they are, unmasked. Throws when the region isn't on screen. */
+  async cells(title: string, region: Region): Promise<Grid> {
+    const grid = await this.term.grid();
+    const rect = region(grid);
+    if (!rect)
+      throw new Error(
+        `${title}: the snapshot region is not on screen:\n${gridLines(grid).join("\n")}`,
+      );
+    return crop(grid, rect);
+  }
 
   /** The region's cells, masked, as snapshot text. Throws when the region isn't on screen. */
   async snapshot(title: string, region: Region, masks: Mask[] = []): Promise<string> {

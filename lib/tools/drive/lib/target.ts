@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import type { Kind } from "./find.ts";
 import { options } from "./options.ts";
 import type { Resolved } from "./scenario.ts";
-import { EXTREME_SIZES, Session } from "./session.ts";
+import { SWEEP_SIZES, Session } from "./session.ts";
 import type { VscodeSession } from "./vscode.ts";
 
 export type Spot = { text: string; nth: number };
@@ -154,7 +154,7 @@ export class TerminalTarget extends Base {
     const dir = outDir === undefined ? join(this.session.runDir, "sweep") : resolve(outDir);
     const out: string[] = [];
     try {
-      for (const [cols, rows] of EXTREME_SIZES) {
+      for (const [cols, rows] of SWEEP_SIZES) {
         await this.session.resize(cols, rows);
         out.push(await this.session.png(join(dir, `${cols}x${rows}.png`)));
       }

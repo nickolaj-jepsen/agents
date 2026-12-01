@@ -18,7 +18,8 @@ writeFileSync(join(snapDir, "look@70x24.snap"), "the stored screen");
 const previousRoot = process.env.AGENTS_DRIVE_ROOT;
 process.env.AGENTS_DRIVE_ROOT = root;
 
-const { actualOf, capture, captureMedia, gateCapture, settleCapture } = await import("./check.ts");
+const { actualOf, capture, captureMedia, gateCapture, prune, settleCapture } =
+  await import("./check.ts");
 const { setOptions } = await import("./options.ts");
 const { resolveScenario } = await import("./scenario.ts");
 
@@ -36,9 +37,14 @@ const set: ScenarioSet = {
 const look: Resolved = resolveScenario(set, "look");
 
 /** A session whose screen is `screen`, and which records the pictures drawn of it. */
-function session(screen: string | ((size: Size) => string), png?: (path: string) => void): Session {
+function session(
+  screen: string | ((size: Size) => string),
+  png?: (path: string) => void,
+  more: Partial<Session> = {},
+): Session {
   let size: Size = [70, 24];
   return {
+    ...more,
     harness: "pi",
     waitHintsGone: async () => undefined,
     size: async () => ({ cols: size[0], rows: size[1] }),
@@ -127,4 +133,55 @@ it("leaves a known failure to the gate without comparing its screen", async () =
   ).toEqual([]);
   // No comparison and no evidence: the gate does not read a known failure's screen.
   expect(drawn).toEqual([]);
+});
+
+it("fails a screen whose rule stops short at the narrow size, and no update accepts it", async () => {
+  setOptions({ png: false, update: true });
+  const wide: Resolved = resolveScenario(
+    { ...set, scenarios: { wide: { steps: [{ wait: "Title" }] } } },
+    "wide",
+  );
+  expect(wide.sizes).toEqual([[160, 45]]);
+  const waited: unknown[] = [];
+  const drawn = (rule: string) =>
+    session("the wide screen", undefined, {
+      cells: async () => [[...rule].map((char) => ({ char }))] as never,
+      wait: async (pattern) => void waited.push(pattern),
+    });
+
+  const [fault, stored] = await capture(drawn("─ Title ─────       "), wide);
+  expect(settleCapture(fault!)).toMatch(
+    /fake\/pi\/wide 70x24: row 1 has a rule that stops 7 short/,
+  );
+  expect(stored).toMatchObject({ size: [160, 45], actual: "the wide screen" });
+  // The screen never held, so what it ends on was not asked for.
+  expect(waited).toEqual([]);
+
+  // A screen that holds leaves only its committed size, once the `wait` it ends on passed again.
+  expect((await capture(drawn("─ Title ────────────"), wide)).map((c) => c.size)).toEqual([
+    [160, 45],
+  ]);
+  expect(waited).toEqual(["Title"]);
+});
+
+it("tests a flow by its steps: nothing to commit, and it has to end on what it checks", async () => {
+  const flows: ScenarioSet = {
+    ...set,
+    scenarios: {
+      flow: { test: "steps", steps: [{ press: "Enter" }, { wait: "Saved" }] },
+      blind: { test: "steps", steps: [{ press: "Enter" }] },
+    },
+  };
+  const flow = resolveScenario(flows, "flow");
+  expect(await capture(session("any screen"), flow)).toEqual([]);
+  expect(() => resolveScenario(flows, "blind")).toThrow(/ends on a `wait` or a `run`/);
+});
+
+it("prunes the snapshots no scenario is committed at", () => {
+  const stale = join(snapDir, "look@112x32.snap");
+  const renamed = join(snapDir, "gone@70x24.snap");
+  for (const file of [stale, renamed]) writeFileSync(file, "an old screen");
+  expect(prune([set]).sort()).toEqual([renamed, stale]);
+  expect(existsSync(join(snapDir, "look@70x24.snap"))).toBe(true);
+  expect(existsSync(stale)).toBe(false);
 });

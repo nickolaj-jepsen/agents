@@ -7,7 +7,7 @@
  * scenarios in one session); the tests then read what each came to.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { settleCapture } from "./lib/check.ts";
+import { prune, settleCapture, unclaimed, updating } from "./lib/check.ts";
 import { options } from "./lib/options.ts";
 import { loadSet, resolveScenario, scenarioFiles, type ScenarioSet } from "./lib/scenario.ts";
 import { realStage, runAll, type Outcome } from "./lib/runner.ts";
@@ -40,6 +40,9 @@ let outcomes = new Map<string, Outcome>();
 beforeAll(async () => {
   const done = await runAll(sets, wanted, realStage);
   outcomes = done.outcomes;
+  // An update accepts what the scenarios are now, so what none of them claims goes with it.
+  // `sets` hold every tested scenario whatever the filter, so a filtered update prunes rightly too.
+  if (updating()) for (const gone of prune(sets)) console.error(`e2e: removed ${gone}`);
   console.error(
     `e2e: ${outcomes.size} scenarios in ${done.stats.sessions} sessions, ` +
       `${done.stats.seconds.toFixed(0)}s`,
@@ -65,3 +68,10 @@ for (const set of sets) {
     }
   });
 }
+
+// A snapshot no scenario is committed at is never compared, and a review still has to read past it.
+describe("snapshots", () => {
+  it("each belong to a scenario", () => {
+    expect(unclaimed(sets), "remove them with `drive test --update`").toEqual([]);
+  });
+});

@@ -14,7 +14,8 @@ import { e2ePackage } from "./packages.ts";
 import type { Mask, Pattern, Region } from "./screen.ts";
 import {
   EXTREME_SIZES,
-  SIZES,
+  NARROW,
+  SIZE,
   Session,
   type SetupContext,
   type Size,
@@ -63,10 +64,19 @@ export type Scenario = {
   reset?: Step[];
   /** Always plays in a session of its own: no scenario continues from it, and it continues none. */
   fresh?: boolean;
-  /** Snapshot at 70x24, 112x32, 160x45 and 240x60 rather than the first and last. For the state with the most text. */
+  /**
+   * Snapshot at 70x24 and 240x60, in place of 160x45 with a narrow check. For the state with the
+   * most text, where the narrowest and the widest are what can break.
+   */
   extreme?: boolean;
-  /** The sizes to snapshot at, in place of the usual two or four. */
+  /** The sizes to snapshot at, in place of 160x45; the narrow check is then left out. */
   sizes?: Size[];
+  /**
+   * `"steps"`: the test is the steps alone, and no screen is committed. For a flow through a
+   * screen another scenario already shows: it passes when its steps do, so it ends on the `wait`
+   * (or the `run`) that says what the flow came to.
+   */
+  test?: "steps";
   /**
    * `false`: a screen to look at (`drive live`, `goto`), with no snapshot and no test: the e2e run
    * leaves it out. For a fixture that has no committed screen.
@@ -109,7 +119,10 @@ export type Resolved = {
   steps: Step[];
   region: Region;
   mask: Mask[];
+  /** The sizes a snapshot is committed at; none for a scenario tested by its steps. */
   sizes: Size[];
+  /** The size the screen is checked at with no snapshot, when it has one. */
+  narrow?: Size;
   expectFail?: string;
   /** What this scenario adds to its parent's (`from`): its own steps, and whether it has its own setup or start. */
   from?: string;
@@ -140,6 +153,12 @@ export function resolveScenario(set: ScenarioSet, name: string, seen: string[] =
     );
   if (seen.includes(name)) throw new Error(`scenario "from" loop: ${[...seen, name].join(" -> ")}`);
   const base = s.from ? resolveScenario(set, s.from, [...seen, name]) : undefined;
+  const stepsOnly = s.test === "steps";
+  const last = s.steps?.at(-1);
+  if (stepsOnly && !(last && ("wait" in last || "run" in last)))
+    throw new Error(
+      `${set.plugin}/${set.harness}/${name}: a scenario tested by its steps ends on a \`wait\` or a \`run\`, which is all it checks`,
+    );
   return {
     plugin: set.plugin,
     label: set.label ?? set.plugin,
@@ -152,7 +171,8 @@ export function resolveScenario(set: ScenarioSet, name: string, seen: string[] =
     steps: [...(base?.steps ?? []), ...(s.steps ?? [])],
     region: s.region ?? (s.from ? base?.region : undefined) ?? set.region ?? fullRegion,
     mask: [...(set.mask ?? []), ...(base?.mask ?? []), ...(s.mask ?? [])],
-    sizes: s.sizes ?? (s.extreme ? EXTREME_SIZES : SIZES),
+    sizes: stepsOnly ? [] : (s.sizes ?? (s.extreme ? EXTREME_SIZES : [SIZE])),
+    narrow: stepsOnly || s.sizes || s.extreme ? undefined : NARROW,
     expectFail: s.expectFail,
     from: s.from,
     ownSteps: s.steps ?? [],
