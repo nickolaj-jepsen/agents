@@ -3,7 +3,7 @@ name: implement
 description: "Implement a ticket at agreed seams and review the change."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [code-review, tdd, to-spec]
   summary: "Implements a ticket at agreed seams and reviews the change."
   category: modified-public
