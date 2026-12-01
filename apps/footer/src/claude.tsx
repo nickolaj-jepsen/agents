@@ -287,8 +287,10 @@ export const register: Register = (on) => {
   });
 
   // The only report of the effort a request asks for, and of the model the engine resolved for it:
-  // read as the request goes out, and the row redrawn once it has landed.
+  // read as the request goes out, and the row redrawn once it has landed. A subagent's request
+  // (`e.agentId` set) runs on its own model and effort, which are not the session's: it passes by.
   on("turn.step", async function* ($, e, next) {
+    if (e.agentId) return yield* next(e);
     const model = e.model;
     const effort = e.effort;
     const result = yield* next(e);

@@ -135,6 +135,42 @@ test("a turn's own report names the effort, and the chip opens the effort contro
   await ui.unmount();
 });
 
+test("a subagent's request leaves the session's model and effort on the row", async ($, on) => {
+  world(on);
+  on("turn.step", async function* (_$, e) {
+    yield { kind: "text", index: 0, text: "ok" };
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: "ok",
+      toolUses: [],
+      stopReason: "end_turn",
+      usage: null,
+    };
+  });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+
+  const step = async (event: { model: string; effort: string; agentId?: string }) => {
+    const stream = $.turn.step({ turnId: "t", index: 0, messageCount: 1, ...event });
+    let next = await stream.next();
+    while (next.done !== true) next = await stream.next();
+  };
+  await step({ model: MODEL, effort: "high" });
+  // A subagent on another model and effort, as a background worker runs.
+  await step({ model: "claude-haiku-5-5", effort: "medium", agentId: "worker" });
+
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: MODEL })).toBeDefined();
+  expect(await ui.find({ type: "Text", text: /high/ })).toBeDefined();
+  expect(await ui.find({ type: "Text", text: /haiku/ })).toBeUndefined();
+  expect(await ui.find({ type: "Text", text: /medium/ })).toBeUndefined();
+  await ui.unmount();
+});
+
 test("a conversation that ends takes its effort with it, and the next one's row says nothing stale", async ($, on) => {
   world(on);
   on("turn.step", async function* (_$, e) {
