@@ -3,7 +3,7 @@ name: code-review
 description: "Review a diff separately for standards and spec compliance."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [to-spec]
   summary: "Reviews a diff separately for standards and spec compliance."
   category: modified-public
