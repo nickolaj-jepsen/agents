@@ -160,9 +160,9 @@ export default scenarios({
     },
     "git-copy": {
       about: "5 copies the branch name: the sheet closes and the transcript says what was copied",
+      test: "steps",
       from: "git",
       region: region.full,
-      sizes: [[70, 24]],
       steps: [
         settled,
         { type: "5" },
@@ -172,16 +172,16 @@ export default scenarios({
     },
     "git-close": {
       about: "a click on Close: the sheet goes and the prompt is in front",
+      test: "steps",
       from: "git",
       region: region.full,
-      sizes: [[70, 24]],
       steps: [{ click: "Close ×" }, closed("Git")],
     },
     "git-nobrowser": {
       about: "Enter on a link with no browser installed: the sheet stays and says so",
+      test: "steps",
       setup: checkout,
       start: machine("pr", {}, ["xdg-open"]),
-      sizes: [[70, 24]],
       steps: [
         ...git,
         { wait: "Open pull request" },
@@ -192,9 +192,9 @@ export default scenarios({
     },
     "folder-click": {
       about: "a click on VS Code: the editor stand-in gets the checkout",
+      test: "steps",
       from: "folder",
       region: region.full,
-      sizes: [[70, 24]],
       steps: [
         settled,
         { click: "VS Code" },
@@ -204,16 +204,16 @@ export default scenarios({
     },
     "folder-escape": {
       about: "Escape closes the menu and starts nothing",
+      test: "steps",
       from: "folder",
       region: region.full,
-      sizes: [[70, 24]],
       steps: [{ press: "Escape" }, closed("Open folder")],
     },
     "folder-terminal": {
       about: "Enter on Neovim, preselected: it starts in a terminal window in the checkout",
+      test: "steps",
       from: "folder-config",
       region: region.full,
-      sizes: [[70, 24]],
       steps: [
         settled,
         { press: "Enter" },
@@ -233,10 +233,10 @@ export default scenarios({
     },
     "folder-wont-start": {
       about: "Enter on an app that will not start: the sheet closes and the transcript says so",
+      test: "steps",
       setup: withBrokenApp,
       start: machine("pr", { "broken-stub": BROKEN }),
       region: region.full,
-      sizes: [[70, 24]],
       steps: [
         ...folder,
         { wait: "Broken editor" },
@@ -283,10 +283,10 @@ export default scenarios({
     "open-plan": {
       about:
         "/open plan, which the personal frame offered before /open owned the name: the checkout's notes, from their own plugin",
+      test: "steps",
       setup: checkout,
       start: withNotes,
       region: region.any(region.sidebar, region.box(/Open folder/)),
-      sizes: [[160, 45]],
       steps: [
         { type: "/open plan" },
         // Escape closes the argument completion with the text intact; Enter then submits it.
@@ -299,6 +299,7 @@ export default scenarios({
     invoked: {
       about:
         "a frame control invokes /open over a draft in the prompt: the canonical sheet, its rows and the apps this machine has",
+      test: "steps",
       setup: checkout,
       start: invoked("open"),
       steps: [
