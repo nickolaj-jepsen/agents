@@ -37,7 +37,7 @@
 
 
  Error: fixture-provider: turn 1 requested but 1 exist
- If this looks like a pi bug, /bug sends a report to the developers.
+ If this looks like a pi bug, use /bug to send a report to the developers.
 
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 a draft for later
@@ -83,7 +83,7 @@ a draft for later
 2x159
 -
 . bx53
-. cx67
+. cx73
 -
 dx159
 .x17 e

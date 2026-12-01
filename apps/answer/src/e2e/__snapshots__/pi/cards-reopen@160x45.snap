@@ -24,7 +24,7 @@
 
 
  Error: fixture-provider: turn 1 requested but 1 exist
- If this looks like a pi bug, /bug sends a report to the developers.
+ If this looks like a pi bug, use /bug to send a report to the developers.
 
   1/2   A–B pick  Write [C]  Note [n]  Review [r]  Prompt [esc]  jk move  Clear [x]
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -54,7 +54,7 @@
 7x159
 -
 . 9x53
-. ax67
+. ax73
 -
 . bx5 .x2 4x8 .x2 6x5 . 4x3 .x2 6x4 . 4x3 .x2 6x6 . 4x3 .x2 6x6 . 4x5 .x2 4x7 .x2 6x5 . 4x3
 cx159
