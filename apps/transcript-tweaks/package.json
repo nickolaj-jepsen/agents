@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/transcript-tweaks",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Marks each reply with a rule and folds a collapsed tool result to one line, in pi.",
   "keywords": [
     "pi-package"
