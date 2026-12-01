@@ -49,9 +49,9 @@
   },
   "clean-up": {
     "kind": "bundle",
-    "version": "ead91c29fb09",
-    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
-    "date": "2026-11-30"
+    "version": "d5bd81a9f915",
+    "source": "6e50befb6d50bd8643edbf536107015d7efbc30c",
+    "date": "2026-12-01"
   },
   "code-review": {
     "kind": "skill",
@@ -250,6 +250,12 @@
     "version": "0.2.0",
     "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
     "date": "2026-11-30"
+  },
+  "prune-tests": {
+    "kind": "skill",
+    "version": "0.1.0",
+    "source": "6e50befb6d50bd8643edbf536107015d7efbc30c",
+    "date": "2026-12-01"
   },
   "questions": {
     "kind": "plugin",
