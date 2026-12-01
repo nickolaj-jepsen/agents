@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/worktree",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Moves a pi session into a git worktree and back, keeping the conversation.",
   "keywords": [
     "pi-package"
