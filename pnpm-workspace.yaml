@@ -13,19 +13,19 @@ allowBuilds:
 # rerun the whole suite on every Dependabot bump. That is why the root holds turbo alone and the
 # linters live in lib/tools/lint/. The catalog states each shared version once; Dependabot updates it here.
 catalog:
-  "@earendil-works/pi-agent-core": 1.6.1
-  "@earendil-works/pi-ai": 1.6.1
-  "@earendil-works/pi-coding-agent": 1.6.1
-  "@earendil-works/pi-tui": 1.6.1
+  "@earendil-works/pi-agent-core": 1.7.0
+  "@earendil-works/pi-ai": 1.7.0
+  "@earendil-works/pi-coding-agent": 1.7.0
+  "@earendil-works/pi-tui": 1.7.0
   "@microsoft/tui-test": ^0.1.1
-  "@types/node": ^26.6.6
+  "@types/node": ^26.6.11
   chokidar: 6.0.0
   commander: 15.1.0
   playwright-core: 1.65.1
   tsdown: ^0.23.7
   typebox: 1.4.7
-  typescript: ^7.0.2
-  vitest: ^5.1.1
+  typescript: ^7.1.0-dev.20261127.1
+  vitest: ^5.1.2
   yaml: ^2.9.1
   zod: ^4.6.7
 # A plugin's peerDependencies name the packages pi supplies and stay "*"; its devDependencies pin the
