@@ -142,6 +142,7 @@ export default scenarios({
     "cards-guide-buttons": {
       from: "cards-open",
       about: "the keyboard-only hint does not navigate; the guide's Note and Save buttons do",
+      test: "steps",
       region: CARD,
       steps: [
         { press: "Alt+a" },
