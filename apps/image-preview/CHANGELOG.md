@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
 - Pi now previews local images linked in replies. Expand to compare more images, or follow **Open original** to the source file.
 
 - Folded previews now grow with the terminal; expanded images have more room, and JPEGs retain more detail when the inline byte limit allows.
