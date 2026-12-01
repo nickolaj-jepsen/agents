@@ -3,7 +3,7 @@ name: tdd
 description: Build one tested behavior at a time at an agreed seam.
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [code-review, codebase-design]
   summary: "Builds one tested behavior at a time at an agreed seam."
   category: modified-public
