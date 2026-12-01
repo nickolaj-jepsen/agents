@@ -156,6 +156,7 @@ export default scenarios({
     },
     "write-in-only": {
       about: "a multi-select accepts a write-in without any checked options",
+      test: "steps",
       start: { turns: turns([{ ...RECORDING, multiSelect: true }]) },
       region: region.rows(/The user answered:/, /Until the disk fills/),
       steps: [
@@ -407,6 +408,7 @@ export default scenarios({
     },
     cancelled: {
       about: "Escape opens the frame confirmation; Escape keeps the draft",
+      test: "steps",
       start: { turns: turns([STORAGE]) },
       steps: [
         ...open("Where should the session store live?"),
