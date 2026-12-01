@@ -1,9 +1,0 @@
-# kit/pi/buttons/wrap 160x45 @2,2 (72x2)
-back [b]  next [n]  skip [s]  ↑↓ move
-quit [q]  review [r]  yes [y]  more [m]
---- styles
-1x4 . 2x3 .x2 1x4 . 2x3 .x2 1x4 . 2x3 .x2 2x7
-1x4 . 2x3 .x2 1x6 . 2x3 .x2 1x3 . 2x3 .x2 1x4 . 2x3
---- legend
-1 fg=#dee0e1
-2 fg=#7e888e
