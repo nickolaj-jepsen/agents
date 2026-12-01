@@ -4,7 +4,7 @@ description: Find an approach for a goal that has none yet; stops once you pick 
 disable-model-invocation: true
 argument-hint: "[goal]"
 metadata:
-  version: 0.0.1
+  version: 0.0.2
   summary: "Finds an approach for a goal that has none yet."
   category: understand-decide
 ---
