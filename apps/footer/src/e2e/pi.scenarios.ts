@@ -362,10 +362,15 @@ export default scenarios({
     "order-footer-first": {
       about:
         "the row loaded before the frame: the same screen, so load order alone decides nothing",
+      test: "steps",
       setup: checkout,
       start: { ...start, plugins: ["footer", "chrome"] },
-      steps: [...name, { wait: BRANCH }, { wait: /\d+% \/ 200k/ }],
-      sizes: [[160, 45]],
+      steps: [
+        ...name,
+        { wait: BRANCH },
+        { wait: /\d+% \/ 200k/ },
+        rowSays(BRANCH, "the row loaded before the frame"),
+      ],
     },
     reload: {
       about:
@@ -384,6 +389,7 @@ export default scenarios({
     },
     draft: {
       about: "a draft in the prompt with a pasted block: the engine keeps both, the row stays",
+      test: "steps",
       setup: checkout,
       steps: [
         ...name,
@@ -391,17 +397,20 @@ export default scenarios({
         { type: DRAFT },
         { paste: PASTED },
         { wait: /\[paste #1 \+\d+ lines\]/ },
+        rowSays(BRANCH, "the row under a draft"),
       ],
     },
     model: {
       about:
         "a click on the model opens pi's own picker over the frame; the draft under it is whole",
+      test: "steps",
       setup: checkout,
       region: picker,
       steps: [...name, { type: DRAFT }, { click: "Replay (fixture)" }, { wait: "Model Name:" }],
     },
     "model-closed": {
       about: "Escape closes the picker and the draft is where it was, ready for more",
+      test: "steps",
       from: "model",
       region: promptAndRow,
       steps: [
@@ -414,8 +423,9 @@ export default scenarios({
     "model-hover": {
       about:
         "the pointer on the model brightens it and the pointer is no focus: the keyboard stays in the prompt",
+      test: "steps",
       setup: checkout,
-      steps: [...name, litByHover("Replay (fixture)", "the model"), { sleep: 300 }],
+      steps: [...name, litByHover("Replay (fixture)", "the model")],
     },
     "plain-folder": {
       about: "a folder that is no repository: the row keeps its words and draws no branch",
@@ -424,6 +434,7 @@ export default scenarios({
     },
     dirty: {
       about: "a checkout with a modified and an untracked file: the branch carries its marks",
+      test: "steps",
       setup: dirty,
       steps: [...name, { wait: /feature\/frame-extract\*/ }, { wait: "?" }],
     },
@@ -532,10 +543,10 @@ export default scenarios({
     "invoked-open-resized": {
       about:
         "the dropdown stays on the row above the footer through a resize, narrow and back: it is placed again as the screen is, not where it opened, and the column it was clicked at is kept",
+      test: "steps",
       setup: withRemote,
       start: companions,
       region: overTheFooter,
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { wait: BRANCH },
@@ -577,9 +588,9 @@ export default scenarios({
     },
     "invoked-open-closed": {
       about: "Escape closes the popover and the draft it opened over is whole, ready for more",
+      test: "steps",
       from: "invoked-open",
       region: promptAndRow,
-      sizes: [[160, 45]],
       steps: [
         { press: "Escape" },
         { wait: "Open Folder", gone: true },
@@ -591,9 +602,9 @@ export default scenarios({
     "invoked-open-toggle": {
       about:
         "the checkout clicked again while its popover is open closes it, as its Escape does, and the draft is where it was",
+      test: "steps",
       from: "invoked-open",
       region: promptAndRow,
-      sizes: [[160, 45]],
       steps: [
         { click: "cwd" },
         { wait: "Open folder", gone: true },
@@ -710,10 +721,10 @@ export default scenarios({
     "invoked-git-disabled": {
       about:
         "the branch's dropdown by keyboard: the arrows reach the row that cannot run, Enter presses it, and it closes saying why in the transcript while the draft stays",
+      test: "steps",
       setup: withRemote,
       start: companions,
       region: region.full,
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { wait: BRANCH },
@@ -727,16 +738,15 @@ export default scenarios({
         { press: "Enter" },
         { wait: /Create pull request: push the branch first/ },
         { wait: DRAFT },
-        { sleep: 300 },
       ],
     },
     "invoked-switch": {
       about:
         "one control at a time: the checkout's menu is replaced by the branch's when the branch is clicked, and back again; a click on the control already open closes it",
+      test: "steps",
       setup: withRemote,
       start: companions,
       region: overTheFooter,
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { wait: BRANCH },
@@ -804,10 +814,10 @@ export default scenarios({
     "invoked-empty": {
       about:
         "the checkout and then the branch pressed with nothing in the prompt: each opens its own dropdown over the row, and closing one leaves the row",
+      test: "steps",
       setup: withRemote,
       start: companions,
       region: overTheFooter,
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { click: "cwd" },
@@ -838,10 +848,10 @@ export default scenarios({
     "notes-row": {
       about:
         "a click on the checkout opens the folder menu as a popover, whose Notes row runs /notes: the notes plugin's own sidebar over the draft",
+      test: "steps",
       setup: withRemote,
       start: { ...companions, plugins: ["chrome", "footer", "open", "notes"] },
       region: surface,
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { type: DRAFT },
@@ -857,9 +867,9 @@ export default scenarios({
     },
     "notes-row-closed": {
       about: "Escape closes the notes the row opened, and the draft under it is where it was",
+      test: "steps",
       from: "notes-row",
       region: promptAndRow,
-      sizes: [[160, 45]],
       steps: [
         { press: "Escape" },
         { wait: /─ Notes ─/, gone: true },
@@ -870,10 +880,10 @@ export default scenarios({
     "open-plan": {
       about:
         "/open plan, which the personal frame offered before /open owned the name: the checkout's notes, through their own plugin",
+      test: "steps",
       setup: withRemote,
       start: { ...companions, plugins: ["chrome", "footer", "open", "notes"] },
       region: surface,
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { type: "/open plan" },
@@ -901,9 +911,9 @@ export default scenarios({
     cursor: {
       about:
         "the cursor is where it was after a control invoked /open over the draft: the next word lands there",
+      test: "steps",
       setup: withRemote,
       start: companions,
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { type: DRAFT },
@@ -941,9 +951,10 @@ export default scenarios({
     status: {
       about:
         "another extension's footer statuses, one carrying a colour and a newline: drawn as plain words, and the first to go when the row is narrow",
+      test: "steps",
       setup: checkout,
       start: { ...both, args: ["-e", STAND_IN] },
-      steps: [...name, { wait: "build one two 一斉" }, { wait: "lint ok" }, { sleep: 300 }],
+      steps: [...name, { wait: "build one two 一斉" }, { wait: "lint ok" }],
     },
     "cost-zero": {
       about:
@@ -973,6 +984,7 @@ export default scenarios({
     "cost-absent": {
       about:
         "a model that charges nothing: the row draws no cost at all, since a zero there would read as a measurement of free",
+      test: "steps",
       setup: checkout,
       start: {
         ...both,
@@ -980,7 +992,6 @@ export default scenarios({
           { text: "The row is drawn by the footer plugin.", usage: { input: 400, output: 20 } },
         ],
       },
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { type: "Summarise the retry work" },
@@ -992,6 +1003,7 @@ export default scenarios({
     routed: {
       about:
         "a router model whose reply came back from a physical provider: the row names both, because the model's own name hides where it went",
+      test: "steps",
       setup: withConfig('{"routed": ["auto/replay"]}'),
       start: {
         ...both,
@@ -1005,19 +1017,18 @@ export default scenarios({
           { text: "The row is drawn by the footer plugin.", usage: { input: 400, output: 20 } },
         ],
       },
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { type: "Summarise the retry work" },
         { press: "Enter" },
         { wait: "The row is drawn by the footer plugin." },
         { wait: /Replay \(fixture\) \(/ },
-        { sleep: 500 },
       ],
     },
     compacting: {
       about:
         "a compaction rewrites the context: the cache reading it had is dropped, since a rate across a rewritten context is not a rate",
+      test: "steps",
       setup: checkout,
       region: promptAndRow,
       start: {
@@ -1031,7 +1042,6 @@ export default scenarios({
           { text: "The session in brief, again." },
         ],
       },
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { type: "One" },
@@ -1149,6 +1159,7 @@ export default scenarios({
     "checkout-change": {
       about:
         "a tool call that moves the checkout to another branch: the row follows it as soon as the command returns",
+      test: "steps",
       setup: checkout,
       start: {
         ...both,
@@ -1161,15 +1172,14 @@ export default scenarios({
         ],
         env: GIT_ENV,
       },
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { wait: BRANCH },
         { type: "Move the branch" },
         { press: "Enter" },
         { wait: "The branch is feature/later." },
-        { wait: "feature/later" },
-        { sleep: 300 },
+        // The reply names the branch too, so the wait is for the row's own line.
+        { wait: /Replay \(fixture\).*feature\/later/ },
       ],
     },
     "typed-git": {
@@ -1232,6 +1242,7 @@ export default scenarios({
     speed: {
       about:
         "a reply that took long enough to measure, shown while the next one streams: the speed belongs to the reply that finished, so it says nothing once the session is idle",
+      test: "steps",
       setup: checkout,
       start: {
         ...both,
@@ -1252,22 +1263,18 @@ export default scenarios({
         { type: "And the next one" },
         { press: "Enter" },
         { wait: /\d+ t\/s/ },
-        // The screen photographed is the settled one: the meter is only there while a reply runs.
+        // The meter is only there while a reply runs: once the session is idle it is gone.
         { wait: "The second reply." },
-        { sleep: 2500 },
+        { wait: /\d+ t\/s/, gone: true },
       ],
-      sizes: [[160, 45]],
     },
     "herdr-absent": {
       about:
         "no Herdr, and nothing from it: the row is drawn anyway, since no part of it needs one",
+      test: "steps",
       setup: checkout,
       start: { ...both, hide: ["hc"] },
-      sizes: [
-        [70, 24],
-        [160, 45],
-      ],
-      steps: [...name, { wait: BRANCH }, { sleep: 300 }],
+      steps: [...name, { wait: BRANCH }, rowSays(BRANCH, "the row with no Herdr")],
     },
   },
 });

@@ -77,6 +77,7 @@ export default scenarios({
     },
     moved: {
       about: "a file changed after the session started: the poll redraws the branch with no turn",
+      test: "steps",
       setup: checkout,
       steps: [
         { wait: MODEL },
@@ -210,6 +211,7 @@ export default scenarios({
     openPane: {
       about:
         "a click on the checkout runs /open: its folder menu takes the pane the engine has no cell to float in, the draft stays",
+      test: "steps",
       setup: checkout,
       region: whole,
       steps: [{ wait: MODEL }, { type: "keep me" }, clickRow("cwd"), { wait: "Open folder" }],
