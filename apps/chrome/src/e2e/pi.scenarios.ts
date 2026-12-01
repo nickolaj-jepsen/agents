@@ -223,6 +223,7 @@ export default scenarios({
     metrics: {
       about:
         "a finished turn with no footer installed: the border carries the share of the window, the one reading an editor takes itself",
+      test: "steps",
       setup: checkout,
       start: {
         ...start,
@@ -240,9 +241,7 @@ export default scenarios({
         { press: "Enter" },
         { wait: "The frame is drawn by the chrome plugin." },
         borderSays(/\d+% \/ 200k/, "the frame's own reading of the window"),
-        { sleep: 500 },
       ],
-      extreme: true,
     },
     chips: {
       about:
@@ -273,6 +272,7 @@ export default scenarios({
     "chips-keys": {
       about:
         "the same two states reached with ctrl+o and ctrl+t, the keys pi already binds them to",
+      test: "steps",
       setup: checkout,
       start: {
         ...start,
@@ -292,7 +292,6 @@ export default scenarios({
         { press: "Ctrl+o" },
         { press: "Ctrl+t" },
         { wait: "Weighing the branch name.", gone: true },
-        { sleep: 300 },
       ],
     },
     "chips-hover": {
@@ -303,6 +302,7 @@ export default scenarios({
     "chips-draft": {
       about:
         "the same chips pressed under a half-written prompt: the draft is where it was, ready for the next word",
+      test: "steps",
       setup: checkout,
       mask: [{ pattern: /\d+(?:\.\d+)?%(?= \/ \d+k)/g }],
       steps: [
@@ -402,16 +402,16 @@ export default scenarios({
     "waiting-peer": {
       about:
         "a peer's inbound approval, opened by another plugin while no tool call runs: the border says waiting, on the signal that plugin publishes",
+      test: "steps",
       setup: checkout,
       start: withStandIn(),
-      sizes: [[160, 45]],
       steps: [
         ...name,
         { type: "/stand-in-approval" },
         { press: "Enter" },
         { wait: "Approve the peer's message?" },
         { wait: "waiting" },
-        { sleep: 300 },
+        borderSays(/waiting/, "the frame under a peer's approval"),
       ],
     },
     "waiting-dialog": {
@@ -432,6 +432,7 @@ export default scenarios({
     replace: {
       about:
         "spellfix's review writes a fix back through the frame's editor, and the pasted block keeps its marker",
+      test: "steps",
       setup: checkout,
       start: { ...withSpellfix(false), turns: [FIX] },
       steps: [
@@ -455,6 +456,7 @@ export default scenarios({
     "underlines-first": {
       about:
         "the same underlines with spellfix loaded before the frame, so load order alone decides nothing",
+      test: "steps",
       setup: checkout,
       start: withSpellfix(true),
       steps: [...name, { type: TYPO }, { wait: TYPO }, underlined],
@@ -462,24 +464,31 @@ export default scenarios({
     dirty: {
       about:
         "a checkout with a modified and an untracked file, and no row to say so: the frame draws anyway",
+      test: "steps",
       setup: dirty,
       region: withStockFooter,
-      steps: [...name, { wait: "Release cleanup" }, { sleep: 700 }],
+      steps: [
+        ...name,
+        { wait: "Release cleanup" },
+        borderSays(/Release cleanup/, "the frame in a dirty checkout"),
+      ],
     },
     "herdr-absent": {
       about:
         "no Herdr, and nothing from it: the frame is drawn anyway, since no part of it needs one",
+      test: "steps",
       setup: checkout,
       start: { ...start, plugins: ["chrome"], hide: ["hc"] },
-      sizes: [
-        [70, 24],
-        [160, 45],
+      steps: [
+        ...name,
+        { wait: "Release cleanup" },
+        borderSays(/Release cleanup/, "the frame with no Herdr"),
       ],
-      steps: [...name, { wait: "Release cleanup" }, { sleep: 300 }],
     },
     "herdr-failing": {
       about:
         "a Herdr terminal whose `hc` client answers with an error: the frame still starts and draws, and nothing waits on it",
+      test: "steps",
       setup: checkout,
       start: {
         ...start,
@@ -487,15 +496,16 @@ export default scenarios({
         env: { HC_TERMINAL_ID: "e2e-terminal" },
         bin: { hc: '#!/bin/sh\necho "core unavailable" >&2\nexit 1\n' },
       },
-      sizes: [
-        [70, 24],
-        [160, 45],
+      steps: [
+        ...name,
+        { wait: "Release cleanup" },
+        borderSays(/Release cleanup/, "the frame beside a failing hc"),
       ],
-      steps: [...name, { wait: "Release cleanup" }, { sleep: 300 }],
     },
     "herdr-enabled": {
       about:
         "the same frame inside a Herdr terminal whose client answers: the terminal's marker changes nothing",
+      test: "steps",
       setup: checkout,
       start: {
         ...start,
@@ -503,15 +513,16 @@ export default scenarios({
         env: { HC_TERMINAL_ID: "e2e-terminal" },
         bin: { hc: '#!/bin/sh\necho "hc 1.0.0"\n' },
       },
-      sizes: [
-        [70, 24],
-        [160, 45],
+      steps: [
+        ...name,
+        { wait: "Release cleanup" },
+        borderSays(/Release cleanup/, "the frame inside a Herdr terminal"),
       ],
-      steps: [...name, { wait: "Release cleanup" }, { sleep: 300 }],
     },
     reload: {
       about:
         "after /reload the new editor is the one spellfix decorates: a fresh typo is underlined again",
+      test: "steps",
       setup: checkout,
       start: withSpellfix(false),
       steps: [
