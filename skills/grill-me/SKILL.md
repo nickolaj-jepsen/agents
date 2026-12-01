@@ -2,7 +2,7 @@
 name: grill-me
 description: A relentless interview, in rounds, to sharpen a plan or design. Use only when the user names /grill-me; otherwise use grilling.
 metadata:
-  version: 0.1.0
+  version: 0.1.1
   uses: [grilling]
   summary: "Starts a `grilling` interview when you type `/grill-me`."
   category: modified-public
