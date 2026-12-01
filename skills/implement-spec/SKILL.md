@@ -3,7 +3,7 @@ name: implement-spec
 description: "Implement a workflow’s ticket graph on an integration branch."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [code-review, tdd, to-spec]
   summary: "Implements a workflow's ticket graph on an integration branch."
   category: modified-public
