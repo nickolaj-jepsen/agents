@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/spellfix",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Picks fixes for misspelled words in the prompt draft with hunspell and Haiku.",
   "keywords": [
     "pi-package"
