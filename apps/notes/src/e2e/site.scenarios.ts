@@ -1,4 +1,5 @@
 import type { Turn } from "@agents/drive/lib/harness.ts";
+import { slashCommand } from "@agents/drive/lib/scenario.ts";
 import { poster, site, slow } from "@agents/drive/lib/site.ts";
 import { APPS, ENV, withMemory, withNotes, WRITTEN } from "./fixture.ts";
 
@@ -65,8 +66,14 @@ export default site({
       project: "shop-api",
       setup: withMemory,
       start: { hermetic: true, plugins: ["notes"], turns: [], env: ENV, ...APPS },
-      // Typed out whole, with a space: the menu could have `/release-notes` lit on Enter.
-      steps: [{ type: "/notes " }, { press: "Enter" }, { wait: "retry-after.md" }],
+      // Typed once the mod has registered it, and with a space after: before that, or without
+      // it, the menu has `/release-notes` lit on Enter, and a slow runner got the changelog.
+      steps: [
+        slashCommand("notes", "List and read the notes"),
+        { type: " " },
+        { press: "Enter" },
+        { wait: "retry-after.md" },
+      ],
     },
     pi: {
       caption: "pi draws the same list in a sidebar, here reading a plan.",

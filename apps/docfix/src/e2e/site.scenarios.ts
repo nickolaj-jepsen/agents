@@ -1,4 +1,5 @@
 import type { Turn } from "@agents/drive/lib/harness.ts";
+import { slashCommand, type Step } from "@agents/drive/lib/scenario.ts";
 import { poster, site, slow, type SiteScenario } from "@agents/drive/lib/site.ts";
 import { checkout, fileSuggestions, SUGGESTIONS } from "./fixture.ts";
 
@@ -45,6 +46,11 @@ const PI_TURNS: Turn[] = [
 ];
 
 const ask = "Point the install steps in README.md at `just dev-setup`";
+/**
+ * /docfix as a session's first input, typed once the mod has registered it: a command typed before
+ * then is lost, which a slow runner makes likely.
+ */
+const OPENED: Step[] = [slashCommand("docfix", "Review the doc suggestions"), { press: "Enter" }];
 /** The first row to apply; the keyboard moves on by itself, and the next one is applied too. */
 const ROWS = [{ press: "a" }, { sleep: 1500 }, { press: "a" }];
 
@@ -128,7 +134,7 @@ export default site({
         fileSuggestions(ctx);
       },
       start: { hermetic: true, plugins: ["docfix"], turns: [] },
-      steps: [{ type: "/docfix" }, { press: "Enter" }, { wait: "AGENTS.md" }],
+      steps: [...OPENED, { wait: "AGENTS.md" }],
     },
     set: {
       caption: "Apply or dismiss each one, or leave it; the main action says what it will do.",
@@ -139,8 +145,7 @@ export default site({
       },
       start: { hermetic: true, plugins: ["docfix"], turns: [] },
       steps: [
-        { type: "/docfix" },
-        { press: "Enter" },
+        ...OPENED,
         { wait: "AGENTS.md" },
         { press: "a" },
         { wait: "● 1 ·" },
