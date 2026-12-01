@@ -44,6 +44,7 @@ export default scenarios({
     },
     duplicate: {
       about: "an open issue may already cover it: the row over the buttons says so",
+      test: "steps",
       setup: repo,
       start: start(DUPLICATE),
       steps: [...drafted, { wait: "may already cover this", timeout: 30_000 }],
@@ -76,6 +77,7 @@ export default scenarios({
     },
     discard: {
       about: "d: the buttons' row asks before the draft goes",
+      test: "steps",
       from: "draft",
       steps: [{ press: "d" }, { wait: "Discard draft?" }],
     },
@@ -121,12 +123,14 @@ export default scenarios({
     },
     armed: {
       about: "a press on the line's Discard: it asks once more before the draft goes",
+      test: "steps",
       from: "chip",
       region: region.rows(/^✎/, /^✎/),
       steps: [{ click: "Discard" }, { wait: "Sure? Discard" }],
     },
     filed: {
       about: "enter: the issue filed, a row in the transcript with where it is",
+      test: "steps",
       from: "draft",
       region: region.rows(/PLT-\d+/, /linear\.app/),
       steps: [{ sleep: 800 }, { press: "Enter" }, { wait: "linear.app", timeout: 30_000 }],

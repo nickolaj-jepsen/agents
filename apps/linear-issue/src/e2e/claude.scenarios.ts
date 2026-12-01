@@ -50,6 +50,7 @@ export default scenarios({
     },
     duplicate: {
       about: "an open issue may already cover it: the row over the buttons says so",
+      test: "steps",
       setup: repo,
       start: start(DUPLICATE),
       steps: [...drafted, { wait: "may already cover this", timeout: 30_000 }],
@@ -84,6 +85,7 @@ export default scenarios({
     },
     discard: {
       about: "d: the buttons' row asks before the draft goes",
+      test: "steps",
       from: "draft",
       steps: [{ press: "d" }, { wait: "Discard draft?" }],
     },
@@ -127,6 +129,7 @@ export default scenarios({
     },
     filed: {
       about: "enter: the issue filed, a line above the prompt with where it is",
+      test: "steps",
       from: "draft",
       region: region.rows(/PLT-\d+/, /PLT-\d+/),
       steps: [{ sleep: 800 }, { press: "Enter" }, { wait: /PLT-\d+/, timeout: 30_000 }],
