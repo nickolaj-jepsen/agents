@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/claude-compat",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Brings Claude Code's `/clear`, `/effort`, `/skill-name` and `ctrl+s` stash to pi.",
   "keywords": [
     "pi-package"
