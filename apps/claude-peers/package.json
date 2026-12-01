@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/claude-peers",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Makes a pi session a peer in Claude Code's cross-session messaging, on one machine.",
   "keywords": [
     "pi-package"
