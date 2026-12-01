@@ -22,7 +22,7 @@ const PI_EFFORT = "\uf0e7 medium";
 /** A checkout with an uncommitted change, so the branch carries its marks. */
 const scene = { project: "orders-api", setup: dirty } satisfies Partial<SiteScenario>;
 
-const claude = { hermetic: true, turns };
+const claude = { hermetic: true, plugins: ["footer"], turns };
 /** The row alone, over pi's own editor; a model that reasons, so the effort chip is drawn. */
 const pi = {
   hermetic: true,

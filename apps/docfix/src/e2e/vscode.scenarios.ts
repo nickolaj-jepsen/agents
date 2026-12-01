@@ -3,8 +3,11 @@ import { checkout, EXTREME, fileSuggestions, LONG_DOC, MANY, STRUCTURED } from "
 
 const open = [{ type: "/docfix" }, { press: "Enter" }];
 
-/** One stubbed reply, so the session starts: it starts on the first prompt or slash command. */
-const reply = { turns: [{ text: "Hello from the stub." }] };
+/**
+ * One stubbed reply, so the session starts: it starts on the first prompt or slash command. And
+ * this mod alone, so no other plugin's band, pane or row is in a picture of it.
+ */
+const reply = { plugins: ["docfix"], turns: [{ text: "Hello from the stub." }] };
 
 const withSuggestions = (ctx: Parameters<typeof checkout>[0]) => {
   checkout(ctx);

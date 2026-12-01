@@ -9,6 +9,7 @@ const setup: SiteScenario["setup"] = (ctx) => {
 };
 
 const FILED_ID = "agents--just-build-is-not-enough-to-verify-a-pi-change";
+const LEGACY_ID = "hosts-md-describes-removed-card";
 
 const FILED = {
   action: "suggest",
@@ -26,12 +27,13 @@ const turns: Turn[] = [
     toolCall: { name: "mcp__docfix__docfix", arguments: FILED },
   },
   { text: "Filed. The install steps in README.md are updated; nothing else was touched." },
+  // Enter drafts one prompt for every row set to apply and the demo sends it; the model resolves both.
+  { toolCall: { name: "mcp__docfix__docfix", arguments: { action: "resolve", id: FILED_ID } } },
+  { toolCall: { name: "mcp__docfix__docfix", arguments: { action: "resolve", id: LEGACY_ID } } },
+  { text: "Both claims checked against the code and resolved; nothing is committed." },
 ];
 
-/**
- * The same story in pi, where the tool is `docfix`, and the rest of it: the drafted prompt is sent
- * and the model resolves the one row set to apply.
- */
+/** The same story in pi, where the tool is `docfix`; applying one keeps it to one resolve. */
 const PI_TURNS: Turn[] = [
   {
     text: turns[0]!.text,
@@ -56,9 +58,13 @@ export default site({
       setup,
       start: {
         hermetic: true,
+        plugins: ["docfix"],
         args: ["--allowedTools", "mcp__docfix__docfix"],
         turns,
       },
+      // The whole story, to the two resolves at its end, weighs more than a tour is allowed:
+      // Claude Code's spinner redraws for as long as the model works.
+      budget: 2 * 1024 * 1024,
       steps: [
         { sleep: 800 },
         slow(ask),
@@ -75,8 +81,10 @@ export default site({
         { press: "Enter" },
         // The draft is taller than the prompt box, so its first line has scrolled away.
         { wait: "For each one:" },
-        // The tour ends on the draft, to be read. Sending it and the two resolves that follow took
-        // the recording past its budget on most runs; pi's tour shows that part.
+        // The draft sits in the prompt box for a moment, to be read; then it is sent.
+        { sleep: 3200 },
+        { press: "Enter" },
+        { wait: "Both claims checked", timeout: 20_000 },
         { sleep: 4500 },
       ],
     },
@@ -119,7 +127,7 @@ export default site({
         checkout(ctx);
         fileSuggestions(ctx);
       },
-      start: { hermetic: true, turns: [] },
+      start: { hermetic: true, plugins: ["docfix"], turns: [] },
       steps: [{ type: "/docfix" }, { press: "Enter" }, { wait: "AGENTS.md" }],
     },
     set: {
@@ -129,7 +137,7 @@ export default site({
         checkout(ctx);
         fileSuggestions(ctx);
       },
-      start: { hermetic: true, turns: [] },
+      start: { hermetic: true, plugins: ["docfix"], turns: [] },
       steps: [
         { type: "/docfix" },
         { press: "Enter" },

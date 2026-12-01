@@ -346,7 +346,7 @@ async function recordTerminal(p: E2EPackage, o: RecordOptions, named: boolean) {
   const media: Media = { videos: [], stills: [] };
   for (const d of demos) {
     squeeze(join(stage, `${d.base}.png`), BUDGET.png);
-    squeeze(join(stage, `${d.base}.mp4`), BUDGET.mp4);
+    squeeze(join(stage, `${d.base}.mp4`), d.demo.budget ?? BUDGET.mp4);
     media.videos.push({
       mp4: relPath(`${d.base}.mp4`),
       poster: relPath(`${d.base}.png`),

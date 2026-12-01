@@ -44,6 +44,11 @@ export type SiteScenario = Scenario & {
 export type SiteDemo = SiteScenario & {
   /** Played before the recording starts: the part of the tour a viewer need not sit through. */
   prepare?: Scenario["steps"];
+  /**
+   * What the recording may weigh, in bytes, when the tour is worth more than `BUDGET.mp4`. Shorten
+   * a tour before giving it one.
+   */
+  budget?: number;
 };
 
 /** A picture of the mod in VS Code's Claude Code extension: the panel at `VSCODE_SIZE`. */
