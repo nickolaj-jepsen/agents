@@ -84,6 +84,7 @@ export default scenarios({
     },
     outside: {
       about: "/notes in a folder in no git repository: no store, and nothing made",
+      test: "steps",
       setup: outside,
       steps: [...open, { wait: "no git repository" }],
     },
@@ -123,8 +124,8 @@ export default scenarios({
     },
     readerBack: {
       about: "Escape in the reader goes back to the list at the same row",
+      test: "steps",
       from: "list",
-      sizes: [[160, 45]],
       steps: [
         { press: "Down" },
         { wait: "❯ hub/PLAN.md" },
@@ -188,6 +189,7 @@ export default scenarios({
     invoked: {
       about:
         "a frame control invokes /notes over a draft in the prompt: the canonical sidebar, and the store it lists",
+      test: "steps",
       setup: withNotes,
       start: invoked,
       steps: [

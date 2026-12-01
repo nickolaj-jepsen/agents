@@ -70,6 +70,7 @@ export default scenarios({
     },
     outside: {
       about: "/notes in a folder in no git repository: no store, and nothing made",
+      test: "steps",
       setup: outside,
       steps: [...open, { wait: "no git repository" }],
     },
@@ -108,8 +109,8 @@ export default scenarios({
     },
     readerBack: {
       about: "Escape in the reader goes back to the list at the same row; the pane stays",
+      test: "steps",
       from: "list",
-      sizes: [[160, 45]],
       fresh: true,
       steps: [
         { press: "Down" },
