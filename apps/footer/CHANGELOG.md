@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-01
+
 - Click the folder or branch for a dropdown of its actions without losing the draft. In pi it sits directly above the control; in fullscreen Claude it uses the prompt float when available.
 
 - In pi the share of the model's window is named with the window itself (`42% / 200k`) wherever the row draws it, as pi's border does, instead of a bare `ctx 42%`: the same reading, on the shared ladder, so it gives way where the checkout or the model needs the room.
