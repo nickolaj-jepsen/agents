@@ -105,6 +105,7 @@ export default scenarios({
     },
     confirmClick: {
       about: "a row applied, then a click on Close: the same question, in the top rule",
+      test: "steps",
       from: "queue",
       steps: [{ press: "a" }, { click: "Close ×" }, { wait: "Keep [esc]" }],
     },

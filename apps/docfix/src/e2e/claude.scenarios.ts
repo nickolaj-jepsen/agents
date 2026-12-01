@@ -92,8 +92,8 @@ export default scenarios({
     },
     keyboard: {
       about: "Down moves the keyboard to the second row",
+      test: "steps",
       from: "queue",
-      sizes: [[160, 45]],
       fresh: true,
       steps: [{ press: "Down" }, { wait: "stale · seen" }],
     },
@@ -128,8 +128,8 @@ export default scenarios({
     },
     confirmClick: {
       about: "a row applied, then a click on Close: the same question, in the top rule",
+      test: "steps",
       from: "queue",
-      sizes: [[160, 45]],
       steps: [
         { click: "Apply [a]" },
         { wait: "Draft prompt" },
