@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/exa",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Gives pi's agent web search and page reading through Exa.",
   "keywords": [
     "pi-package"
