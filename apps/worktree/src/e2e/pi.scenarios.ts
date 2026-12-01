@@ -72,6 +72,7 @@ export default scenarios({
     },
     closed: {
       about: "Only confirmed removal closes the worktree after returning to the primary checkout",
+      test: "steps",
       from: "moved",
       start: {
         turns: [
@@ -95,7 +96,6 @@ export default scenarios({
           { text: "Back in the primary checkout." },
         ],
       },
-      sizes: [[160, 45]],
       steps: [
         { type: "Check whether the worktree can be removed." },
         { press: "Enter" },
