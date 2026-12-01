@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/chrome",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Frames pi's prompt with the session's name, its readings and the terminal title.",
   "keywords": [
     "pi-package"
