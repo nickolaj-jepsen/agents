@@ -11,8 +11,10 @@ permissions: {}
 jobs:
   # The recordings, in three parts on three machines. A cold run was 77 minutes of recording, three
   # at a time on one runner (16m44); the parts split it by each package's time in that run (Dec 1,
-  # run 46701789997), about 26 minutes each. `rest` takes every package the others do not name, so
-  # a new one is recorded there, and leaves out the site, whose `media` is every recording.
+  # run 46701789997), about 26 minutes each. The first cold run of the parts (46984171350) took
+  # 8m27, 5m14 and 6m28 of recording, the first held up by kit-card, which started late and takes
+  # 2m22 alone, so kit-fields moved to the second. `rest` takes every package the others do not
+  # name, so a new one is recorded there, and leaves out the site, whose `media` is every recording.
   record:
     name: Record (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -25,8 +27,7 @@ jobs:
     concurrency:
       group: pages-record-${{ matrix.part }}
       cancel-in-progress: true
-    # About twice a cold part, estimated until the first runs measure one: a third of the 16m44 a
-    # cold run took on one machine, and setup.
+    # About twice the slowest cold part: 8m55 with setup (run 46984171350).
     timeout-minutes: 20
     permissions:
       contents: read
@@ -37,8 +38,8 @@ jobs:
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
       TURBO_CACHE: local:rw,remote:rw
-      PART_1: "@agents/kit-card @nickolaj-jepsen/linear-issue @nickolaj-jepsen/answer @agents/kit-fields @nickolaj-jepsen/spellfix @agents/kit-catalog @agents/kit-sheet"
-      PART_2: "@agents/kit-notice @agents/kit-band @nickolaj-jepsen/docfix @agents/kit-prose @nickolaj-jepsen/footer @nickolaj-jepsen/open @nickolaj-jepsen/notes"
+      PART_1: "@agents/kit-card @nickolaj-jepsen/linear-issue @nickolaj-jepsen/answer @nickolaj-jepsen/spellfix @agents/kit-catalog @agents/kit-sheet"
+      PART_2: "@agents/kit-notice @agents/kit-band @nickolaj-jepsen/docfix @agents/kit-prose @nickolaj-jepsen/footer @nickolaj-jepsen/open @nickolaj-jepsen/notes @agents/kit-fields"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
