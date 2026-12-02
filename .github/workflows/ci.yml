@@ -17,11 +17,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The required check: `pnpm turbo run check` runs the same thing locally.
+  # `pnpm gate`, as it runs locally. The required check is `CI gate` below, which needs this job and
+  # `nix`.
   check:
-    name: CI gate
+    name: Checks
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # About twice the slowest cold run (Nov 23 to Dec 2: 16.5 minutes).
+    timeout-minutes: 35
     env:
       # The remote cache is Vercel's. A run without the token (a fork, or Dependabot until its own
       # secrets are set) runs every task, as turbo does with no remote cache configured.
@@ -59,7 +61,44 @@ jobs:
       # kit or dependency change that reached one shows here.
       - name: What is waiting on a version bump
         run: pnpm release --status --summary "$GITHUB_STEP_SUMMARY"
-      # Ask Turbo whether the plugin builds are cached before running the Nix checks.
+      # A mismatch writes `.actual.snap` and `.actual.png` beside the snapshot; failed steps leave
+      # `*.actual.png`.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-actual
+          path: |
+            apps/*/src/e2e/__snapshots__/**/*.actual.*
+            lib/kits/*/e2e/__snapshots__/**/*.actual.*
+          if-no-files-found: ignore
+
+  # `pnpm gate:nix` beside the gate, not after it: `nix flake check` builds every plugin from its
+  # sources and reads nothing the gate writes, and it took a median 3m40 of the gate's wait when it
+  # ran in the same job.
+  nix:
+    name: Nix checks
+    runs-on: ubuntu-latest
+    # About twice the slowest run of the step (7m18).
+    timeout-minutes: 15
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+      TURBO_CACHE: local:rw,remote:rw
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # turbo, which keys and caches the check, is the root's one dependency.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+      # Ask Turbo whether the plugin builds are cached before running the Nix checks. The shell is
+      # `.#full`, as locally, since its CLAUDE_BIN is part of every task's key.
       - name: Does the nix check need to run
         id: nix
         run: |
@@ -78,16 +117,24 @@ jobs:
         run: nix develop .#full -c pnpm gate:nix
         env:
           NIX_CONFIG: access-tokens = github.com=${{ github.token }}
-      # A mismatch writes `.actual.snap` and `.actual.png` beside the snapshot; failed steps leave
-      # `*.actual.png`.
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-actual
-          path: |
-            apps/*/src/e2e/__snapshots__/**/*.actual.*
-            lib/kits/*/e2e/__snapshots__/**/*.actual.*
-          if-no-files-found: ignore
+
+  # The required check, the one name the ruleset on main asks for. It passes only when every job it
+  # needs passed, and runs when one failed or was cancelled, so it never reports a skip, which a
+  # ruleset counts as a pass.
+  gate:
+    name: CI gate
+    needs: [check, nix]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every check passed
+        run: |
+          echo "Checks: $CHECKS. Nix checks: $NIX."
+          [ "$CHECKS" = success ] && [ "$NIX" = success ]
+        env:
+          CHECKS: ${{ needs.check.result }}
+          NIX: ${{ needs.nix.result }}
 
   # What a push of this commit to main releases: each plugin and skill whose version differs from the
   # one the `dist` branch records (lib/tools/build/plan.ts). A merged version bump is the whole
@@ -130,7 +177,7 @@ jobs:
   # building them. Its own job, because `publish` runs only when a version moved.
   cache:
     name: Cache plugin builds
-    needs: check
+    needs: gate
     if: github.event_name == 'push' && vars.CACHIX_CACHE != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -161,7 +208,7 @@ jobs:
   # on main: the plan is made against `dist`, so what did not get there is planned again.
   publish:
     name: Publish releases
-    needs: [check, plan]
+    needs: [gate, plan]
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
