@@ -1,8 +1,9 @@
 {
   "name": "image-preview",
-  "description": "Preview local PNG and JPEG images from Read, assistant links, and sent files in the terminal transcript",
   "author": {
     "name": "Nickolaj Jepsen"
   },
-  "version": "0.2.0"
+  "description": "Previews local PNG and JPEG images in the Claude Code and pi terminal transcripts.",
+  "version": "0.3.0",
+  "license": "GPL-3.0-or-later"
 }

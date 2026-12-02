@@ -1,9 +1,10 @@
 {
   "name": "linear-issue",
-  "description": "Drafts Linear issues for approval from the You should know card (Learn more, 3) or /linear",
   "author": {
     "name": "Nickolaj Jepsen"
   },
   "types": "./types.d.ts",
-  "version": "0.2.0"
+  "description": "Drafts a Linear issue from a thought or the conversation, for you to approve before it is filed.",
+  "version": "0.2.1",
+  "license": "GPL-3.0-or-later"
 }

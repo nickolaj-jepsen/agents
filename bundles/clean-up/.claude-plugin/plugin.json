@@ -1,6 +1,6 @@
 {
   "name": "clean-up",
-  "version": "d5bd81a9f915",
+  "version": "7f191c4b5d66",
   "description": "Removes the comments, docs and tests that cost more than they say.",
   "author": {
     "name": "Nickolaj Jepsen"

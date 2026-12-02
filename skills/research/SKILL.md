@@ -3,14 +3,14 @@ name: research
 description: "Save findings from primary sources to the workflow notes."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [to-spec]
-  summary: "Save findings from primary sources to the workflow notes."
+  summary: "Saves findings from primary sources to the workflow notes."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s research](https://github.com/mattpocock/skills)."
 ---
 
-Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/workflows/<slug>/`.
+Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/store/workflows/<slug>/`.
 
 Spin up a **background agent** to do the research, so you keep working while it reads. Start it with a fresh context window.
 

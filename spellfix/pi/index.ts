@@ -989,16 +989,21 @@ const sheetLayout = {
 	/** Rows it takes besides its body, its notice and its buttons: its edges and a blank one. */
 	chrome: 3
 };
-/** The rows of `sheetLayout.chrome` a sheet takes: one fewer where it has no bottom edge. */
-const sheetChrome = (foot = "edge") => sheetLayout.chrome - (foot === "none" ? 1 : 0);
+/** The rows of `sheetLayout.chrome` a sheet takes: one fewer with no bottom edge, one fewer dense. */
+const sheetChrome = (foot = "edge", isDense = false) => sheetLayout.chrome - (foot === "none" ? 1 : 0) - (isDense ? 1 : 0);
 /** The cells a body row has in a sheet `width` cells wide. */
 const sheetRoom = (width) => Math.max(0, width - 2 * sheetLayout.x);
-/** The capability each gated field needs: a frame's, and the cells `foot` is set in. */
+/** The capability each gated field needs: a frame's, and the cells `foot` and `isDense` are set in. */
 const sheetNeeds = {
 	...frameNeeds,
-	foot: "cells"
+	foot: "cells",
+	isDense: "cells"
 };
-const sheetFields = modelFields()([...frameFields.filter((k) => k !== "end"), "foot"]);
+const sheetFields = modelFields()([
+	...frameFields.filter((k) => k !== "end"),
+	"foot",
+	"isDense"
+]);
 
 // ../../lib/kits/frame/src/terminal.ts
 /** The captioned frame as styled lines: the one drawing both terminals paint. */
@@ -1161,7 +1166,7 @@ function sheet(s) {
 			...top.spans,
 			edge(EDGE.topRight)
 		]),
-		row(void 0),
+		...s.isDense ? [] : [row(void 0)],
 		...s.body.map(row),
 		...s.notice ? [row(s.notice)] : [],
 		...(s.footer ?? []).map(row),

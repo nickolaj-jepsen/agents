@@ -3,9 +3,9 @@ name: improve-codebase-architecture
 description: "Explore deeper module designs with a visual report and interview."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [codebase-design, domain-modeling, grilling, to-spec]
-  summary: "Explore deeper module designs with a visual report and interview."
+  summary: "Explores deeper module designs with a visual report and interview."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s improve-codebase-architecture](https://github.com/mattpocock/skills)."
 ---
@@ -42,7 +42,7 @@ Apply the **deletion test** to anything you suspect is shallow: would deleting i
 
 ### 2. Present candidates as an HTML report
 
-Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/workflows/<slug>/`. Write the report as `architecture.html` there. Open it for the user (`xdg-open <path>` on Linux, `open <path>` on macOS, `start <path>` on Windows) and tell them the absolute path.
+Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/store/workflows/<slug>/`. Write the report as `architecture.html` there. Open it for the user (`xdg-open <path>` on Linux, `open <path>` on macOS, `start <path>` on Windows) and tell them the absolute path.
 
 The report uses **Tailwind via CDN** for layout and styling, and **Mermaid via CDN** for diagrams where a graph/flow/sequence reliably communicates the structure. Mix Mermaid with hand-crafted CSS/SVG visuals: use Mermaid when relationships are graph-shaped (call graphs, dependencies, sequences), and hand-built divs/SVG when you want something more editorial (mass diagrams, cross-sections, collapse animations). Each candidate gets a **before/after visualisation**. Be visual.
 

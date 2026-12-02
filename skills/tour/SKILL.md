@@ -4,9 +4,9 @@ description: Guide a human reviewer through a pull request or a stack of them, o
 disable-model-invocation: true
 argument-hint: "[<pr>…] [--all]"
 metadata:
-  version: 0.0.1
+  version: 0.0.2
   uses: [mermaid]
-  summary: "walks you through a PR or a stack of them, one PR at a time."
+  summary: "Walks you through a PR or a stack of them, one PR at a time."
   category: plan-build-ship
 ---
 
@@ -82,6 +82,6 @@ Skip (<n>, marked viewed)   <n> moved, <n> renamed, <n> format-only, <files or g
 ## Questions
 
 - Answer in 10 lines or fewer unless asked for more, citing `path:line`.
-- "Explain <topic>", or a deep-dive number, gets a deep dive: how that part works and why, in about 15 lines. Add a diagram only when it shows a flow or relationship faster than prose: write the dive to `tour/<pr>-<topic slug>.md` in the project's store (`agent-notes root --ensure` gives its path; without it, use `$TMPDIR`), render it with the `mermaid` skill (Claude Code: the Skill tool; pi: read its SKILL.md), and give the SVG path along with the answer in chat.
+- "Explain <topic>", or a deep-dive number, gets a deep dive: how that part works and why, in about 15 lines. Add a diagram only when it shows a flow or relationship faster than prose: write the dive to `tour/<pr>-<topic slug>.md` in the project's store (`.agents/store/` in the checkout the session started in, which the notes plugin links to the repository's one shared store; create the folder if it is missing, and from another worktree use its absolute path), render it with the `mermaid` skill (Claude Code: the Skill tool; pi: read its SKILL.md), and give the SVG path along with the answer in chat.
 - Don't edit code, post comments, submit reviews or approve, even when a question sounds like a finding; answer it and leave the action to the user.
 - On "done", remove any worktree you created and switch a checkout you changed back to where it was.

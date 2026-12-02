@@ -812,6 +812,17 @@ function record(form, draft, value) {
 	}
 	return withAnswer(draft, value);
 }
+/** A question whose recommendation names several options takes several: its picks add up. */
+const takesSeveral = (item) => item.recommendedOptions !== void 0;
+/** Adds an option to the shown item's answer, or takes it out; the last one out clears it. */
+function toggle(form, draft, index) {
+	const answer = draft.answers[draft.step];
+	const held = answer?.kind === "options" ? answer.indices : answer?.kind === "option" ? [answer.index] : [];
+	return record(form, draft, {
+		kind: "options",
+		indices: (held.includes(index) ? held.filter((i) => i !== index) : [...held, index]).sort((a, b) => a - b)
+	});
+}
 /**
 * After an answer: the next item still unanswered, looking on and then from the top, or the
 * review when every item has one.
@@ -837,7 +848,8 @@ function setNote(form, draft, text) {
 * The draft after one thing a person did; what can't apply changes nothing.
 *
 * `pick` takes `entry`, an index into the shown item's entries (a write-in has nothing to
-* record until `write`); `write` records text and goes on;
+* record until `write`), and where the item takes several adds the option or takes it out;
+* `write` records text and goes on;
 * `accept` takes the item's recommendation, whatever it names; `next` goes on to the next item
 * unanswered. Throws for a word it doesn't know.
 */
@@ -848,6 +860,7 @@ function apply(form, draft, action) {
 		case "pick": {
 			const row = item ? entries(item)[action.entry] : void 0;
 			if (!row || row.kind === "write") return draft;
+			if (row.kind === "option" && item && takesSeveral(item)) return toggle(form, draft, row.index);
 			return record(form, draft, row);
 		}
 		case "write": {
@@ -981,7 +994,7 @@ function itemView(form, draft) {
 		})),
 		start: startEntry(item, answer),
 		recommended: item.options.length ? item.recommended ?? "" : "",
-		isSeveral: answer ? answer.kind === "options" : item.recommendedOptions !== void 0,
+		isSeveral: takesSeveral(item),
 		canAccept: canAccept(item),
 		accepts: item.recommendedOption !== void 0 || item.recommendedOptions ? said(item, accepted(item)) : "",
 		note: draft.notes[draft.step] ?? "",
@@ -3374,11 +3387,12 @@ function pi_default(pi) {
 					editText(ctx, "write");
 					return;
 				}
-				advance(ctx, target, entry.isChosen ? { do: "next" } : {
+				const isAgain = entry.isChosen && !viewOf(target)?.item?.isSeveral;
+				advance(ctx, target, isAgain ? { do: "next" } : {
 					do: "pick",
 					entry: action.entry
 				});
-				if (!entry.isChosen) return;
+				if (!isAgain) return;
 				break;
 			}
 		}

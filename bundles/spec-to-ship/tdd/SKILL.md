@@ -3,9 +3,9 @@ name: tdd
 description: Build one tested behavior at a time at an agreed seam.
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [code-review, codebase-design]
-  summary: Build one tested behavior at a time at an agreed seam.
+  summary: "Builds one tested behavior at a time at an agreed seam."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s tdd](https://github.com/mattpocock/skills)."
 ---
@@ -19,6 +19,8 @@ When exploring the codebase, read `GLOSSARY.md` (if it exists) so test names and
 ## What a good test is
 
 Tests verify behavior through public interfaces, not implementation details. Code can change entirely; tests shouldn't. A good test reads like a specification: "user can checkout with valid cart" tells you exactly what capability exists, and it survives refactors because it doesn't care about internal structure.
+
+A good test is also the smallest one that can catch the bug: a function call before a process, a process before a browser or a terminal. It waits on a condition or an injected clock, so it passes the same on a busy machine. Every test is paid for on every run, by everyone who works in the repo.
 
 See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
 
@@ -36,10 +38,11 @@ When the shape of that interface is itself in question (how deep the module is, 
 
 - **Implementation-coupled**: mocks internal collaborators, tests private methods, or verifies through a side channel (querying the database instead of using the interface). The tell: the test breaks when you refactor but behavior hasn't changed.
 - **Tautological**: the assertion recomputes the expected value the way the code does (`expect(add(a, b)).toBe(a + b)`, a snapshot derived by hand the same way, a constant asserted equal to itself), so it passes by construction and can never disagree with the code. Expected values must come from an independent source of truth: a known-good literal, a worked example, the spec.
+- **Padding**: a test that is green before the change it arrives with, or that guards what another test already does: the same rule at a second layer, one more input of a kind already covered. It never goes red, so it adds only cost. A change the existing tests already cover ships with no new test; say so when you report.
 - **Horizontal slicing**: writing all tests first, then all implementation. Bulk tests verify _imagined_ behavior: you test the _shape_ of things rather than user-facing behavior, the tests go insensitive to real changes, and you commit to test structure before understanding the implementation. Work in **vertical slices** instead: one test → one implementation → repeat, each test a **tracer bullet** that responds to what the last cycle taught you.
 
 ## Rules of the loop
 
-- **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
+- **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features. A test that is green when first run is deleted: the change adds only the tests that fail without it.
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
 - **Refactoring is not part of the loop.** It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.

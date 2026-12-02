@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/bundle-harnesses",
-  "description": "Start the real program and drive it with keys, screenshots and logs.",
+  "description": "Starts the real program and drives it with keys, screenshots and logs.",
   "keywords": [
     "pi-package"
   ],

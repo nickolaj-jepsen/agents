@@ -4,8 +4,8 @@ description: Find and remove change-amplifying tests, docs and structure, anythi
 disable-model-invocation: true
 argument-hint: "[diff|touched|branch|repo|<path>] [instruction]"
 metadata:
-  version: 0.2.0
-  summary: "removes tests, docs and structure that must change whenever something else does."
+  version: 0.2.1
+  summary: "Removes tests, docs and structure that must change whenever something else does."
   category: clean-up
 ---
 
@@ -13,7 +13,7 @@ One question decides every finding: **when something else in the repo changes, d
 
 - A change that touches one behaviour should touch the code for that behaviour, its tests, and little else.
 - This is about coupling, not verbosity.
-- Comments and docstrings are out of scope, coupled ones included: `prune-comments` handles them. Whether a page should exist at all, and where project decisions are recorded, is `prune-docs`'s question.
+- Comments and docstrings are out of scope, coupled ones included: `prune-comments` handles them. Whether a page should exist at all, and where project decisions are recorded, is `prune-docs`'s question. What a suite costs to run, and which tests guard what another already does, is `prune-tests`'s.
 
 ## Scope
 

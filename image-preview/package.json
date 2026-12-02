@@ -1,0 +1,19 @@
+{
+  "name": "@nickolaj-jepsen/image-preview",
+  "version": "0.3.0",
+  "description": "Previews local PNG and JPEG images in the Claude Code and pi terminal transcripts.",
+  "license": "GPL-3.0-or-later",
+  "keywords": [
+    "pi-package"
+  ],
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./pi/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  }
+}

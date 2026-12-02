@@ -2784,6 +2784,7 @@ const paneOptions = (extra) => ({
 });
 
 // ../../lib/kits/core/src/paint/claude.tsx
+/** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
 	text: void 0,
 	dim: void 0,
@@ -4153,30 +4154,29 @@ async function rootOf($, cwd) {
 	], { cwd }).catch(() => null);
 	return top?.exitCode === 0 ? top.stdout.trim() : "";
 }
-async function place($) {
+/** The suggestions folder under the checkout's store; `make` creates it when it is missing. */
+async function place($, make = true) {
 	const root = await rootOf($, await $.session.cwd());
 	if (!root) return "not inside a git repository, so there are no repo docs to file against";
-	const store = `${root}/.agents/store`;
-	if (!await $.fs.exists(store)) {
-		await $.process.run([
-			"agent-notes",
-			"root",
-			"--ensure",
-			"--path",
-			root
-		]).catch(() => null);
-		if (!await $.fs.exists(store)) return "this checkout has no note store (.agents/store); run `agent-notes root --ensure`";
+	const dir = `${root}/.agents/store/${STORE_DIR}`;
+	if (make && !await $.fs.exists(dir)) {
+		if ((await $.process.run([
+			"mkdir",
+			"-p",
+			"--",
+			dir
+		]).catch(() => null))?.exitCode !== 0) return `cannot create ${dir}`;
 	}
 	return {
 		root,
-		dir: `${store}/${STORE_DIR}`
+		dir
 	};
 }
 /** `<session>\0<doc>` for each doc a session was reminded of, so each gets one reminder. */
 const reminded = /* @__PURE__ */ new Set();
 /**
 * The reminder for docs this session hasn't read yet, or undefined; only in a checkout with a
-* store, since without one there is nowhere to file.
+* store (`.agents/store`), so a repository that never kept one is left quiet.
 */
 async function reminderFor($, paths) {
 	if (paths.length === 0) return void 0;
@@ -4217,7 +4217,7 @@ const removeFile = ($, dir, s) => $.process.run([
 	`${dir}/${fileName(s.id)}`
 ]);
 async function refresh($, where) {
-	const at = where ?? await place($);
+	const at = where ?? await place($, false);
 	const all = typeof at === "string" ? [] : await loadAll($, at.dir);
 	const open = openQueue(all);
 	await update($, queue, () => open);

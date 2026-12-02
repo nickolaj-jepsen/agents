@@ -3692,6 +3692,7 @@ function guiBand(base, p) {
 }
 
 // ../../lib/kits/core/src/paint/claude.tsx
+/** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
 	text: void 0,
 	dim: void 0,
@@ -4163,12 +4164,17 @@ function closeSpans(width, { confirming, hover, question = "Discard answers?", k
 
 // ../../lib/kits/sheet/src/contract.ts
 /** The sheet's contract: its model and what each drawing is given. No host imports. */
-/** The capability each gated field needs: a frame's, and the cells `foot` is set in. */
+/** The capability each gated field needs: a frame's, and the cells `foot` and `isDense` are set in. */
 const sheetNeeds = {
 	...frameNeeds,
-	foot: "cells"
+	foot: "cells",
+	isDense: "cells"
 };
-const sheetFields = modelFields()([...frameFields.filter((k) => k !== "end"), "foot"]);
+const sheetFields = modelFields()([
+	...frameFields.filter((k) => k !== "end"),
+	"foot",
+	"isDense"
+]);
 
 // ../../lib/kits/sheet/src/terminal.ts
 /** The sheet as styled lines: the one drawing both terminals paint. */

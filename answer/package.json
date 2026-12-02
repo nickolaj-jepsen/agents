@@ -1,7 +1,8 @@
 {
   "name": "@nickolaj-jepsen/answer",
-  "version": "0.2.0",
-  "description": "Answer the question round or pick list a turn ended on from a form: number keys or clicks, then the reply is written into the prompt",
+  "version": "0.3.0",
+  "description": "Turns the questions a turn ends on into cards you answer, annotate and send back.",
+  "license": "GPL-3.0-or-later",
   "keywords": [
     "pi-package"
   ],

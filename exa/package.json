@@ -1,7 +1,8 @@
 {
   "name": "@nickolaj-jepsen/exa",
-  "version": "0.2.0",
-  "description": "Exa web search and page fetch tools",
+  "version": "0.2.1",
+  "description": "Gives pi's agent web search and page reading through Exa.",
+  "license": "GPL-3.0-or-later",
   "keywords": [
     "pi-package"
   ],

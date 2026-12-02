@@ -335,8 +335,6 @@ const meanings = {
 		alt: "Draft"
 	}
 };
-/** What a name draws as. */
-const meaningOf = (name) => meanings[name];
 
 // ../../lib/kits/core/src/lines.ts
 const span = (text, style = {}) => ({
@@ -347,8 +345,8 @@ const line = (spans, hit) => hit === void 0 ? { spans } : {
 	spans,
 	hit
 };
-/** A line's characters, without its styles. */
-const textOf = (l) => l.spans.map((s) => s.text).join("");
+/** An empty row. */
+const blank = () => ({ spans: [] });
 /** Cells a code point takes: 0 for marks and joiners, 2 for East Asian wide and emoji. */
 const cellsOf = (c) => {
 	if (c < 32 || c >= 127 && c < 160) return 0;
@@ -534,8 +532,6 @@ function truncateSpans(spans, width) {
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
-/** Markdown's own characters in words that are only words. */
-const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
 
 // ../../lib/kits/core/src/surfaces.ts
 const fact = (value, note, source) => ({
@@ -651,82 +647,9 @@ const surfaces = {
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
-/** What the table says of one capability on one surface: `undefined` when unverified. */
-const factOf = (surface, cap) => {
-	const f = surfaces[surface][cap];
-	return "unverified" in f ? void 0 : f;
-};
-/** `undefined` when `surface` has the need, otherwise why not. */
-function lackOf(surface, need) {
-	const [cap, values] = need.split(":", 2);
-	const f = factOf(surface, cap);
-	if (!f) {
-		const hint = surfaces[surface][cap].hint;
-		return {
-			cap,
-			note: `${cap} has not been checked on ${surface}${hint ? ` (${hint})` : ""}`
-		};
-	}
-	return (values === void 0 ? !(f.value === false || f.value === 0 || f.value === "") : values.split("|").includes(String(f.value))) ? void 0 : {
-		cap,
-		note: f.note
-	};
-}
-/** Whether `surface` has the need. */
-const holds = (surface, need) => lackOf(surface, need) === void 0;
-/** Every fact a surface has, by name, for `ctx.caps`. */
-function capsOf(surface) {
-	const out = {};
-	for (const cap of Object.keys(surfaces[surface])) {
-		if (cap === "drawing") continue;
-		const f = factOf(surface, cap);
-		if (f) out[cap] = f.value;
-	}
-	return out;
-}
-const nothing = () => void 0;
-/** A context for `surface`; events left out do nothing. */
-const ctxOf = (surface, events = {}) => ({
-	surface,
-	caps: capsOf(surface),
-	press: events.press ?? nothing,
-	input: events.input ?? nothing,
-	submit: events.submit ?? nothing
-});
-/**
-* Whether the context's surface has the capability, narrowing it to the surfaces that do.
-* A drawing asks this, never which surface it is.
-*/
-function can(ctx, need) {
-	return holds(ctx.surface, need);
-}
-
-// ../../lib/kits/notice/src/terminal.ts
-/** The notice and the empty state as styled lines: the one drawing both terminals paint. */
-/**
-* One line telling the person what just happened, in the role of its status, cut to the room
-* with `…`. A terminal has no icon: the words take the status's colour, and a span with no role
-* takes it too.
-*/
-function notice({ text, width, status = "warning", isWrapped = false }) {
-	const role = status === "pending" ? "dim" : status;
-	if (typeof text !== "string") {
-		const styled = text.map((s) => ({
-			...s,
-			role: s.role ?? role
-		}));
-		return isWrapped ? wrapSpans(styled, width).map((row) => line(row)) : [line(truncateSpans(styled, width))];
-	}
-	return (isWrapped ? clamp(text, width) : clamp(text, width, {
-		min: 1,
-		max: 1
-	})).map((row) => line([{
-		text: row,
-		role
-	}]));
-}
 
 // ../../lib/kits/core/src/paint/claude.tsx
+/** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
 	text: void 0,
 	dim: void 0,
@@ -870,94 +793,35 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 		}, parts.map((part, p) => part.hit === void 0 ? /* @__PURE__ */ h(Text, { key: `gap${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, false))) : control(part.hit, wordsOf(part.spans), /* @__PURE__ */ h(Text, { key: `part${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, true))))));
 	}));
 }
-/** Where the engine's focus ring is kept, and the stops either side that an arrow reaches. */
-const RING = {
-	up: "kit-ring-up",
-	park: "kit-ring",
-	down: "kit-ring-down"
-};
-/** The address of a button that carries one key and draws nothing. */
-const keyAddress = (key) => `kit-key-${key}`;
-/**
-* The keyboard's half of a site where the kit draws its own focus: nothing here is drawn. Put
-* it first in the site: the engine keeps its ring by a button's place among the site's buttons,
-* so one drawn after rows that come and go ends up on a row. The
-* engine's ring rests on the middle button, so Enter acts on what the kit drew focus on; the
-* two round it are where an arrow or Tab would take the ring, which the mod's `ui.focus` hook
-* turns into a move (see `ringMove`). The rest carry the keys the site binds: a plain Button
-* that shows its own hotkey prints it before its label, so the visible rows cannot carry them.
-* @param enter What Enter does: the action of the focused control.
-* @param keys One lowercase letter or digit each.
-*/
-function ring(k, enter, keys = []) {
-	const { Box, Button } = k;
-	return /* @__PURE__ */ h(Box, {
-		width: 0,
-		height: 0,
-		overflow: "hidden"
-	}, /* @__PURE__ */ h(Button, {
-		key: RING.up,
-		plain: true,
-		label: "previous",
-		onPress: () => void 0
-	}), /* @__PURE__ */ h(Button, {
-		key: RING.park,
-		plain: true,
-		autoFocus: true,
-		label: "act",
-		onPress: enter
-	}), /* @__PURE__ */ h(Button, {
-		key: RING.down,
-		plain: true,
-		label: "next",
-		onPress: () => void 0
-	}), keys.map(({ key, press }) => /* @__PURE__ */ h(Button, {
-		key: keyAddress(key),
-		plain: true,
-		hotkey: key,
-		label: key,
-		onPress: press
-	})));
-}
-/**
-* A button that draws nothing and carries a keybinding's action, so the key a person bound to
-* `action` in `keybindings.json` presses `press`. The engine presses only a mounted Button, so
-* draw it whenever the key should work, wherever the site draws nothing else.
-* @param action The action the key is bound to.
-*/
-function actionKey(k, action, press) {
-	const { Box, Button } = k;
-	return /* @__PURE__ */ h(Box, {
-		width: 0,
-		height: 0,
-		overflow: "hidden"
-	}, /* @__PURE__ */ h(Button, {
-		key: "kit-action",
-		plain: true,
-		action,
-		label: "action",
-		onPress: press
-	}));
-}
 /** Parts of one site under each other: painted lines, the ring, the hint for the keyboard. */
 function stack(k, ...parts) {
 	const { Box } = k;
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
 }
+
+// ../../lib/kits/notice/src/terminal.ts
+/** The notice and the empty state as styled lines: the one drawing both terminals paint. */
 /**
-* What the ring trying to move onto `element` means for the kit's own focus, for a mod's
-* `ui.focus` hook: a step up or down, a control the person clicked, or nothing (the ring was
-* headed for the parked button, or for something that is not the kit's). Whenever this answers,
-* the hook applies it to its state and lands the ring back: `next({ ...e, element: RING.park })`.
-* @param isControl Whether `element` is one of the site's own controls: a painted `hit`.
+* One line telling the person what just happened, in the role of its status, cut to the room
+* with `…`. A terminal has no icon: the words take the status's colour, and a span with no role
+* takes it too.
 */
-function ringMove(element, isControl) {
-	if (!element || element === RING.park) return void 0;
-	if (element === RING.up) return { by: -1 };
-	if (element === RING.down) return { by: 1 };
-	if (element.startsWith(keyAddress(""))) return { by: 0 };
-	const hit = element.replace(/#\d+$/, "");
-	return isControl(hit) ? { hit } : void 0;
+function notice({ text, width, status = "warning", isWrapped = false }) {
+	const role = status === "pending" ? "dim" : status;
+	if (typeof text !== "string") {
+		const styled = text.map((s) => ({
+			...s,
+			role: s.role ?? role
+		}));
+		return isWrapped ? wrapSpans(styled, width).map((row) => line(row)) : [line(truncateSpans(styled, width))];
+	}
+	return (isWrapped ? clamp(text, width) : clamp(text, width, {
+		min: 1,
+		max: 1
+	})).map((row) => line([{
+		text: row,
+		role
+	}]));
 }
 
-export { textOf as _, ringMove as a, tokens as b, can as c, surfaces as d, cellWidth as f, spansWidth as g, span as h, ring as i, ctxOf as l, line as m, actionKey as n, stack as o, escapeMarkdown as p, paintLines as r, notice as s, RING as t, holds as u, truncateSpans as v, meaningOf as y };
+export { clamp as a, blank as i, paintLines as n, line as o, stack as r, span as s, notice as t };

@@ -1,7 +1,8 @@
 {
   "name": "@nickolaj-jepsen/claude-peers",
-  "version": "0.2.0",
-  "description": "Make a pi session a peer in Claude Code's cross-session messaging: list_agents and send_message reach Claude Code and other pi sessions on this machine",
+  "version": "0.2.1",
+  "description": "Makes a pi session a peer in Claude Code's cross-session messaging, on one machine.",
+  "license": "GPL-3.0-or-later",
   "keywords": [
     "pi-package"
   ],

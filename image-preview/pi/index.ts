@@ -1,3 +1,7 @@
+import "@earendil-works/pi-coding-agent";
+import { Image, getCapabilities, getImageDimensions, hyperlink } from "@earendil-works/pi-tui";
+import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from "node:fs";
+
 // ../../lib/kits/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
@@ -451,112 +455,8 @@ function clamp(text, width, options = {}) {
 	while (lines.length < min) lines.push("");
 	return lines;
 }
-const sameStyle = (a, b) => a.role === b.role && !a.bold === !b.bold && !a.italic === !b.italic && !a.underline === !b.underline && !a.inverse === !b.inverse && a.hit === b.hit;
-/** Spans in lines of at most `width` cells: greedy by word, a space at a break dropped. */
-function wrapSpans(spans, width) {
-	const lines = [[]];
-	let used = 0;
-	const put = (from, text) => {
-		const row = lines[lines.length - 1] ?? [];
-		const last = row[row.length - 1];
-		if (last && sameStyle(last, from)) last.text += text;
-		else row.push({
-			...from,
-			text
-		});
-		used += cellWidth(text);
-	};
-	const end = () => {
-		const row = lines[lines.length - 1] ?? [];
-		while (row.length) {
-			const last = row[row.length - 1];
-			if (!last) break;
-			last.text = last.text.replace(/ +$/, "");
-			if (last.text) break;
-			row.pop();
-		}
-		lines.push([]);
-		used = 0;
-	};
-	for (const from of spans) for (const paragraph of from.text.split("\n").map((p, i) => ({
-		p,
-		isBreak: i > 0
-	}))) {
-		if (paragraph.isBreak) end();
-		for (const piece of paragraph.p.replace(/[\t ]/g, " ").split(/( +)/)) {
-			if (!piece) continue;
-			if (piece.startsWith(" ")) {
-				if (used > 0) put(from, piece);
-				continue;
-			}
-			for (let unit of units(piece)) {
-				if (used > 0 && used + cellWidth(unit) > width) end();
-				while (cellWidth(unit) > width) {
-					const [head, rest] = split(unit, width);
-					put(from, head);
-					end();
-					unit = rest;
-				}
-				put(from, unit);
-			}
-		}
-	}
-	const last = lines[lines.length - 1] ?? [];
-	const tail = last[last.length - 1];
-	if (tail) tail.text = tail.text.replace(/ +$/, "");
-	return lines;
-}
-/** Cells a run of spans takes. */
-const spansWidth = (spans) => spans.reduce((n, s) => n + cellWidth(s.text), 0);
-/** `spans` cut to `width` cells, the last ending in `…` when they were longer. */
-function truncateSpans(spans, width) {
-	if (spansWidth(spans) <= width) return [...spans];
-	const out = [];
-	let room = Math.max(0, width - 1);
-	for (const s of spans) {
-		if (room <= 0) break;
-		const [head] = split(s.text, room);
-		if (head) out.push({
-			...s,
-			text: head
-		});
-		room -= cellWidth(head);
-		if (head.length < s.text.length) break;
-	}
-	const last = out[out.length - 1];
-	if (width > 0) out.push({
-		...last,
-		text: "…"
-	});
-	return out;
-}
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
-
-// ../../lib/kits/notice/src/terminal.ts
-/** The notice and the empty state as styled lines: the one drawing both terminals paint. */
-/**
-* One line telling the person what just happened, in the role of its status, cut to the room
-* with `…`. A terminal has no icon: the words take the status's colour, and a span with no role
-* takes it too.
-*/
-function notice({ text, width, status = "warning", isWrapped = false }) {
-	const role = status === "pending" ? "dim" : status;
-	if (typeof text !== "string") {
-		const styled = text.map((s) => ({
-			...s,
-			role: s.role ?? role
-		}));
-		return isWrapped ? wrapSpans(styled, width).map((row) => line(row)) : [line(truncateSpans(styled, width))];
-	}
-	return (isWrapped ? clamp(text, width) : clamp(text, width, {
-		min: 1,
-		max: 1
-	})).map((row) => line([{
-		text: row,
-		role
-	}]));
-}
 
 // ../../lib/kits/core/src/surfaces.ts
 const fact = (value, note, source) => ({
@@ -673,154 +573,307 @@ const surfaces = {
 	}
 };
 
-// ../../lib/kits/core/src/paint/claude.tsx
-const COLOR = {
-	text: void 0,
-	dim: void 0,
-	accent: "claude",
+// ../../lib/kits/core/src/paint/pi.ts
+const ROLE = {
+	text: "text",
+	dim: "dim",
+	accent: "accent",
 	success: "success",
 	warning: "warning",
 	error: "error",
-	code: "permission",
-	link: void 0,
-	border: void 0
+	code: "mdCode",
+	link: "mdLink",
+	border: "borderMuted"
 };
-const isDim = (role) => role === "dim" || role === "border";
-/**
-* The engine inverts a Button under the pointer and offers no way to turn that off. Inverting
-* swaps a cell's two colours, so while a control is hovered each run is given them the other
-* way round: its own colour as the background and this fill as the text. Swapped back by the
-* engine, the words keep their colour and the row sits on the fill: the theme's second
-* background, the well a user message is drawn in.
-*/
-const HOVER_FILL = "userMessageBackground";
-/** Consecutive lines of one row-wide control, or one line of none. */
-const groups = (lines) => {
-	const out = [];
-	for (const l of lines) {
-		const last = out.at(-1);
-		if (last && l.hit !== void 0 && last.hit === l.hit && !l.slot) last.lines.push(l);
-		else out.push({
-			hit: l.slot ? void 0 : l.hit,
-			lines: [l]
-		});
-	}
+/** One span in the theme: a span with no role keeps the terminal's own colour. */
+function paintSpan(theme, s) {
+	let out = s.role ? theme.fg(ROLE[s.role], s.text) : s.text;
+	if (s.bold) out = theme.bold(out);
+	if (s.italic) out = theme.italic(out);
+	if (s.underline) out = theme.underline(out);
+	if (s.inverse) out = theme.inverse(out);
 	return out;
-};
-/** The spans of a row cut where the control they belong to changes. */
-const runsOf = (spans) => {
-	const out = [];
-	for (const s of spans) {
-		const last = out.at(-1);
-		if (last && last.hit === s.hit) last.spans.push(s);
-		else out.push({
-			hit: s.hit,
-			spans: [s]
-		});
-	}
-	return out;
-};
-function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus } = {}) {
-	const press = pressed ?? ctx?.press;
-	const { Box, Text, Button, Markdown, Image, Link } = k;
-	const run = (s, key, isControl) => /* @__PURE__ */ h(Text, {
-		key,
-		color: s.role ? COLOR[s.role] : void 0,
-		dimColor: isDim(s.role) || void 0,
-		bold: s.bold || void 0,
-		italic: s.italic || void 0,
-		underline: s.underline || void 0,
-		inverse: s.inverse || void 0,
-		hover: isControl ? {
-			color: HOVER_FILL,
-			backgroundColor: isDim(s.role) ? "inactive" : (s.role && COLOR[s.role]) ?? "text",
-			dimColor: false
-		} : void 0
-	}, s.text);
-	const seen = /* @__PURE__ */ new Map();
-	const address = (hit) => {
-		const n = seen.get(hit) ?? 0;
-		seen.set(hit, n + 1);
-		return n ? `${hit}#${n}` : hit;
-	};
-	const control = (hit, label, body) => {
-		const key = address(hit);
-		return /* @__PURE__ */ h(Box, { key: `hover-${key}` }, /* @__PURE__ */ h(Button, {
-			key,
-			plain: true,
-			autoFocus: key === autoFocus ? true : void 0,
-			label,
-			onPress: () => press?.(hit)
-		}, body));
-	};
-	const wordsOf = (spans) => spans.map((s) => s.text).join("");
-	const block = (rows, at, isControl = false) => /* @__PURE__ */ h(Text, { key: `rows${at}` }, rows.flatMap((l, r) => {
-		const drawn = l.spans.length ? cellWidth(wordsOf(l.spans)) : 1;
-		const room = isControl ? width - drawn : 0;
-		return [
-			...r ? ["\n"] : [],
-			...l.spans.length ? [] : [" "],
-			...l.spans.map((s, i) => run(s, `${at}-${r}-${i}`, isControl)),
-			...room > 0 ? [run({ text: " ".repeat(room) }, `${at}-${r}-pad`, isControl)] : []
-		];
-	}));
-	return /* @__PURE__ */ h(Box, {
-		flexDirection: "column",
-		paddingLeft: setIn || void 0
-	}, groups(lines).map((g, at) => {
-		const [first] = g.lines;
-		if (first?.slot?.kind === "input") {
-			const blankLead = first.slot.lead.findIndex((s) => s.text.trim() !== "");
-			const indent = first.slot.lead.slice(0, blankLead < 0 ? void 0 : blankLead).reduce((n, s) => n + cellWidth(s.text), 0);
-			return /* @__PURE__ */ h(Box, {
-				key: `field${at}`,
-				flexDirection: "column",
-				paddingLeft: indent
-			}, input);
-		}
-		if (first?.slot?.kind === "image") {
-			const { source, columns, rows, alt } = first.slot;
-			return Image ? /* @__PURE__ */ h(Image, {
-				key: `image${at}`,
-				source,
-				columns,
-				rows,
-				alt
-			}) : block(g.lines, at);
-		}
-		if (first?.slot?.kind === "link") {
-			const { href } = first.slot;
-			return /* @__PURE__ */ h(Text, {
-				key: `link${at}`,
-				dimColor: true,
-				wrap: "wrap"
-			}, g.lines.flatMap((l, r) => [...r ? ["\n"] : [], Link ? /* @__PURE__ */ h(Link, {
-				key: `${r}`,
-				href,
-				label: wordsOf(l.spans)
-			}) : wordsOf(l.spans)]));
-		}
-		if (first?.slot?.kind === "markdown") return /* @__PURE__ */ h(Box, {
-			key: `slot${at}`,
-			paddingLeft: first.slot.indent,
-			width: first.slot.indent + first.slot.width
-		}, /* @__PURE__ */ h(Markdown, {
-			text: first.slot.text,
-			dimColor: first.slot.isDim || void 0
-		}));
-		if (g.hit !== void 0 && press) return control(g.hit, g.lines.map((l) => wordsOf(l.spans)).join(" "), block(g.lines, at, true));
-		const parts = first ? runsOf(first.spans) : [];
-		if (!press || parts.every((part) => part.hit === void 0)) return block(g.lines, at);
-		return /* @__PURE__ */ h(Box, {
-			key: `row${at}`,
-			flexDirection: "row"
-		}, parts.map((part, p) => part.hit === void 0 ? /* @__PURE__ */ h(Text, { key: `gap${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, false))) : control(part.hit, wordsOf(part.spans), /* @__PURE__ */ h(Text, { key: `part${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, true))))));
-	}));
 }
-/** Parts of one site under each other: painted lines, the ring, the hint for the keyboard. */
-function stack(k, ...parts) {
-	const { Box } = k;
-	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
+const paintSpans = (theme, spans) => spans.map((s) => paintSpan(theme, s)).join("");
+/** One run of text in a style of the kit. */
+const paintText = (theme, text, style = {}) => paintSpan(theme, {
+	...style,
+	text
+});
+
+// ../../lib/kits/image/src/internal.ts
+/** Fits an image inside a terminal cell box without changing its aspect ratio. */
+function fitImage(size, options) {
+	const bound = (value, fallback) => Math.max(1, Math.min(255, Math.floor(Number.isFinite(value) ? value : fallback)));
+	const columns = bound(options.columns, 1);
+	const rows = bound(options.rows ?? 30, 30);
+	const ratio = Number.isFinite(options.cellRatio) && (options.cellRatio ?? 0) > 0 ? options.cellRatio : 2;
+	const image = size && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0 ? size : {
+		width: 16,
+		height: 10
+	};
+	const aspect = image.width / image.height;
+	let fittedColumns = columns;
+	let fittedRows = Math.max(1, Math.round(fittedColumns / aspect / ratio));
+	if (fittedRows > rows) {
+		fittedRows = rows;
+		fittedColumns = Math.max(1, Math.round(fittedRows * ratio * aspect));
+	}
+	return {
+		columns: Math.max(1, Math.min(columns, fittedColumns)),
+		rows: Math.max(1, Math.min(rows, fittedRows))
+	};
+}
+/** Encodes an absolute path as a file URL without escaping its slashes. */
+const fileUrl = (path) => `file://${path.split("/").map(encodeURIComponent).join("/")}`;
+
+// ../../lib/kits/image/src/terminal.ts
+/**
+* Images as styled lines, for the terminal only: the graphical clients show images themselves.
+* An image is one line with an `image` slot, whose alt text stands in where the client cannot
+* draw one (pi, a terminal without images); its path is `link` lines under it. An item with no
+* source is a picture the terminal cannot draw: its filename stands in its place.
+*/
+/** The dim rows a picture's own line is replaced with when there is no picture to draw. */
+const words = (text, room) => clamp(text, room).map((row) => line([span(row, { role: "dim" })]));
+/**
+* An item's path, as a dim link, or as a label over the full path it copies. A bare path is the
+* link's own words; a labelled one puts the action first and leaves the path as plain text.
+*/
+const linkRows = (image, room) => {
+	if (!image.path) return [];
+	const href = fileUrl(image.path);
+	if (!image.linkLabel) {
+		const path = clamp(image.path, room);
+		return [blank(), ...path.map((row) => ({
+			spans: [span(row, { role: "dim" })],
+			slot: {
+				kind: "link",
+				href
+			}
+		}))];
+	}
+	return [
+		blank(),
+		...clamp(image.linkLabel, room).map((row) => ({
+			spans: [span(row, {
+				role: "link",
+				underline: true
+			})],
+			slot: {
+				kind: "link",
+				href
+			}
+		})),
+		...words(image.path, room)
+	];
+};
+/**
+* Draws images at their aspect ratios, a blank row between parts, each with its path below it.
+* `columns` is the room for the lines too.
+*/
+function imageGallery(gallery) {
+	const { images, caption } = gallery;
+	const room = Math.max(1, Math.floor(gallery.columns));
+	const parts = [];
+	if (caption) parts.push(clamp(caption, room).map((row) => line([span(row, { role: "dim" })])));
+	for (const image of images) {
+		const rows = image.source ? [{
+			spans: [span(image.alt, { role: "dim" })],
+			slot: {
+				kind: "image",
+				source: image.source,
+				...fitImage(image.size, gallery),
+				alt: image.alt
+			}
+		}] : words(image.alt, room);
+		rows.push(...linkRows(image, room));
+		parts.push(rows);
+	}
+	return parts.flatMap((part, i) => i ? [blank(), ...part] : part);
 }
 
-export { clamp as a, blank as i, stack as n, line as o, notice as r, span as s, paintLines as t };
+// src/lib/images.ts
+const MAX_INLINE_BYTES = 2097152;
+/** The words on the link that opens a file the terminal cannot draw. */
+const ORIGINAL_LABEL = "Open original";
+const imageAlt = (path) => `[image] ${path?.split("/").pop() || "image"}`;
+/**
+* A Preview of a local file alone, for one the terminal cannot draw: its name, and a link to open
+* the original. Only a safe local path: anything else is left to the host.
+*/
+const originalPreview = (path, key) => safeLocalPath(path) ? {
+	key: key ?? path,
+	size: null,
+	alt: imageAlt(path),
+	path,
+	linkLabel: ORIGINAL_LABEL
+} : null;
+const EXTENSIONS = /* @__PURE__ */ new Map([
+	["png", "png"],
+	["jpg", "jpeg"],
+	["jpeg", "jpeg"],
+	["gif", "gif"],
+	["webp", "webp"]
+]);
+/** The image format a path names, drawn or opened, or null for a file we do not know. */
+const imageFormat = (path) => EXTENSIONS.get(/\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "") ?? null;
+/** Whether the terminal draws that format, rather than handing out a link to open it. */
+const drawnFormat = (format) => format === "png" || format === "jpeg";
+/** Join without resolving symlinks or turning a network path into a local path. */
+const localAbsolute = (cwd, path) => (path.startsWith("/") ? path : `${cwd.replace(/\/+$/, "")}/${path}`).replace(/(?:\/\.)+(?=\/)/g, "");
+const UNSAFE_CHARS = /[\x00-\x1f\x7f\\]/;
+const UNSAFE_ROOT = /^\/(?:\.?\/)*(?:dev|proc|sys)(?:\/|$)/;
+/**
+* An absolute local path a link may point at: no network host, device, kernel file, escape or
+* control character.
+*/
+const safeLocalPath = (path) => path.startsWith("/") && !path.startsWith("//") && !UNSAFE_CHARS.test(path) && !UNSAFE_ROOT.test(path) && !path.split("/").includes("..");
+
+// src/lib/links.ts
+const imageExtension = /\.(png|jpe?g|webp|gif)$/i;
+const unsafePath = /[\x00-\x1f\x7f\\]/;
+/** Accept local Markdown destinations, not network URLs (including file://host). */
+function localImagePath(destination) {
+	if (/^file:\/\/\//i.test(destination)) destination = destination.slice(7);
+	else if (/^[\w+.-]+:|^\/\//.test(destination)) return null;
+	try {
+		const path = decodeURIComponent(destination);
+		return imageExtension.test(path) && !unsafePath.test(path) && !path.startsWith("//") && !/^[\w+.-]+:/.test(path) ? path : null;
+	} catch {
+		return null;
+	}
+}
+/** Inline Markdown links and image embeds, outside code. Bare paths are not requests to draw. */
+function* imageLinks(markdown) {
+	let fence = "";
+	const visible = [];
+	for (const line of markdown.split("\n")) {
+		const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+		if (fence) {
+			if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2]?.trim()) fence = "";
+			continue;
+		}
+		if (marker) {
+			fence = marker[1];
+			visible.push("");
+		} else visible.push(/^(?: {4}|\t)/.test(line) ? "" : line);
+	}
+	const tokens = /\\[^\n]|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|!?\[(?:\\.|[^[\]\\\n])*\]\(\s*(?:<([^<>\n]+)>|((?:\\.|\([^()\n]*\)|[^\s()\\<>])+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)/g;
+	const seen = /* @__PURE__ */ new Set();
+	for (const match of visible.join("\n").matchAll(tokens)) {
+		const target = match[2] ?? match[3];
+		if (!target) continue;
+		const path = localImagePath(target.replace(/\\([!-/:-@[-`{-~])/g, "$1"));
+		if (path && !seen.has(path)) {
+			seen.add(path);
+			yield path;
+		}
+	}
+}
+
+// src/pi-files.ts
+const MAX_LINKS = 24;
+function replyPaths(markdown, cwd) {
+	const paths = /* @__PURE__ */ new Set();
+	for (const link of imageLinks(markdown)) {
+		const path = localAbsolute(cwd, link);
+		if (safeLocalPath(path)) paths.add(path);
+		if (paths.size >= 24) break;
+	}
+	return [...paths];
+}
+/** Never block on a FIFO, follow a link into /proc, or allocate an unbounded file or bitmap. */
+function loadPicture(path) {
+	const format = imageFormat(path);
+	if (!safeLocalPath(path) || !drawnFormat(format)) return;
+	let fd;
+	try {
+		const real = realpathSync(path);
+		if (!safeLocalPath(real)) return;
+		fd = openSync(real, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+		const stat = fstatSync(fd);
+		if (!stat.isFile() || !stat.size || stat.size > 2097152) return;
+		const buffer = Buffer.alloc(stat.size);
+		if (readSync(fd, buffer, 0, stat.size, 0) !== stat.size) return;
+		const data = buffer.toString("base64");
+		const mime = `image/${format}`;
+		const dimensions = getImageDimensions(data, mime);
+		if (dimensions && dimensions.heightPx > 0 && dimensions.widthPx > 0 && dimensions.heightPx * dimensions.widthPx <= 16e6) return {
+			data,
+			mime,
+			dimensions
+		};
+	} catch {} finally {
+		if (fd !== void 0) closeSync(fd);
+	}
+}
+
+// src/pi.ts
+const TYPE = "image-preview:reply";
+function imagePreview(pi) {
+	pi.on("before_agent_start", (event, ctx) => {
+		if (ctx.mode !== "tui") return;
+		event.systemPromptOptions.sections["image-preview"] = "When sharing a local image with the user, link it in Markdown so their terminal can preview it, e.g. [Screenshot](screenshot.png).";
+	});
+	pi.on("turn_end", (event, ctx) => {
+		if (ctx.mode !== "tui" || event.message.role !== "assistant") return;
+		const paths = replyPaths(event.message.content.filter((part) => part.type === "text").map((part) => part.text).join("\n\n"), ctx.cwd);
+		if (paths.length) return { entries: [...event.entries, {
+			type: "custom",
+			customType: TYPE,
+			data: paths
+		}] };
+	});
+	pi.registerEntryRenderer(TYPE, (entry, options, theme) => {
+		if (!Array.isArray(entry.data)) return;
+		const paths = entry.data.slice(0, 24).filter((path) => typeof path === "string" && safeLocalPath(path));
+		const visible = paths.slice(0, options.expanded ? 24 : 2);
+		const settings = pi.getSettings().terminal;
+		const caps = getCapabilities();
+		const parts = [];
+		for (const path of visible) {
+			const item = originalPreview(path);
+			const picture = caps.images && settings?.showImages !== false ? loadPicture(path) : void 0;
+			const image = picture && new Image(picture.data, picture.mime, { fallbackColor: (value) => paintText(theme, value, { role: "dim" }) }, {
+				filename: path,
+				maxWidthCells: settings?.imageWidthCells ?? 60,
+				maxHeightCells: Math.max(3, Math.floor((process.stdout.rows || 30) / (options.expanded ? 1.5 : 3)))
+			}, picture.dimensions);
+			parts.push({
+				invalidate: () => image?.invalidate(),
+				render(width) {
+					return imageGallery({
+						columns: width,
+						images: [image ? {
+							...item,
+							source: {
+								file: path,
+								format: "png"
+							}
+						} : item]
+					}).flatMap((row) => {
+						if (row.slot?.kind === "image" && image) return [...image.render(width)];
+						const label = paintSpans(theme, row.spans);
+						return [row.slot?.kind === "link" && caps.hyperlinks ? hyperlink(label, row.slot.href) : label];
+					});
+				}
+			});
+		}
+		return {
+			invalidate() {
+				for (const part of parts) part.invalidate();
+			},
+			render(width) {
+				const lines = parts.flatMap((part, i) => [...i ? [""] : [], ...part.render(width)]);
+				if (visible.length < paths.length) {
+					const hint = `${paths.length - visible.length} more · ${options.keyText("app.tools.expand")} to expand`;
+					lines.push(...clamp(hint, width).map((s) => paintText(theme, s, { role: "dim" })));
+				}
+				return lines;
+			}
+		};
+	});
+}
+
+export { imagePreview as default };

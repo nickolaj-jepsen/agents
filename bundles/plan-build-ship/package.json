@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/bundle-plan-build-ship",
-  "description": "Hand a finished plan to another agent, build it, and land it.",
+  "description": "Hands a finished plan to another agent, builds it and lands it.",
   "keywords": [
     "pi-package"
   ],

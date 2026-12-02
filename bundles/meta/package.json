@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/bundle-meta",
-  "description": "Skills about agents and skills: find them, write them, test them, and learn from a session.",
+  "description": "Finds, writes and tests skills and agent instructions, and learns from a session.",
   "keywords": [
     "pi-package"
   ],

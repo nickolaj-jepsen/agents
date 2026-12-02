@@ -1,8 +1,9 @@
 {
   "name": "footer",
-  "description": "The line under the prompt: the model and its effort, the checkout and its branch, each opening the canonical command",
   "author": {
     "name": "Nickolaj Jepsen"
   },
-  "version": "0.0.1"
+  "description": "Draws the line under the prompt: the model, the checkout and its branch, each one a control.",
+  "version": "0.0.2",
+  "license": "GPL-3.0-or-later"
 }

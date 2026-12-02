@@ -1,63 +1,63 @@
 {
   "agent-plugin-dev": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "agent-setup": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "907e08f21abddbc9175d3f06d0e9cb72769c256a",
-    "date": "2026-11-26"
+    "version": "0.1.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "answer": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.3.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "bg": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "brainstorm": {
     "kind": "skill",
-    "version": "0.0.1",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.0.2",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "chrome": {
     "kind": "plugin",
-    "version": "0.0.2",
-    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
-    "date": "2026-11-30"
+    "version": "0.0.3",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "claude-compat": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "claude-peers": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "clean-up": {
     "kind": "bundle",
-    "version": "d5bd81a9f915",
-    "source": "6e50befb6d50bd8643edbf536107015d7efbc30c",
-    "date": "2026-12-01"
+    "version": "7f191c4b5d66",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "code-review": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "codebase-design": {
     "kind": "skill",
@@ -67,33 +67,33 @@
   },
   "compare": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.1.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "dispatch": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "dms-plugin-dev": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.1.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "docfix": {
     "kind": "plugin",
-    "version": "0.0.1",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.0.2",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "docs": {
     "kind": "bundle",
-    "version": "442784fd238c",
-    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
-    "date": "2026-11-30"
+    "version": "6b98be0b6544",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "domain-modeling": {
     "kind": "skill",
@@ -109,9 +109,15 @@
   },
   "exa": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
+  },
+  "fast-ci": {
+    "kind": "skill",
+    "version": "0.0.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "find-skills": {
     "kind": "skill",
@@ -121,15 +127,15 @@
   },
   "footer": {
     "kind": "plugin",
-    "version": "0.0.1",
-    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
-    "date": "2026-11-30"
+    "version": "0.0.2",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "grill-me": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.1.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "grill-with-docs": {
     "kind": "skill",
@@ -139,117 +145,117 @@
   },
   "grilling": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.1.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "handoff": {
     "kind": "skill",
-    "version": "0.2.0",
-    "source": "58fda3e64db57b458daf3beacc6873fe8e7190a8",
-    "date": "2026-11-30"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "harnesses": {
     "kind": "bundle",
-    "version": "fa9549e63db4",
-    "source": "907e08f21abddbc9175d3f06d0e9cb72769c256a",
-    "date": "2026-11-26"
+    "version": "1192c027c326",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "ideate": {
     "kind": "skill",
-    "version": "0.0.1",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.0.2",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "image-preview": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.3.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "implement": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "implement-spec": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "improve-codebase-architecture": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "land": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.1.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "linear-issue": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "mermaid": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.1.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "meta": {
     "kind": "bundle",
-    "version": "af84a24b256c",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "a7cc02e230e8",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "mine": {
     "kind": "skill",
-    "version": "0.0.1",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.0.2",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "onboard": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "plan-build-ship": {
     "kind": "bundle",
-    "version": "d5db7bd10c67",
-    "source": "58fda3e64db57b458daf3beacc6873fe8e7190a8",
-    "date": "2026-11-30"
+    "version": "9aab39a0e244",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "pricerunner": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "prune-churn": {
     "kind": "skill",
-    "version": "0.2.0",
-    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
-    "date": "2026-11-30"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "prune-comments": {
     "kind": "skill",
-    "version": "0.2.0",
-    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
-    "date": "2026-11-30"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "prune-docs": {
     "kind": "skill",
-    "version": "0.2.0",
-    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
-    "date": "2026-11-30"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "prune-tests": {
     "kind": "skill",
@@ -259,15 +265,15 @@
   },
   "questions": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "research": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "retro": {
     "kind": "skill",
@@ -277,51 +283,51 @@
   },
   "run-handoff": {
     "kind": "skill",
-    "version": "0.2.0",
-    "source": "58fda3e64db57b458daf3beacc6873fe8e7190a8",
-    "date": "2026-11-30"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "spec-to-ship": {
     "kind": "bundle",
-    "version": "78913332b172",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "3f2141fa0e2f",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "spellfix": {
     "kind": "plugin",
-    "version": "0.2.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "tdd": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "to-spec": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "to-tickets": {
     "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.2.0",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "tour": {
     "kind": "skill",
-    "version": "0.0.1",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.0.2",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "transcript-tweaks": {
     "kind": "plugin",
-    "version": "0.0.1",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "0.0.2",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "triage": {
     "kind": "skill",
@@ -331,15 +337,15 @@
   },
   "understand-decide": {
     "kind": "bundle",
-    "version": "ff0c5d5f5d4d",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "160421d72c4c",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "utilities": {
     "kind": "bundle",
-    "version": "235fe27bcc6c",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
+    "version": "cb146c63e891",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "wait-what": {
     "kind": "skill",
@@ -355,9 +361,9 @@
   },
   "worktree": {
     "kind": "plugin",
-    "version": "0.3.0",
-    "source": "25a534dde8a9f38b55a6a726e44481960f1cc66e",
-    "date": "2026-11-30"
+    "version": "0.3.1",
+    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
+    "date": "2026-12-02"
   },
   "writing-for-agents": {
     "kind": "skill",

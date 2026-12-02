@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.0.2] - 2026-12-01
+
+- Click the folder or branch for a dropdown of its actions without losing the draft. In pi it sits directly above the control; in fullscreen Claude it uses the prompt float when available.
+
+- In pi the share of the model's window is named with the window itself (`42% / 200k`) wherever the row draws it, as pi's border does, instead of a bare `ctx 42%`: the same reading, on the shared ladder, so it gives way where the checkout or the model needs the room.
+- A reading a frame's border had no room for stays the row's to draw, and one the row has no room for is absent from both rather than drawn twice.
+- Claude Code: with the open plugin installed, a click on the checkout or the branch opens its menu without running `/open` or `/git`, so nothing is queued behind a turn or written to the transcript.
+- Claude Code: a subagent's request no longer takes over the row, so the model and effort stay the main conversation's while a worker runs on another model.
+- Claude Code: a `/clear`, a resume or a branch ends the conversation's effort with it, so a new conversation's row no longer shows the level the old one asked for until its first request.
+- Licensed under GPL-3.0-or-later. It stated no licence before.
+- Claude Code: the row is drawn from the session's first frame, so the model and the checkout are there when the prompt appears instead of arriving a turn late — and a host that has not named a model yet leaves that word out rather than drawing `no model`.
+- Claude Code: a machine can add two words of its own through `$CLAUDE_FOOTER_CONFIG`, the document `apps/claude-footer` (Claude's native status line) already reads — the **profile** badge that leads the row, and a plan's **rate-limit windows** once their share reaches a configurable fill, with the five-hour one carrying the clock it resets at. Nothing is drawn without a document. Fast mode is not among them: the mods API reports no such reading.
+- Claude Code: the plan's windows are read as the host measures them (`five_hour`, `seven_day`), so a gateway's spend limit is not drawn as one, and a window the plan never reported is absent rather than a zero.
+
 ## [0.0.1] - 2026-11-30
 
 - First version: the line under the prompt in both harnesses. In pi it is the footer, with the model and its effort, another extension's statuses, a cache that stopped holding, the checkout and its git, and the readings; in Claude Code it is the row under the prompt's hint, with the model, the effort, the context, the cost, the checkout and its branch.

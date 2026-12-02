@@ -1,7 +1,8 @@
 {
   "name": "@nickolaj-jepsen/linear-issue",
-  "version": "0.2.0",
-  "description": "Draft a Linear issue from a note or the recent conversation with /linear, review it in a sheet, and file it",
+  "version": "0.2.1",
+  "description": "Drafts a Linear issue from a thought or the conversation, for you to approve before it is filed.",
+  "license": "GPL-3.0-or-later",
   "keywords": [
     "pi-package"
   ],

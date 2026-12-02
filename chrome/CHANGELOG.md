@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.0.3] - 2026-12-01
+
+- Licensed under GPL-3.0-or-later. It stated no licence before.
+
 ## [0.0.2] - 2026-11-30
 
 - The border says which readings it drew, so one it had no room for is drawn by the footer's row instead of being dropped by both.

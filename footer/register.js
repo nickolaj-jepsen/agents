@@ -488,6 +488,7 @@ const surfaces = {
 };
 
 // ../../lib/kits/core/src/paint/claude.tsx
+/** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
 	text: void 0,
 	dim: void 0,
@@ -637,6 +638,278 @@ function stack(k, ...parts) {
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
 }
 
+// ../../lib/shared/status/src/format.ts
+/**
+* What a status line says in words: a path as `~/a/b`, a coarse age, a token count, a cost, and a
+* line of text flattened. Pure, so a host's own tests can ask for a string instead of reading a
+* screen.
+*
+* `home` is handed in rather than read: a lib has no Node, and the session's own `$HOME` is what
+* decides whether a path is shown from `~`. Paths are the shell's, split on `/`.
+*/
+/** `text` on one line, whitespace collapsed. */
+const oneLine = (text) => text.replace(/\s+/g, " ").trim();
+const TERMINAL_SEQUENCE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_][\s\S]*?(?:\x07|\x1b\\)/g;
+const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
+/**
+* A label another extension, a repository, a model catalogue or a directory's own name supplied, as
+* one plain line: terminal sequences and every C0, DEL and C1 control gone, runs of spaces squeezed.
+* It is drawn in a row, so nothing it carries may move the cursor, clear a row or break the line.
+*/
+const sanitizeLabel = (text) => oneLine(text.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " "));
+/**
+* A token count as a person reads it: `840`, `12.5k`, `200k`, `1.5M`. The window and the meters
+* share it, so two readings on the same row are set the same way.
+*/
+const formatTokens = (count) => {
+	if (count < 1e3) return `${Math.round(count)}`;
+	if (count < 1e4) return `${(count / 1e3).toFixed(1)}k`;
+	if (count < 1e6) return `${Math.round(count / 1e3)}k`;
+	if (count < 1e7) {
+		const millions = count / 1e6;
+		return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`;
+	}
+	return `${Math.round(count / 1e6)}M`;
+};
+/**
+* What a host reports the session has cost, as dollars. It is the host's estimate from the model's
+* own prices, not a bill; below a tenth of a cent a rounded figure would read as nothing.
+*/
+const formatCost = (cost) => {
+	if (cost === 0) return "$0.00";
+	if (cost < .001) return "<$0.001";
+	if (cost < .01) return `$${cost.toFixed(3)}`;
+	return `$${cost.toFixed(2)}`;
+};
+/**
+* A path segment as a row may show it. A directory can be called anything — a `\u001b[2J` that clears
+* the screen, a newline that breaks the row in two — and this is display only: the path a command
+* runs git in, and the folder a branch is compared with, are never this one.
+*/
+const displaySegment = (segment) => segment.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " ").replace(/\s+/g, " ");
+/** The parts of `path` below `home`, or undefined when it is not under it. */
+const underHome = (path, home) => path === home ? [] : path.startsWith(`${home}/`) ? path.slice(home.length + 1).split("/").filter(Boolean) : void 0;
+/** The name the folder really has, for comparing it with a branch's name; not for drawing. */
+const folderName = (path) => path.split("/").filter(Boolean).at(-1) ?? "";
+/**
+* A directory as its parent prefix and final name, so a footer can dim the road and light the
+* place: the last segment is the worktree or checkout the session is on, the one part that has to
+* read. What it reads is the name cleaned for a terminal, never the path itself.
+*/
+const splitPath = (cwd, home) => {
+	const below = underHome(cwd, home);
+	if (below !== void 0) {
+		const parts = below.map(displaySegment);
+		if (parts.length === 0) return {
+			parent: "",
+			name: "~"
+		};
+		return {
+			parent: parts.length > 1 ? `~/${parts.slice(0, -1).join("/")}/` : "~/",
+			name: parts[parts.length - 1] ?? ""
+		};
+	}
+	const parts = cwd.split("/").filter(Boolean).map(displaySegment);
+	if (parts.length === 0) return {
+		parent: "/",
+		name: ""
+	};
+	return {
+		parent: `/${parts.slice(0, -1).join("/")}${parts.length > 1 ? "/" : ""}`,
+		name: parts[parts.length - 1] ?? ""
+	};
+};
+
+// ../../lib/shared/status/src/plan.ts
+/**
+* The words a machine adds to a session's line, and nothing else: the profile badge a session's
+* account is known by, fast mode, and a plan's rate-limit windows with the fill at which one is
+* worth warning about. They are figures a host reports that mean something only to a person with
+* more than one account or a limit to watch, so the row draws none of them unless a configuration
+* asks for it — the neutral document is the row everyone gets.
+*
+* One document serves both hosts, read from the file the machine names, because the choice belongs
+* to the machine and not to the row: `apps/claude-footer` (Claude's native status line, whose input
+* reports `fast_mode` and `rate_limits`) and `apps/footer` (Claude's prompt hint row, whose mods API
+* reports the account and the windows and no fast-mode reading at all). A host that has no reading
+* for a word leaves it out however the document reads; nothing is invented to fill the gap, which is
+* why the mod draws the badge and the windows and never `fast`.
+*
+* ```json
+* { "profile": "work", "fast": true, "limits": { "warn": 70 } }
+* ```
+*/
+/** A limit is worth a word from this much of the window used, unless a machine says otherwise. */
+const DEFAULT_LIMIT_WARN = 70;
+/** The line everyone gets: none of the three words. */
+const NEUTRAL_PLAN = {
+	profile: void 0,
+	fast: false,
+	limits: void 0
+};
+const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+/** A percentage, as a host reports one. */
+const percent = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100 ? value : void 0;
+/** What the row makes of a parsed configuration document, and what it had to refuse. */
+const parsePlanConfig = (value) => {
+	const config = { ...NEUTRAL_PLAN };
+	const problems = [];
+	if (value === void 0) return {
+		config,
+		problems
+	};
+	if (!isRecord(value)) return {
+		config,
+		problems: [{
+			where: "",
+			problem: "expected an object"
+		}]
+	};
+	for (const key of Object.keys(value)) if (![
+		"profile",
+		"fast",
+		"limits"
+	].includes(key)) problems.push({
+		where: key,
+		problem: "unknown setting, ignored"
+	});
+	if (value.profile !== void 0) {
+		if (typeof value.profile !== "string" || value.profile.trim() === "") problems.push({
+			where: "profile",
+			problem: "expected a word"
+		});
+		else config.profile = value.profile.trim();
+	}
+	if (value.fast !== void 0) {
+		if (typeof value.fast !== "boolean") problems.push({
+			where: "fast",
+			problem: "expected true or false"
+		});
+		else config.fast = value.fast;
+	}
+	if (value.limits !== void 0) {
+		if (!isRecord(value.limits)) problems.push({
+			where: "limits",
+			problem: "expected an object"
+		});
+		else {
+			const warn = value.limits.warn === void 0 ? 70 : percent(value.limits.warn);
+			if (warn === void 0) problems.push({
+				where: "limits.warn",
+				problem: "expected a number from 0 to 100"
+			});
+			else config.limits = { warn };
+			for (const key of Object.keys(value.limits)) if (key !== "warn") problems.push({
+				where: `limits.${key}`,
+				problem: "unknown setting, ignored"
+			});
+		}
+	}
+	return {
+		config,
+		problems
+	};
+};
+/** The configuration file's text, parsed and validated; absent text is the neutral document. */
+const readPlanConfig = (text) => {
+	if (text === void 0) return {
+		config: NEUTRAL_PLAN,
+		problems: []
+	};
+	let parsed;
+	try {
+		parsed = JSON.parse(text);
+	} catch (error) {
+		return {
+			config: NEUTRAL_PLAN,
+			problems: [{
+				where: "",
+				problem: `not JSON: ${error.message}`
+			}]
+		};
+	}
+	return parsePlanConfig(parsed);
+};
+/** An epoch second as the local wall clock a person reads, `HH:MM`. */
+const wallClock = (epochSeconds) => {
+	const date = /* @__PURE__ */ new Date(epochSeconds * 1e3);
+	const pad = (n) => String(n).padStart(2, "0");
+	return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+/**
+* The five-hour and weekly windows, from the fill the machine calls worth a word. The five-hour one
+* carries the wall clock it resets at, which is when a person can spend again; the weekly one does
+* not, since a week away is not a time of day. A window the host did not report draws nothing, and
+* a window under the threshold draws nothing however low the threshold is set.
+*/
+const limitAlarms = (windows, config) => {
+	const warn = config.limits?.warn;
+	if (warn === void 0 || windows === void 0) return [];
+	const part = (id, label, window, clock) => window === void 0 || window.percent < warn ? [] : [{
+		id,
+		text: `${label} ${Math.floor(window.percent)}%${clock && window.resetsAt !== void 0 ? ` ↻${wallClock(window.resetsAt)}` : ""}`,
+		role: "warning"
+	}];
+	return [...part("limit-5h", "5h", windows.fiveHour, true), ...part("limit-7d", "7d", windows.sevenDay, false)];
+};
+/**
+* The badge: the word a machine calls the account this session is on. It is somebody else's text,
+* so it is cleaned before it lands on the row.
+*/
+const profilePart = (config) => {
+	const text = sanitizeLabel(config.profile ?? "");
+	return text ? {
+		id: "profile",
+		text,
+		short: text,
+		role: "warning"
+	} : void 0;
+};
+/** Fast mode, named plain after the effort, only when the host is in it and the machine asks. */
+const fastPart = (config, fast) => config.fast && fast ? {
+	id: "fast",
+	text: "fast"
+} : void 0;
+/**
+* What the document draws from what the host measured. A host clears a word it cannot read by
+* passing no reading for it, which is how the mod leaves `fast` out.
+*/
+const planParts = (config, readings = {}) => {
+	const profile = profilePart(config);
+	const fast = fastPart(config, readings.fast);
+	return {
+		profile,
+		statuses: fast ? [fast] : [],
+		alarms: limitAlarms(readings.limits, config)
+	};
+};
+
+// src/lib/plan.ts
+/** The plan's two windows, or nothing where the host reported neither. */
+const planWindows = (limits) => {
+	if (!limits || limits.length === 0) return void 0;
+	const window = (kind) => {
+		const found = limits.find((entry) => entry.kind === kind);
+		if (!found) return void 0;
+		const { percentUsed } = found;
+		if (typeof percentUsed !== "number" || !Number.isFinite(percentUsed) || percentUsed < 0) return void 0;
+		const resetsAt = typeof found.resetsAt === "string" ? Date.parse(found.resetsAt) : NaN;
+		return {
+			percent: percentUsed,
+			...Number.isFinite(resetsAt) ? { resetsAt: resetsAt / 1e3 } : {}
+		};
+	};
+	const fiveHour = window("five_hour");
+	const sevenDay = window("seven_day");
+	if (!fiveHour && !sevenDay) return void 0;
+	return {
+		...fiveHour ? { fiveHour } : {},
+		...sevenDay ? { sevenDay } : {}
+	};
+};
+/** How much of a configuration file is read: more than a document of these words can need. */
+const PLAN_MAX_BYTES = 65536;
+
 // ../../lib/shared/status/src/line.ts
 /**
 * The vocabulary the frame's two lines share: one part of a row, and where on the row a control
@@ -722,12 +995,12 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 	let path = true;
 	let pathShort = false;
 	let shortModel = false;
-	let modelText = input.model.text;
+	let modelText = input.model?.text ?? "";
 	let branch = "full";
 	const compose = () => {
 		const left = [
 			provider && input.provider ? providerShort ? squeezed(input.provider) : input.provider : void 0,
-			{
+			input.model && {
 				...input.model,
 				text: modelText,
 				spans: modelText === input.model.text ? input.model.spans : void 0
@@ -768,6 +1041,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 		() => effort = false,
 		() => provider = false,
 		() => {
+			if (!input.model) return;
 			shortModel = true;
 			modelText = input.model.short ?? input.model.text;
 		},
@@ -775,6 +1049,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 		() => branch = "glyph",
 		() => alarms = false,
 		() => {
+			if (!input.model) return;
 			const room = inner - (layout.used - cellWidth(modelText));
 			modelText = truncate(shortModel ? input.model.short ?? input.model.text : input.model.text, Math.max(MODEL_MIN, room));
 		},
@@ -876,88 +1151,6 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 	return {
 		spans,
 		regions: splitOverlaps(regions)
-	};
-};
-
-// ../../lib/shared/status/src/format.ts
-/**
-* What a status line says in words: a path as `~/a/b`, a coarse age, a token count, a cost, and a
-* line of text flattened. Pure, so a host's own tests can ask for a string instead of reading a
-* screen.
-*
-* `home` is handed in rather than read: a lib has no Node, and the session's own `$HOME` is what
-* decides whether a path is shown from `~`. Paths are the shell's, split on `/`.
-*/
-/** `text` on one line, whitespace collapsed. */
-const oneLine = (text) => text.replace(/\s+/g, " ").trim();
-const TERMINAL_SEQUENCE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_][\s\S]*?(?:\x07|\x1b\\)/g;
-const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
-/**
-* A label another extension, a repository, a model catalogue or a directory's own name supplied, as
-* one plain line: terminal sequences and every C0, DEL and C1 control gone, runs of spaces squeezed.
-* It is drawn in a row, so nothing it carries may move the cursor, clear a row or break the line.
-*/
-const sanitizeLabel = (text) => oneLine(text.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " "));
-/**
-* A token count as a person reads it: `840`, `12.5k`, `200k`, `1.5M`. The window and the meters
-* share it, so two readings on the same row are set the same way.
-*/
-const formatTokens = (count) => {
-	if (count < 1e3) return `${Math.round(count)}`;
-	if (count < 1e4) return `${(count / 1e3).toFixed(1)}k`;
-	if (count < 1e6) return `${Math.round(count / 1e3)}k`;
-	if (count < 1e7) {
-		const millions = count / 1e6;
-		return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`;
-	}
-	return `${Math.round(count / 1e6)}M`;
-};
-/**
-* What a host reports the session has cost, as dollars. It is the host's estimate from the model's
-* own prices, not a bill; below a tenth of a cent a rounded figure would read as nothing.
-*/
-const formatCost = (cost) => {
-	if (cost === 0) return "$0.00";
-	if (cost < .001) return "<$0.001";
-	if (cost < .01) return `$${cost.toFixed(3)}`;
-	return `$${cost.toFixed(2)}`;
-};
-/**
-* A path segment as a row may show it. A directory can be called anything — a `\u001b[2J` that clears
-* the screen, a newline that breaks the row in two — and this is display only: the path a command
-* runs git in, and the folder a branch is compared with, are never this one.
-*/
-const displaySegment = (segment) => segment.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " ").replace(/\s+/g, " ");
-/** The parts of `path` below `home`, or undefined when it is not under it. */
-const underHome = (path, home) => path === home ? [] : path.startsWith(`${home}/`) ? path.slice(home.length + 1).split("/").filter(Boolean) : void 0;
-/** The name the folder really has, for comparing it with a branch's name; not for drawing. */
-const folderName = (path) => path.split("/").filter(Boolean).at(-1) ?? "";
-/**
-* A directory as its parent prefix and final name, so a footer can dim the road and light the
-* place: the last segment is the worktree or checkout the session is on, the one part that has to
-* read. What it reads is the name cleaned for a terminal, never the path itself.
-*/
-const splitPath = (cwd, home) => {
-	const below = underHome(cwd, home);
-	if (below !== void 0) {
-		const parts = below.map(displaySegment);
-		if (parts.length === 0) return {
-			parent: "",
-			name: "~"
-		};
-		return {
-			parent: parts.length > 1 ? `~/${parts.slice(0, -1).join("/")}/` : "~/",
-			name: parts[parts.length - 1] ?? ""
-		};
-	}
-	const parts = cwd.split("/").filter(Boolean).map(displaySegment);
-	if (parts.length === 0) return {
-		parent: "/",
-		name: ""
-	};
-	return {
-		parent: `/${parts.slice(0, -1).join("/")}${parts.length > 1 ? "/" : ""}`,
-		name: parts[parts.length - 1] ?? ""
 	};
 };
 
@@ -1124,11 +1317,11 @@ const effortPart = (level, style = {}) => {
 *
 * | pi | here | from |
 * | --- | --- | --- |
-* | provider | absent | Claude gives a mod no provider name |
-* | model (bold, dim) | the same | `$.session.model()`, and `turn.step`'s `e.model` |
+* | provider | the machine's profile badge, when one is configured | `$CLAUDE_FOOTER_CONFIG` |
+* | model (bold, dim) | the same, and nothing when the host has not said yet | `$.session.model()`, and `turn.step`'s `e.model` |
 * | effort chip (`⚡ medium`) | the same | `turn.step`'s `e.effort`; no other API reports it |
 * | extension statuses | absent | a mod cannot read another's status line |
-* | cache alarm | absent | no cache reading is exposed |
+* | cache alarm | the plan's rate-limit windows, when a machine configures a threshold | `$.session.usage().rateLimits`, `session.measure`'s |
 * | context (`42% / 200k`) | the same | `$.session.usage().context` |
 * | cost | the same, once something is spent | `$.session.usage().cost`, an estimate |
 * | speed | absent | no reading is exposed |
@@ -1137,8 +1330,13 @@ const effortPart = (level, style = {}) => {
 * | pull-request glyph | absent | no PR reading is exposed to a mod |
 *
 * Nothing is filled in for a gap: a reading the host did not report is left out, never drawn as a
-* zero. The words, the colours and the order in which a narrow row gives them away are the shared
-* ones (`@agents/status`), so a Claude row and pi's footer say the same thing at the same width.
+* zero, and a model the host has not named yet is left out too rather than drawn as `no model` — the
+* first frame of a session arrives before the host has answered. Fast mode is a figure the mods API
+* does not report at all, so the row never says it, whatever a configuration asks for; the owner
+* chose that over a second row built to carry it (see `./plan.ts` for the rest of the machine's
+* words, which are the plan's windows and the profile badge). The words, the colours and the order
+* in which a narrow row gives them away are the shared ones (`@agents/status`), so a Claude row and
+* pi's footer say the same thing at the same width.
 *
 * The controls are pi's too, each on the part pi puts it on, and each one the canonical command
 * rather than a copy of a menu: the model on the model picker, the effort on the effort picker, the
@@ -1156,8 +1354,13 @@ const HIT_GIT = "branch";
 * The parts, in pi's order: what is answering on the left, then the readings, the checkout and its
 * branch on the right. The model keeps pi's own emphasis — bold, in the neutral role — and the
 * effort chip wears the neutral one too, since Claude has no colour of its own for a level.
+*
+* `config` is the machine's own document, and adds the profile badge where a provider would lead and
+* the plan's windows among the alarms; the neutral document adds neither, which is the row everyone
+* gets. No reading is passed for fast mode, because the mods API reports none: the shared words draw
+* it only where a host says the session is in it.
 */
-function footerParts(host) {
+function footerParts(host, config = NEUTRAL_PLAN) {
 	const folder = host.cwd ? splitPath(host.cwd, host.home) : void 0;
 	const git = host.gitOutput === void 0 ? null : parseStatus(host.gitOutput);
 	const name = sanitizeLabel(host.model);
@@ -1166,6 +1369,7 @@ function footerParts(host) {
 		action: HIT_EFFORT
 	});
 	const context = contextPart(host.context?.percent, host.context?.window ?? 0);
+	const plan = planParts(config, { limits: host.limits });
 	const path = folder ? {
 		id: "path",
 		text: folder.parent + folder.name,
@@ -1181,15 +1385,18 @@ function footerParts(host) {
 		action: HIT_OPEN
 	} : void 0;
 	return {
-		model: {
+		...plan.profile ? { provider: plan.profile } : {},
+		...name ? { model: {
 			id: "model",
-			text: name || "no model",
-			...name ? { short: sanitizeLabel(modelAlias({ id: host.model })) } : {},
+			text: name,
+			short: sanitizeLabel(modelAlias({ id: host.model })),
 			role: "dim",
 			bold: true,
 			action: HIT_MODEL
-		},
+		} } : {},
 		...effort ? { effort } : {},
+		...plan.statuses.length > 0 ? { statuses: plan.statuses } : {},
+		...plan.alarms.length > 0 ? { alarms: plan.alarms } : {},
 		...context ? { readings: [context] } : {},
 		...host.costUsd !== void 0 && host.costUsd > 0 ? { cost: {
 			id: "cost",
@@ -1206,13 +1413,18 @@ function footerParts(host) {
 	};
 }
 /** The row at `width` cells: its spans, and the cells each control sits on. */
-const footerRow = (host, width) => layoutFooter(Math.max(1, width), footerParts(host), void 0, 0);
+const footerRow = (host, width, config = NEUTRAL_PLAN) => layoutFooter(Math.max(1, width), footerParts(host, config), void 0, 0);
 
 // src/claude.tsx
 /** Cells the engine keeps at each end of the prompt's rows: measured, two a side. */
 const INDENT = 4;
 /** How often the row's own readings are read again, in milliseconds: a branch moves without a turn. */
 const POLL_MS = 2e3;
+/**
+* How long before a reading the host refused is asked for again, in milliseconds. A frame comes
+* often (a keystroke in the prompt is one), and none of them may become a request of its own.
+*/
+const RETRY_MS = 1e3;
 /** The command each control runs, by the part id the layout carries: pi's own map, Claude's names. */
 const COMMAND_OF = {
 	[HIT_MODEL]: "model",
@@ -1220,32 +1432,92 @@ const COMMAND_OF = {
 	[HIT_OPEN]: "open",
 	[HIT_GIT]: "git"
 };
+/** What the row says. The model and the home do not change with a turn; the readings do. */
 let host = {
 	model: "",
 	cwd: "",
 	home: ""
 };
+/** The machine's own words: neutral until its document has been read. */
+let plan = NEUTRAL_PLAN;
 let timer;
-/** The model and the home do not change with a turn; the readings do. */
-async function loadHost($) {
-	host = {
-		...host,
-		model: await $.session.model().catch(() => host.model),
-		cwd: await $.session.cwd().catch(() => host.cwd),
-		home: await $.env.get("HOME").catch(() => void 0) ?? host.home
-	};
+/** Whether the model and the checkout have answered: before that a row is worth asking again for. */
+let ready = false;
+/** The one load in flight, shared by every caller, so a frame never starts a second. */
+let loading;
+/**
+* When the model and the checkout were last asked for, to keep a redrawing row from asking again;
+* undefined until the first ask, which is never throttled.
+*/
+let askedAt;
+/** The readings the host has refused, so one failure is one line in the debug log, not a stream. */
+const refused = /* @__PURE__ */ new Set();
+/** One reading, and whether the host answered: a refusal keeps what was known and is not a value. */
+async function ask($, what, read, kept) {
+	try {
+		const value = await read();
+		refused.delete(what);
+		return {
+			value,
+			read: true
+		};
+	} catch (error) {
+		if (!refused.has(what)) {
+			refused.add(what);
+			$.ui.log(`footer: ${what} refused: ${String(error)}`, { to: "debug" });
+		}
+		return {
+			value: kept,
+			read: false
+		};
+	}
 }
-/** The context window's share and what the session has spent, as `/cost` totals them. */
-async function loadReadings($) {
-	const usage = await $.session.usage().catch(() => void 0);
-	if (!usage) return;
+/** The context window's share and its window, from either of the host's two readings of them. */
+const contextOf = (context) => {
+	if (context.percent === void 0) return context.window > 0 ? { window: context.window } : void 0;
+	return {
+		percent: context.percent,
+		window: context.window
+	};
+};
+/**
+* The model, the checkout and the person's home: what the row needs before it says anything it
+* would have to take back. `seed` is the session's own directory, which the `session.start` event
+* carries and the call answers, so the first frame after startup has a checkout to draw.
+*/
+async function loadEssentials($, seed) {
+	if (seed !== void 0 && seed !== "" && host.cwd === "") host = {
+		...host,
+		cwd: seed
+	};
+	const [model, cwd, home] = await Promise.all([
+		ask($, "session.model", () => $.session.model(), host.model),
+		ask($, "session.cwd", () => $.session.cwd(), host.cwd),
+		ask($, "env.get(HOME)", () => $.env.get("HOME").then((value) => value ?? host.home), host.home)
+	]);
 	host = {
 		...host,
-		...usage.context.percent === void 0 ? { context: usage.context.window > 0 ? { window: usage.context.window } : void 0 } : { context: {
-			percent: usage.context.percent,
-			window: usage.context.window
-		} },
-		...usage.cost ? { costUsd: usage.cost.usd } : {}
+		model: model.value,
+		cwd: cwd.value,
+		home: home.value
+	};
+	ready = model.read && cwd.read;
+}
+/**
+* The context window's share, what the session has spent, and the plan's windows, as `/cost` totals
+* them and the status line has them.
+*/
+async function loadReadings($) {
+	const usage = await ask($, "session.usage", () => $.session.usage(), void 0);
+	if (!usage.read || usage.value === void 0) return;
+	const value = usage.value;
+	const context = contextOf(value.context);
+	const limits = planWindows(value.rateLimits);
+	host = {
+		...host,
+		context,
+		...value.cost ? { costUsd: value.cost.usd } : {},
+		limits
 	};
 }
 /** The checkout's git state, as pi's footer polls it: branch, dirty mark, operation. */
@@ -1262,24 +1534,82 @@ async function loadGit($) {
 		gitOutput: ran && ran.exitCode === 0 ? ran.stdout : void 0
 	};
 }
-/** Everything the row says, read once. */
-async function loadAll($) {
-	await loadHost($);
-	await Promise.all([loadReadings($), loadGit($)]);
+/**
+* What the row is drawn from, asked for once and shared: a session's first frame comes before
+* `session.start` has read anything (measured on both versions), so the drawing asks too, and waits
+* for the answer it asked for — a few mods API calls, which the engine does not count against a
+* hook's time. Every frame after the first draws from what is kept.
+*
+* This never runs git: a frame cannot start a process, so the checkout's branch is left to
+* `session.start`, the timer and the turns. A refused reading is asked for again, but not more
+* often than once `RETRY_MS`.
+*/
+async function ensureHost($, opts = {}) {
+	if (ready && !opts.force) return;
+	if (loading) return loading;
+	if (!opts.force) {
+		const now = await $.clock.now().catch(() => void 0);
+		if (now !== void 0 && askedAt !== void 0 && now - askedAt < RETRY_MS) return;
+		if (now !== void 0) askedAt = now;
+	}
+	loading = loadEssentials($, opts.seed).finally(() => {
+		loading = void 0;
+	});
+	return loading;
+}
+/** Runs one reading, and asks for the frame again when what the row says has changed. */
+async function redrawIfChanged($, load) {
+	const before = JSON.stringify(host);
+	await load();
+	if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+}
+/**
+* One poll of everything that moves without a turn: the readings, the checkout, and a retry. An
+* empty answer for the model or the checkout is asked for again from here: a host can answer
+* before it knows either, and a row that kept the first empty word would say nothing until a turn.
+*/
+async function refresh($) {
+	const missing = !ready || host.model === "" || host.cwd === "";
+	await Promise.all([
+		missing ? loadEssentials($) : void 0,
+		loadReadings($),
+		loadGit($)
+	]);
+}
+/**
+* The machine's own words, from the file `$CLAUDE_FOOTER_CONFIG` names: the document Claude's
+* native status line reads, so one file on a machine says the same thing to both rows. Read once a
+* session and never in a frame; a document that does not parse costs the word it configures, and
+* the debug log says what was refused.
+*/
+async function loadPlan($) {
+	const file = await $.env.get("CLAUDE_FOOTER_CONFIG").then((value) => value ? value : void 0).catch(() => void 0);
+	if (!file) return;
+	const text = await $.fs.read(file, { length: PLAN_MAX_BYTES }).catch((error) => {
+		$.ui.log(`footer: cannot read ${file}: ${String(error)}`, { to: "debug" });
+	});
+	if (text === void 0) return;
+	const read = readPlanConfig(text);
+	plan = read.config;
+	for (const problem of read.problems) $.ui.log(`footer: ${file} ${problem.where || "document"}: ${problem.problem}`, { to: "debug" });
 }
 /**
 * Forgets what belonged to the conversation that just ended. `/clear`, `/resume` and `/branch` end
 * one and start another without a `session.start`, and only a turn reports the effort it asks for,
 * so a level kept here would be the last conversation's until the new one sends its first request.
-* The checkout and the model are the process's, not the conversation's, and stay.
+* The checkout and the model are the process's, not the conversation's, and stay — but the host is
+* asked for them again, since a resumed conversation can be another checkout. The plan is the
+* account's and stays too.
 */
 async function forgetConversation($) {
 	host = {
 		model: host.model,
 		cwd: host.cwd,
 		home: host.home,
-		gitOutput: host.gitOutput
+		gitOutput: host.gitOutput,
+		...host.limits ? { limits: host.limits } : {}
 	};
+	ready = false;
 	await $.ui.invalidate("ui.render");
 }
 /**
@@ -1302,20 +1632,23 @@ const register = (on) => {
 		return next(e);
 	});
 	on("session.start", async ($, e, next) => {
-		await loadAll($);
-		timer?.cancel();
-		timer = $.clock.every(POLL_MS, async () => {
-			const before = JSON.stringify(host);
-			await Promise.all([loadReadings($), loadGit($)]);
-			if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+		await loadPlan($);
+		await ensureHost($, {
+			seed: e.cwd,
+			force: true
 		});
+		await Promise.all([loadReadings($), loadGit($)]);
+		await $.ui.invalidate("ui.render");
+		timer?.cancel();
+		timer = $.clock.every(POLL_MS, () => redrawIfChanged($, () => refresh($)));
 		return next(e);
 	});
 	on("turn.start", async ($, e, next) => {
-		await loadReadings($);
+		await redrawIfChanged($, () => loadReadings($));
 		return next(e);
 	});
 	on("turn.step", async function* ($, e, next) {
+		if (e.agentId) return yield* next(e);
 		const model = e.model;
 		const effort = e.effort;
 		const result = yield* next(e);
@@ -1324,6 +1657,7 @@ const register = (on) => {
 			...model ? { model } : {},
 			...typeof effort === "string" && effort ? { effort } : {}
 		};
+		ready = true;
 		await loadReadings($);
 		await $.ui.invalidate("ui.render");
 		return result;
@@ -1333,16 +1667,28 @@ const register = (on) => {
 		await $.ui.invalidate("ui.render");
 		return next(e);
 	});
+	on("session.measure", async ($, e, next) => {
+		const before = JSON.stringify(host);
+		host = {
+			...host,
+			context: contextOf(e.context),
+			...e.cost ? { costUsd: e.cost.usd } : {},
+			limits: planWindows(e.rateLimits)
+		};
+		if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+		return next(e);
+	});
 	on("config.set", async ($, e, next) => {
 		const written = await next(e);
-		if (e.key === "model") await loadHost($);
+		if (e.key === "model") await ensureHost($, { force: true });
 		await $.ui.invalidate("ui.render");
 		return written;
 	});
 	on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
 		const els = $.ui.resolve(e);
+		if (!ready) await ensureHost($);
 		const columns = Math.max(20, (e.viewport?.columns ?? 120) - INDENT);
-		const row = footerRow(host, columns);
+		const row = footerRow(host, columns, plan);
 		const theirs = await next(e);
 		return stack(els, theirs, paintLines(els, [{ spans: row.spans }], {
 			press: (hit) => runCanonical($, hit),

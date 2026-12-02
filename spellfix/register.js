@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code";
-import { _ as textOf, a as ringMove, b as tokens, c as can, d as surfaces, f as cellWidth, g as spansWidth, h as span, i as ring, l as ctxOf, m as line, n as actionKey, o as stack, p as escapeMarkdown, r as paintLines, s as notice$1, t as RING, u as holds, v as truncateSpans, y as meaningOf } from "./claude-B3pwfCuK.js";
+import { _ as textOf, a as ringMove, b as tokens, c as can, d as surfaces, f as cellWidth, g as spansWidth, h as span, i as ring, l as ctxOf, m as line, n as actionKey, o as stack, p as escapeMarkdown, r as paintLines, s as notice$1, t as RING, u as holds, v as truncateSpans, y as meaningOf } from "./claude-BaUwwdkX.js";
 
 // ../../lib/kits/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */

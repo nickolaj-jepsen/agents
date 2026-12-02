@@ -1,7 +1,7 @@
 {
   "name": "meta",
-  "version": "af84a24b256c",
-  "description": "Skills about agents and skills: find them, write them, test them, and learn from a session.",
+  "version": "a7cc02e230e8",
+  "description": "Finds, writes and tests skills and agent instructions, and learns from a session.",
   "author": {
     "name": "Nickolaj Jepsen"
   },

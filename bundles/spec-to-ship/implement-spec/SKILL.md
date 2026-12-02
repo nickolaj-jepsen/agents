@@ -3,14 +3,14 @@ name: implement-spec
 description: "Implement a workflow’s ticket graph on an integration branch."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [code-review, tdd, to-spec]
-  summary: "Implement a workflow’s ticket graph on an integration branch."
+  summary: "Implements a workflow's ticket graph on an integration branch."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s implement-spec](https://github.com/mattpocock/skills)."
 ---
 
-Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/workflows/<slug>/`.
+Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/store/workflows/<slug>/`.
 
 Read `spec.md` and `tickets/*.md`. Treat blockers as a graph: stop and report cycles or missing tickets. Skip tickets marked done. Capture the starting commit and use a dedicated integration branch. Confirm the test seams with the user if the spec leaves them open.
 

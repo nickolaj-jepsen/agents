@@ -1,14 +1,21 @@
 ---
-tagline: "Turns a thought, or something Claude Code flagged, into a Linear issue you approve before it's filed."
 featured: true
 requires:
   - "A Linear MCP server, connected and signed in"
 order: 1
 ---
 
-Run `/linear [what to file]` to review a draft. Omit the note to draft from the recent conversation. In Claude Code you can also draft from a **You should know** card: open **Learn more**, then choose **Linear issue** (usually `3` in the terminal).
+Run `/linear [what to file]` and you get a draft issue to review: a title, a description and the
+team, status, priority, labels and project it would be filed with. Leave the note out to draft from
+the recent conversation. Nothing reaches Linear until you press `Enter` on the draft.
 
-The draft opens in a pane in Claude Code. In pi it opens in a sheet that stands on the prompt, so the prompt stays in sight in front of it. Both terminals take the same keys. Only `Enter` ever sends anything to Linear.
+In Claude Code you can also draft from a **You should know** card: open **Learn more**, then choose
+**Linear issue** (usually `3` in the terminal).
+
+## Use
+
+The draft opens in a pane in Claude Code. In pi it opens in a sheet that stands on the prompt, so the
+prompt stays in sight in front of it. Both terminals take the same keys.
 
 | Key                 | What it does                                                                                                                                                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -21,12 +28,34 @@ The draft opens in a pane in Claude Code. In pi it opens in a sheet that stands 
 | `d`                 | Discard the draft. It asks first, in the top-right corner.                                                                                                                                                                                        |
 | `Esc`               | Put the draft aside. It stays as a line above the prompt.                                                                                                                                                                                         |
 
-Every row and button also takes a click. An `Enter` pressed in the first moment after the draft appears is ignored, so one meant for the prompt files nothing.
+Every row and button also takes a click. An `Enter` pressed in the first moment after the draft
+appears is ignored, so one meant for the prompt files nothing.
 
-Claude Code's pane takes no `Esc` or `Space` of its own. There `0` goes back from a list of choices, `1` ticks the label under the pointer, and `Esc` leaves the title's field without saving. In the description's field `Esc` keeps what you typed: `Enter` then saves it, an arrow goes back into the field, and a second `Esc` closes the pane without saving. **Cancel** takes a click.
+To bring back a draft you put aside, run `/linear` again or click **Open** on its line above the
+prompt.
 
-To bring a draft back, run `/linear` again or click **Open** on its line above the prompt. In Claude Code's terminal `8` also reopens it and `9` twice discards it. In pi, **Discard** on the line takes two clicks.
+### Claude Code
 
-In Claude Desktop and VS Code, the draft reads as the issue it will file. Press the title's **Edit**, or a property (team, status, priority, labels, project) to change it in place; a property with nothing set reads _None_ beside **Set**, and **Done** closes the one that is open. Open the suggested issue and choose **Comment instead** to comment. The **Open** and **Discard** buttons on the line above the prompt bring back or drop a draft put aside.
+The pane takes no `Esc` or `Space` of its own. There `0` goes back from a list of choices, `1` ticks
+the label under the pointer, and `Esc` leaves the title's field without saving. In the description's
+field `Esc` keeps what you typed: `Enter` then saves it, an arrow goes back into the field, and a
+second `Esc` closes the pane without saving. **Cancel** takes a click.
 
-pi drafts with the session's model and reaches Linear through the servers named like `linear` in `mcp.json`. Sign in once with `/mcp`.
+In the terminal, `8` also reopens a draft put aside and `9` twice discards it.
+
+### pi
+
+**Discard** on the line above the prompt takes two clicks.
+
+### Claude Desktop and VS Code
+
+The draft reads as the issue it will file. Press the title's **Edit**, or a property (team, status,
+priority, labels, project), to change it in place. A property with nothing set reads _None_ beside
+**Set**, and **Done** closes the one that is open. Open the suggested issue and choose **Comment
+instead** to comment on it. The **Open** and **Discard** buttons on the line above the prompt bring
+back or drop a draft put aside.
+
+## Configure
+
+pi drafts with the session's model and reaches Linear through the servers named like `linear` in
+`mcp.json`. Sign in once with `/mcp`.

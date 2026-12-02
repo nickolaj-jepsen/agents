@@ -796,6 +796,17 @@ function record(form, draft, value) {
 	}
 	return withAnswer(draft, value);
 }
+/** A question whose recommendation names several options takes several: its picks add up. */
+const takesSeveral = (item) => item.recommendedOptions !== void 0;
+/** Adds an option to the shown item's answer, or takes it out; the last one out clears it. */
+function toggle$1(form, draft, index) {
+	const answer = draft.answers[draft.step];
+	const held = answer?.kind === "options" ? answer.indices : answer?.kind === "option" ? [answer.index] : [];
+	return record(form, draft, {
+		kind: "options",
+		indices: (held.includes(index) ? held.filter((i) => i !== index) : [...held, index]).sort((a, b) => a - b)
+	});
+}
 /**
 * After an answer: the next item still unanswered, looking on and then from the top, or the
 * review when every item has one.
@@ -821,7 +832,8 @@ function setNote(form, draft, text) {
 * The draft after one thing a person did; what can't apply changes nothing.
 *
 * `pick` takes `entry`, an index into the shown item's entries (a write-in has nothing to
-* record until `write`); `write` records text and goes on;
+* record until `write`), and where the item takes several adds the option or takes it out;
+* `write` records text and goes on;
 * `accept` takes the item's recommendation, whatever it names; `next` goes on to the next item
 * unanswered. Throws for a word it doesn't know.
 */
@@ -832,6 +844,7 @@ function apply(form, draft, action) {
 		case "pick": {
 			const row = item ? entries(item)[action.entry] : void 0;
 			if (!row || row.kind === "write") return draft;
+			if (row.kind === "option" && item && takesSeveral(item)) return toggle$1(form, draft, row.index);
 			return record(form, draft, row);
 		}
 		case "write": {
@@ -965,7 +978,7 @@ function itemView(form, draft) {
 		})),
 		start: startEntry(item, answer),
 		recommended: item.options.length ? item.recommended ?? "" : "",
-		isSeveral: answer ? answer.kind === "options" : item.recommendedOptions !== void 0,
+		isSeveral: takesSeveral(item),
 		canAccept: canAccept(item),
 		accepts: item.recommendedOption !== void 0 || item.recommendedOptions ? said$1(item, accepted(item)) : "",
 		note: draft.notes[draft.step] ?? "",
@@ -2455,6 +2468,7 @@ function notice(g, n) {
 }
 
 // ../../lib/kits/core/src/paint/claude.tsx
+/** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
 	text: void 0,
 	dim: void 0,
@@ -3558,14 +3572,22 @@ async function keepNote($, text) {
 /**
 * A press on an answer. A new one is taken and opens its note; a press on the answer already
 * taken goes on to the next question, so a second click is the way on and no timer is needed.
-* The write-in opens its field.
+* Where the question takes several, a press adds the option or takes it out and the ring stays on
+* its row: Next is the way on. The write-in opens its field.
 */
 async function choose($, entry, index) {
 	if (entry.kind === "write") return askAbout($, WRITE);
 	const c = await read$1($, current);
 	if (!c) return;
 	if (typed?.field === NOTE && !await keepTyped($)) return;
-	if (entry.isChosen && !c.view.item?.isSeveral) return move($, { do: "next" });
+	if (c.view.item?.isSeveral) {
+		if (await step($, {
+			do: "pick",
+			entry: index
+		})) await focus($, answerKey(index));
+		return;
+	}
+	if (entry.isChosen) return move($, { do: "next" });
 	await focus($, answerKey(index + 1));
 	if (await step($, {
 		do: "pick",

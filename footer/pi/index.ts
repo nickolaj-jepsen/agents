@@ -7,12 +7,31 @@ import { basename } from "node:path";
 
 // ../../lib/shared/actions/src/invoke.ts
 /**
+* The click waiting for its command: one at a time, since pi runs one command at a time.
+*
+* It is kept on the process and not in this module, because every plugin bundles its own copy of
+* this file: the frame that was clicked and the plugin that owns the action are two bundles, so a
+* module-level value would be written in one and looked for in the other. Plain data only, and the
+* one key a symbol gives, so two copies cannot disagree about it.
+*/
+const CLICK = Symbol.for("agents.actions.click");
+const waitingFor = globalThis;
+/**
 * Runs `/<action>` the way its own command does, and returns whether a plugin was there to run it:
 * false when none registered it, so the caller can say which part of its frame has nothing behind
 * it.
+*
+* `options.click` says where the control that invoked it was clicked, for an owner that draws its
+* menu under that control. Nothing is carried for an action that no plugin owns.
 */
-const invokeAction = (host, action) => {
-	if (!host.getCommands().some((c) => c.name === action && c.source === "extension")) return false;
+const invokeAction = (host, action, options) => {
+	const owned = host.getCommands().some((c) => c.name === action && c.source === "extension");
+	waitingFor[CLICK] = owned && options?.click ? {
+		action,
+		anchor: options.click,
+		at: Date.now()
+	} : void 0;
+	if (!owned) return false;
 	host.sendUserMessage(`/${action}`, { expandPromptTemplates: true });
 	return true;
 };
@@ -36,17 +55,23 @@ const appAction = (state, id, hint) => (ctx) => {
 	else ctx.ui.notify(`footer: ${hint}`, "info");
 };
 /**
-* Invokes the checkout action another plugin owns, through pi's own command path. Ignored while
-* another overlay has the keyboard: the dispatched command would stack a second one on it.
+* Invokes the checkout action another plugin owns, through pi's own command path, saying where the
+* control was clicked: the owner draws its menu under that control, the folder's under the path and
+* the branch's under the branch itself.
+*
+* A click reaches the owner even while its own menu holds the keyboard, which is how a second click
+* on the same control closes that menu and a click on the other control swaps one menu for the
+* other. A control pressed while a picker or a dialog holds the keys stands out of it: the
+* dispatched command would stack a second overlay on one.
 */
-const checkout = (pi, state, action) => (ctx) => {
-	if (state.tui?.getFocusedComponent?.() && !promptEditor(state)) return;
-	if (!invokeAction(pi, action)) ctx.ui.notify(`footer: no /${action} plugin is installed`, "warning");
+const checkout = (pi, state, action) => (ctx, clicked) => {
+	if (state.tui?.getFocusedComponent?.() && !promptEditor(state) && !clicked) return;
+	if (!invokeAction(pi, action, clicked ? { click: clicked } : void 0)) ctx.ui.notify(`footer: no /${action} plugin is installed`, "warning");
 };
 const createActions = (pi, state) => ({
 	/** Where the session is: the folder in an editor, a terminal or the file manager, and its path. */
 	folder: checkout(pi, state, "open"),
-	/** The branch, its repository and its pull request: the git menu. */
+	/** The branch, its repository and its pull request: the git menu, under the branch's own cell. */
 	git: checkout(pi, state, "git"),
 	model: ((ctx) => {
 		const focus = state.tui?.getFocusedComponent?.();
@@ -981,12 +1006,12 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 	let path = true;
 	let pathShort = false;
 	let shortModel = false;
-	let modelText = input.model.text;
+	let modelText = input.model?.text ?? "";
 	let branch = "full";
 	const compose = () => {
 		const left = [
 			provider && input.provider ? providerShort ? squeezed(input.provider) : input.provider : void 0,
-			{
+			input.model && {
 				...input.model,
 				text: modelText,
 				spans: modelText === input.model.text ? input.model.spans : void 0
@@ -1027,6 +1052,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 		() => effort = false,
 		() => provider = false,
 		() => {
+			if (!input.model) return;
 			shortModel = true;
 			modelText = input.model.short ?? input.model.text;
 		},
@@ -1034,6 +1060,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 		() => branch = "glyph",
 		() => alarms = false,
 		() => {
+			if (!input.model) return;
 			const room = inner - (layout.used - cellWidth(modelText));
 			modelText = truncate(shortModel ? input.model.short ?? input.model.text : input.model.text, Math.max(MODEL_MIN, room));
 		},
@@ -1690,8 +1717,12 @@ const createFooter = (pi, state, git, stats, config, controls, readings) => {
 			});
 			git.schedule(0);
 			git.startPolling();
+			let columns = 0;
 			return {
-				render: (width) => [renderLine(width, theme, footerData)],
+				render: (width) => {
+					columns = width;
+					return [renderLine(width, theme, footerData)];
+				},
 				invalidate: () => {},
 				handleMouse: (event) => {
 					if (event.type === "move") {
@@ -1701,7 +1732,11 @@ const createFooter = (pi, state, git, stats, config, controls, readings) => {
 					const region = event.type === "click" && event.button === "left" && !event.alt && !event.shift && !event.ctrl ? regionAt(regions, event.x) : void 0;
 					const action = region ? controls[region.action] : void 0;
 					if (!action) return void 0;
-					Promise.resolve().then(() => action(ctx)).catch((error) => ctx.ui.notify(`chrome: ${String(error)}`, "error"));
+					const clicked = {
+						column: event.x,
+						columns: columns || event.width
+					};
+					Promise.resolve().then(() => action(ctx, clicked)).catch((error) => ctx.ui.notify(`chrome: ${String(error)}`, "error"));
 					return { handled: true };
 				},
 				dispose: () => {

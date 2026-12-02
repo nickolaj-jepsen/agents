@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/bundle-docs",
-  "description": "Write docs and instructions that are read, cut the ones that are not, and draw what prose cannot.",
+  "description": "Writes docs that are read, cuts the ones that are not, and draws what prose cannot.",
   "keywords": [
     "pi-package"
   ],

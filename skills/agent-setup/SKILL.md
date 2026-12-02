@@ -4,8 +4,8 @@ description: "Change your agent setup: harnesses, Herdr, plugins, skills, MCP, a
 argument-hint: "[what to change]"
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
-  summary: "One entry point to change, test, and safely apply your agent setup."
+  version: 0.1.1
+  summary: "Changes, tests and safely applies your agent setup from one entry point."
   category: harnesses
   uses: [agent-plugin-dev, writing-for-agents]
 ---

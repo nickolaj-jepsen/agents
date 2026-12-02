@@ -1,7 +1,7 @@
 {
   "name": "utilities",
-  "version": "235fe27bcc6c",
-  "description": "Small tools an agent reaches for: diagrams and prices.",
+  "version": "cb146c63e891",
+  "description": "Adds small tools an agent reaches for: diagrams and prices.",
   "author": {
     "name": "Nickolaj Jepsen"
   },

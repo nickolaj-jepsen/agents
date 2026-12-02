@@ -1,7 +1,8 @@
 {
   "name": "@nickolaj-jepsen/footer",
-  "version": "0.0.1",
-  "description": "The line under the prompt in both harnesses: the model and its effort, the checkout and its branch, and the readings — each part a control that opens the canonical command",
+  "version": "0.0.2",
+  "description": "Draws the line under the prompt: the model, the checkout and its branch, each one a control.",
+  "license": "GPL-3.0-or-later",
   "keywords": [
     "pi-package"
   ],

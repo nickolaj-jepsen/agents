@@ -1,7 +1,8 @@
 {
   "name": "@nickolaj-jepsen/bg",
-  "version": "0.2.0",
-  "description": "Background shell commands that never wake the agent: bg_run, bg_wait, bg_status, bg_stop",
+  "version": "0.2.1",
+  "description": "Runs shell commands that outlive the tool call and never wake the agent.",
+  "license": "GPL-3.0-or-later",
   "keywords": [
     "pi-package"
   ],

@@ -3160,8 +3160,8 @@ var DocsPanel = class {
 // src/pi/store.ts
 /**
 * Where a checkout's suggestions live and the file IO on them:
-* `<repo>/.agents/store/docfix/`, the note store every worktree of the repo
-* shares, so a gap one worktree hit is in the next one's queue too.
+* `<repo>/.agents/store/docfix/`, shared by every worktree of the repo when the notes plugin links
+* the store, so a gap one worktree hit is in the next one's queue too.
 */
 const run = promisify(execFile);
 const git = async (cwd, args) => {
@@ -3192,21 +3192,17 @@ const isTracked = async (root, target) => (await git(root, [
 	"--",
 	target
 ])).ok;
-/** Whether the checkout has a note store, without repairing its links. */
+/** Whether the checkout has a store folder. */
 const hasStore = (root) => existsSync(join(root, ".agents", "store"));
-/** The suggestions folder, the note store's links repaired first when they are missing. */
-async function storeDir(root) {
-	const store = join(root, ".agents", "store");
-	if (!existsSync(store)) {
-		await run("agent-notes", [
-			"root",
-			"--ensure",
-			"--path",
-			root
-		], { timeout: 1e4 }).catch(() => void 0);
-		if (!existsSync(store)) return void 0;
+/** The suggestions folder; `make` creates it when it is missing, undefined when that fails. */
+async function storeDir(root, make = true) {
+	const dir = join(root, ".agents", "store", STORE_DIR);
+	if (make && !existsSync(dir)) try {
+		await mkdir(dir, { recursive: true });
+	} catch {
+		return;
 	}
-	return join(store, STORE_DIR);
+	return dir;
 }
 async function loadAll(dir) {
 	const names = await readdir(dir).catch(() => []);
@@ -3224,11 +3220,11 @@ const stringEnum = (values) => Type.Unsafe({
 	type: "string",
 	enum: [...values]
 });
-async function place(cwd) {
+async function place(cwd, make = true) {
 	const root = await repoRoot(cwd);
 	if (!root) return "not inside a git repository, so there are no repo docs to file against";
-	const dir = await storeDir(root);
-	if (!dir) return "this checkout has no note store (.agents/store); run `agent-notes root --ensure`";
+	const dir = await storeDir(root, make);
+	if (!dir) return `cannot create ${root}/.agents/store/docfix`;
 	return {
 		root,
 		dir
@@ -3237,7 +3233,7 @@ async function place(cwd) {
 function pi_default(pi) {
 	async function refresh(ctx) {
 		if (!ctx.hasUI) return;
-		const where = await place(ctx.cwd);
+		const where = await place(ctx.cwd, false);
 		const open = typeof where === "string" ? 0 : openQueue(await loadAll(where.dir)).length;
 		ctx.ui.setStatus(STATUS_KEY, statusText(open));
 	}
@@ -3329,7 +3325,7 @@ function pi_default(pi) {
 	pi.registerCommand("docfix", {
 		description: "Review the doc suggestions agents filed for this repo",
 		handler: async (_args, ctx) => {
-			const where = await place(ctx.cwd);
+			const where = await place(ctx.cwd, false);
 			if (typeof where === "string") return ctx.ui.notify(where, "warning");
 			const load = () => loadAll(where.dir);
 			if (!ctx.hasUI || ctx.mode !== "tui") {

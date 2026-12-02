@@ -4,8 +4,8 @@ description: Find what is worth doing with a repo, one area of it or a tool, and
 disable-model-invocation: true
 argument-hint: "<area, question or problem> [--big|--quick] [--no-web]"
 metadata:
-  version: 0.0.1
-  summary: "finds what is worth doing with a repo or one area of it, as ranked ideas with evidence, approaches or a sourced answer."
+  version: 0.0.2
+  summary: "Finds what is worth doing in a repo or one area of it, as ranked ideas with evidence."
   category: understand-decide
 ---
 
@@ -73,7 +73,7 @@ After the reply, do what the user says: build the picks in this session and run 
 
 ## The ideas file
 
-A ranked-ideas run is worth a file: `ideas/<focus slug>.md` in the project's store (`agent-notes root --ensure` prints it, and the checkout sees it as `.agents/store`), never committed. It holds each idea with its basis, payoff and status, plus the rejected ones with a reason, so a rerun can read it first, re-check carried-over ideas against the code and not re-propose what was rejected unless the reason no longer holds. Update the status when ideas are picked or built. Skip the file when the ask was answered in chat.
+A ranked-ideas run is worth a file: `ideas/<focus slug>.md` in the project's store (`.agents/store/` in the checkout the session started in, which the notes plugin links to the repository's one shared store; create the folder if it is missing, and from another worktree use its absolute path), never committed. It holds each idea with its basis, payoff and status, plus the rejected ones with a reason, so a rerun can read it first, re-check carried-over ideas against the code and not re-propose what was rejected unless the reason no longer holds. Update the status when ideas are picked or built. Skip the file when the ask was answered in chat.
 
 ## Privacy
 

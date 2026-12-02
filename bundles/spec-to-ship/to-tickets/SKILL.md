@@ -3,9 +3,9 @@ name: to-tickets
 description: "Split a spec into local tickets with explicit blockers."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.2.0
   uses: [to-spec]
-  summary: "Split a spec into local tickets with explicit blockers."
+  summary: "Splits a spec into local tickets with explicit blockers."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s to-tickets](https://github.com/mattpocock/skills)."
 ---
@@ -14,7 +14,7 @@ metadata:
 
 Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
 
-Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/workflows/<slug>/`.
+Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/store/workflows/<slug>/`.
 
 ## Process
 

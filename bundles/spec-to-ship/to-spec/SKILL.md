@@ -3,15 +3,15 @@ name: to-spec
 description: "Write the agreed feature and test seams to a workflow spec."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
-  summary: "Write the agreed feature and test seams to a workflow spec."
+  version: 0.2.0
+  summary: "Writes the agreed feature and test seams to a workflow spec."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s to-spec](https://github.com/mattpocock/skills)."
 ---
 
 This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
 
-Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/workflows/<slug>/`.
+Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/store/workflows/<slug>/`.
 
 ## Process
 
