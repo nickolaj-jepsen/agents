@@ -76,7 +76,9 @@ jobs:
           esac
           # A failure stops nothing that does not depend on it: the run shows every failure, and
           # caches every task that passed, which the next run would otherwise do again.
-          nix develop .#full -c pnpm gate "${names[@]/#/$prefix}" --continue=dependencies-successful
+          # The log holds what ran: a cached task's log is not replayed (about 2,600 lines of a warm
+          # run of the whole gate).
+          nix develop .#full -c pnpm gate "${names[@]/#/$prefix}" --continue=dependencies-successful --output-logs=new-only
         env:
           PART: ${{ matrix.part }}
       # A mismatch writes `.actual.snap` and `.actual.png` beside the snapshot; failed steps leave
