@@ -19,7 +19,12 @@
         "$TURBO_ROOT$/bundles/**",
         // Read by the spec that an unreleased skill stays out of the model.
         "$TURBO_ROOT$/unreleased/**",
-        "!$TURBO_ROOT$/**/node_modules/**"
+        // What a tool leaves in a folder, which content.ts skips too. A skill's own tasks rewrite
+        // its `.turbo` log on every run; keyed on it, these specs never hit the cache.
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/.turbo/**",
+        "!$TURBO_ROOT$/**/__pycache__/**",
+        "!$TURBO_ROOT$/**/.venv/**"
       ]
     }
   }
