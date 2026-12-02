@@ -74,7 +74,9 @@ jobs:
             rest) read -ra names <<<"$PART_1 $PART_2 pricerunner"; prefix='--filter=!' ;;
             *) part="PART_$PART"; read -ra names <<<"${!part}"; prefix='--filter=' ;;
           esac
-          nix develop .#full -c pnpm gate "${names[@]/#/$prefix}"
+          # A failure stops nothing that does not depend on it: the run shows every failure, and
+          # caches every task that passed, which the next run would otherwise do again.
+          nix develop .#full -c pnpm gate "${names[@]/#/$prefix}" --continue=dependencies-successful
         env:
           PART: ${{ matrix.part }}
       # A mismatch writes `.actual.snap` and `.actual.png` beside the snapshot; failed steps leave
