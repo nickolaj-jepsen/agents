@@ -31,9 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         part: [1, 2, rest]
-    # About twice the slowest cold run of one part, until the first runs say what that is (the
-    # whole gate's was 16.5 minutes).
-    timeout-minutes: 25
+    # About twice the slowest cold part: 6m40 with setup (part 2, Dec 2, run 46979021538).
+    timeout-minutes: 15
     env:
       PART_1: "@agents/kit-catalog @nickolaj-jepsen/answer"
       PART_2: "@nickolaj-jepsen/footer @nickolaj-jepsen/docfix @nickolaj-jepsen/linear-issue @nickolaj-jepsen/notes @nickolaj-jepsen/open"
@@ -145,7 +144,8 @@ jobs:
   waiting:
     name: What is waiting on a version bump
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # About twice its slowest run (49 s cold, building every plugin).
+    timeout-minutes: 5
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
@@ -193,7 +193,8 @@ jobs:
   plan:
     name: Release plan
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Its slowest run was 27 s; this is room for a slow install.
+    timeout-minutes: 5
     outputs:
       # Whether anything is published, written again (a bundle) or retired.
       release: ${{ steps.plan.outputs.release }}
@@ -230,7 +231,8 @@ jobs:
     needs: gate
     if: github.event_name == 'push' && vars.CACHIX_CACHE != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # About twice building every plugin with nothing in Cachix (6m42, Nov 23 to Dec 2).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -263,7 +265,8 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # About twice building the released plugins with nothing in Cachix (6m42).
+    timeout-minutes: 15
     permissions:
       contents: write
     # One publish at a time, in push order: a newer one waits rather than cancelling one in flight.
