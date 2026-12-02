@@ -17,14 +17,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # `pnpm gate`, as it runs locally. The required check is `CI gate` below, which needs this job and
-  # `nix`.
+  # `pnpm gate`, in three parts on three machines: together they run every task the gate runs, once.
+  # The screen tests are most of a cold gate (25 minutes of sessions, run two packages at a time),
+  # so the parts split them by their time in a cold run (Nov 30): kit-catalog 252 s and answer
+  # 216 s; footer 149, docfix 144, linear-issue 95, notes 88 and open 50; the rest about 530 s with
+  # the root's checks. `rest` takes every package the others do not name, so a new one is checked
+  # there. The required check is `CI gate` below, which needs every part and `nix`.
   check:
-    name: Checks
+    name: Checks (${{ matrix.part }})
     runs-on: ubuntu-latest
-    # About twice the slowest cold run (Nov 23 to Dec 2: 16.5 minutes).
-    timeout-minutes: 35
+    strategy:
+      # Every part's verdict, in one run.
+      fail-fast: false
+      matrix:
+        part: [1, 2, rest]
+    # About twice the slowest cold run of one part, until the first runs say what that is (the
+    # whole gate's was 16.5 minutes).
+    timeout-minutes: 25
     env:
+      PART_1: "@agents/kit-catalog @nickolaj-jepsen/answer"
+      PART_2: "@nickolaj-jepsen/footer @nickolaj-jepsen/docfix @nickolaj-jepsen/linear-issue @nickolaj-jepsen/notes @nickolaj-jepsen/open"
       # The remote cache is Vercel's. A run without the token (a fork, or Dependabot until its own
       # secrets are set) runs every task, as turbo does with no remote cache configured.
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
@@ -54,19 +66,23 @@ jobs:
       - run: uv python install
       - run: pnpm install --frozen-lockfile
       - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+      # `pricerunner` is a uv workspace member: once a filter names it, turbo adds a `uv check` the
+      # gate never runs. The root's `agents-python#check` runs its pytest either way.
       - name: Check
-        run: nix develop .#full -c pnpm gate
-      # A report, never a failure: the units whose build or folder differs from what `dist` holds at
-      # the same version, or that have lines under `[Unreleased]`. The gate built every plugin, so a
-      # kit or dependency change that reached one shows here.
-      - name: What is waiting on a version bump
-        run: pnpm release --status --summary "$GITHUB_STEP_SUMMARY"
+        run: |
+          case "$PART" in
+            rest) read -ra names <<<"$PART_1 $PART_2 pricerunner"; prefix='--filter=!' ;;
+            *) part="PART_$PART"; read -ra names <<<"${!part}"; prefix='--filter=' ;;
+          esac
+          nix develop .#full -c pnpm gate "${names[@]/#/$prefix}"
+        env:
+          PART: ${{ matrix.part }}
       # A mismatch writes `.actual.snap` and `.actual.png` beside the snapshot; failed steps leave
       # `*.actual.png`.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-actual
+          name: e2e-actual-${{ matrix.part }}
           path: |
             apps/*/src/e2e/__snapshots__/**/*.actual.*
             lib/kits/*/e2e/__snapshots__/**/*.actual.*
@@ -118,6 +134,36 @@ jobs:
         env:
           NIX_CONFIG: access-tokens = github.com=${{ github.token }}
 
+  # A report, never a failure, and no part of `CI gate`: the units whose build or folder differs from
+  # what `dist` holds at the same version, or that have lines under `[Unreleased]`. It builds every
+  # plugin (the parts each build only some), mostly from the remote cache, so a kit or dependency
+  # change that reached one shows here.
+  waiting:
+    name: What is waiting on a version bump
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+      TURBO_CACHE: local:rw,remote:rw
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+      # The site's build is its recordings; it is no plugin.
+      - name: Build every plugin
+        run: nix develop .#full -c pnpm turbo run build --filter='./apps/*' --filter='!@agents/site' --output-logs=errors-only
+      - name: What is waiting on a version bump
+        run: pnpm release --status --summary "$GITHUB_STEP_SUMMARY"
+
   # The required check, the one name the ruleset on main asks for. It passes only when every job it
   # needs passed, and runs when one failed or was cancelled, so it never reports a skip, which a
   # ruleset counts as a pass.
@@ -130,7 +176,7 @@ jobs:
     steps:
       - name: Every check passed
         run: |
-          echo "Checks: $CHECKS. Nix checks: $NIX."
+          echo "Checks, every part: $CHECKS. Nix checks: $NIX."
           [ "$CHECKS" = success ] && [ "$NIX" = success ]
         env:
           CHECKS: ${{ needs.check.result }}
