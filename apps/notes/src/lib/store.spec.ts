@@ -104,6 +104,29 @@ describe("the ensure script", () => {
     ).toHaveLength(1);
   });
 
+  it("hides the link from git before it makes it, so no status ever sees it untracked", () => {
+    const { base, repo, stores } = world();
+    // An `ln` that asks git the moment the link exists, as pi's footer may on its next poll.
+    const bin = join(base, "bin");
+    mkdirSync(bin);
+    const realLn = execFileSync("sh", ["-c", "command -v ln"], { encoding: "utf8" }).trim();
+    const seen = join(base, "seen");
+    writeFileSync(
+      join(bin, "ln"),
+      `#!/bin/sh\n"${realLn}" "$@"; rc=$?\ngit -C "${repo}" status --porcelain >> "${seen}"\nexit $rc\n`,
+      { mode: 0o755 },
+    );
+    const [command, ...args] = ensureArgv(repo, stores);
+    const ran = readEnsure(
+      execFileSync(command as string, args, {
+        env: { ...env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+        encoding: "utf8",
+      }),
+    );
+    expect(ran.state).toBe("linked");
+    expect(readFileSync(seen, "utf8")).toBe("");
+  });
+
   it("gives every worktree the main checkout's store", () => {
     const { base, repo, stores } = world();
     const tree = join(base, "tree");

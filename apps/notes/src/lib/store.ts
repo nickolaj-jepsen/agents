@@ -152,6 +152,15 @@ put() {
     rm -f "$part"
   fi
 }
+# Hides the link from git, in the repository's own exclude file. Run before the link is made: a
+# status taken between the two would show the checkout as holding an untracked .agents folder.
+hide() {
+  exclude=$common/info/exclude
+  grep -qxF '/${LINK}' "$exclude" 2>/dev/null && return
+  mkdir -p "$common/info" 2>/dev/null
+  [ -s "$exclude" ] && [ -n "$(tail -c 1 "$exclude")" ] && printf '\n' >> "$exclude"
+  { printf '%s\n' '/${LINK}' >> "$exclude"; } 2>/dev/null
+}
 # Moves what is in $1 into $2, going into a folder both have. Run only once clash found nothing.
 merge() {
   for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
@@ -182,25 +191,21 @@ elif [ -e "$link" ]; then
       files=$(find "$link" \( -type f -o -type l \) 2>/dev/null | wc -l | tr -d ' ')
       merge "$link" "$store"
       if [ -e "$link" ]; then state=failed; say detail "could not move everything in $link into $store"
-      elif ln -sn "$store" "$link" 2>/dev/null; then state=adopted; say count "$files"
+      elif hide; ln -sn "$store" "$link" 2>/dev/null; then state=adopted; say count "$files"
       else state=failed; say detail "cannot link $link"; fi
     fi
   fi
 else
+  hide
   mkdir -p "$top/.agents" 2>/dev/null
   if ln -sn "$store" "$link" 2>/dev/null; then state=linked
   elif [ -L "$link" ] && same "$link" "$store"; then state=ok
   else state=failed; say detail "cannot link $link"; fi
 fi
 
-case $state in ok|linked|adopted)
-  exclude=$common/info/exclude
-  if ! grep -qxF '/${LINK}' "$exclude" 2>/dev/null; then
-    mkdir -p "$common/info" 2>/dev/null
-    [ -s "$exclude" ] && [ -n "$(tail -c 1 "$exclude")" ] && printf '\n' >> "$exclude"
-    { printf '%s\n' '/${LINK}' >> "$exclude"; } 2>/dev/null
-  fi ;;
-esac
+# A link already in place gets the line too: an older version of this, or a hand, may have made it
+# without one.
+[ "$state" = ok ] && hide
 say state "$state"
 exit 0`;
 
