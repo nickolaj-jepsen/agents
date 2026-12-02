@@ -223,6 +223,9 @@ export function builtinMasks(paths: string[] = []): Mask[] {
     { pattern: /\bv?\d+\.\d+\.\d+(?:-[\w.]+)?\b/g, with: "<ver>" },
     { pattern: /\$\d+(?:\.\d+)?/g, with: "$<cost>" },
     { pattern: /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?Z?)?/g, with: "<date>" },
+    // A twelve-hour clock with its half of the day, as Claude's transcript stamps a reply
+    // (`08:47 AM`): masked whole, so a snapshot taken in the evening holds in the morning.
+    { pattern: /\b\d{1,2}:\d{2}(?::\d{2})? ?[AaPp][Mm]\b/g, with: "<time>" },
     { pattern: /\b\d{1,2}:\d{2}(?::\d{2})?\b/g, with: "<time>" },
     { pattern: /\b\d+h \d+m\b|\b\d+m \d+s\b|\b\d+(?:\.\d+)?(?:ms|s)\b/g, with: "<elapsed>" },
     // pi's context meter estimates the prompt's tokens, and the prompt names the paths of pi's
