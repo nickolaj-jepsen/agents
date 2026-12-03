@@ -97,6 +97,15 @@ const clickCard = (target: Pattern, until: Pattern): Step => ({
   },
 });
 
+/** Quits Claude as a person does, and starts it again on the same conversation. */
+const resume: Step = {
+  run: async (session) => {
+    await session.type("/exit", { settle: false });
+    await session.press(["Enter"]);
+    await session.relaunch(["--continue"]);
+  },
+};
+
 const turn = (fixture: string): Scenario["start"] => ({
   hermetic: true,
   plugins: ["answer"],
@@ -194,6 +203,24 @@ export default scenarios({
         { wait: /❯\s+Q2\s+Add caching/ },
         { press: "k" },
         { wait: /❯\s+Q1\s+Use SQLite/ },
+      ],
+    },
+    resumed: {
+      from: "open",
+      about: "quit and resumed, the round is back with its answer, and the keys go to it again",
+      fresh: true,
+      test: "steps",
+      steps: [
+        { click: "B ○ Postgres" },
+        { wait: "B ● Postgres" },
+        resume,
+        { wait: "1 of 2 answered" },
+        { wait: "Q1/2" },
+        ...answer,
+        { wait: /❯\s+Q1\s+Use SQLite/ },
+        { wait: "B ● Postgres" },
+        ...keys("Alt+a", "j"),
+        { wait: /❯\s+Q2\s+Add caching/ },
       ],
     },
     "note-kept": {

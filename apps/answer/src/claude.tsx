@@ -1,15 +1,7 @@
 import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register, SessionMessage } from "claude-code";
 
-import {
-  formId,
-  offer,
-  hasWork,
-  startLines,
-  tailOf,
-  step as stepForm,
-  view as viewOf,
-} from "./lib/forms";
+import { offer, hasWork, startLines, tailOf, step as stepForm, view as viewOf } from "./lib/forms";
 import { rowOf } from "./claude/terminal";
 import {
   closingRow,
@@ -28,7 +20,17 @@ import {
   type RoundActions,
   type Writing,
 } from "./claude/transcript";
-import type { Action, Current, Editing, Entry, Held, RoundEditor, View } from "./claude/types.d.ts";
+import type {
+  Action,
+  AsideRound,
+  Current,
+  Editing,
+  Entry,
+  Held,
+  KeptRound,
+  RoundEditor,
+  View,
+} from "./claude/types.d.ts";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/gui.tsx";
 import { statusBand } from "@agents/kit-band/gui.tsx";
@@ -75,11 +77,27 @@ const current = atom({ plugin: "answer", key: "current" } as const, null, {
 const aside = atom({ plugin: "answer", key: "aside" } as const, null, {
   shape: "aside-1",
 });
+/**
+ * Every round drawn in the transcript, by message. Not kept with the conversation: it grows with
+ * each round, and the round to answer carries its own entry (`round`), which a restore puts back.
+ */
 const transcript = atom(
   { plugin: "answer", key: "transcript" } as const,
   {},
   { shape: "transcript-1" },
 );
+
+/**
+ * Writes the round so that it comes back with the conversation: on a resume or a fork, to what
+ * stood at a rewind, past a compaction. Every write says so, as one without it would stop the
+ * value coming back; `claude plugin validate` reads the atom at the call, so each has its own.
+ */
+const keepCurrent = ($: EngineInterface, change: (value: Current | null) => Current | null) =>
+  update($, current, change, { lasts: "transcript" });
+
+/** Writes the round set aside so that it comes back with the conversation, as `keepCurrent`. */
+const keepAside = ($: EngineInterface, change: (value: AsideRound | null) => AsideRound | null) =>
+  update($, aside, change, { lasts: "transcript" });
 
 /** Origins that are the person speaking; a task's notification or a peer's message isn't. */
 const PERSON = new Set<string>(["composer", "bridge", "sdk", "slack-ping"]);
@@ -112,6 +130,7 @@ const over = (c: Current | null, held: Held): Current => {
     filled: isSameForm ? (c?.filled ?? null) : null,
     filledRound: isSameForm ? c?.filledRound : undefined,
     transcript: isSameForm ? c?.transcript : undefined,
+    round: isSameForm ? c?.round : undefined,
     writer: isSameItem ? c?.writer : undefined,
     hasKeys: isSameForm ? (c?.hasKeys ?? false) : false,
     pending: isSameItem ? c?.pending : undefined,
@@ -120,7 +139,7 @@ const over = (c: Current | null, held: Held): Current => {
 };
 
 const edit = ($: EngineInterface, fn: (c: Current) => Current) =>
-  update($, current, (c) => (c ? fn(c) : c));
+  keepCurrent($, (c) => (c ? fn(c) : c));
 
 /** Moves the focus ring; the keyboard is the person's to give, so a band without it is left be. */
 const focus = async ($: EngineInterface, key: string) =>
@@ -137,7 +156,7 @@ async function keysHeld($: EngineInterface) {
  */
 async function pressElsewhere($: EngineInterface, id: string): Promise<boolean> {
   let wasWriting = false;
-  await update($, current, (was) => {
+  await keepCurrent($, (was) => {
     if (was?.transcript !== id) return was;
     const writer = was.writer?.surface === "terminal" ? was.writer : undefined;
     wasWriting = Boolean(writer && was.editing);
@@ -163,7 +182,7 @@ async function step($: EngineInterface, action: Action): Promise<View | null> {
   typed = null;
   // Aimed at the form that was showing, so a round that arrived meanwhile is left as it is.
   const shown = (await read($, current))?.view.id;
-  const now = await update($, current, (was) =>
+  const now = await keepCurrent($, (was) =>
     was ? { ...over(was, stepForm(was.held, action, shown)), editing: null } : was,
   );
   return now?.view ?? null;
@@ -275,34 +294,25 @@ async function close($: EngineInterface) {
 }
 
 /**
- * A user message the person didn't write: a slash command's record, another session's
- * message or a background task's news. The transcript's messages carry no origin, so
- * this goes by the wrapper each arrives in.
+ * A round as it comes back with the conversation (a resume, a fork, a rewind): the fields that
+ * belonged to the process that wrote it go, as no field, focus or fill of it is there any more.
  */
-const isNotPerson = (text: string) =>
-  /^\s*<(command-|local-command-|task-notification)/.test(text) ||
-  text.includes("<cross-session-message ");
+function restored(c: Current): Current {
+  // Left out, not set to `undefined`: the engine takes a restored value only as plain data.
+  const { writer: _writer, pending: _pending, ...kept } = c;
+  return { ...kept, editing: null, hasKeys: false, isOpen: false };
+}
 
 /**
- * The round a resumed session came back to. `turn.complete` fired in the process before
- * this one, so the round is read from the transcript: the newest reply that holds one,
- * past any turn something other than the person started, as a live session keeps a round
- * through those. One the person has spoken after is left alone.
+ * Puts a restored round's entry back among the transcript's rounds, so its message draws its
+ * cards again. Placed rows do not come back with a resume, so the message holds them all.
  */
-async function recover($: EngineInterface) {
-  if (await read($, current)) return;
-  const messages = await $.session.messages();
-  if (!Array.isArray(messages)) return;
-  for (const message of [...messages].reverse()) {
-    if (message.role === "assistant") {
-      const held = message.text ? offer(null, message.text) : null;
-      if (!held) continue;
-      const id = await captureRound($, held, message.text, formId(held.form), message, false);
-      await update($, current, (c) => c ?? { ...over(null, held), transcript: id });
-      return;
-    }
-    if (!message.toolResults?.length && !isNotPerson(message.text)) return;
-  }
+async function reseat($: EngineInterface, id: string | undefined, round: KeptRound | undefined) {
+  if (!id || !round) return;
+  await update($, transcript, (rounds) => ({
+    ...rounds,
+    [id]: { ...rounds[id], ...round, anchors: [id] },
+  }));
 }
 
 /**
@@ -312,20 +322,14 @@ async function recover($: EngineInterface) {
 async function toggle($: EngineInterface) {
   let c = await read($, current);
   if (c?.writer) return;
-  // The aside comes first: `recover` would find the round on the other side of the send that set
-  // it aside, in the transcript, and offer that round empty.
   if (!c) {
     const was = await read($, aside);
     if (was) {
-      await update($, aside, () => null);
-      c = await update($, current, () => ({
-        ...over(null, was),
-        transcript: was.transcript,
-      }));
+      const { transcript: id, round, ...held } = was;
+      await keepAside($, () => null);
+      c = await keepCurrent($, () => ({ ...over(null, held), transcript: id, round }));
     }
   }
-  if (!c) await recover($).catch((error) => complain($, error));
-  c ??= await read($, current);
   if (!c) {
     $.ui.toast("Nothing to answer: the last turn asked no questions.");
     return;
@@ -378,7 +382,7 @@ async function send($: EngineInterface, text: string): Promise<boolean> {
   const box = await $.prompt.read();
   const draft = ownDraft(box.text, c.filled);
   typed = null;
-  await update($, current, () => null);
+  await keepCurrent($, () => null);
   await $.prompt.fill({ text: "", mode: "replace" }).catch(() => undefined);
   // A refused submit resolves with `{ drop }`; a promise the engine rejects is one it could not
   // take at all. Either way the round the hook dropped is put back.
@@ -391,8 +395,8 @@ async function send($: EngineInterface, text: string): Promise<boolean> {
   );
   if (!sent) {
     // The hook dropped the round before the engine refused the submit: put back what it had.
-    await update($, current, () => c);
-    await update($, aside, () => null);
+    await keepCurrent($, () => c);
+    await keepAside($, () => null);
     await $.prompt.fill({ text: box.text, mode: "replace" }).catch(() => undefined);
     $.ui.toast("The message didn't send: the answers are still here.");
     return false;
@@ -401,29 +405,25 @@ async function send($: EngineInterface, text: string): Promise<boolean> {
   return true;
 }
 
-// Claude Code 2.1.325 returns the transcript without row IDs and rejects ranged reads.
+/** The newest `last` rows, each with its `uuid`; none where the engine refuses the read. */
 async function recentMessages(
   $: EngineInterface,
   last: number,
 ): Promise<(SessionMessage & { uuid?: string })[]> {
-  const range = { as: undefined, last };
-  const messages = await $.session.messages(range).catch(() => $.session.messages());
-  return Array.isArray(messages) ? messages : [];
+  const messages = await $.session.messages({ last });
+  return "deny" in messages ? [] : messages;
 }
 
+/** Finds the message a turn's round is in and seats its cards; its id and entry. */
 async function captureRound(
   $: EngineInterface,
   held: Held,
   answer: string,
   turnId: string,
-  recovered?: SessionMessage & { uuid?: string },
-  place = true,
-) {
-  const message =
-    recovered ??
-    (await recentMessages($, 24)).findLast(
-      (row) => row.role === "assistant" && row.text.trim() === answer.trim(),
-    );
+): Promise<{ id: string; round: KeptRound } | undefined> {
+  const message = (await recentMessages($, 24)).findLast(
+    (row) => row.role === "assistant" && row.text.trim() === answer.trim(),
+  );
   if (!message) return;
   const id = message.uuid ?? turnId;
   const starts = startLines(message.text);
@@ -435,7 +435,7 @@ async function captureRound(
     .join("\n")
     .trimEnd();
   const placed: string[] = [];
-  if (place && (await $.session.surfaces()).includes("terminal")) {
+  if ((await $.session.surfaces()).includes("terminal")) {
     for (let index = 0; index <= starts.length; index++) {
       const row = await $.ui.place({ id: `round-${id}-${index}` });
       if (!row.isPlaced) break;
@@ -443,17 +443,14 @@ async function captureRound(
     }
   }
   const anchors = placed.length === starts.length + 1 ? placed : [id];
-  await update($, transcript, (rounds) => ({
-    ...rounds,
-    [id]: {
-      source: message.text.trim(),
-      preamble,
-      epilogue: tailOf(message.text),
-      anchors,
-      matchByText: !message.uuid,
-    },
-  }));
-  return id;
+  const round: KeptRound = {
+    source: message.text.trim(),
+    preamble,
+    epilogue: tailOf(message.text),
+    matchByText: !message.uuid,
+  };
+  await update($, transcript, (rounds) => ({ ...rounds, [id]: { ...round, anchors } }));
+  return { id, round };
 }
 
 async function findRound(
@@ -517,7 +514,7 @@ async function changeRound(
   index: number | ((view: View) => number),
   action?: Action | { letter: string },
 ) {
-  return update($, current, (c) => {
+  return keepCurrent($, (c) => {
     if (c?.transcript !== id || c.writer) return c;
     const here = over(
       c,
@@ -568,7 +565,7 @@ async function writeRound(
   if (surface === "terminal" && isPress) {
     typed = null;
     opened++;
-    await update($, current, (was) => {
+    await keepCurrent($, (was) => {
       if (was?.transcript !== id || was.writer) return was;
       return {
         ...over(was, stepForm(was.held, { do: "go", step: index })),
@@ -580,7 +577,7 @@ async function writeRound(
     });
     return;
   }
-  const c = await update($, current, (was) => {
+  const c = await keepCurrent($, (was) => {
     if (was?.transcript !== id || was.writer) return was;
     typed = null;
     opened++;
@@ -604,7 +601,7 @@ function savedField(c: Current) {
 async function finishWriting($: EngineInterface, id: string, text?: string) {
   const before = await read($, current);
   const surface = before?.writer?.surface ?? (before?.pending ? "terminal" : undefined);
-  const c = await update($, current, (was) => {
+  const c = await keepCurrent($, (was) => {
     if (was?.transcript !== id) return was;
     const field = was.editing ?? was.pending?.field;
     const from = was.writer?.from ?? was.pending?.from;
@@ -722,7 +719,7 @@ async function toggleReview(
   id: string,
   surface: RoundEditor["surface"] = "terminal",
 ) {
-  const c = await update($, current, (was) => {
+  const c = await keepCurrent($, (was) => {
     if (was?.transcript !== id || was.writer) return was;
     if (was.view.isReview)
       return over(was, stepForm(was.held, { do: "go", step: was.reviewFrom ?? 0 }));
@@ -1108,9 +1105,25 @@ export const register: Register = (on) => {
         immediate: true,
       })
       .catch((error) => complain($, `/answer not registered: ${String(error)}`));
-    const started = await next(e);
-    await recover($).catch((error) => complain($, error));
-    return started;
+    return next(e);
+  });
+
+  // A round kept with the conversation comes back as the engine's write, ahead of the session's
+  // start, on a resume, a fork or a rewind: it comes back folded and unfocused, its cards reseated.
+  on("state.set", { plugin: "answer", key: "current" }, async ($, e, next) => {
+    const was = e.value?.shape === current.shape ? e.value.value : null;
+    if (next.origin.plugin !== "engine" || !was) return next(e);
+    const set = await next({ ...e, value: { ...e.value, value: restored(was) } });
+    await reseat($, was.transcript, was.round).catch((error) => complain($, error));
+    return set;
+  });
+
+  on("state.set", { plugin: "answer", key: "aside" }, async ($, e, next) => {
+    const was = e.value?.shape === aside.shape ? e.value.value : null;
+    const set = await next(e);
+    if (next.origin.plugin === "engine" && was)
+      await reseat($, was.transcript, was.round).catch((error) => complain($, error));
+    return set;
   });
 
   // Only a new round replaces the form; the person's send is what drops it. A turn a
@@ -1120,15 +1133,15 @@ export const register: Register = (on) => {
     const previous = await read($, current);
     if (previous?.writer) return next(e);
     const incoming = offer(null, e.answer);
-    const id = incoming
+    const seated = incoming
       ? await captureRound($, incoming, e.answer, e.turnId).catch((error) => complain($, error))
       : undefined;
-    if (incoming && previous && previous.transcript !== id) await freezeRound($, previous);
-    await update($, current, (c) => {
+    if (incoming && previous && previous.transcript !== seated?.id) await freezeRound($, previous);
+    await keepCurrent($, (c) => {
       const held = offer(c?.held ?? null, e.answer);
       if (!held) return null;
       const now = over(c, held);
-      return id ? { ...now, transcript: id } : now;
+      return seated ? { ...now, transcript: seated.id, round: seated.round } : now;
     }).catch((error) => complain($, error));
     return next(e);
   });
@@ -1171,13 +1184,13 @@ export const register: Register = (on) => {
     if (c.transcript) await freezeRound($, c);
     const own = isOwnReply(c, text);
     if (own) {
-      await update($, current, () => null);
+      await keepCurrent($, () => null);
     } else {
       if (hasWork(c.held)) {
-        await update($, aside, () => ({ ...c.held, transcript: c.transcript }));
+        await keepAside($, () => ({ ...c.held, transcript: c.transcript, round: c.round }));
         $.ui.toast(asideNotice(c.view.answered));
       }
-      await update($, current, () => null);
+      await keepCurrent($, () => null);
     }
     const sent = await next(e);
     if (own && !("drop" in sent)) {

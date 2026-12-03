@@ -152,7 +152,7 @@ const form = async ($: Engine, surface: Surface = FORM) => {
   return band($, surface);
 };
 
-test("Desktop restores the latest round in the transcript and keeps the submitted round visible", async ($, on) => {
+test("Desktop draws the round in the transcript and keeps the submitted round visible", async ($, on) => {
   const w = world(on, "Already typed");
   let messages: Array<{ role: "assistant"; text: string; toolUses: []; uuid: string }> = [];
   on("session.messages", () => ({ value: messages }));
@@ -166,6 +166,7 @@ test("Desktop restores the latest round in the transcript and keeps the submitte
     },
   ];
   await start($, "desktop");
+  await ends($, GRILLING);
   const cards = await $.ui.mount({
     plugin: "answer",
     surface: "desktop",
@@ -377,32 +378,42 @@ test("a new round replaces the one before it, answers and all", async ($, on) =>
   expect(await hint($)).toBe("Pick from 2 items");
 });
 
-test("a resumed session gets the round its last reply ended on, unless the person spoke after it", async ($, on) => {
-  world(on);
-  let said: { role: "user" | "assistant"; text: string; toolUses: [] }[] = [
-    { role: "user", text: "grill me", toolUses: [] },
-    { role: "assistant", text: GRILLING, toolUses: [] },
-    { role: "user", text: "<command-name>/answer</command-name>", toolUses: [] },
-    {
-      role: "user",
-      text: 'Another Claude session sent a message: <cross-session-message from="x">Heads up.</cross-session-message>',
-      toolUses: [],
-    },
-    { role: "assistant", text: "Noted.", toolUses: [] },
-  ];
-  on("session.messages", () => ({ value: said }));
-  const guide = async () => {
-    const bar = await band($, "terminal");
-    const found = await bar.find({ key: "round-current" });
-    await bar.unmount();
-    return (found?.props.label as string | undefined)?.trim();
-  };
+/**
+ * What the mod keeps with the conversation, as the transcript holds it: each value's last write
+ * that said `lasts`, and the values written without it, which would stop one coming back.
+ */
+function kept(on: On) {
+  const values = new Map<string, unknown>();
+  const unkept: string[] = [];
+  on("state.set", (_$, e, next) => {
+    if (e.plugin === "answer" && e.key !== "transcript") {
+      if (e.lasts === "transcript") values.set(e.key, e.value);
+      else unkept.push(e.key);
+    }
+    return next(e);
+  });
+  return { values, unkept };
+}
+
+test("every write of the round and of a round set aside says it lasts with the conversation", async ($, on) => {
+  const w = world(on);
+  const k = kept(on);
   await start($);
-  expect(await guide()).toBe("Q1/3");
-  await $.prompt.submit({ text: "never mind", wait: false, origin: { kind: "composer" } });
-  said = [...said, { role: "user", text: "never mind", toolUses: [] }];
-  await $.command.run(RUN);
-  expect(await guide()).toBeUndefined();
+  await ends($, GRILLING);
+  const drawn = await form($);
+  await pick(w, drawn, "e1");
+  await drawn.unmount();
+  await $.prompt.submit({ text: "wait", wait: false, origin: { kind: "composer" } });
+  const back = await form($);
+  await back.press({ key: "tab:review" });
+  await back.press({ key: "send" });
+  await back.unmount();
+  // One write without it would stop the value coming back on a resume, a fork or a rewind.
+  expect(k.unkept).toEqual([]);
+  expect([...k.values.keys()].sort()).toEqual(["aside", "current"]);
+  // What a resume brings back: the round was sent, and nothing is set aside.
+  expect(k.values.get("current")).toEqual({ shape: "current-11", value: null });
+  expect(k.values.get("aside")).toEqual({ shape: "aside-1", value: null });
 });
 
 test("a send sets an answered round aside, and /answer brings it back with its answers", async ($, on) => {
@@ -454,20 +465,14 @@ test("sending the reply the form filled answers the round", async ($, on) => {
   expect(await hint($)).toBeUndefined();
 });
 
-test("a command's send sets the round aside too, and the aside wins over the transcript", async ($, on) => {
+test("a command's send sets the round aside too", async ($, on) => {
   const w = world(on);
-  let said: { role: "user" | "assistant"; text: string; toolUses: [] }[] = [
-    { role: "user", text: "grill me", toolUses: [] },
-    { role: "assistant", text: GRILLING, toolUses: [] },
-  ];
-  on("session.messages", () => ({ value: said }));
   await start($);
+  await ends($, GRILLING);
   const drawn = await form($);
   await pick(w, drawn, "e1");
   await drawn.unmount();
   await $.prompt.submit({ text: "/help", wait: false, origin: { kind: "composer" } });
-  // The transcript keeps the round behind the command, which `recover` reads as a fresh one.
-  said = [...said, { role: "user", text: "<command-name>/help</command-name>", toolUses: [] }];
   const back = await form($);
   expect(await chosen(back)).toBe(1);
   await back.unmount();
@@ -1014,6 +1019,7 @@ for (const surface of ["desktop", "vscode"] as const) {
     }));
     on("session.surfaces", () => ({ value: [surface] }));
     await start($, surface);
+    await ends($, GRILLING);
     const cards = await $.ui.mount({
       plugin: "answer",
       surface,
