@@ -413,12 +413,15 @@ function landing(stops: readonly string[], from: string | null, element: string)
 export const register: Register = (on) => {
   on("session.start", async ($, e, next) => {
     const started = await next(e);
-    await $.tool.register({
-      name: TOOL_NAME,
-      description: TOOL_DESCRIPTION,
-      inputSchema: structuredClone(INPUT_SCHEMA) as unknown as Record<string, unknown>,
-      isDeferred: false,
-    });
+    // A later `session.start` (an enable, a reload) registers again; the engine replaces the name.
+    await $.tool
+      .register({
+        name: TOOL_NAME,
+        description: TOOL_DESCRIPTION,
+        inputSchema: structuredClone(INPUT_SCHEMA) as unknown as Record<string, unknown>,
+        isDeferred: false,
+      })
+      .catch((error) => $.ui.log(`docfix: tool not registered: ${String(error)}`, { to: "debug" }));
     await $.command
       .register({
         name: "docfix",
