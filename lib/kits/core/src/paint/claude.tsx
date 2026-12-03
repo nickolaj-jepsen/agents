@@ -325,6 +325,34 @@ export function ringKey(
   return true;
 }
 
+/**
+ * For a mod's `ui.focus` hook on a site whose ring rests on nothing, which keeps the ring off the
+ * site's rows (`{}`): whether the ring's landing on `element` was a step, and if so queues
+ * `move` behind the keys `ringKey` took. `ui.key` is not raised for keys read at once (a burst of
+ * arrows, one held down), so the engine moves the ring for those itself: from nothing, Down and
+ * Tab land on the site's first Button, which is the ring's first key when `keyRing` is drawn
+ * first in the site, and Shift+Tab on the engine's own stop, which names no element. Up lands on
+ * the site's last Button, which is not told apart from a click on it. Seen on Claude Code 2.1.334.
+ * @param isHeld Whether the site held the keys before: a landing that gives it them is a take.
+ * @param move A step of the kit's focus: -1 back, 1 on.
+ */
+export function ringLanding(
+  element: string | undefined,
+  isHeld: boolean,
+  move: (by: -1 | 1) => unknown,
+): boolean {
+  const by = !isHeld
+    ? undefined
+    : element === undefined
+      ? -1
+      : element.startsWith(keyAddress(""))
+        ? 1
+        : undefined;
+  if (!by) return false;
+  taken = taken.then(() => move(by)).catch(() => undefined);
+  return true;
+}
+
 /** Where the engine's focus ring is kept, and the stops either side that an arrow reaches. */
 export const RING = { up: "kit-ring-up", park: "kit-ring", down: "kit-ring-down" } as const;
 

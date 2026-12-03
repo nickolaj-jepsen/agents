@@ -54,8 +54,8 @@ export const renders: Record<string, Render> = Object.fromEntries(
         intent && live.set(choiceReduce(state, intent, liveChoices));
       return (
         <Box flexDirection="column">
-          {choiceRows(els, state, width, send)}
           {choiceRing(els, send)}
+          {choiceRows(els, state, width, send)}
         </Box>
       );
     },

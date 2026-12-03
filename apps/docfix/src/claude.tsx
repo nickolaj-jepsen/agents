@@ -54,7 +54,14 @@ import { statusBand } from "@agents/kit-band/terminal.ts";
 import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
 import { blank, cellWidth } from "@agents/kit-core/lines.ts";
 import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
-import { keyRing, keysHint, paintLines, ringKey, stack } from "@agents/kit-core/paint/claude.tsx";
+import {
+  keyRing,
+  keysHint,
+  paintLines,
+  ringKey,
+  ringLanding,
+  stack,
+} from "@agents/kit-core/paint/claude.tsx";
 import { statusBand as statusBandGui } from "@agents/kit-band/gui.tsx";
 import { queuePane, readHit, SUBMIT } from "./claude/queue.tsx";
 
@@ -513,7 +520,12 @@ export const register: Register = (on) => {
     if (paneSurface === "terminal") {
       // A control drawn twice is told apart by `#n` after its hit.
       const hit = e.element?.replace(/#\d+$/, "");
-      if (hit && isScreenHit(hit) && e.origin.kind === "person") await act($, { do: "focus", hit });
+      // A key read with others, which no `ui.key` hook hears, moves the ring itself.
+      const isStep = ringLanding(e.element, await read($, keys), (by) =>
+        act($, { do: "move", by }),
+      );
+      if (!isStep && hit && isScreenHit(hit) && e.origin.kind === "person")
+        await act($, { do: "focus", hit });
       await hold($, true);
       return {};
     }
@@ -600,6 +612,12 @@ export const register: Register = (on) => {
       const held = await read($, keys);
       return stack(
         els,
+        // First, so a key read with others lands the engine's ring on a key of its own.
+        keyRing(
+          els,
+          () => act($, { do: "main" }),
+          SCREEN_KEYS.map((key) => ({ key, press: () => press($, key) })),
+        ),
         paintLines(els, drawnScreen.lines, {
           press: (hit) => act($, { do: "press", hit }),
           width,
@@ -608,11 +626,6 @@ export const register: Register = (on) => {
         // Always a row, so the frame keeps its place; set in to the screen's left edge.
         keysHint(els, held, false, pad + captionFrameLayout.x) ??
           paintLines(els, [blank()], { indent: pad }),
-        keyRing(
-          els,
-          () => act($, { do: "main" }),
-          SCREEN_KEYS.map((key) => ({ key, press: () => press($, key) })),
-        ),
       );
     }
     const queued = await read($, queue);

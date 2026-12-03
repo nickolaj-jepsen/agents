@@ -21,6 +21,7 @@ import {
   keyRing,
   paintLines,
   ringKey,
+  ringLanding,
   stack,
 } from "@agents/kit-core/paint/claude.tsx";
 import { configPath, DETACH } from "@agents/launch/apps.ts";
@@ -63,6 +64,7 @@ const held = atom({ plugin: "open", key: "held" } as const, false);
 
 /** What the terminal drew last: the room the keys move the window in, and the rows that are controls. */
 let drawn = { width: 60, height: 10 };
+let hits = new Set<string>();
 /** The elements the pane's ring was drawn with last, for its keys. */
 let paneEls: object | undefined;
 let paneSurface: RenderSurface | undefined;
@@ -464,9 +466,16 @@ export const register: Register = (on) => {
 
   on("ui.focus", { requestId: PANE }, async ($, e, next) => {
     // The terminal draws its own focus: the engine's ring is kept off the rows, which it would
-    // invert. Its landing says the pane has the keyboard.
+    // invert. Its landing says the pane has the keyboard, is a step of the menu's focus, or is
+    // a click that puts the focus on the row clicked.
     if (paneSurface !== "terminal") return next(e);
-    await update($, held, () => true);
+    // A control drawn twice is told apart by `#n` after its hit.
+    const hit = e.element?.replace(/#\d+$/, "");
+    // A key read with others, which no `ui.key` hook hears, moves the ring itself.
+    const isHeld = await read($, held);
+    if (!ringLanding(e.element, isHeld, (by) => moveFocus($, by)) && hit && hits.has(hit))
+      await focusRow($, hit);
+    if (!isHeld) await update($, held, () => true);
     return {};
   }).catch((_$, e, next) => next(e));
 
@@ -518,6 +527,7 @@ export const register: Register = (on) => {
         const pad = e.props.placement === "inline" ? 0 : 1;
         const width = Math.max(20, e.props.bodyColumns - pad);
         drawn = { width, height: Math.max(CHROME + 1, e.props.scroll.bodyRows) };
+        hits = new Set(m?.rows?.filter((r) => r.action).map(hitOf));
         const isHeld = await read($, held);
         const look: Look = {
           focus: focusOf(m, await read($, focus)),

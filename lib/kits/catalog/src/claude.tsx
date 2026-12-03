@@ -7,9 +7,9 @@
 import { atom, read, update } from "claude-code";
 import type { Register } from "claude-code";
 import { stageWidth, storyId, stories, type Story } from "./claude/stories";
-import { choiceOf, choiceReduce, type ChoiceListState } from "@agents/kit-card/contract.ts";
+import { choiceReduce, type ChoiceListState } from "@agents/kit-card/contract.ts";
 import { liveChoices, liveStart } from "@agents/kit-card/stories.ts";
-import { keysHint, ringKey } from "@agents/kit-core/paint/claude.tsx";
+import { keysHint, ringKey, ringLanding } from "@agents/kit-core/paint/claude.tsx";
 import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import { guiStoryOf } from "./stories.gui.tsx";
 import { choiceRing, choiceRows, renders, type ChoiceSend } from "./claude/render";
@@ -124,11 +124,17 @@ export const register: Register = (on) => {
 
   // A live choice story draws its own focus, as pi does: the engine's ring (which inverts what it
   // rests on) is kept off its rows, and its keys move the kit's focus instead (`keyRing` and
-  // `ringKey` in the kit). The ring taking a row says the site has the keyboard.
+  // `ringKey` in the kit). The ring landing in the pane says it has the keyboard.
   on("ui.focus", async ($, e, next) => {
     const id = await read($, story);
-    if (!id || !isLiveChoice(id) || e.element === undefined || choiceOf(e.element) < 0)
-      return next(e);
+    if (!id || !isLiveChoice(id) || e.component !== "Pane") return next(e);
+    // A key read with others, which no `ui.key` hook hears, moves the ring itself.
+    ringLanding(e.element, await read($, keys), (by) =>
+      update($, live, (held) => {
+        const state = (held?.id === id ? (held.state as ChoiceListState) : null) ?? liveStart();
+        return { id, state: choiceReduce(state, { do: "move", by }, liveChoices) };
+      }),
+    );
     await hold($, true);
     return {};
   });
