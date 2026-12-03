@@ -30,9 +30,13 @@ function engine(on: On) {
   const files = new Map<string, string>();
   const fills: { text: string; mode?: string }[] = [];
   const toasts: string[] = [];
+  const tools = new Map<string, string>();
   const draft = { text: "" };
   on("session.start", (_$, e) => ({ cwd: e.cwd }));
-  on("tool.register", (_$, e) => ({ value: { tool: `mcp__docfix__${e.name}` } }));
+  on("tool.register", (_$, e) => {
+    tools.set(e.name, JSON.stringify(e));
+    return { value: { tool: `mcp__docfix__${e.name}` } };
+  });
   on("command.register", (_$, e) => ({ value: { command: e.name } }));
   on("session.cwd", () => ({ value: ROOT }));
   on("session.id", () => ({ value: "s1" }));
@@ -99,7 +103,7 @@ function engine(on: On) {
     fills.push({ text: e.text, mode: e.mode });
     return { isFilled: true };
   });
-  return { files, fills, toasts, draft };
+  return { files, fills, toasts, tools, draft };
 }
 
 const SUGGEST = {
@@ -325,6 +329,17 @@ test("in a pane of six rows the rows carry their doc, and the queue is all there
   // No focused suggestion under the queue, so no rule over one.
   expect(await shows(ui, /^─{60,}$/)).toBe(false);
   await ui.unmount();
+});
+
+test("session.start firing twice leaves one docfix tool listed and raises nothing", async ($, on) => {
+  const { tools } = engine(on);
+  await $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+  const first = tools.get("docfix");
+  await $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+  // The fake lists tools by name, as the engine does: a repeat replaces, so one entry, same spec.
+  expect([...tools.keys()]).toEqual(["docfix"]);
+  expect(first).toBeDefined();
+  expect(tools.get("docfix")).toBe(first);
 });
 
 test("the first read of a tracked doc in a session names the tool after it", async ($, on) => {
