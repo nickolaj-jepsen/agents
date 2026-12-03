@@ -26,7 +26,7 @@ const PANE = {
 } as const;
 
 /** An engine with a repo at ROOT tracking AGENTS.md, its files in a Map. */
-function engine(on: On) {
+function engine(on: On, refuse?: { register: number }) {
   const files = new Map<string, string>();
   const fills: { text: string; mode?: string }[] = [];
   const toasts: string[] = [];
@@ -37,7 +37,10 @@ function engine(on: On) {
   const world = { race: undefined as undefined | (() => void) };
   const draft = { text: "" };
   on("session.start", (_$, e) => ({ cwd: e.cwd }));
+  let registers = 0;
   on("tool.register", (_$, e) => {
+    // The engine refuses one registration, as it does before the session binds.
+    if (++registers === refuse?.register) throw new Error("session not bound");
     tools.set(e.name, JSON.stringify(e));
     return { value: { tool: `mcp__docfix__${e.name}` } };
   });
@@ -385,6 +388,26 @@ test("session.start firing twice leaves one docfix tool listed and raises nothin
   expect([...tools.keys()]).toEqual(["docfix"]);
   expect(first).toBeDefined();
   expect(tools.get("docfix")).toBe(first);
+});
+
+test("a tool.register the engine rejects before the session binds does not stop the session", async ($, on) => {
+  const { tools } = engine(on, { register: 2 });
+  const logs: { text: string; to: string }[] = [];
+  on("ui.log", (_$, e, next) => {
+    logs.push({ text: e.text, to: e.to });
+    return next(e);
+  });
+  await $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+  // The refused registration: the session starts anyway and the refusal goes to the debug log.
+  await $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+  const refused = logs.filter((l) => l.text.includes("docfix: tool not registered"));
+  expect(refused).toHaveLength(1);
+  expect(refused[0]?.to).toBe("debug");
+  // A later register lands and the tool works.
+  await $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+  expect([...tools.keys()]).toEqual(["docfix"]);
+  const answer = await $.tool.call(SUGGEST);
+  expect(JSON.stringify(answer)).toContain("docfix");
 });
 
 test("the first read of a tracked doc in a session names the tool after it", async ($, on) => {
