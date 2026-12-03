@@ -191,14 +191,14 @@ export default scenarios({
     },
     popover: {
       about:
-        "a click on the checkout while a draft waits: the folder menu floats above the prompt on 2.1.331 and later, and takes the pane on 2.1.330, which has no cell beside the prompt — the same menu, and the draft kept either way",
+        "a click on the checkout while a draft waits: the folder menu floats above the prompt, and the draft is kept",
       setup: checkout,
       region: whole,
       steps: [{ wait: MODEL }, { type: "keep me" }, clickRow("cwd"), { wait: "Open folder" }],
     },
     popoverGit: {
       about:
-        "a click on the branch while a draft waits, in a checkout with a GitHub remote: the git menu in the same dropdown, its repository in the top rule, on 2.1.331 and later; on 2.1.330 the same click takes the pane — the draft kept either way",
+        "a click on the branch while a draft waits, in a checkout with a GitHub remote: the git menu in the same dropdown, its repository in the top rule, and the draft kept",
       setup: withRemote,
       region: whole,
       steps: [
@@ -208,17 +208,10 @@ export default scenarios({
         { wait: "Open repository" },
       ],
     },
-    openPane: {
-      about:
-        "a click on the checkout runs /open: its folder menu takes the pane the engine has no cell to float in, the draft stays",
-      test: "steps",
-      setup: checkout,
-      region: whole,
-      steps: [{ wait: MODEL }, { type: "keep me" }, clickRow("cwd"), { wait: "Open folder" }],
-    },
     open: {
       about:
-        "a click on the checkout runs /open: its folder menu takes the pane, the draft is kept",
+        "a click on the checkout opens its folder menu above the prompt, and Close closes it with the draft kept",
+      test: "steps",
       setup: checkout,
       region: whole,
       steps: [
@@ -226,23 +219,15 @@ export default scenarios({
         { type: "keep me" },
         clickRow("cwd"),
         { wait: "Open folder" },
-        { click: "Close ×" },
+        { click: "Close" },
+        { wait: "Open folder", gone: true },
         { wait: "keep me" },
       ],
     },
-    gitPane: {
-      about: "a click on the branch runs /git: its menu takes the pane, the draft stays",
-      setup: checkout,
-      region: whole,
-      steps: [
-        { wait: MODEL },
-        { type: "keep me" },
-        clickRow("footer-row"),
-        { wait: "Open repository" },
-      ],
-    },
     git: {
-      about: "a click on the branch runs /git: its menu takes the pane, the draft is kept",
+      about:
+        "a click on the branch opens its menu above the prompt, and Close closes it with the draft kept",
+      test: "steps",
       setup: checkout,
       region: whole,
       steps: [
@@ -250,7 +235,8 @@ export default scenarios({
         { type: "keep me" },
         clickRow("footer-row"),
         { wait: "Open repository" },
-        { click: "Close ×" },
+        { click: "Close" },
+        { wait: "Open repository", gone: true },
         { wait: "keep me" },
       ],
     },
