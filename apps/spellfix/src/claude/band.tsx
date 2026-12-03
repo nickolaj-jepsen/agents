@@ -11,7 +11,7 @@ import type { NoticeStatus } from "@agents/kit-notice/contract.ts";
 import { notice as noticeGui } from "@agents/kit-notice/gui.tsx";
 import { notice as noticeLines } from "@agents/kit-notice/terminal.ts";
 import type { Gui } from "@agents/kit-core/paint/gui.tsx";
-import { paintLines, ring, stack } from "@agents/kit-core/paint/claude.tsx";
+import { keyRing, paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
 
 /** What the band draws from: the mod's atoms and whether a personal dictionary is set. */
 export type BandView = {
@@ -148,8 +148,8 @@ const context = (p: Picker, lead: string, trail: string, isUnderlined: boolean):
 
 /**
  * The band in the terminal: the kit's lines painted as one block, every control a plain Button.
- * The keys sit on buttons that draw nothing, with the engine's focus ring parked beside them, so
- * the band draws the keyboard's focus itself (`ui.focus` moves it). Null when there is nothing to
+ * The keys sit on buttons that draw nothing and the engine's focus ring rests on nothing, so the
+ * band draws the keyboard's focus itself (`ui.key` moves it). Null when there is nothing to
  * say.
  * @param width The band's room in cells.
  */
@@ -178,8 +178,8 @@ export function terminalBand(
   const painted = (lines: Line[], buttons: readonly Button[]) =>
     stack(
       els,
-      // First, so the ring keeps its place whatever rows the band draws.
-      ring(
+      // First, so a key read with others lands the engine's ring on a key of its own.
+      keyRing(
         els,
         () => (focus ? press(focus) : undefined),
         buttons.map((b) => ({ key: b.hotkey, press: () => press(b.hit as string) })),

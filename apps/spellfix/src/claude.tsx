@@ -3,7 +3,7 @@ import type { EngineInterface, PluginOptions, PromptBox, Register, Timer } from 
 
 import { bandPress, focusOrder, guiBand, terminalBand } from "./claude/band.tsx";
 import type { BandActions, BandView } from "./claude/band.tsx";
-import { actionKey, RING, ringMove, stack } from "@agents/kit-core/paint/claude.tsx";
+import { actionKey, ringKey, ringLanding, stack } from "@agents/kit-core/paint/claude.tsx";
 import { forSurface, guiOf } from "@agents/kit-core/paint/host.tsx";
 import type { Picker, Report } from "./claude/types.d.ts";
 import {
@@ -73,6 +73,15 @@ type Batch = {
 };
 
 let batch: Batch | undefined;
+/** The elements the band's ring was drawn with last, for its keys. */
+let bandEls: object | undefined;
+/**
+ * Whether the band holds the keyboard: the engine's ring landed on one of its controls, and
+ * neither Escape, typing nor a landing on another plugin's control has taken the keys away
+ * since. The band's ring rests on nothing, so a key there names no plugin, and another mod's
+ * band hears it too: only the row the ring last landed on takes it.
+ */
+let hasBandKeys = false;
 
 function readConfig(options: PluginOptions): Config {
   const text = (key: string, fallback: string) => {
@@ -528,6 +537,16 @@ async function dismiss($: EngineInterface) {
   if ((await read($, added)).length) await update($, added, () => []);
 }
 
+/** A step of the band's focus through `focusOrder`, from where it is. */
+async function stepBand($: EngineInterface, by: -1 | 1) {
+  const order = focusOrder(await bandView($));
+  const held = await read($, focus);
+  const at = order.indexOf(held ?? "");
+  const from = at < 0 ? (by > 0 ? -1 : 0) : at;
+  const target = order[(from + by + order.length) % order.length];
+  if (target !== undefined && target !== held) await update($, focus, () => target);
+}
+
 /** What the band draws from, read from the atoms. */
 async function bandView($: EngineInterface): Promise<BandView> {
   return {
@@ -549,6 +568,7 @@ export const register: Register = (on, options) => {
 
   on("prompt.edit", async ($, e, next) => {
     isEventDriven = true;
+    hasBandKeys = false;
     if (await read($, focus)) await update($, focus, () => null);
     const key = e.key && !e.key.ctrl && !e.key.meta ? e.key.key : undefined;
     const box = { text: e.text, cursor: e.cursor };
@@ -576,6 +596,7 @@ export const register: Register = (on, options) => {
 
   on("prompt.change", async ($, e, next) => {
     isEventDriven = true;
+    if (e.origin.kind !== "plugin") hasBandKeys = false;
     if (e.origin.kind !== "plugin" && (await read($, focus))) await update($, focus, () => null);
     if (e.origin.kind === "clear") {
       ignored.clear();
@@ -591,24 +612,35 @@ export const register: Register = (on, options) => {
   });
 
   // The band draws its own focus, so the engine's ring (which inverts what it rests on) is kept
-  // on a button that draws nothing. Tab or an arrow tries to move it to the stop before or after
-  // that one, or a click to a control: each becomes the band's focus instead, in the order of
-  // `focusOrder`, and the ring goes back. The ring arriving says the band has the keyboard.
-  on("ui.focus", async ($, e, next) => {
+  // off its controls. The ring landing on one says the band has the keyboard, and puts the
+  // band's focus there; a key read with others, which no `ui.key` hook hears, lands it too. It
+  // hears every plugin's landings in the band: one on another's control gives that row the keys.
+  on("ui.focus", { component: "AbovePrompt", plugin: "*" }, async ($, e, next) => {
+    if (e.plugin !== undefined && e.plugin !== PLUGIN) {
+      hasBandKeys = false;
+      if (await read($, focus)) await update($, focus, () => null);
+      return next(e);
+    }
     const order = focusOrder(await bandView($));
-    const move = ringMove(e.element, (hit) => order.includes(hit));
     const held = await read($, focus);
-    let target: string | undefined;
-    if (move && "hit" in move) target = move.hit;
-    else if (move?.by) {
-      const at = order.indexOf(held ?? "");
-      const from = at < 0 ? (move.by > 0 ? -1 : 0) : at;
-      target = order[(from + move.by + order.length) % order.length];
-    } else if (!move && e.element === RING.park)
-      target = held && order.includes(held) ? held : order[0];
+    if (ringLanding(e.element, held !== null, (by) => stepBand($, by))) return {};
+    // A control drawn twice is told apart by `#n` after its hit.
+    const hit = e.element?.replace(/#\d+$/, "");
+    if (hit === undefined) return next(e);
+    hasBandKeys = true;
+    const target = order.includes(hit) ? hit : held && order.includes(held) ? held : order[0];
     if (target !== undefined && target !== held) await update($, focus, () => target ?? null);
-    return next(move ? { ...e, element: RING.park } : e);
+    return {};
   });
+
+  // Tab and the arrows step through `focusOrder` and Enter presses the focus, while the band
+  // holds the keys (`keyRing` and `ringKey` in the kit); Escape hands them back to the prompt.
+  on("ui.key", { component: "AbovePrompt" }, async ($, e, next) => {
+    const isMine = hasBandKeys && (e.plugin ?? PLUGIN) === PLUGIN;
+    if (isMine && e.key === "escape") hasBandKeys = false;
+    if (!isMine || !ringKey(e, bandEls, (by) => stepBand($, by))) return next(e);
+    return {};
+  }).catch((_$, e, next) => next(e));
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e);
@@ -625,6 +657,7 @@ export const register: Register = (on, options) => {
     if (isQuiet && !draft) return below;
 
     const els = $.ui.resolve(e);
+    bandEls = els;
     const view = await bandView($);
     const actions: BandActions = {
       toggle: () => togglePicker($),
