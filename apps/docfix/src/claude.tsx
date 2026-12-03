@@ -54,14 +54,7 @@ import { statusBand } from "@agents/kit-band/terminal.ts";
 import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
 import { blank, cellWidth } from "@agents/kit-core/lines.ts";
 import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
-import {
-  keysHint,
-  paintLines,
-  ring,
-  RING,
-  ringMove,
-  stack,
-} from "@agents/kit-core/paint/claude.tsx";
+import { keyRing, keysHint, paintLines, ringKey, stack } from "@agents/kit-core/paint/claude.tsx";
 import { statusBand as statusBandGui } from "@agents/kit-band/gui.tsx";
 import { queuePane, readHit, SUBMIT } from "./claude/queue.tsx";
 
@@ -234,6 +227,13 @@ const openArgs = (list: readonly Suggestion[]) =>
  */
 async function reclaim($: EngineInterface) {
   await $.ui.open(openArgs(await read($, queue))).catch(() => undefined);
+  if (await isPaneFocused($)) await hold($, true);
+}
+
+/** Whether the pane holds the keyboard, as the engine records it. */
+async function isPaneFocused($: EngineInterface) {
+  const panes = await $.ui.panes().catch(() => []);
+  return panes.some((p) => p.id === PANE && p.isFocused);
 }
 
 async function openPane($: EngineInterface) {
@@ -247,14 +247,14 @@ async function openPane($: EngineInterface) {
     confirming: false,
     dismissed,
   }));
-  // The ring landing on the pane's parked button says the pane has the keyboard.
   await update($, keys, () => false);
   await update($, expanded, () => []);
   await update($, showAll, () => false);
   // The band steps aside first, so the pane is placed against the layout it will keep.
   await update($, paneShown, () => true);
   const opened = await $.ui.open(openArgs(list));
-  if (opened.isPlaced) return;
+  // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt.
+  if (opened.isPlaced) return hold($, await isPaneFocused($));
   await update($, paneShown, () => false);
   $.ui.toast(`The doc suggestions pane can't show yet: ${opened.reason}`);
 }
@@ -320,6 +320,8 @@ let paneSurface = "terminal";
 /** The screen's size as last drawn, for a key or a wheel that comes between two draws. */
 let drawnAt: ScreenOptions = { width: 80, height: 24, now: 0 };
 let drawnScreen: ReturnType<typeof drawScreen> = { lines: [], zones: {} };
+/** The elements the pane's ring was drawn with last, for its keys. */
+let paneEls: object | undefined;
 
 /** The screen's state from the atoms that hold it. */
 async function screenState($: EngineInterface): Promise<ScreenState> {
@@ -505,15 +507,15 @@ export const register: Register = (on) => {
   });
 
   on("ui.focus", { requestId: PANE }, async ($, e, next) => {
-    // The terminal's screen draws its own focus: the engine's ring stays parked on a button that
-    // draws nothing, and its moves become the screen's (`ring` and `ringMove` in the kit).
+    // The terminal's screen draws its own focus: the engine's ring is kept off its rows, which
+    // it would invert, and a click on a row puts the screen's focus there. The ring's landing
+    // says the pane has the keyboard.
     if (paneSurface === "terminal") {
-      const move = ringMove(e.element, isScreenHit);
-      if (move && "hit" in move) await act($, { do: "focus", hit: move.hit });
-      else if (move?.by) await act($, { do: "move", by: move.by });
-      const moved = await next(move ? { ...e, element: RING.park } : e);
-      if (!moved.deny) await hold($, true);
-      return moved;
+      // A control drawn twice is told apart by `#n` after its hit.
+      const hit = e.element?.replace(/#\d+$/, "");
+      if (hit && isScreenHit(hit) && e.origin.kind === "person") await act($, { do: "focus", hit });
+      await hold($, true);
+      return {};
     }
     const element = e.element ?? null;
     const to =
@@ -522,6 +524,14 @@ export const register: Register = (on) => {
         : undefined;
     await update($, focused, () => to ?? element);
     return next(to ? { ...e, element: to } : e);
+  }).catch((_$, e, next) => next(e));
+
+  // The screen's keys move its focus or run its main action (`keyRing` and `ringKey` in the kit);
+  // the letters are the ring's Buttons, and the rest go on.
+  on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
+    if (!ringKey(e, paneEls, (by) => act($, { do: "move", by }))) return next(e);
+    void hold($, true);
+    return {};
   }).catch((_$, e, next) => next(e));
 
   // The wheel over the queue moves its window, over the focused suggestion or the reader their
@@ -586,6 +596,7 @@ export const register: Register = (on) => {
       drawnAt = { width, height: Math.max(4, e.props.scroll.bodyRows - ROWS_UNDER), now };
       const state = await screenState($);
       drawnScreen = drawScreen(state, drawnAt);
+      paneEls = els;
       const held = await read($, keys);
       return stack(
         els,
@@ -597,7 +608,7 @@ export const register: Register = (on) => {
         // Always a row, so the frame keeps its place; set in to the screen's left edge.
         keysHint(els, held, false, pad + captionFrameLayout.x) ??
           paintLines(els, [blank()], { indent: pad }),
-        ring(
+        keyRing(
           els,
           () => act($, { do: "main" }),
           SCREEN_KEYS.map((key) => ({ key, press: () => press($, key) })),

@@ -219,7 +219,6 @@ test("the terminal pane is the shared screen: the caption, the doc, its rows and
     "apply",
     "dismiss",
     "frame:close",
-    "kit-ring",
     "kit-key-a",
     "kit-key-d",
     "kit-key-e",
@@ -261,7 +260,7 @@ test("the main action dismisses and drafts the prompt, and closes", async ($, on
   const { world, ui } = await twoOpen($, on);
   await ui.press({ key: "apply" });
   await ui.press({ key: "dismiss" });
-  await ui.press({ key: "kit-ring" });
+  await ui.press({ key: "main" });
   expect(world.fills).toHaveLength(1);
   expect(world.fills[0]?.text).toContain("Run pnpm install --force");
   expect(world.fills[0]?.text).not.toContain("A second gap");
@@ -286,11 +285,11 @@ test("Close asks before it throws the choices away; Keep keeps them, Discard dra
   await ui.unmount();
 });
 
-test("the ring's moves are the screen's: an arrow moves the keyboard, a click puts it on a row", async ($, on) => {
+test("the ring's landing is the screen's: a click puts the keyboard on a row", async ($, on) => {
   const { ui } = await twoOpen($, on);
   const move = (element: string) =>
     $.ui.focus({ component: "Pane", requestId: "docfix", element, origin: { kind: "person" } });
-  await move("kit-ring-down");
+  await move(`row:${SECOND}`);
   expect(await pointerOn(ui, SECOND)).toBe(true);
   await move(`row:${ID}`);
   expect(await pointerOn(ui, ID)).toBe(true);
