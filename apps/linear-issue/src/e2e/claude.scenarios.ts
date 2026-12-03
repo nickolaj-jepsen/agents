@@ -83,6 +83,20 @@ export default scenarios({
       // The field's own hint shows once the ring is on it.
       steps: [{ press: "x" }, { wait: "Save" }, { wait: "shift+⏎" }],
     },
+    titleCancel: {
+      about: "e, a word typed, then esc: the field closes and the title is the one it had",
+      from: "draft",
+      steps: [
+        { press: "e" },
+        { wait: "shift+⏎" },
+        { type: " soonest" },
+        { wait: "soonest" },
+        // Taken by the pane's `ui.key` hook while the ring is in the field, as Cancel.
+        { press: "Escape" },
+        { wait: "shift+⏎", gone: true },
+        { wait: "soonest", gone: true },
+      ],
+    },
     discard: {
       about: "d: the buttons' row asks before the draft goes",
       test: "steps",
