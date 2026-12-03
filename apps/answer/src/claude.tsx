@@ -371,10 +371,14 @@ async function fill($: EngineInterface, text: string): Promise<boolean> {
   return isFilled;
 }
 
+/** What the person did that sends the reply: the turn it starts is theirs (`isByPerson`). */
+const SENT_BY_PRESS = "Pressed Send on the answer card";
+
 /**
  * Sends the reply as the person's message, leaving what they had typed in the prompt. The
  * round is answered, so it is dropped as their own send would drop it; a submit the engine
- * refuses puts the round and the box back as they were.
+ * refuses puts the round and the box back as they were. Called only from the person's press on
+ * Send, whose act `consent` names.
  */
 async function send($: EngineInterface, text: string): Promise<boolean> {
   const c = await read($, current);
@@ -386,13 +390,15 @@ async function send($: EngineInterface, text: string): Promise<boolean> {
   await $.prompt.fill({ text: "", mode: "replace" }).catch(() => undefined);
   // A refused submit resolves with `{ drop }`; a promise the engine rejects is one it could not
   // take at all. Either way the round the hook dropped is put back.
-  const sent = await $.prompt.submit({ text, ...(c.transcript ? { asUser: true } : {}) }).then(
-    (result) => !("drop" in result),
-    (error) => {
-      complain($, error);
-      return false;
-    },
-  );
+  const sent = await $.prompt
+    .submit({ text, consent: SENT_BY_PRESS, ...(c.transcript ? { asUser: true } : {}) })
+    .then(
+      (result) => !("drop" in result),
+      (error) => {
+        complain($, error);
+        return false;
+      },
+    );
   if (!sent) {
     // The hook dropped the round before the engine refused the submit: put back what it had.
     await keepCurrent($, () => c);
