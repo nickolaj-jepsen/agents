@@ -12,14 +12,17 @@ import {
   candidates,
   caseVariants,
   CHECK,
+  CHECK_JSON,
   checkPrompt,
   hunspellArgs,
   isExtra,
   nearest,
+  parseJsonReply,
   parseReply,
   parseSuggestions,
   placeExtras,
   recase,
+  REPLY_SCHEMA,
   replyBudget,
   shift,
   suggestInput,
@@ -47,9 +50,22 @@ const focus = atom({ plugin: "spellfix", key: "focus" } as const, null as string
 // True while ctrl+q waits on the batch to find anything hunspell didn't.
 const isBusy = atom({ plugin: "spellfix", key: "isBusy" } as const, false);
 
-type Config = { hunspell: string; dictionaries: string; personal: string };
+type Config = { hunspell: string; dictionaries: string; personal: string; isJson: boolean };
 
-let config: Config = { hunspell: "hunspell", dictionaries: "en_US", personal: "" };
+/**
+ * Whether Haiku answers as JSON held to a schema, not the XML lines. Built and tested, but off
+ * until the owner has read notes/spellfix-compare.md in the plan: the two have to agree on every
+ * fixture draft before the JSON one is the one used. The `replies` option ("json" or "xml")
+ * overrides it, for tests and the comparison.
+ */
+const JSON_REPLIES = false;
+
+let config: Config = {
+  hunspell: "hunspell",
+  dictionaries: "en_US",
+  personal: "",
+  isJson: JSON_REPLIES,
+};
 // Words skipped in the picker, forgotten once the draft is submitted or cleared.
 const ignored = new Set<string>();
 // Auto-added words taken back with `8`: the batch leaves them flagged for the rest of the draft.
@@ -92,6 +108,7 @@ function readConfig(options: PluginOptions): Config {
     hunspell: text("hunspell", "hunspell"),
     dictionaries: text("dictionaries", "en_US"),
     personal: text("personalDictionary", ""),
+    isJson: text("replies", JSON_REPLIES ? "json" : "xml") === "json",
   };
 }
 
@@ -210,14 +227,19 @@ async function runBatch($: EngineInterface, b: Batch, text: string) {
   const distinct = new Set(flagged.map((m) => m.word));
   const r = await $.model.complete({
     model: "haiku",
-    system: CHECK,
+    system: config.isJson ? CHECK_JSON : CHECK,
     prompt: checkPrompt(text, flagged),
     effort: "low",
-    maxTokens: replyBudget(distinct.size),
+    maxTokens: replyBudget(distinct.size) * (config.isJson ? 2 : 1),
     timeoutMs: 20000,
+    ...(config.isJson ? { schema: REPLY_SCHEMA } : {}),
   });
   if (!r.isAnswered) $.ui.toast(`spellfix: Haiku failed: ${r.reason}`);
-  const { verdicts, found } = parseReply(r.isAnswered ? r.text : "", text, distinct);
+  const { verdicts, found } = (config.isJson ? parseJsonReply : parseReply)(
+    r.isAnswered ? r.text : "",
+    text,
+    distinct,
+  );
   const variants = [...verdicts].flatMap(([word, v]) =>
     v.kind === "correct" ? caseVariants(word) : [],
   );
