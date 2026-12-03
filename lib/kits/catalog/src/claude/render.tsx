@@ -12,7 +12,7 @@ import {
 } from "@agents/kit-card/contract.ts";
 import { liveChoices, liveStart } from "@agents/kit-card/stories.ts";
 import { choiceList } from "@agents/kit-card/terminal.ts";
-import { paintLines, ring } from "@agents/kit-core/paint/claude.tsx";
+import { keyRing, paintLines } from "@agents/kit-core/paint/claude.tsx";
 import { storyId } from "@agents/kit-core/stories.ts";
 import { catalogueStories } from "../registry.ts";
 
@@ -30,7 +30,7 @@ export const choiceRows = (els: Els, state: ChoiceListState, width: number, send
 
 /** The live choice list's keyboard, for the site that holds the keys: Enter and the letters. */
 export const choiceRing = (els: Els, send: ChoiceSend) =>
-  ring(
+  keyRing(
     els,
     () => send({ do: "pick" }),
     liveChoices.items.map((item) => ({

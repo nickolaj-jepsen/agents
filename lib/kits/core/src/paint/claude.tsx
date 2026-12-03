@@ -8,6 +8,7 @@
 import type { BoxProps, ElementTable } from "claude-code";
 import { cellWidth, type Line, type Role, type Span } from "../lines.ts";
 import { ctxOf, type Ctx, type Events } from "../surfaces.ts";
+import { ringStep, type KeyPress } from "./keys.ts";
 // Type-only: the module itself is loaded by the engine from `dist/kit-lines.js`, never imported.
 import type { LinesProps } from "./lines.client.tsx";
 
@@ -269,6 +270,60 @@ export function quoted(
       {body}
     </Box>
   );
+}
+
+/** A key a site binds, and what it does there. */
+export type RingKey = { key: string; press: () => unknown };
+
+/** What the ring drawn with a site's elements does with Enter and its keys, by those elements. */
+const rings = new WeakMap<object, { enter: () => unknown; keys: readonly RingKey[] }>();
+
+/** The work of the keys taken so far, one after the other, in the order they came. */
+let taken: Promise<unknown> = Promise.resolve();
+
+/**
+ * The keyboard's half of a terminal site where the kit draws its own focus. It draws nothing
+ * and mounts no Button: the engine's ring stays on nothing, so it inverts no row, and the mod's
+ * `ui.key` hook on the site hands each key to `ringKey` with the elements this was drawn with.
+ * Tab and the arrows then move the kit's focus, Enter runs `enter`, and a bound key its `press`.
+ * @param enter What Enter does: the action of the focused control.
+ * @param keys One lowercase letter, digit or ASCII punctuation mark each (`/`, `?`), matched
+ * as `isBindable` in `keys.ts` says.
+ */
+export function keyRing(k: Els, enter: () => unknown, keys: readonly RingKey[] = []): JSX.Element {
+  rings.set(k, { enter, keys });
+  const { Box } = k;
+  return <Box width={0} height={0} />;
+}
+
+/**
+ * For a mod's `ui.key` hook on a site it drew `keyRing` in: whether the key is the site's. When
+ * it is, its work (`move`, the ring's `enter` or a key's `press`) is queued behind the keys
+ * before it and this answers at once, so the hook takes the key (`{}`) within the engine's 50
+ * ms. Otherwise the hook passes it on (`next(e)`): Escape, Space, a key the site leaves alone.
+ * @param k The elements the site's ring was drawn with last; none answers no.
+ * @param move A step of the kit's focus: -1 back, 1 on.
+ */
+export function ringKey(
+  e: KeyPress,
+  k: object | undefined,
+  move: (by: -1 | 1) => unknown,
+): boolean {
+  const site = k ? rings.get(k) : undefined;
+  if (!site) return false;
+  const step = ringStep(
+    e,
+    site.keys.map((b) => b.key),
+  );
+  if (!step) return false;
+  const work =
+    "by" in step
+      ? () => move(step.by)
+      : "enter" in step
+        ? site.enter
+        : (site.keys.find((b) => b.key === step.key)?.press ?? (() => undefined));
+  taken = taken.then(work).catch(() => undefined);
+  return true;
 }
 
 /** Where the engine's focus ring is kept, and the stops either side that an arrow reaches. */
