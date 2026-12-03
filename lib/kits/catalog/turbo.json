@@ -60,7 +60,9 @@
         "node",
         "../../tools/drive/drive.ts",
         "record",
-        "kit-catalog"
+        "kit-catalog",
+        "--harness",
+        "vscode"
       ],
       "outputs": ["$TURBO_ROOT$/apps/site/media/kit/catalog/**"]
     }
