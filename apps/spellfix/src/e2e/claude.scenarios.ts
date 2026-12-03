@@ -1,4 +1,7 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import type { Turn } from "@agents/drive/lib/harness.ts";
+import type { SetupContext } from "@agents/drive/lib/setup.ts";
 import { gridLines, type Region } from "@agents/drive/lib/screen.ts";
 import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
 import { HUNSPELL } from "./hunspell.ts";
@@ -42,6 +45,26 @@ const greet: Step[] = [
 const draft = (text: string): Step[] => [...greet, { type: text }, { wait: /\d misspelled/ }];
 const open: Step[] = [{ press: "Ctrl+q" }, { wait: /fix all/ }];
 
+/** A git checkout named to a notes store that is there and empty, as notes' own fixture makes it. */
+function checkout(ctx: SetupContext) {
+  ctx.write("README.md", "# shop-api\n");
+  ctx.initRepo();
+  ctx.write(".git/agents-store-id", "shop-api-1a2b3c4d\n");
+  mkdirSync(join(ctx.runDir, "data/agents/store/shop-api-1a2b3c4d"), { recursive: true });
+}
+
+/** A turn that writes a note under `.agents/store`, so notes' band names it after the turn. */
+const writeNote: Turn[] = [
+  {
+    text: "I'll write the plan down.",
+    toolCall: {
+      name: "Write",
+      arguments: { file_path: ".agents/store/plans/backoff.md", content: "# Back off\n" },
+    },
+  },
+  { text: "The plan is written." },
+];
+
 /** Everything under the turn's "done" line: the band, the prompt and the footer. The line's verb is random. */
 const belowTurn: Region = (grid) => {
   const done = gridLines(grid).findIndex((row) => row.includes(" · done "));
@@ -82,6 +105,39 @@ export default scenarios({
       about: "a long context line round the word",
       start: { turns: [reply, haiku(FIX_TEH)] },
       steps: [...draft(LONG), ...open],
+    },
+    beside: {
+      about:
+        "notes' band above spellfix's, after an Enter at the prompt submitted with both loaded",
+      setup: checkout,
+      start: {
+        plugins: ["spellfix", "notes"],
+        env: { XDG_DATA_HOME: "{run}/data" },
+        turns: [...writeNote, haiku(FIX_TEH)],
+      },
+      steps: [
+        { type: "write the plan down" },
+        { press: "Enter" },
+        // The link leads outside the working folder, so Claude Code asks before the write.
+        { wait: "Do you want to create backoff.md?", timeout: 30_000 },
+        { press: "Enter" },
+        { wait: "Note written: plans/backoff.md", timeout: 30_000 },
+        { type: ONE },
+        { wait: /\d misspelled/ },
+      ],
+    },
+    besideKeys: {
+      about:
+        "the keys move from spellfix's row to notes' below it: notes' row takes Enter and is dismissed, spellfix's stays shut",
+      from: "beside",
+      steps: [
+        // Into the band, on spellfix's row: it holds the keys and takes Tab.
+        { press: ["Alt+a", "Tab"] },
+        // Passed on by both, `k` lands the engine's ring on notes' last control, Dismiss.
+        { press: "k" },
+        { press: "Enter" },
+        { wait: "Note written", gone: true },
+      ],
     },
     fixed: {
       about: "after `a`: the fix-all report with undo and dismiss",
