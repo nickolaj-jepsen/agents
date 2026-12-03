@@ -84,7 +84,6 @@ const expanded = atom({ plugin: "docfix", key: "expanded" } as const, [] as stri
 /** Whether the rest of a long queue is shown: a graphical surface lists the first few. */
 const showAll = atom({ plugin: "docfix", key: "showAll" } as const, false);
 /** Whether the pane is up: the band above the prompt steps aside while it is. */
-const paneShown = atom({ plugin: "docfix", key: "paneShown" } as const, false);
 const said = atom(
   { plugin: "docfix", key: "notice" } as const,
   { text: "", status: "warning" } as Said,
@@ -242,6 +241,12 @@ async function holdIfFocused($: EngineInterface) {
   if (await isPaneFocused($)) await hold($, true);
 }
 
+/** Whether the pane is drawn, as the engine records it: the band steps aside for it. */
+async function isPaneUp($: EngineInterface) {
+  const panes = await $.ui.panes().catch(() => []);
+  return panes.some((p) => p.id === PANE && p.isPlaced);
+}
+
 /** Whether the pane holds the keyboard, as the engine records it. */
 async function isPaneFocused($: EngineInterface) {
   const panes = await $.ui.panes().catch(() => []);
@@ -262,17 +267,13 @@ async function openPane($: EngineInterface) {
   await update($, keys, () => false);
   await update($, expanded, () => []);
   await update($, showAll, () => false);
-  // The band steps aside first, so the pane is placed against the layout it will keep.
-  await update($, paneShown, () => true);
   const opened = await $.ui.open(openArgs(list));
   // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt. The
   // engine's record of it can come a frame after the open, so it is read again then.
   if (opened.isPlaced) {
     await hold($, await isPaneFocused($));
-    $.clock.after(100, () => void holdIfFocused($));
     return;
   }
-  await update($, paneShown, () => false);
   $.ui.toast(`The doc suggestions pane can't show yet: ${opened.reason}`);
 }
 
@@ -357,7 +358,6 @@ async function screenState($: EngineInterface): Promise<ScreenState> {
 }
 
 async function closeScreen($: EngineInterface) {
-  await update($, paneShown, () => false);
   await update($, keys, () => false);
   await $.ui.close({ id: PANE });
 }
@@ -521,7 +521,6 @@ export const register: Register = (on) => {
         }
       } else if (!(await settle($))) return { value: undefined };
     }
-    await update($, paneShown, () => false);
     await update($, keys, () => false);
     return next(e);
   });
@@ -585,7 +584,7 @@ export const register: Register = (on) => {
     if (e.props.hasSurvey) return next(e);
     const below = await next(e);
     const n = (await read($, queue)).length;
-    if (n === 0 || (await read($, paneShown))) return below;
+    if (n === 0 || (await isPaneUp($))) return below;
     const els = $.ui.resolve(e);
     const open = () => openPane($);
     const band = isGui(e)
@@ -660,7 +659,6 @@ export const register: Register = (on) => {
       if (it?.kind === "submit") {
         // Submit settles first: a close the mod raises itself skips the mod's own ui.close hook.
         if (!(await settle($))) return;
-        await update($, paneShown, () => false);
         await $.ui.close({ id: PANE });
       } else if (it?.kind === "more") await update($, showAll, () => true);
       else if (it?.kind === "row")

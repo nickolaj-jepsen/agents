@@ -147,14 +147,21 @@ function world(on: On, { state = "linked", files = STORE_FILES } = {}): World {
   on("prompt.context", (_$, e) => ({ blocks: e.blocks }));
   on("prompt.submit", (_$, e) => ({ text: e.text }));
   on("turn.complete", () => ({ text: "" }));
+  // The engine's record of the panes it has up.
+  const up = new Set<string>();
   on("ui.open", (_$, e) => {
     w.opened.push(e.id);
+    up.add(e.id);
     return { value: { isPlaced: true } };
   });
   on("ui.close", (_$, e) => {
     w.closed.push(e.id);
+    up.delete(e.id);
     return { value: undefined };
   });
+  on("ui.panes", () => ({
+    value: [...up].map((id) => ({ id, title: id, isShown: true, isFocused: true, isPlaced: true })),
+  }));
   on("ui.focus", () => ({}));
   on("ui.toast", (_$, e) => {
     w.toasts.push(e.text);

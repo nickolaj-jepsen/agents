@@ -120,6 +120,10 @@ export default scenarios({
         { sleep: 300 },
         { press: "Escape" },
         { wait: "❯ hub/PLAN.md" },
+        // The pane keeps the keyboard after the refused close: the next key moves its row.
+        { sleep: 300 },
+        { press: "Down" },
+        { wait: "❯ sync-latency.html" },
       ],
     },
     large: {

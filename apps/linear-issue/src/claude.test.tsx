@@ -165,8 +165,19 @@ function world(on: On, tools: ToolInfo[] = LINEAR_TOOLS, env: Record<string, str
     w.toasts.push(e.text);
     return { value: undefined };
   });
-  on("ui.open", () => ({ value: { isPlaced: true } }));
-  on("ui.close", () => ({ value: undefined }));
+  // The engine's record of the panes it has up.
+  const up = new Set<string>();
+  on("ui.open", (_$, e) => {
+    up.add(e.id);
+    return { value: { isPlaced: true } };
+  });
+  on("ui.close", (_$, e) => {
+    up.delete(e.id);
+    return { value: undefined };
+  });
+  on("ui.panes", () => ({
+    value: [...up].map((id) => ({ id, title: id, isShown: true, isFocused: true, isPlaced: true })),
+  }));
   on("ui.copy", () => ({ value: { isCopied: true } }));
   on("session.cwd", () => ({ value: "/repo" }));
   on("session.id", () => ({ value: "sess-1" }));

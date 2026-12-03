@@ -76,7 +76,6 @@ const band = atom({ plugin: "notes", key: "band" } as const, null as Band | null
   shape: "band-1",
 });
 const bandFocus = atom({ plugin: "notes", key: "bandFocus" } as const, null as string | null);
-const paneShown = atom({ plugin: "notes", key: "paneShown" } as const, false);
 const showAll = atom({ plugin: "notes", key: "showAll" } as const, false);
 const keys = atom({ plugin: "notes", key: "keys" } as const, false, { shape: "keys-1" });
 
@@ -272,6 +271,12 @@ async function holdIfFocused($: EngineInterface) {
   if (await isPaneFocused($)) await hold($, true);
 }
 
+/** Whether the pane is drawn, as the engine records it: the band steps aside for it. */
+async function isPaneUp($: EngineInterface) {
+  const panes = await $.ui.panes().catch(() => []);
+  return panes.some((p) => p.id === PANE && p.isPlaced);
+}
+
 /** Whether the pane holds the keyboard, as the engine records it. */
 async function isPaneFocused($: EngineInterface) {
   const panes = await $.ui.panes().catch(() => []);
@@ -294,18 +299,14 @@ async function openPane($: EngineInterface, id?: string) {
   }));
   await update($, keys, () => false);
   await update($, showAll, () => false);
-  // The band steps aside first, so the pane is placed against the layout it will keep.
-  await update($, paneShown, () => true);
   const opened = await $.ui.open(openArgs());
   if (!opened.isPlaced) {
-    await update($, paneShown, () => false);
     $.ui.toast(`The notes pane can't show yet: ${opened.reason}`);
     return;
   }
   // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt. The
   // engine's record of it can come a frame after the open, so it is read again then.
   await hold($, await isPaneFocused($));
-  $.clock.after(100, () => void holdIfFocused($));
   if (wanted)
     await act($, { do: "loaded", id: wanted.id, body: await readBody(engineHost($), wanted) });
 }
@@ -344,7 +345,6 @@ async function screenState($: EngineInterface): Promise<ScreenState> {
 }
 
 async function closeScreen($: EngineInterface) {
-  await update($, paneShown, () => false);
   await update($, keys, () => false);
   await $.ui.close({ id: PANE });
 }
@@ -505,7 +505,6 @@ export const register: Register = (on) => {
       $.clock.after(50, () => void reclaim($));
       return { value: undefined };
     }
-    await update($, paneShown, () => false);
     await update($, keys, () => false);
     return next(e);
   });
@@ -605,7 +604,7 @@ export const register: Register = (on) => {
     if (e.props.hasSurvey) return next(e);
     const below = await next(e);
     const shown = await read($, band);
-    if (!shown || (await read($, paneShown))) return below;
+    if (!shown || (await isPaneUp($))) return below;
     const els = $.ui.resolve(e);
     bandEls = els;
     const pressed = (hit: string) => pressBand($, hit);

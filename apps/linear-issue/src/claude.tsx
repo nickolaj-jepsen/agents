@@ -47,7 +47,6 @@ const form = atom({ plugin: "linear-issue", key: "form" } as const, null);
 const view = atom({ plugin: "linear-issue", key: "view" } as const, startView());
 const keys = atom({ plugin: "linear-issue", key: "keys" } as const, false);
 const filed = atom({ plugin: "linear-issue", key: "filed" } as const, []);
-const isPaneOpen = atom({ plugin: "linear-issue", key: "isPaneOpen" } as const, false);
 const isDiscardArmed = atom({ plugin: "linear-issue", key: "isDiscardArmed" } as const, false);
 // Whether the possible duplicate is opened in place (graphical surfaces).
 const isDuplicateOpen = atom({ plugin: "linear-issue", key: "isDuplicateOpen" } as const, false);
@@ -100,6 +99,12 @@ async function hold($: EngineInterface, held: boolean) {
   if ((await read($, keys)) !== held) await update($, keys, () => held);
 }
 
+/** Whether the pane is drawn, as the engine records it: the chip steps aside for it. */
+async function isPaneUp($: EngineInterface) {
+  const panes = await $.ui.panes().catch(() => []);
+  return panes.some((p) => p.id === PANE && p.isPlaced);
+}
+
 async function openPane($: EngineInterface) {
   const opened = await $.ui.open(
     paneOptions({
@@ -110,14 +115,12 @@ async function openPane($: EngineInterface) {
       rows: 30,
     }),
   );
-  await update($, isPaneOpen, () => true);
   await hold($, opened.isPlaced);
   if (!opened.isPlaced) $.ui.toast(`The Linear draft pane can't show yet: ${opened.reason}`);
 }
 
 /** Closes the pane and leaves the draft for the chip. A mod's own close skips its `ui.close` hook. */
 async function hidePane($: EngineInterface) {
-  await update($, isPaneOpen, () => false);
   await hold($, false);
   await $.ui.close({ id: PANE });
 }
@@ -250,7 +253,6 @@ export const register: Register = (on) => {
 
   // Closing only hides the pane: the draft stays for the chip or /linear to reopen.
   on("ui.close", { id: PANE }, async ($, e, next) => {
-    await update($, isPaneOpen, () => false);
     await hold($, false);
     isRingInField = false;
     // Escape is also the answer to Discard's question, and the way out of a text field, which
@@ -401,7 +403,7 @@ export const register: Register = (on) => {
     const els = $.ui.resolve(e);
 
     const issues = await read($, filed);
-    const draft = (await read($, isPaneOpen)) ? null : await read($, form);
+    const draft = (await isPaneUp($)) ? null : await read($, form);
     const isArmed = await read($, isDiscardArmed);
     if (issues.length === 0 && !draft) return next(e);
     const handlers = {

@@ -50,8 +50,6 @@ declare module "claude-code" {
       band: Shaped<Band | null>;
       /** The band's control the keyboard is on, once the band has it. */
       bandFocus: string | null;
-      /** Whether the pane is up: the band steps aside while it is. */
-      paneShown: boolean;
       /** Whether a long group shows every note, not the first few (graphical surfaces). */
       showAll: boolean;
       /**
