@@ -547,8 +547,7 @@ export const register: Register = (on) => {
     hasBandKeys = true;
     const held = await read($, bandFocus);
     if (held === null) await update($, bandFocus, () => hit);
-    // A band later in the chain hears the landing too, and gives its keys up.
-    await next(e);
+    // No `next`: the engine's ring stays where it was, and the band's own focus is the one mark.
     return {};
   }).catch((_$, e, next) => next(e));
 
