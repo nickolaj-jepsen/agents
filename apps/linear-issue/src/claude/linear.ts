@@ -30,7 +30,7 @@ async function connectedLinearServers($: EngineInterface): Promise<string[]> {
 }
 
 /** What a server says when it has no such tool, as a `linear-docs` server would for `save_issue`. */
-const NO_SUCH_TOOL = /unknown tool|no such tool|tool .*not (found|exist)|not found/i;
+const NO_SUCH_TOOL = /unknown tool|no such tool|tool \S+ (was )?not (found|exist)|tool not found/i;
 
 /**
  * Writes `last` as `change` makes it from what the store holds, only while nobody else wrote in
