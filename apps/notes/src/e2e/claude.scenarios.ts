@@ -168,6 +168,12 @@ export default scenarios({
         { type: "a draft" },
       ],
     },
+    bandKeys: {
+      about:
+        "into the band and Tab: Dismiss alone is marked, in the band's own bold, with no inverted ring on it",
+      from: "band",
+      steps: [{ press: "Alt+a" }, { press: "Tab" }, { sleep: 500 }],
+    },
     bandClicked: {
       about: "a click on the line above the prompt reads the note, and the line steps aside",
       from: "band",
