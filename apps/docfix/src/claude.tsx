@@ -234,6 +234,11 @@ const openArgs = (list: readonly Suggestion[]) =>
  */
 async function reclaim($: EngineInterface) {
   await $.ui.open(openArgs(await read($, queue))).catch(() => undefined);
+  await holdIfFocused($);
+}
+
+/** Says the pane holds the keyboard once the engine records that it does. */
+async function holdIfFocused($: EngineInterface) {
   if (await isPaneFocused($)) await hold($, true);
 }
 
@@ -260,8 +265,13 @@ async function openPane($: EngineInterface) {
   // The band steps aside first, so the pane is placed against the layout it will keep.
   await update($, paneShown, () => true);
   const opened = await $.ui.open(openArgs(list));
-  // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt.
-  if (opened.isPlaced) return hold($, await isPaneFocused($));
+  // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt. The
+  // engine's record of it can come a frame after the open, so it is read again then.
+  if (opened.isPlaced) {
+    await hold($, await isPaneFocused($));
+    $.clock.after(100, () => void holdIfFocused($));
+    return;
+  }
   await update($, paneShown, () => false);
   $.ui.toast(`The doc suggestions pane can't show yet: ${opened.reason}`);
 }

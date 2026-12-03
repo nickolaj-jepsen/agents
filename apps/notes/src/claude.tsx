@@ -264,6 +264,11 @@ const openArgs = () =>
  */
 async function reclaim($: EngineInterface) {
   await $.ui.open(openArgs()).catch(() => undefined);
+  await holdIfFocused($);
+}
+
+/** Says the pane holds the keyboard once the engine records that it does. */
+async function holdIfFocused($: EngineInterface) {
   if (await isPaneFocused($)) await hold($, true);
 }
 
@@ -297,8 +302,10 @@ async function openPane($: EngineInterface, id?: string) {
     $.ui.toast(`The notes pane can't show yet: ${opened.reason}`);
     return;
   }
-  // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt.
+  // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt. The
+  // engine's record of it can come a frame after the open, so it is read again then.
   await hold($, await isPaneFocused($));
+  $.clock.after(100, () => void holdIfFocused($));
   if (wanted)
     await act($, { do: "loaded", id: wanted.id, body: await readBody(engineHost($), wanted) });
 }
