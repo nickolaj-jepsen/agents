@@ -300,7 +300,10 @@ export const register: Register = (on) => {
     // A checkout moves without a turn (a branch switch, a commit in another terminal); pi's footer
     // polls git the same way, and the row is redrawn only when something it says has changed.
     timer?.cancel();
-    timer = $.clock.every(POLL_MS, () => redrawIfChanged($, () => refresh($)));
+    // `CLAUDE_FOOTER_POLL_MS` slows the poll, so a test can tell a redraw the engine asked for
+    // from one the timer made.
+    const every = Number(await $.env.get("CLAUDE_FOOTER_POLL_MS").catch(() => undefined));
+    timer = $.clock.every(every > 0 ? every : POLL_MS, () => redrawIfChanged($, () => refresh($)));
     return next(e);
   });
 

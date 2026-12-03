@@ -1,8 +1,9 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { gridLines } from "@agents/drive/lib/screen.ts";
 import type { Region } from "@agents/drive/lib/screen.ts";
 import { scenarios } from "@agents/drive/lib/scenario.ts";
-import type { SetupContext } from "@agents/drive/lib/session.ts";
+import type { Session, SetupContext } from "@agents/drive/lib/session.ts";
 import { checkout, clickRow, dirty, longBranch } from "./claude-fixture.ts";
 import { machine, withRemote } from "./fixture.ts";
 
@@ -24,7 +25,7 @@ const whole: Region = (grid) => ({ x: 0, y: 0, w: grid[0]?.length ?? 0, h: grid.
 const MODEL = "claude-sonnet-5-5";
 
 /** One canned reply, so the readings a turn produces are real ones the host computed. */
-const turn = { turns: [{ text: "ok" }] };
+const turn = { turns: [{ text: "ok", usage: { cacheWrite: 1 } }] };
 
 /**
  * A machine's own words, written where the session can read them: the document Claude's native
@@ -34,6 +35,26 @@ const turn = { turns: [{ text: "ok" }] };
 const machineConfig = (ctx: SetupContext, value: Record<string, unknown>) => {
   writeFileSync(join(ctx.runDir, "footer-plan.json"), `${JSON.stringify(value, null, 2)}\n`);
 };
+
+/** The footer's own row, the last line: the engine's pill, a line above, cannot satisfy a wait. */
+const lastRow: Region = (grid) => ({ x: 0, y: grid.length - 1, w: grid[0]?.length ?? 0, h: 1 });
+
+/**
+ * Presses `key`, and fails unless the footer's row says `word` within two seconds. The scenario
+ * slows the mod's own poll, so only the engine's `state.set` hook can have redrawn it.
+ */
+const pressThenRowSays = (key: string, word: string) => ({
+  run: async (session: Session) => {
+    await session.press([key], { settle: false });
+    let line: string | undefined;
+    for (let i = 0; i < 40; i++) {
+      [line] = gridLines(await session.cells("row", lastRow));
+      if (line?.includes(word)) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error(`the footer's row does not say ${word}: ${line}`);
+  },
+});
 
 export default scenarios({
   plugin: "footer",
@@ -74,6 +95,42 @@ export default scenarios({
       start: { env: { CLAUDE_FOOTER_CONFIG: "{run}/footer-plan.json" } },
       steps: [{ wait: "work" }, { wait: MODEL }, { wait: "footer-row" }],
       extreme: true,
+    },
+    plan: {
+      about:
+        "a session started in plan mode, with a machine's profile badge: the mode leads the row and the badge follows it",
+      setup: (ctx) => {
+        machineConfig(ctx, { profile: "work" });
+        checkout(ctx);
+      },
+      start: {
+        args: ["--permission-mode", "plan"],
+        env: { CLAUDE_FOOTER_CONFIG: "{run}/footer-plan.json" },
+      },
+      steps: [{ wait: "plan" }, { wait: "work" }, { wait: MODEL }],
+      extreme: true,
+    },
+    planCold: {
+      about:
+        "plan mode after one canned turn, whose cache the host reports as no longer holding: `plan` leads, and `cache cold` warns beside the readings",
+      setup: checkout,
+      start: { turns: [{ text: "ok" }], args: ["--permission-mode", "plan"] },
+      steps: [
+        { wait: MODEL },
+        { type: "say ok" },
+        { press: "Enter" },
+        { wait: "ok" },
+        { wait: "cache cold" },
+      ],
+    },
+    mode: {
+      about:
+        "shift+tab in a default-mode session: the engine tells the mod, and the row leads with the new mode's word with no turn",
+      test: "steps",
+      setup: checkout,
+      // The mod's own poll is slowed to a minute, so only the engine's `state.set` can redraw it.
+      start: { env: { CLAUDE_FOOTER_POLL_MS: "60000" } },
+      steps: [{ wait: MODEL }, pressThenRowSays("Shift+Tab", "accept edits")],
     },
     moved: {
       about: "a file changed after the session started: the poll redraws the branch with no turn",

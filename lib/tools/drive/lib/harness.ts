@@ -21,8 +21,8 @@ export type Turn = {
   toolCall?: { name: string; arguments: unknown };
   error?: string;
   /**
-   * pi's replay provider only: what the reply reports it used, so a plugin that reads cost, cache
-   * or context is checked against a known figure instead of an empty one.
+   * What the reply reports it used (Claude's stub reads only `cacheWrite`), so a plugin that reads
+   * cost, cache or context is checked against a known figure instead of an empty one.
    */
   usage?: {
     input?: number;

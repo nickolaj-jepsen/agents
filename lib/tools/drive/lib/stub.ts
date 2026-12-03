@@ -41,8 +41,19 @@ const blocksOf = (turn: Turn): Block[] => [
 const event = (res: ServerResponse, name: string, data: unknown) =>
   res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
 
-function reply(res: ServerResponse, model: string, content: Block[], stream: boolean) {
-  const usage = { input_tokens: 10, output_tokens: 5 };
+function reply(
+  res: ServerResponse,
+  model: string,
+  content: Block[],
+  stream: boolean,
+  cacheWrite = 0,
+) {
+  // A turn that names `usage.cacheWrite` reports that cache write, so the host sees a warm cache.
+  const usage = {
+    input_tokens: 10,
+    output_tokens: 5,
+    ...(cacheWrite ? { cache_creation_input_tokens: cacheWrite } : {}),
+  };
   const stop = content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn";
   const message = {
     id: `msg_stub${uid()}`,
@@ -188,7 +199,7 @@ function serve(all: Turn[]) {
               error: { type: "invalid_request_error", message: turn.error },
             }),
           );
-        return reply(res, model, blocksOf(turn), !!body.stream);
+        return reply(res, model, blocksOf(turn), !!body.stream, turn.usage?.cacheWrite);
       }
       json(404, '{"type":"error","error":{"type":"not_found_error","message":"stub"}}');
     });

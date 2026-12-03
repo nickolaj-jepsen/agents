@@ -1,0 +1,18 @@
+# footer/claude/planCold 160x45 @0,41 (160x4)
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle)
+  plan  claude-sonnet-5-5   medium                                                             cache cold  0% / 1M  <••••••  <tmp>                footer-row
+--- styles
+.x2 1
+2x160
+.x2 3x14 4x21
+.x8 5x17 .x2 4x8 .x61 6x10 .x2 4x7 .x11 4x5 .x15 7 4x11
+--- legend
+1 inverse
+2 fg=#888888
+3 fg=#48968c
+4 fg=#999999
+5 fg=#999999 bold
+6 fg=#ffc107
+7 fg=#4eba65
