@@ -6,11 +6,11 @@
  *
  * | pi | here | from |
  * | --- | --- | --- |
- * | provider | the machine's profile badge, when one is configured | `$CLAUDE_FOOTER_CONFIG` |
+ * | provider | the permission mode unless it is `default`, then the machine's profile badge, when one is configured | `$.state` (`engine`, `mode`), `$CLAUDE_FOOTER_CONFIG` |
  * | model (bold, dim) | the same, and nothing when the host has not said yet | `$.session.model()`, and `turn.step`'s `e.model` |
  * | effort chip (`⚡ medium`) | the same | `turn.step`'s `e.effort`; no other API reports it |
  * | extension statuses | absent | a mod cannot read another's status line |
- * | cache alarm | the plan's rate-limit windows, when a machine configures a threshold | `$.session.usage().rateLimits`, `session.measure`'s |
+ * | cache alarm | `cache cold` when the prompt cache has expired, and the plan's rate-limit windows, when a machine configures a threshold | `$.session.usage().promptCache` and `.rateLimits`, `session.measure`'s |
  * | context (`42% / 200k`) | the same | `$.session.usage().context` |
  * | cost | the same, once something is spent | `$.session.usage().cost`, an estimate |
  * | speed | absent | no reading is exposed |
@@ -47,6 +47,7 @@ import {
   type PlanReadings,
 } from "@agents/status/plan.ts";
 import { contextPart, effortPart } from "@agents/status/readings.ts";
+import { cacheWord, modeWord } from "@agents/status/words.ts";
 
 /**
  * The address of each control. The layout carries a part's `id` as the hit (`hit: part.action ?
@@ -75,6 +76,10 @@ export type HostSnapshot = {
   costUsd?: number;
   /** The plan's windows, from `$.session.usage().rateLimits`: absent off a plan, or unread. */
   limits?: PlanReadings["limits"];
+  /** The permission mode, as settings spell it (`$.state`, `plugin: "engine"`): absent until read. */
+  mode?: string;
+  /** True when the prompt cache has expired or the last request cached nothing (`promptCache`). */
+  cacheCold?: boolean;
 };
 
 /**
@@ -94,6 +99,23 @@ export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLA
   const effort = effortPart(host.effort, { role: "dim", action: HIT_EFFORT });
   const context = contextPart(host.context?.percent, host.context?.window ?? 0);
   const plan = planParts(config, { limits: host.limits });
+  const cache = cacheWord({ isCold: host.cacheCold });
+  const mode = modeWord(host.mode);
+  // The permission mode leads the row, with the profile badge after it; a narrow row gives the
+  // badge away first and keeps the mode. Neither is a control.
+  const provider: Part | undefined =
+    mode && plan.profile
+      ? {
+          id: "mode",
+          text: `${mode.text} ${plan.profile.text}`,
+          short: mode.text,
+          spans: [
+            { text: mode.text, role: mode.role },
+            { text: " " },
+            { text: plan.profile.text, role: plan.profile.role },
+          ],
+        }
+      : (mode ?? plan.profile);
   const path: Part | undefined = folder
     ? {
         id: "path",
@@ -111,8 +133,8 @@ export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLA
     : undefined;
 
   return {
-    // The badge leads the row where the provider would.
-    ...(plan.profile ? { provider: plan.profile } : {}),
+    // The mode, and the badge after it, lead the row where the provider would.
+    ...(provider ? { provider } : {}),
     // A model the host has not named yet is left out: the row says what it knows, and the words it
     // does not have are not drawn as a `no model` it would have to take back.
     ...(name
@@ -132,7 +154,9 @@ export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLA
     // Fast mode is a reading this host never gives, so nothing is drawn for it however the
     // document reads; the plan's windows are drawn from the fill the machine warns at.
     ...(plan.statuses.length > 0 ? { statuses: plan.statuses } : {}),
-    ...(plan.alarms.length > 0 ? { alarms: plan.alarms } : {}),
+    ...(cache || plan.alarms.length > 0
+      ? { alarms: [...(cache ? [cache] : []), ...plan.alarms] }
+      : {}),
     // The share of the model's window, beside the meters: absent, not zero, until a reply landed.
     ...(context ? { readings: [context] } : {}),
     // What was actually spent: a session on a plan spends no dollars, so nothing is drawn for it.

@@ -27,6 +27,7 @@ import { regionAt } from "@agents/status/line.ts";
 import { effortPart } from "@agents/status/readings.ts";
 import { unclaimedReadings } from "../lib/readings.ts";
 import { modelAlias, providerShortName } from "@agents/status/model-names.ts";
+import { cacheWord } from "@agents/status/words.ts";
 import type { FooterAction } from "./actions.ts";
 import { PR_COMMAND, type Git } from "./git.ts";
 import type { Readings } from "./readings.ts";
@@ -34,9 +35,6 @@ import type { StatsReader } from "./stats.ts";
 import type { FooterState } from "./state.ts";
 
 type ActiveModel = NonNullable<ExtensionContext["model"]>;
-
-const CACHE_WARN_PCT = 90;
-const CACHE_ERROR_PCT = 50;
 
 /** pi's colour for a thinking level, as its editor border paints it; the text is left uncoloured on error. */
 const thinkingBorderColour = (
@@ -103,14 +101,9 @@ export const createFooter = (
     const path = splitPath(ctx.cwd, homedir());
     const s = stats.statsFor(ctx, model);
 
-    const alarms: Part[] = [];
     // A cache that is no longer holding is worth a word; a rate that is fine is not.
-    if (s.cacheHit !== undefined && s.cacheHit < CACHE_WARN_PCT)
-      alarms.push({
-        id: "cache",
-        text: `cache ${Math.round(s.cacheHit)}%`,
-        role: s.cacheHit < CACHE_ERROR_PCT ? "error" : "warning",
-      });
+    const cache = cacheWord({ hitPercent: s.cacheHit });
+    const alarms: Part[] = cache ? [cache] : [];
     // A frame's border draws what it has room for and says which readings it drew; the rest are the
     // row's, drawn by the shared ladder, so a reading is never lost because a border could not fit
     // it and never drawn twice.

@@ -10,9 +10,11 @@
  * `/open`, the branch `/git`.
  *
  * What a mod is told is less than pi is told (`lib/row.ts` lists what is missing and why), so the
- * provider, the speed, the cache and pull request the pi footer draws have no part here: nothing is
- * invented to fill the row. Fast mode is one of those gaps, and a deliberate one: no mods API
- * reports whether a session is in it, so the row never says it.
+ * provider label, the speed and pull request the pi footer draws have no part here: nothing is
+ * invented to fill the row. Where pi leads with its provider the row leads with the permission mode
+ * (unless `default`) and then the machine's profile badge, and the prompt cache's word is `cache
+ * cold` once it has expired, where pi says `cache N%`. Fast mode is one of those gaps, and a
+ * deliberate one: no mods API reports whether a session is in it, so the row never says it.
  *
  * A machine may add words of its own through the file `$CLAUDE_FOOTER_CONFIG` names — the same
  * document Claude's native status line reads (`@agents/status/plan.ts`): the profile a session is
@@ -107,6 +109,13 @@ const contextOf = (context: {
   return { percent: context.percent, window: context.window };
 };
 
+/** The engine's permission mode: the literals are what `claude plugin validate` lists. */
+const ENGINE_MODE = { plugin: "engine", key: "mode" } as const;
+
+/** Whether the prompt cache has lapsed; undefined (not false) before the first response. */
+const cacheCold = (cache: { isWarm: boolean } | undefined): boolean | undefined =>
+  cache === undefined ? undefined : !cache.isWarm;
+
 /**
  * The model, the checkout and the person's home: what the row needs before it says anything it
  * would have to take back. `seed` is the session's own directory, which the `session.start` event
@@ -142,7 +151,15 @@ async function loadReadings($: EngineInterface): Promise<void> {
     context,
     ...(value.cost ? { costUsd: value.cost.usd } : {}),
     limits,
+    cacheCold: cacheCold(value.promptCache),
   };
+}
+
+/** The permission mode, which the engine owns and a mod only reads. */
+async function loadMode($: EngineInterface): Promise<void> {
+  const read = await ask($, "state(engine.mode)", () => $.state.get(ENGINE_MODE), undefined);
+  if (read.read && typeof read.value?.value === "string")
+    host = { ...host, mode: read.value.value };
 }
 
 /** The checkout's git state, as pi's footer polls it: branch, dirty mark, operation. */
@@ -195,7 +212,12 @@ async function redrawIfChanged($: EngineInterface, load: () => Promise<void>): P
  */
 async function refresh($: EngineInterface): Promise<void> {
   const missing = !ready || host.model === "" || host.cwd === "";
-  await Promise.all([missing ? loadEssentials($) : undefined, loadReadings($), loadGit($)]);
+  await Promise.all([
+    missing ? loadEssentials($) : undefined,
+    loadReadings($),
+    loadGit($),
+    loadMode($),
+  ]);
 }
 
 /**
@@ -238,6 +260,7 @@ async function forgetConversation($: EngineInterface): Promise<void> {
     cwd: host.cwd,
     home: host.home,
     gitOutput: host.gitOutput,
+    ...(host.mode === undefined ? {} : { mode: host.mode }),
     ...(host.limits ? { limits: host.limits } : {}),
   };
   ready = false;
@@ -270,7 +293,7 @@ export const register: Register = (on) => {
   on("session.start", async ($, e, next) => {
     await loadPlan($);
     await ensureHost($, { seed: e.cwd, force: true });
-    await Promise.all([loadReadings($), loadGit($)]);
+    await Promise.all([loadReadings($), loadGit($), loadMode($)]);
     // The row the engine has already drawn may be the one from before this hook ran: ask for it
     // again, so the model and the checkout reach the screen now and not at the next turn.
     await $.ui.invalidate("ui.render");
@@ -320,9 +343,27 @@ export const register: Register = (on) => {
       context: contextOf(e.context),
       ...(e.cost ? { costUsd: e.cost.usd } : {}),
       limits: planWindows(e.rateLimits),
+      cacheCold: cacheCold(e.promptCache),
     };
     if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
     return next(e);
+  });
+
+  // The permission mode changes with shift+tab, a plan's approval or `/permissions`, none of them a
+  // turn: the engine tells the mod once the change has landed.
+  on("state.set", { plugin: "engine", key: "mode" }, async ($, e, next) => {
+    const changed = typeof e.value === "string" && e.value !== host.mode;
+    if (typeof e.value === "string") host = { ...host, mode: e.value };
+    // The engine's write goes first; a row that cannot be redrawn is not worth holding it.
+    const written = await next(e);
+    if (changed) {
+      try {
+        await $.ui.invalidate("ui.render");
+      } catch {
+        // The row is redrawn by the next event.
+      }
+    }
+    return written;
   });
 
   // A model or effort chosen from Claude's own picker: the row's words are read again, not guessed.

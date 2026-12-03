@@ -99,6 +99,44 @@ describe("footerParts", () => {
     expect(configured.model?.text).toBe("claude-sonnet-5-5");
   });
 
+  it("says `cache cold` among the alarms when the host's prompt cache has expired", () => {
+    const parts = footerParts(host({ cacheCold: true }));
+    expect(parts.alarms?.map((a) => [a.id, a.text, a.role])).toEqual([
+      ["cache", "cache cold", "warning"],
+    ]);
+    expect(words(footerRow(host({ cacheCold: true }), 156).spans)).toContain("cache cold");
+    // A warm cache, and one the host has not reported on, say nothing.
+    expect(footerParts(host({ cacheCold: false })).alarms).toBeUndefined();
+    expect(footerParts(host()).alarms).toBeUndefined();
+  });
+
+  it("leads with the permission mode, before a configured badge", () => {
+    const badge = { profile: "work", fast: false, limits: undefined };
+    const parts = footerParts(host({ mode: "plan" }), badge);
+    expect(parts.provider?.text).toBe("plan work");
+    expect(parts.provider?.spans?.map((s) => [s.text, s.role])).toEqual([
+      ["plan", "text"],
+      [" ", undefined],
+      ["work", "warning"],
+    ]);
+    // A narrow row gives the badge away first and keeps the mode.
+    expect(parts.provider?.short).toBe("plan");
+    expect(words(footerRow(host({ mode: "plan" }), 156, badge).spans).startsWith("plan work")).toBe(
+      true,
+    );
+    // Without a badge the mode leads alone, and it is no control.
+    const alone = footerParts(host({ mode: "plan" }));
+    expect(alone.provider?.text).toBe("plan");
+    expect(alone.provider?.action).toBeUndefined();
+  });
+
+  it("says no mode word in the default mode, or before the host has reported one", () => {
+    expect(footerParts(host({ mode: "default" })).provider).toBeUndefined();
+    expect(footerParts(host()).provider).toBeUndefined();
+    const badge = { profile: "work", fast: false, limits: undefined };
+    expect(footerParts(host({ mode: "default" }), badge).provider?.text).toBe("work");
+  });
+
   it("never says fast, because the mods API reports no fast-mode reading", () => {
     const configured = footerParts(host(), {
       profile: "work",

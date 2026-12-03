@@ -240,6 +240,37 @@ test("the row holds its words at 70 columns, and the desktop app draws it too", 
   }
 });
 
+test("a plan-mode session leads its row with `plan`, and an expired prompt cache says `cache cold`", async ($, on) => {
+  world(on, { ...USAGE, promptCache: { isWarm: false, expiresAt: 1 } });
+  // The engine's own value, read as the settings spell it.
+  on("state.get", () => ({ value: { value: "plan", version: 1 } }));
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: /^plan/ })).toBeDefined();
+  expect(await ui.find({ type: "Text", text: "cache cold" })).toBeDefined();
+  await ui.unmount();
+});
+
+test("a default-mode session with a warm cache says neither word", async ($, on) => {
+  world(on, { ...USAGE, promptCache: { isWarm: true, expiresAt: 1_000_000 } });
+  on("state.get", () => ({ value: { value: "default", version: 1 } }));
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: MODEL })).toBeDefined();
+  expect(await ui.find({ type: "Text", text: /cache cold|plan|default/ })).toBeUndefined();
+  await ui.unmount();
+});
+
 test("without a reading the row leaves the context and the cost out rather than zeroing them", async ($, on) => {
   // A session before its first reply, and a host with no cost ledger.
   world(on, { startedAt: 0, context: { window: 200_000 }, rateLimits: [] });
