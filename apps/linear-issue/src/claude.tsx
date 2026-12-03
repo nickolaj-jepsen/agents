@@ -4,7 +4,6 @@ import type { ElementTable, EngineInterface, Register, RenderElement } from "cla
 import { drafter, type Form as CoreForm, type TeamCache } from "./lib/draft.ts";
 import {
   act,
-  isControl,
   startView,
   type Drawn,
   type Effect,
@@ -13,7 +12,7 @@ import {
 } from "./lib/screen.ts";
 import type { Editing, Form, Last, View } from "./claude/types.d.ts";
 import { guiBand, guiPane } from "./claude/gui.tsx";
-import { RING, ringMove } from "@agents/kit-core/paint/claude.tsx";
+import { ringKey, ringLanding } from "@agents/kit-core/paint/claude.tsx";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import { hasLinear, hostFor, openUrl } from "./claude/linear.ts";
 import { fieldKey, terminalBand, terminalPane, typingOf } from "./claude/terminal.tsx";
@@ -64,11 +63,14 @@ const teams: TeamCache = new Map();
 let isSending = false;
 // The terminal's screen as it was last drawn: what an arrow steps is decided against it.
 let lastDrawn: Drawn | undefined;
-// The description as its field holds it while it is typed in. Escape takes the ring off the
-// field without a word to the mod, and the Enter after it lands on the screen: it saves this.
+// The description as its field holds it while it is typed in: an Enter the screen takes, once
+// the ring is off the field, saves this.
 let typedBody: string | undefined;
-// Whether the engine's ring is on the description's field, as far as its moves say.
-let isRingInBody = false;
+// Whether the engine's ring is on the open text field, as far as its moves say. While it is,
+// every key is the field's.
+let isRingInField = false;
+/** The elements the pane's ring was drawn with last, for its keys. */
+let paneEls: object | undefined;
 
 /** One toast per Claude Code version, when the expanded card no longer has the anchor. */
 async function warnDrift($: EngineInterface) {
@@ -193,16 +195,33 @@ async function send($: EngineInterface, given: Intent, drawn = lastDrawn) {
   const acted = act(f, v, intent, drawn, await $.clock.now());
   if (acted.view !== v) await update($, view, () => acted.view);
   for (const effect of acted.effects) await runEffect($, effect);
-  // The engine keeps its ring by place, so it is put on a text field when that is drawn, and
-  // back on the parked button when it goes. Denied when the pane lost the keyboard.
+  // The ring is put on a text field when that is drawn, and goes with it. Denied when the pane
+  // lost the keyboard.
   const typing = typingOf(acted.view);
   if (typing !== typingOf(v)) {
     typedBody = undefined;
-    isRingInBody = typing === "body";
-    await $.ui
-      .focus({ requestId: PANE, key: typing ? fieldKey(f, typing) : RING.park })
-      .catch(() => undefined);
+    isRingInField = false;
+    if (typing) await focusField($, typing);
   }
+}
+
+/** Puts the engine's ring on the open text field. */
+async function focusField($: EngineInterface, typing: "title" | "body") {
+  const moved = await $.ui
+    .focus({ requestId: PANE, key: fieldKey(await read($, form), typing) })
+    .catch(() => ({ deny: "gone" }));
+  if (!("deny" in moved)) isRingInField = true;
+}
+
+/**
+ * Tab or an arrow on the screen: a step of its keyboard's row. While a field is open but the
+ * ring is off it (a click took it), one goes back into the description, and leaves the title
+ * for the draft as it stood.
+ */
+async function step($: EngineInterface, by: -1 | 1) {
+  const typing = typingOf(await read($, view));
+  if (typing === "body") return focusField($, typing);
+  return send($, typing ? { escape: true } : { move: by });
 }
 
 export const register: Register = (on) => {
@@ -233,6 +252,7 @@ export const register: Register = (on) => {
   on("ui.close", { id: PANE }, async ($, e, next) => {
     await update($, isPaneOpen, () => false);
     await hold($, false);
+    isRingInField = false;
     // Escape is also the answer to Discard's question, and the way out of a text field, which
     // has no key of its own for it: the draft comes back as it stood.
     await update($, view, (v) =>
@@ -243,34 +263,40 @@ export const register: Register = (on) => {
   });
 
   // The screen draws its own keys, so the engine's ring (which inverts what it rests on) is
-  // kept on a button that draws nothing. An arrow tries to move it to the stop before or after:
-  // that becomes a step on the screen instead, and the ring goes back.
+  // kept off its rows: it rests on nothing, or on the open text field. A field moves between
+  // its own rows on an arrow and would hand the ring on from its first and last, which may not
+  // lose what was typed: the ring stays in, and Escape or Cancel closes the field. A ring landing in the pane
+  // says the pane has the keyboard.
   on("ui.focus", { requestId: PANE }, async ($, e, next) => {
-    const move = ringMove(e.element, isControl);
     const typing = typingOf(await read($, view));
-    const field = typing === "body" ? fieldKey(await read($, form), "body") : undefined;
-    // Where the ring goes while the description is typed. Its field moves between its own rows
-    // on an arrow and hands the ring on from its first and last: to the buttons under it, or
-    // to what is over it, where Escape sends the ring too, with nothing to tell the two apart.
-    // Neither may lose what was typed, so from the last row the ring goes back in, and from the
-    // first it is parked with the field as it stands: Enter then saves it, an arrow goes back
-    // in, and Escape closes the pane, as it does from any parked ring.
-    const target = (): string | undefined => {
-      if (!field || !move) return move ? RING.park : undefined;
-      const isBelow = "hit" in move && move.hit.startsWith("act:");
-      const goesIn = isRingInBody ? isBelow : "by" in move && move.by !== 0;
-      return goesIn ? field : RING.park;
-    };
-    const element = target();
-    if (field) isRingInBody = (element ?? e.element) === field;
-    // An arrow while the title is typed means the ring had left the field: back to the draft.
-    if (move && "by" in move && move.by && !field)
-      await send($, typing ? { escape: true } : { move: move.by });
-    const moved = await next(element ? { ...e, element } : e);
-    // A ring that moved in the pane says the pane has the keyboard.
-    if (!moved.deny) await hold($, true);
-    return moved;
-  });
+    const field = typing ? fieldKey(await read($, form), typing) : undefined;
+    const isHeld = await read($, keys);
+    await hold($, true);
+    if (field && e.element === field) {
+      isRingInField = true;
+      return next(e);
+    }
+    if (field && isRingInField) return {};
+    // A key read with others, which no `ui.key` hook hears, moves the ring itself; a click on a
+    // control is its press's.
+    ringLanding(e.element, isHeld, (by) => step($, by));
+    return {};
+  }).catch((_$, e, next) => next(e));
+
+  // The screen's keys step its keyboard's row or press what it is on (`ring` and `ringKey` in
+  // the kit); the letters are the ring's Buttons. A text field holding the ring takes them all
+  // but Escape, which leaves it as Cancel does: passed on, it would move the ring to a row.
+  on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
+    if (isRingInField) {
+      if (e.key !== "escape" || e.shift || e.ctrl || e.meta) return next(e);
+      isRingInField = false;
+      void send($, { escape: true });
+      return {};
+    }
+    if (!ringKey(e, paneEls, (by) => step($, by))) return next(e);
+    void hold($, true);
+    return {};
+  }).catch((_$, e, next) => next(e));
 
   // What the person types in the prompt went to the prompt, and a letter the pane does not
   // bind takes the keyboard there with it.
@@ -349,6 +375,7 @@ export const register: Register = (on) => {
     // so it shows the draft as written.
     return forSurface(e, {
       tui: () => {
+        paneEls = els;
         const pane = terminalPane(els as ElementTable<"terminal">, {
           form: f,
           view: v,

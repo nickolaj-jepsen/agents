@@ -587,7 +587,7 @@ test("Enter in the title keeps its text", async ($, on) => {
   await pane.unmount();
 });
 
-test("the description is typed as its Markdown: Enter saves it, in the field or once the ring has left it", async ($, on) => {
+test("the description is typed as its Markdown: Enter saves it, and Cancel leaves it as it was", async ($, on) => {
   const w = world(on);
   await startSession($, on);
   await $.command.run({ ...RUN, args: "rates" });
@@ -601,11 +601,8 @@ test("the description is typed as its Markdown: Enter saves it, in the field or 
   expect(await pane.find({ key: "body-0" })).toBeUndefined();
   expect(await shows(pane, /at the gateway/)).toBe(true);
 
-  // Escape takes the ring off the field with no word to the mod: the Enter after it lands on
-  // the parked ring, and saves what the field held.
   await pane.press({ key: "act:edit" });
-  await pane.input({ key: "body-1", text: "Cap it per tenant.", kind: "change" });
-  await pane.press({ key: "kit-ring" });
+  await pane.input({ key: "body-1", text: "Cap it per tenant." });
   expect(await pane.find({ key: "body-1" })).toBeUndefined();
 
   // Cancel leaves it as it was.
