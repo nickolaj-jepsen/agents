@@ -33,7 +33,7 @@ import {
   STUB_KEY,
   type Turn,
 } from "./harness.ts";
-import { runEnv, startEnv } from "./setup.ts";
+import { machineConfigUnset, runEnv, startEnv } from "./setup.ts";
 import type { Pattern } from "./screen.ts";
 import type { Target } from "./session.ts";
 import { endRun } from "./procs.ts";
@@ -214,8 +214,9 @@ async function startWorkbench(
   const port = await freePort();
   const config = writeSessionConfig(runDir, folder, start);
   const env: Record<string, string> = {};
+  const dropped = machineConfigUnset(start.env);
   for (const [k, v] of Object.entries(process.env))
-    if (v !== undefined && !inherited(k)) env[k] = v;
+    if (v !== undefined && !inherited(k) && !dropped.includes(k)) env[k] = v;
   if (!visible) {
     for (const key of ["DISPLAY", "WAYLAND_DISPLAY", "NIXOS_OZONE_WL"]) delete env[key];
   }

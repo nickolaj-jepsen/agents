@@ -51,6 +51,22 @@ export const runEnv = (runDir: string) => ({
   WORDLIST: join(runDir, "hunspell", "personal.dic"),
 });
 
+/**
+ * The machine's own settings for the plugins: the footer's document (`CLAUDE_FOOTER_CONFIG`,
+ * `CLAUDE_FOOTER_POLL_MS`), spellfix's hunspell and model, exa's key file. A shell that has them
+ * set would put a profile badge or a key in a snapshot, which turbo's filtered environment hides.
+ */
+const MACHINE_CONFIG = /^(CLAUDE_FOOTER_|PI_SPELLFIX_|PI_EXA_)/;
+
+/**
+ * The names a session must not inherit from this process: its machine settings, but not one a
+ * scenario sets itself in `start.env` (`explicit`), which must still reach it.
+ */
+export const machineConfigUnset = (
+  explicit: Record<string, string> | undefined,
+  parent: NodeJS.ProcessEnv = process.env,
+) => Object.keys(parent).filter((name) => MACHINE_CONFIG.test(name) && !(name in (explicit ?? {})));
+
 /** What a scenario writes in a `start.env` value for the run's own folder, which it cannot know. */
 export const RUN_DIR = "{run}";
 

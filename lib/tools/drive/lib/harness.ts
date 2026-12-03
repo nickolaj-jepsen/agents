@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { distOf, repoRoot } from "./packages.ts";
 import type { Pattern } from "./screen.ts";
-import { runEnv, startEnv } from "./setup.ts";
+import { machineConfigUnset, runEnv, startEnv } from "./setup.ts";
 import type { LaunchSpec } from "./term.ts";
 
 export type HarnessName = "claude" | "pi";
@@ -316,7 +316,10 @@ export const claude: Harness = {
         ...path,
         ...startEnv(start.env, run.runDir),
       },
-      unset: hermetic ? [...UNSET, ...HERMETIC_UNSET] : UNSET,
+      unset: [
+        ...(hermetic ? [...UNSET, ...HERMETIC_UNSET] : UNSET),
+        ...machineConfigUnset(start.env),
+      ],
       ...size,
     };
   },
@@ -400,7 +403,7 @@ export const pi: Harness = {
       args: [...args, ...(start.args ?? [])],
       cwd: run.cwd,
       env,
-      unset: UNSET,
+      unset: [...UNSET, ...machineConfigUnset(start.env)],
       ...(start.ready ? { ready: start.ready } : {}),
       ...size,
     };
