@@ -384,7 +384,10 @@ async function hold($: EngineInterface, held: boolean) {
 
 /** The keys the screen binds besides Enter and the arrows: one lowercase letter each. */
 const SCREEN_KEYS = ["a", "d", "e", "n", "j", "k"] as const;
-/** Rows under the screen: the keyboard hint's, and the ring's, which draws nothing. */
+/**
+ * Rows under the screen: the keyboard hint's, and a blank one, which the ring took when it was
+ * drawn last; the ring now comes first, where it takes no row of its own.
+ */
 const ROWS_UNDER = 2;
 
 // ---- what the focus ring stops on (graphical surfaces)
