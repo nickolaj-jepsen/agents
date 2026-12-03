@@ -1,11 +1,10 @@
 /**
  * The catalogue's stage: a borderless, padding-free mount that draws exactly a component's
  * lines and nothing else, so a screenshot cropped to it shows only the component. Catalogue
- * only; the kit has no such thing. Frame stories (`frame: true`) keep the modal, since the
- * frame is what they show.
+ * only; the kit has no such thing.
  */
-import type { OverlayOptions } from "@earendil-works/pi-tui";
-import { fit, tokens } from "@agents/kit-legacy/pi/ui.ts";
+import { truncateToWidth, type OverlayOptions } from "@earendil-works/pi-tui";
+import { tokens } from "@agents/kit-core/tokens.ts";
 import type { Story } from "./stories.ts";
 
 /** Top-left cell of the stage, in terminal cells. */
@@ -28,7 +27,7 @@ export const stageRows = (rows: number) => Math.max(1, rows - STAGE_AT.row - CLE
 
 /** Every line padded to `width` and cut to `rows`, so the stage is a solid known rectangle. */
 export const stageLines = (lines: string[], width: number, rows: number) =>
-  lines.slice(0, rows).map((l) => fit(l, width));
+  lines.slice(0, rows).map((l) => truncateToWidth(l, width, tokens.glyph.ellipsis, true));
 
 /** Static overlay options: the cap as the width; pi narrows it to the terminal on resize. */
 export const stageOptions = (story: Pick<Story, "width">): OverlayOptions => ({

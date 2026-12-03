@@ -2,11 +2,11 @@
 
 One design system for the plugins on both clients. A terminal component is drawn once, as styled lines, and pi and Claude Code's terminal each only paint those lines, so the two cannot drift apart. Claude Desktop and VS Code get their own drawing with native controls.
 
-The [component catalogue](catalog/COMPONENTS.md) lists every component, where it is drawn, and the entries the catalogue still shows from pi's legacy kit. The [rendered catalogue](https://nickolaj-jepsen.github.io/agents/dev/) shows them in both terminals. The [layout reference](../../skills/agent-plugin-dev/references/style.md) holds the rules every component follows.
+The [component catalogue](catalog/COMPONENTS.md) lists every component and where it is drawn. The [rendered catalogue](https://nickolaj-jepsen.github.io/agents/dev/) shows them in both terminals. The [layout reference](../../skills/agent-plugin-dev/references/style.md) holds the rules every component follows.
 
 ## How it fits together
 
-`lib/kits/` holds one package per component (`band`, `buttons`, `card`, `detail`, `fields`, `frame`, `image`, `list`, `notice`, `prose`, `sheet`; each has a short README with what it draws), `core` (the line model, tokens and painters the components share), `legacy` and `catalog`.
+`lib/kits/` holds one package per component (`band`, `buttons`, `card`, `detail`, `fields`, `frame`, `image`, `list`, `notice`, `prose`, `sheet`; each has a short README with what it draws), `core` (the line model, tokens and painters the components share) and `catalog`.
 
 | Part                                                                          | What it holds                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -22,7 +22,6 @@ The [component catalogue](catalog/COMPONENTS.md) lists every component, where it
 | [`core/src/paint/checks.tsx`](core/src/paint/checks.tsx)                      | `expectNative`: the graphical house rules as assertions for a mod's tests.                                                                                                                                                                                                                                                    |
 | [`core/src/stories.ts`](core/src/stories.ts) and `<component>/src/stories.ts` | One set of sample props per state, drawn by every catalogue; [`catalog/src/registry.ts`](catalog/src/registry.ts) lists them all, and [`catalog/src/stories.gui.tsx`](catalog/src/stories.gui.tsx) draws the same props with each `gui.tsx`.                                                                                  |
 | `<component>/e2e/`                                                            | The component's stories played in pi and Claude Code, and their snapshots.                                                                                                                                                                                                                                                    |
-| [`legacy/`](legacy) (`@agents/kit-legacy`)                                    | `legacy/src/pi/`, pi's kit from before, kept for the catalogue's legacy entries only. Don't add to it, and don't import it from a plugin.                                                                                                                                                                                     |
 
 Each component is a workspace package, `lib/kits/<component>`, named `@agents/kit-<component>`; its files are imported as `@agents/kit-card/terminal.ts`. A package lists the kit packages it imports as `workspace:*` dependencies, and an app lists the components it draws with.
 
@@ -112,7 +111,7 @@ To change how something looks everywhere, edit its `src/terminal.ts` or `core/sr
 
 ## Schema 2: one API, five surfaces
 
-Every component uses `schema: 2` in its `manifest.ts`; the legacy pi catalogue entries are separate. [`catalog/src/fixture/`](catalog/src/fixture/) and [`schema2.spec.ts`](catalog/src/schema2.spec.ts) show each check firing.
+Every component uses `schema: 2` in its `manifest.ts`. [`catalog/src/fixture/`](catalog/src/fixture/) and [`schema2.spec.ts`](catalog/src/schema2.spec.ts) show each check firing.
 
 - **Surfaces** are `pi`, `claude-terminal`, `vscode`, `desktop` and `mobile`, each drawn by `terminal` or `gui`. [`surfaces.ts`](core/src/surfaces.ts) is the one table of what each can do. A fact has a value, a note and a source; one nobody has checked is `unverified()`, and the types treat it as absent. Add a fact when you learn one, with where you checked it.
 - **Contracts** hold the model every surface honours. A field that needs a capability is named in a `needs` table (`focused: "keyFocus:kit|ring"`), and `Props<Model, typeof needs, S>` keeps the fields surface `S` can honour (on a union, those all of them can). Passing the rest is a type error naming the field. A drawing narrows with `can(ctx, "inputRows:many")`, never by a surface's name. List the model's fields with `modelFields<Model>()([...])`, which fails on one left out.
@@ -143,13 +142,9 @@ The facts about each host, with their evidence, are the capability table, [`core
 - **A key the person binds.** A mod cannot define a keybinding action, but it may borrow one (`app:toggleDiffNoiseFilter` while nothing handles it), and the engine presses only a mounted `Button` that names it. `actionKey` mounts one that draws nothing; draw it whenever the key should work, including when the band shows nothing.
 - **A panel over the screen.** pi lays a `sheet` over the transcript, with no foot where it stands on the prompt's rule. Claude Code frames a pane itself, a box above the prompt or a rule beside the transcript, with its own Close, so a mod draws `sheetHead` and the body.
 
-## The legacy kit
-
-No plugin draws with the legacy kit any more: every app's terminal drawing and every Claude Code mod is the kit's. `legacy/src/pi/` survives for the catalogue alone, which still lists pi's old components and stories as `pi legacy`. The lint holds every plugin file to the kit: `.oxlintrc.json` keeps no list of exceptions, so importing `legacy/` or styling by hand fails a plugin's lint.
-
 ## Snapshots and the catalogue
 
-The catalogue is built from the components' stories and manifests, and from the legacy components' manifests (`catalog/src/components/*.ts`) and pi stories (`catalog/src/pi/stories.ts`).
+The catalogue is built from the components' stories and manifests.
 
 ```bash
 pnpm drive test kit --png                                      # compare every kit package's snapshots and write pictures

@@ -1,6 +1,6 @@
 import { lackOf, type Drawing, type Need, type Surface as SurfaceName } from "./surfaces.ts";
 
-/** The two terminal harnesses used by the catalogue's legacy entries and display model. */
+/** The two terminal harnesses the catalogue's display model uses. */
 export type Harness = "pi" | "claude";
 export const harnesses: Harness[] = ["pi", "claude"];
 
@@ -9,41 +9,12 @@ export type Surface = Harness | "gui";
 export const surfaces: Surface[] = ["pi", "claude", "gui"];
 export type SurfaceStatus = "legacy" | "system";
 
-/** `planned` survives only in the legacy catalogue. */
 export type Status = "yes" | "partial" | "no" | "planned";
 export type Support = { status: Status; note?: string };
 export const yes = (note?: string): Support => ({ status: "yes", note });
 export const partial = (note: string): Support => ({ status: "partial", note });
 export const no = (reason: string): Support => ({ status: "no", note: reason });
 export const planned = (note?: string): Support => ({ status: "planned", note });
-
-/** The exports that implement a component, or why the harness cannot have it. */
-export type Impl = string | string[] | { none: string };
-
-type LegacyFeature = {
-  id: string;
-  label: string;
-  story?: string | Partial<Record<Harness, string>>;
-  pi: Support;
-  claude: Support;
-};
-
-/** Display data for the remaining legacy pi kit, not a component's own manifest. */
-export type LegacyComponent = {
-  id: string;
-  name: string;
-  purpose: string;
-  impl: Record<Harness, Impl>;
-  features: LegacyFeature[];
-};
-
-export const defineLegacyComponent = (c: LegacyComponent): LegacyComponent => c;
-
-export const isNone = (impl: Impl): boolean => typeof impl === "object" && !Array.isArray(impl);
-export const exportsOf = (impl: Impl): string[] =>
-  typeof impl === "string" ? [impl] : Array.isArray(impl) ? impl : [];
-export const storyOf = (f: LegacyFeature, h: Harness): string | undefined =>
-  typeof f.story === "string" ? f.story : f.story?.[h];
 
 /** Keep the component's literals for the exports and feature coverage checks. */
 export const defineComponent = <const C extends ComponentV2>(c: C): C => c;

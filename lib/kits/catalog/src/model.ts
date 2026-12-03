@@ -4,7 +4,7 @@
  * Screenshots: `crops.ts`.
  */
 import { existsSync, readdirSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { hasTerminalStory } from "@agents/kit-core/stories.ts";
 import { kitStories2 } from "./registry.ts";
@@ -17,12 +17,8 @@ import {
   type TypeApi,
 } from "./extract.ts";
 import {
-  exportsOf,
   harnesses,
-  isNone,
   surfaces,
-  storyOf,
-  type LegacyComponent,
   type ComponentV2,
   type Harness,
   type Support,
@@ -36,8 +32,6 @@ export const repoRoot = join(here, "..", "..", "..", "..");
 
 // `lib/kits`: a manifest's `source` is a path under it.
 const kitRoot = join(here, "..", "..");
-
-type Meta = { component: string; state: string; about?: string; settings?: string };
 
 export type ImplState = {
   state: "exists" | "planned" | "none";
@@ -66,7 +60,7 @@ export type FeatureModel = {
   id: string;
   label: string;
   support: Record<Harness, Support>;
-  /** The graphical clients' answer; absent while `gui` is `legacy` and the feature has none. */
+  /** The graphical clients' answer; absent when the component has no graphical answer. */
   gui?: Support;
   story: Partial<Record<Surface, string>>;
 };
@@ -78,7 +72,7 @@ export type ComponentModel = {
   impl: Record<Harness, ImplState>;
   /** The exports of `gui.tsx`, or why the graphical clients cannot have it; absent without `impl.gui`. */
   guiImpl?: ImplState;
-  /** Per surface the component is implemented on: `legacy` unless the manifest says `system`. */
+  /** Per surface the component is implemented on: `system` once the manifest names it. */
   status: Partial<Record<Surface, SurfaceStatus>>;
   /** The file under `lib/kits/` that draws it on a `system` terminal, when the manifest names one. */
   source?: string;
@@ -90,33 +84,15 @@ export type ComponentModel = {
 };
 
 export type Model = {
-  kits: Record<Harness, { file: string; present: boolean }>;
   components: ComponentModel[];
   /** Fails the build. */
   problems: string[];
-  /** Printed, never fatal: a component in one kit and not yet in the other. */
-  notMirrored: string[];
 };
-
-/** The legacy kits: pi's is all that is left; Claude Code draws every component with the kit. */
-const kitFiles: Record<Harness, string | undefined> = {
-  pi: join(kitRoot, "legacy/src/pi/ui.ts"),
-  claude: undefined,
-};
-
-async function storiesOf(harness: Harness): Promise<Map<string, Meta> | undefined> {
-  const file = ["stories.ts", "stories.tsx"]
-    .map((f) => join(here, harness, f))
-    .find((f) => existsSync(f));
-  if (!file) return undefined;
-  const mod = (await import(/* @vite-ignore */ pathToFileURL(file).href)) as { stories: Meta[] };
-  return new Map(mod.stories.map((s) => [`${s.component}/${s.state}`, s]));
-}
 
 const load = async <T>(file: string): Promise<T> =>
   ((await import(/* @vite-ignore */ pathToFileURL(file).href)) as { default: T }).default;
 
-/** A kit component's own manifest, or an entry for the remaining legacy pi kit. */
+/** Every kit component's own manifest, by folder. */
 async function manifests() {
   const folders = readdirSync(kitRoot, { withFileTypes: true })
     .filter(
@@ -128,178 +104,33 @@ async function manifests() {
     )
     .map((d) => d.name)
     .sort();
-  const dir = join(here, "components");
-  const files = readdirSync(dir)
-    .filter((f) => f.endsWith(".ts") && !f.endsWith(".spec.ts"))
-    .sort();
-  return Promise.all([
-    ...folders.map(async (d) => ({
+  return Promise.all(
+    folders.map(async (d) => ({
       c: await load<ComponentV2>(join(kitRoot, d, "src/manifest.ts")),
-      legacy: false as const,
       where: `${d}/manifest`,
     })),
-    ...files.map(async (f) => ({
-      c: await load<LegacyComponent>(join(dir, f)),
-      legacy: true as const,
-      where: `components/${f.slice(0, -3)}`,
-    })),
-  ]);
+  );
 }
 
 export async function loadModel(): Promise<Model> {
   const problems: string[] = [];
-  const notMirrored: string[] = [];
-  const kits = Object.fromEntries(
-    harnesses.map((h) => [
-      h,
-      {
-        file: kitFiles[h] ? relative(kitRoot, kitFiles[h]) : "",
-        present: kitFiles[h] !== undefined && existsSync(kitFiles[h]),
-      },
-    ]),
-  ) as Model["kits"];
-  const apis = Object.fromEntries(
-    harnesses.map((h) => [h, kitFiles[h] && kits[h].present ? extractKit(kitFiles[h]) : undefined]),
-  );
-  const stories = Object.fromEntries(
-    await Promise.all(harnesses.map(async (h) => [h, await storiesOf(h)] as const)),
-  ) as Record<Harness, Map<string, Meta> | undefined>;
-
   const list = await manifests();
   const seen = new Set<string>();
-  const components: ComponentModel[] = list.map(({ c, where, legacy }) => {
+  const components: ComponentModel[] = list.map(({ c, where }) => {
     if (seen.has(c.id)) problems.push(`${where}: duplicate component id`);
     seen.add(c.id);
-    if (!legacy) {
-      const own = kitStories2.filter((s) => s.component === c.id);
-      problems.push(...checkComponent2(c, own, where));
-      const folder = where.split("/")[0] ?? c.id;
-      const apiOf = (file: string) =>
-        existsSync(join(kitRoot, folder, file))
-          ? extractKit(join(kitRoot, folder, file))
-          : undefined;
-      return modelOf2(c, own, folder, {
-        terminal: apiOf("src/terminal.ts"),
-        gui: apiOf("src/gui.tsx"),
-      });
-    }
-
-    const status: ComponentModel["status"] = {};
-    for (const h of harnesses) if (!isNone(c.impl[h])) status[h] = "legacy";
-    if (!isNone(c.impl.claude)) status.gui = "legacy";
-
-    const impl = {} as Record<Harness, ImplState>;
-    const api = {} as ComponentModel["api"];
-    for (const h of harnesses) {
-      const i = c.impl[h];
-      if (typeof i === "object" && !Array.isArray(i)) {
-        impl[h] = { state: "none", exports: [], reason: i.none };
-        api[h] = null;
-        continue;
-      }
-      const names = exportsOf(i);
-      const kit = apis[h];
-      if (!kit) {
-        impl[h] = { state: "planned", exports: names };
-        api[h] = null;
-        continue;
-      }
-      const have = names.filter((n) => kit.exports.some((e) => e.name === n));
-      for (const n of names)
-        if (!have.includes(n))
-          problems.push(
-            `${where}: ${h} impl names \`${n}\` but ${kits[h].file} does not export it`,
-          );
-      impl[h] = { state: have.length === names.length ? "exists" : "planned", exports: names };
-      const picked = kit.exports.filter((e) => have.includes(e.name));
-      api[h] = { exports: picked, types: referencedTypes(kit, picked) };
-    }
-    if (
-      harnesses.every((h) => impl[h].state !== "exists") &&
-      harnesses.some((h) => kits[h].present)
-    )
-      problems.push(`${where}: no kit exports this component`);
-
-    const ids = new Set<string>();
-    const features = c.features.map((f): FeatureModel => {
-      if (ids.has(f.id)) problems.push(`${where}: duplicate feature id \`${f.id}\``);
-      ids.add(f.id);
-      const story = {} as FeatureModel["story"];
-      for (const h of harnesses) {
-        const sid = storyOf(f, h);
-        if (sid !== undefined) story[h] = sid;
-        const s = f[h];
-        if (s.status === "yes" || s.status === "partial") {
-          if (impl[h].state === "none")
-            problems.push(
-              `${where}: feature \`${f.id}\` is ${s.status} on ${h}, which has no implementation`,
-            );
-          if (sid === undefined)
-            problems.push(
-              `${where}: feature \`${f.id}\` is ${s.status} on ${h} but names no story`,
-            );
-          else if (!stories[h]?.has(sid))
-            problems.push(
-              `${where}: feature \`${f.id}\` is ${s.status} on ${h} but story \`${sid}\` is not in the ${h} stories`,
-            );
-        }
-        if ((s.status === "partial" || s.status === "no") && !s.note)
-          problems.push(
-            `${where}: feature \`${f.id}\` is ${s.status} on ${h} and needs a note saying why`,
-          );
-      }
-      return {
-        id: f.id,
-        label: f.label,
-        support: { pi: f.pi, claude: f.claude },
-        story,
-      };
+    const own = kitStories2.filter((s) => s.component === c.id);
+    problems.push(...checkComponent2(c, own, where));
+    const folder = where.split("/")[0] ?? c.id;
+    const apiOf = (file: string) =>
+      existsSync(join(kitRoot, folder, file)) ? extractKit(join(kitRoot, folder, file)) : undefined;
+    return modelOf2(c, own, folder, {
+      terminal: apiOf("src/terminal.ts"),
+      gui: apiOf("src/gui.tsx"),
     });
-
-    const a = impl.pi.state;
-    const b = impl.claude.state;
-    if ((a === "exists") !== (b === "exists") && (a !== "none" || b !== "none"))
-      notMirrored.push(
-        a === "exists"
-          ? `${c.id}: in pi, claude is ${b === "none" ? "not possible" : "planned"}`
-          : `${c.id}: in claude, pi is ${a === "none" ? "not possible" : "planned"}`,
-      );
-
-    const storyIds = new Set<string>();
-    for (const h of harnesses)
-      for (const id of stories[h]?.keys() ?? []) if (id.startsWith(`${c.id}/`)) storyIds.add(id);
-    const storyModels = [...storyIds].map((id): StoryModel => {
-      const by: StoryModel["by"] = {};
-      const missing: StoryModel["missing"] = {};
-      for (const h of harnesses) {
-        const meta = stories[h]?.get(id);
-        if (meta) {
-          by[h] = { about: meta.about, settings: meta.settings };
-          continue;
-        }
-        missing[h] =
-          impl[h].state === "none"
-            ? (impl[h].reason ?? "not possible")
-            : !kits[h].present
-              ? `the ${h} kit is not built yet`
-              : `the ${h} kit has no story with this id`;
-      }
-      return { id, state: id.slice(c.id.length + 1), by, isGui: false, missing };
-    });
-
-    return {
-      id: c.id,
-      name: c.name,
-      purpose: c.purpose,
-      impl,
-      status,
-      features,
-      api,
-      stories: storyModels,
-    };
   });
 
-  return { kits, components, problems, notMirrored };
+  return { components, problems };
 }
 
 /**
@@ -401,11 +232,11 @@ const tableCell = (text: string) => text.replace(/\r?\n/g, " ").replaceAll("|", 
 /** `COMPONENTS.md`: components, per-harness status and features, from the manifests alone. */
 export function markdown(model: Model): string {
   const out: string[] = [
-    "<!-- Generated by `pnpm turbo run build` from lib/kits/catalog/src/components/*.ts and lib/kits/*/src/manifest.ts. Do not edit. -->",
+    "<!-- Generated by `pnpm turbo run build` from lib/kits/*/src/manifest.ts. Do not edit. -->",
     "",
     "# Kit components",
     "",
-    "Which component each harness has, and which features each supports. A surface (pi, Claude Code's terminal, the graphical clients: Claude Desktop and VS Code) is `system` when it draws the component with the kit's one drawing and `legacy` when it still uses the old per-harness kit; no feature is `planned` on a `system` surface. Support: `yes`, `partial`, `no` (the engine cannot) and `planned` (can, not built yet). The props and renders of each component are on the site's catalogue (`apps/site/`, `/dev/components/`), read from the kit's own doc comments.",
+    "Which component each harness has, and which features each supports. A surface (pi, Claude Code's terminal, the graphical clients: Claude Desktop and VS Code) is `system` when it draws the component with the kit's one drawing; no feature is `planned`. Support: `yes`, `partial`, `no` (the engine cannot) and `planned` (can, not built yet). The props and renders of each component are on the site's catalogue (`apps/site/`, `/dev/components/`), read from the kit's own doc comments.",
     "",
   ];
   for (const c of model.components) {
@@ -422,7 +253,7 @@ export function markdown(model: Model): string {
     );
     for (const f of c.features) {
       const cell = ({ status, note }: Support) => `**${status}**${note ? ` — ${note}` : ""}`;
-      const support = [...harnesses.map((h) => cell(f.support[h])), f.gui ? cell(f.gui) : "legacy"];
+      const support = [...harnesses.map((h) => cell(f.support[h])), f.gui ? cell(f.gui) : ""];
       out.push(`| ${[f.label, ...support].map(tableCell).join(" | ")} |`);
     }
     out.push("");

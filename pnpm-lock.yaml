@@ -887,9 +887,6 @@ importers:
       '@agents/kit-image':
         specifier: workspace:*
         version: link:../../lib/kits/image
-      '@agents/kit-legacy':
-        specifier: workspace:*
-        version: link:../../lib/kits/legacy
       '@agents/kit-list':
         specifier: workspace:*
         version: link:../../lib/kits/list
@@ -1151,9 +1148,6 @@ importers:
       '@agents/kit-image':
         specifier: workspace:*
         version: link:../image
-      '@agents/kit-legacy':
-        specifier: workspace:*
-        version: link:../legacy
       '@agents/kit-list':
         specifier: workspace:*
         version: link:../list
@@ -1284,24 +1278,6 @@ importers:
       '@agents/drive':
         specifier: workspace:*
         version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/kits/legacy:
-    devDependencies:
-      '@earendil-works/pi-coding-agent':
-        specifier: 'catalog:'
-        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
-      '@earendil-works/pi-tui':
-        specifier: 'catalog:'
-        version: 1.7.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11

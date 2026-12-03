@@ -20,7 +20,6 @@
     "@agents/kit-fields": "workspace:*",
     "@agents/kit-frame": "workspace:*",
     "@agents/kit-image": "workspace:*",
-    "@agents/kit-legacy": "workspace:*",
     "@agents/kit-list": "workspace:*",
     "@agents/kit-notice": "workspace:*",
     "@agents/kit-prose": "workspace:*",

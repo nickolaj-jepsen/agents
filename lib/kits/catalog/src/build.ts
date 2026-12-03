@@ -20,8 +20,6 @@ if (model.problems.length > 0) {
   console.error(`catalog: ${model.problems.length} problem(s):\n- ${model.problems.join("\n- ")}`);
   process.exit(1);
 }
-if (model.notMirrored.length > 0)
-  console.log(`catalog: not yet mirrored:\n- ${model.notMirrored.join("\n- ")}`);
 
 const componentsWanted = markdown(model);
 const agentsNow = readFileSync(agents, "utf8");

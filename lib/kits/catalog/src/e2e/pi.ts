@@ -1,13 +1,11 @@
 /**
  * The pi kit's catalogue: a scenario per story of the dev-only catalogue; its snapshots and PNGs
  * feed `turbo run catalog`. Each kit package plays the stories of its own components
- * (`<package>/e2e/pi.scenarios.ts`), the catalogue those of the legacy kit, all against the
- * catalogue's build.
+ * (`<package>/e2e/pi.scenarios.ts`), all against the catalogue's build.
  */
 import { fileURLToPath } from "node:url";
 import { STAGE_AT, stageRows, stageWidth } from "../pi/stage.ts";
 import { storyId, stories, type Story } from "../pi/stories.ts";
-import { region } from "@agents/drive/lib/screen.ts";
 import { catalogueSizes } from "@agents/drive/lib/kit-sizes.ts";
 import { scenarios, type Scenario } from "@agents/drive/lib/scenario.ts";
 import type { Region } from "@agents/drive/lib/screen.ts";
@@ -21,15 +19,10 @@ const plain = {
   underline: (t: string) => t,
 } as never;
 
-/**
- * A frame story is the frame itself: its box. Any other is drawn on the stage, a known
- * rectangle: the story's width on this terminal by the rows it renders.
- */
+/** A story is drawn on the stage, a known rectangle: its width on this terminal by the rows it renders. */
 const regionOf =
   (s: Story): Region =>
   (grid) => {
-    // A joined band has no bottom border: it runs to the rule it stands on.
-    if (s.frame) return region.any(region.box(), region.rows(/^\s*╭─/, /^\s*─{10,}\s*$/))(grid);
     const columns = grid[0]?.length ?? 0;
     const rows = grid.length;
     const w = stageWidth(s, columns);
@@ -54,11 +47,7 @@ export const piScenarios = (plugin: string, owns: (component: string) => boolean
             region: regionOf(s),
             // Hermetic, on the replay provider: the same screen signed out (the Pages workflow) as here.
             start: { hermetic: true, turns: [], args: ["--extension", catalog] },
-            steps: [
-              { type: `/kit ${s.component} ${s.state}` },
-              { press: "Enter" },
-              s.frame ? { wait: /esc (close|later)/ } : { sleep: 600 },
-            ],
+            steps: [{ type: `/kit ${s.component} ${s.state}` }, { press: "Enter" }, { sleep: 600 }],
             // Esc closes the story, leaving the prompt the next one starts from.
             reset: [{ press: "Escape" }],
             sizes: catalogueSizes(s.extreme ?? false),

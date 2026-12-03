@@ -1,9 +1,0 @@
-# kit/pi/buttons/row 160x45 @2,2 (72x1)
-Apply ↵  Dismiss [d]  ↑↓ move  Later [q]
---- styles
-1x5 . 2 .x2 3x7 . 2x3 .x2 2x7 .x2 4x5 . 2x3
---- legend
-1 fg=#a798d7 bold
-2 fg=#7e888e
-3 fg=#dee0e1 bold
-4 fg=#dee0e1

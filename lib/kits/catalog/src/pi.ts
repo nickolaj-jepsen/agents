@@ -13,7 +13,6 @@ import {
   type TuiMouseEvent,
   type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
-import { overlayOptions } from "@agents/kit-legacy/pi/ui.ts";
 import { stageLines, stageOptions, stageRows } from "./pi/stage.ts";
 import { stories, type Live, type Story } from "./pi/stories.ts";
 
@@ -37,14 +36,13 @@ class StoryView implements Component {
   }
 
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-    if (this.story.frame || !this.live.mouse) return undefined;
+    if (!this.live.mouse) return undefined;
     // The stage's cells are the component's own: the overlay's origin is its top-left.
     return this.live.mouse(event);
   }
 
   render(width: number): string[] {
     const env = { columns: this.tui.terminal.columns, rows: this.tui.terminal.rows };
-    if (this.story.frame) return this.live.render(this.theme, width, env);
     return stageLines(this.live.render(this.theme, width, env), width, stageRows(env.rows));
   }
 }
@@ -76,9 +74,7 @@ export default function (pi: ExtensionAPI) {
         (tui, theme, _keys, done) => new StoryView(tui, theme, story, () => done()),
         {
           overlay: true,
-          overlayOptions: story.frame
-            ? overlayOptions(story.width, story.content)
-            : stageOptions(story),
+          overlayOptions: stageOptions(story),
         },
       );
     },

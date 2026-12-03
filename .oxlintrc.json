@@ -84,10 +84,6 @@
             ],
             "patterns": [
               {
-                "group": ["@agents/kit-legacy/pi/**"],
-                "message": "This is pi's legacy kit. Use the kit's components (lib/kits/<component>/, listed in AGENTS.md) instead."
-              },
-              {
                 "group": ["@agents/kit-*/internal.ts"],
                 "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
               }
@@ -167,7 +163,7 @@
     // An override replaces a rule's options whole, so each restates what it keeps of the shared ones.
     // A lib is harness-free (docs/development.md#change-or-add-a-plugin): it imports its own files, the
     // kit's packages and the pure shared libraries (`@agents/launch`, `@agents/status`), which keeps it
-    // clear of pi-tui and the legacy kit, and runs in the mod engine, which has no Node. This is where
+    // clear of pi-tui, and runs in the mod engine, which has no Node. This is where
     // "no node: imports" is held, in place of a tsconfig without Node types.
     {
       "files": ["apps/*/src/lib/**", "lib/shared/*/src/**"],
@@ -183,7 +179,6 @@
                   "!./**",
                   "!../**",
                   "!@agents/kit-*/**",
-                  "!@agents/kit-legacy/**",
                   "!@agents/launch/**",
                   "!@agents/status/**",
                   "@agents/kit-*/internal.ts",
@@ -235,10 +230,6 @@
               }
             ],
             "patterns": [
-              {
-                "group": ["@agents/kit-legacy/pi/**"],
-                "message": "This is pi's legacy kit. Use the kit's components (lib/kits/<component>/, listed in AGENTS.md) instead."
-              },
               {
                 "group": ["node:*"],
                 "message": "A mod runs in Claude Code's mod engine, which has no Node. See docs/development.md#change-or-add-a-plugin."

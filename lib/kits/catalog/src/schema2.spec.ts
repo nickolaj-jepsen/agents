@@ -53,10 +53,8 @@ describe("the fixture", () => {
 
   test("the catalogue can list it, with the derived answers", () => {
     const text = markdown({
-      kits: { pi: { file: "", present: false }, claude: { file: "", present: false } },
       components: [modelOf2(component, fixtureStories, "fixture")],
       problems: [],
-      notMirrored: [],
     });
     expect(text).toContain("## Fixture");
     expect(text).toContain(
