@@ -100,6 +100,19 @@ export default scenarios({
         { wait: "Please fix eh handler" },
       ],
     },
+    reEnter: {
+      about:
+        "into the band, Tab, Escape and into the band again: Enter presses the first control, Haiku's fix `the`",
+      from: "picker",
+      test: "steps",
+      steps: [
+        { press: ["Alt+a", "Tab"] },
+        { press: "Escape" },
+        { press: "Alt+a" },
+        { press: "Enter" },
+        { wait: "Please fix the handler" },
+      ],
+    },
     nomodel: {
       about: "the picker when Haiku has no suggestion for the word",
       start: { turns: [reply, haiku('{"text":"teh","verdict":"unsure","fix":""}')] },

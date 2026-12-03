@@ -687,7 +687,11 @@ export const register: Register = (on, options) => {
   // holds the keys (`ring` and `ringKey` in the kit); Escape hands them back to the prompt.
   on("ui.key", { component: "AbovePrompt" }, async ($, e, next) => {
     const isMine = hasBandKeys && (e.plugin ?? PLUGIN) === PLUGIN;
-    if (isMine && e.key === "escape") hasBandKeys = false;
+    if (isMine && e.key === "escape") {
+      hasBandKeys = false;
+      // The landing reads a held focus as the site having the keys: a re-entry would be a step.
+      if (await read($, focus)) await update($, focus, () => null);
+    }
     if (!isMine || !ringKey(e, bandEls, (by) => stepBand($, by))) return next(e);
     return {};
   }).catch((_$, e, next) => next(e));
