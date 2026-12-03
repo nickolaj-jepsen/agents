@@ -18,11 +18,11 @@ const reply: Turn = { text: "Hello from the stub." };
 /** Haiku's answer to the batch call, whichever request it comes with. */
 const haiku = (...words: string[]): Turn => ({
   match: "You check spelling",
-  text: words.join("\n"),
+  text: `{"words":[${words.join(",")}],"extras":[]}`,
 });
 
-const FIX_TEH = '<word text="teh" verdict="fix">the</word>';
-const FIX_SEPARATE = '<word text="seperate" verdict="fix">separate</word>';
+const FIX_TEH = '{"text":"teh","verdict":"fix","fix":"the"}';
+const FIX_SEPARATE = '{"text":"seperate","verdict":"fix","fix":"separate"}';
 
 /** The mod's options through `--settings`: a personal dictionary in the run's folder. */
 const personal = {
@@ -102,7 +102,7 @@ export default scenarios({
     },
     nomodel: {
       about: "the picker when Haiku has no suggestion for the word",
-      start: { turns: [reply, haiku('<word text="teh" verdict="unsure"/>')] },
+      start: { turns: [reply, haiku('{"text":"teh","verdict":"unsure","fix":""}')] },
       steps: [...draft(ONE), ...open],
     },
     add: {

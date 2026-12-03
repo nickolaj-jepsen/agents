@@ -53,12 +53,12 @@ const isBusy = atom({ plugin: "spellfix", key: "isBusy" } as const, false);
 type Config = { hunspell: string; dictionaries: string; personal: string; isJson: boolean };
 
 /**
- * Whether Haiku answers as JSON held to a schema, not the XML lines. Built and tested, but off
- * until the owner has read notes/spellfix-compare.md in the plan: the two have to agree on every
- * fixture draft before the JSON one is the one used. The `replies` option ("json" or "xml")
- * overrides it, for tests and the comparison.
+ * Whether Haiku answers as JSON held to a schema, not the XML lines. Switched on after
+ * notes/spellfix-compare.md in the plan showed both give the same verdicts and extras on every
+ * fixture draft. The `replies` option ("json" or "xml") overrides it, for tests and the
+ * comparison.
  */
-const JSON_REPLIES = false;
+const JSON_REPLIES = true;
 
 let config: Config = {
   hunspell: "hunspell",

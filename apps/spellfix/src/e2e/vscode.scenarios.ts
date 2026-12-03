@@ -23,11 +23,11 @@ const reply: Turn = { text: "Hello from the stub." };
 /** Haiku's answer to the batch call, whichever request it comes with. */
 const haiku = (...words: string[]): Turn => ({
   match: "You check spelling",
-  text: words.join("\n"),
+  text: `{"words":[${words.join(",")}],"extras":[]}`,
 });
 
-const FIX_TEH = '<word text="teh" verdict="fix">the</word>';
-const FIX_SEPARATE = '<word text="seperate" verdict="fix">separate</word>';
+const FIX_TEH = '{"text":"teh","verdict":"fix","fix":"the"}';
+const FIX_SEPARATE = '{"text":"seperate","verdict":"fix","fix":"separate"}';
 
 const draft = (text: string): VscodeStep[] => [
   { type: "hello" },
@@ -68,7 +68,7 @@ export default vscodeScenarios({
     nomodel: {
       about: "after `click Review`, the picker when Haiku has no suggestion for the word",
       start: {
-        turns: [reply, haiku('<word text="teh" verdict="unsure"/>')],
+        turns: [reply, haiku('{"text":"teh","verdict":"unsure","fix":""}')],
         plugins: ["spellfix"],
       },
       steps: draft(ONE),
