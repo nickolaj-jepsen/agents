@@ -548,6 +548,8 @@ export const register: Register = (on) => {
     hasBandKeys = true;
     const held = await read($, bandFocus);
     if (held === null) await update($, bandFocus, () => hit);
+    // A band later in the chain hears the landing too, and gives its keys up.
+    await next(e);
     return {};
   }).catch((_$, e, next) => next(e));
 
