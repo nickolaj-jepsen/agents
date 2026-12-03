@@ -1,7 +1,7 @@
 /**
  * Paints styled lines for Claude Code's terminal: `Text` runs, a plain `Button` for each control
  * and the engine's own `Markdown` for a block. It also holds what a site needs so the kit's own
- * focus and hover show instead of the engine's: the parked ring, the hover fill and the hint
+ * focus and hover show instead of the engine's: the ring on nothing, the hover fill and the hint
  * for the keyboard. The kit registers no hooks and keeps no state: a mod's hooks call the
  * helpers here and keep the state themselves.
  */

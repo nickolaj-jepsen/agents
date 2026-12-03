@@ -30,7 +30,7 @@ export const unverified = (hint?: string): Unverified => ({ unverified: true, hi
 
 /** What a capability's value may be: the vocabulary of the table. */
 export type CapValues = {
-  /** Who draws the row the keyboard is on: the kit's pointer, the kit's parked ring, or the host. */
+  /** Who draws the row the keyboard is on: the kit's pointer, the kit's ring on nothing, or the host. */
   keyFocus: "kit" | "ring" | "host";
   /** Who draws the row under the pointer: the kit, the painter (swapping colours), or the host. */
   hover: "kit" | "painter" | "host";
@@ -127,7 +127,7 @@ export const surfaces = {
     drawing: "terminal",
     keyFocus: fact(
       "ring",
-      "a parked ring plus a `ui.focus` hook put the kit's pointer on the row",
+      "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row",
       README,
     ),
     hover: fact(
