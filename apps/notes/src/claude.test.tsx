@@ -282,7 +282,6 @@ test("/notes lists the notes by folder with their ages, the artefacts counted, m
     "main",
     "open",
     "frame:close",
-    "kit-ring",
     "kit-key-o",
     "kit-key-j",
     "kit-key-k",
@@ -291,12 +290,13 @@ test("/notes lists the notes by folder with their ages, the artefacts counted, m
   await ui.unmount();
 });
 
-test("Enter reads the note in the pane, and Back goes back to the list at the same row", async ($, on) => {
+test("a row's press reads the note in the pane, and Back goes back to the list at the same row", async ($, on) => {
   world(on);
   const ui = await openList($);
   await ui.press({ key: "kit-key-j" });
   await ui.press({ key: "kit-key-k" });
-  await ui.press({ key: "kit-ring" });
+  // Enter does what the keyboard's row's press does; a plugin test cannot raise `ui.key`.
+  await ui.press({ key: RETRY });
   expect(await shows(ui, /^ *plans\/retry-after\.md *$/)).toBe(true);
   expect(await shows(ui, /─ plans ── 1h ─/)).toBe(true);
   expect(await shows(ui, /The sync worker honours it now\./)).toBe(true);
@@ -314,7 +314,8 @@ test("o hands the note to the first app that takes a file, detached; an HTML not
     ["/usr/bin/code", "--reuse-window", "--goto", `${STORE}/plans/retry-after.md`],
   ]);
   expect(w.toasts).toContain("Opened retry-after.md in VS Code");
-  // A click lands the ring on a row first; Enter there opens an HTML note in the browser.
+  // A click lands the ring on a row first, and the keyboard's focus with it; its press, as Enter
+  // there, opens an HTML note in the browser.
   await $.ui.focus({
     component: "Pane",
     requestId: "notes",
@@ -322,7 +323,7 @@ test("o hands the note to the first app that takes a file, detached; an HTML not
     origin: { kind: "person" },
   });
   expect(await shows(ui, /❯ eval\.html/)).toBe(true);
-  await ui.press({ key: "kit-ring" });
+  await ui.press({ key: REPORT });
   expect(w.launched.at(-1)).toEqual(["/usr/bin/xdg-open", `file://${STORE}/reports/eval.html`]);
   await ui.unmount();
 });

@@ -14,11 +14,11 @@ import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
 import { blank } from "@agents/kit-core/lines.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
+  keyRing,
   keysHint,
   paintLines,
-  ring,
-  RING,
-  ringMove,
+  ringKey,
+  ringLanding,
   stack,
 } from "@agents/kit-core/paint/claude.tsx";
 import type { Platform } from "@agents/launch/apps.ts";
@@ -264,6 +264,13 @@ const openArgs = () =>
  */
 async function reclaim($: EngineInterface) {
   await $.ui.open(openArgs()).catch(() => undefined);
+  if (await isPaneFocused($)) await hold($, true);
+}
+
+/** Whether the pane holds the keyboard, as the engine records it. */
+async function isPaneFocused($: EngineInterface) {
+  const panes = await $.ui.panes().catch(() => []);
+  return panes.some((p) => p.id === PANE && p.isFocused);
 }
 
 /** Opens /notes: the list, or with `id` the reader on that note. */
@@ -290,6 +297,8 @@ async function openPane($: EngineInterface, id?: string) {
     $.ui.toast(`The notes pane can't show yet: ${opened.reason}`);
     return;
   }
+  // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt.
+  await hold($, await isPaneFocused($));
   if (wanted)
     await act($, { do: "loaded", id: wanted.id, body: await readBody(engineHost($), wanted) });
 }
@@ -299,6 +308,16 @@ let paneSurface = "terminal";
 /** The screen's size as last drawn, for a key or a wheel that comes between two draws. */
 let drawnAt: ScreenOptions = { width: 80, height: 24, now: 0 };
 let drawnScreen: ReturnType<typeof drawScreen> = { lines: [], zones: {} };
+/** The elements the pane's and the band's rings were drawn with last, for their keys. */
+let paneEls: object | undefined;
+let bandEls: object | undefined;
+/**
+ * Whether the band holds the keyboard: the engine's ring landed on one of its controls, and
+ * neither Escape, typing nor a landing on another plugin's control has taken the keys away
+ * since. The band's ring rests on nothing, so a key there names no plugin, and another mod's
+ * band hears it too: only the row the ring last landed on takes it.
+ */
+let hasBandKeys = false;
 /** A hand-off is under way: a second press while it starts is dropped. */
 let isHanding = false;
 
@@ -485,30 +504,60 @@ export const register: Register = (on) => {
   });
 
   on("ui.focus", { requestId: PANE }, async ($, e, next) => {
-    // The terminal's screen draws its own focus: the engine's ring stays parked on a button that
-    // draws nothing, and its moves become the screen's (`ring` and `ringMove` in the kit).
+    // The terminal's screen draws its own focus: the engine's ring is kept off its rows, which
+    // it would invert, and a click on a row puts the screen's focus there. The ring's landing
+    // says the pane has the keyboard.
     if (paneSurface !== "terminal") return next(e);
-    const move = ringMove(e.element, isScreenHit);
-    if (move && "hit" in move) await act($, { do: "focus", hit: move.hit });
-    else if (move?.by) await act($, { do: "move", by: move.by });
-    const moved = await next(move ? { ...e, element: RING.park } : e);
-    if (!moved.deny) await hold($, true);
-    return moved;
+    // A control drawn twice is told apart by `#n` after its hit.
+    const hit = e.element?.replace(/#\d+$/, "");
+    // A key read with others, which no `ui.key` hook hears, moves the ring itself.
+    const isStep = ringLanding(e.element, await read($, keys), (by) => act($, { do: "move", by }));
+    if (!isStep && hit && isScreenHit(hit) && e.origin.kind === "person")
+      await act($, { do: "focus", hit });
+    await hold($, true);
+    return {};
   }).catch((_$, e, next) => next(e));
 
-  // The band draws its own focus too: Tab and the arrows step between its way in and Dismiss.
-  on("ui.focus", { component: "AbovePrompt" }, async ($, e, next) => {
-    const move = ringMove(e.element, (hit) => (BAND_ORDER as readonly string[]).includes(hit));
+  // The screen's keys move its focus or run its main action (`keyRing` and `ringKey` in the kit);
+  // the letters are the ring's Buttons, and the rest go on.
+  on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
+    if (paneSurface !== "terminal" || !ringKey(e, paneEls, (by) => act($, { do: "move", by })))
+      return next(e);
+    void hold($, true);
+    return {};
+  }).catch((_$, e, next) => next(e));
+
+  // The band draws its own focus too: the ring landing on one of its controls puts the band's
+  // focus there, or keeps the one it had, and the ring stays off the row. It hears every
+  // plugin's landings in the band: one on another's control gives that row the keys.
+  on("ui.focus", { component: "AbovePrompt", plugin: "*" }, async ($, e, next) => {
+    if (e.plugin !== undefined && e.plugin !== "notes") {
+      hasBandKeys = false;
+      if (await read($, bandFocus)) await update($, bandFocus, () => null);
+      return next(e);
+    }
+    const hit = e.element?.replace(/#\d+$/, "");
+    if (!hit || !(BAND_ORDER as readonly string[]).includes(hit)) return next(e);
+    hasBandKeys = true;
     const held = await read($, bandFocus);
-    let target: string | undefined;
-    if (move && "hit" in move) target = move.hit;
-    else if (move?.by) {
+    if (held === null) await update($, bandFocus, () => hit);
+    return {};
+  }).catch((_$, e, next) => next(e));
+
+  // Tab and the arrows step between the band's way in and Dismiss, and Enter presses the one it
+  // is on, while the band holds the keys; Escape hands them back to the prompt.
+  on("ui.key", { component: "AbovePrompt" }, async ($, e, next) => {
+    const isMine = hasBandKeys && (e.plugin ?? "notes") === "notes";
+    if (isMine && e.key === "escape") hasBandKeys = false;
+    if (!isMine) return next(e);
+    const taken = ringKey(e, bandEls, async (by) => {
+      const held = await read($, bandFocus);
       const at = BAND_ORDER.indexOf((held ?? "") as (typeof BAND_ORDER)[number]);
-      const from = at < 0 ? (move.by > 0 ? -1 : 0) : at;
-      target = BAND_ORDER[(from + move.by + BAND_ORDER.length) % BAND_ORDER.length];
-    } else if (!move && e.element === RING.park) target = held ?? BAND.read;
-    if (target !== undefined && target !== held) await update($, bandFocus, () => target ?? null);
-    return next(move ? { ...e, element: RING.park } : e);
+      const from = at < 0 ? (by > 0 ? -1 : 0) : at;
+      const target = BAND_ORDER[(from + by + BAND_ORDER.length) % BAND_ORDER.length];
+      if (target !== held) await update($, bandFocus, () => target ?? null);
+    });
+    return taken ? {} : next(e);
   }).catch((_$, e, next) => next(e));
 
   // The wheel over the list moves its window, over the reader its text; the page keys move
@@ -528,12 +577,14 @@ export const register: Register = (on) => {
 
   // What the person types goes to the prompt, which then has the keyboard.
   on("prompt.edit", async ($, e, next) => {
+    hasBandKeys = false;
     await hold($, false);
     if (await read($, bandFocus)) await update($, bandFocus, () => null);
     return next(e);
   });
   on("prompt.change", async ($, e, next) => {
     if (e.origin.kind !== "plugin") {
+      hasBandKeys = false;
       await hold($, false);
       if (await read($, bandFocus)) await update($, bandFocus, () => null);
     }
@@ -547,6 +598,7 @@ export const register: Register = (on) => {
     const shown = await read($, band);
     if (!shown || (await read($, paneShown))) return below;
     const els = $.ui.resolve(e);
+    bandEls = els;
     const pressed = (hit: string) => pressBand($, hit);
     return forSurface(e, {
       tui: async () => {
@@ -556,7 +608,7 @@ export const register: Register = (on) => {
           els,
           below as JSX.Element,
           // First of the band's own, so the ring keeps its place whatever the line draws.
-          ring(els, () => pressed(focus ?? BAND.read)),
+          keyRing(els, () => pressed(focus ?? BAND.read)),
           paintLines(
             els,
             [bandLine({ text: shown.text, hint: "read", width, hover: focus ?? undefined })],
@@ -579,11 +631,12 @@ export const register: Register = (on) => {
         const width = Math.max(20, e.props.bodyColumns - pad);
         drawnAt = { width, height: Math.max(4, e.props.scroll.bodyRows - ROWS_UNDER), now };
         drawnScreen = drawScreen(await screenState($), drawnAt);
+        paneEls = els;
         const held = await read($, keys);
         return stack(
           els,
-          // First, so the engine keeps its ring on it whatever rows come and go.
-          ring(
+          // First, so the ring's take lands on a key of its own rather than a row.
+          keyRing(
             els,
             () => act($, { do: "main" }),
             SCREEN_KEYS.map((key) => ({ key, press: () => press($, key) })),
