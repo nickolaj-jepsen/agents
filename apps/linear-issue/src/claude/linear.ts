@@ -19,16 +19,18 @@ export async function hasLinear($: EngineInterface): Promise<boolean> {
   return (await linearServers($)).some((s) => s.state === "connected" || s.state === "needs-auth");
 }
 
-/** The first connected Linear server, as /mcp names it. */
-async function linearServer($: EngineInterface): Promise<string | undefined> {
-  // MCP servers connect after the session starts, so a /linear right away waits for one.
+/** The connected Linear-named servers, as /mcp names them, waiting for one: they connect after the session starts. */
+async function connectedLinearServers($: EngineInterface): Promise<string[]> {
   for (let attempt = 0; attempt < SERVER_WAIT_S; attempt++) {
-    const found = (await linearServers($)).find((s) => s.state === "connected");
-    if (found) return found.name;
+    const found = (await linearServers($)).filter((s) => s.state === "connected");
+    if (found.length > 0) return found.map((s) => s.name);
     await $.clock.sleep(1000);
   }
-  return undefined;
+  return [];
 }
+
+/** What a server says when it has no such tool, as a `linear-docs` server would for `save_issue`. */
+const NO_SUCH_TOOL = /unknown tool|no such tool|tool .*not (found|exist)|not found/i;
 
 /**
  * Writes `last` as `change` makes it from what the store holds, only while nobody else wrote in
@@ -47,18 +49,33 @@ async function rememberLast(
   throw new Error("linear-issue: the last filed team stayed busy");
 }
 
-/** Calls a Linear tool and parses its JSON answer; throws with the server's text on an error. */
+/**
+ * Calls a Linear tool and parses its JSON answer; throws with the server's text on an error. The
+ * state lists no tools, so the Linear-named servers are tried in order until one has the tool.
+ */
 async function call($: EngineInterface, tool: string, args: Record<string, unknown>) {
-  const server = await linearServer($);
-  if (!server) throw new Error(NO_LINEAR);
-  const result = await $.mcp.call(server, tool, args);
-  const text = result.content.map((c) => ("text" in c ? c.text : "")).join("\n");
-  if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
+  const names = await connectedLinearServers($);
+  if (names.length === 0) throw new Error(NO_LINEAR);
+  let missing = "";
+  for (const server of names) {
+    let text: string;
+    try {
+      const result = await $.mcp.call(server, tool, args);
+      text = result.content.map((c) => ("text" in c ? c.text : "")).join("\n");
+      if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error);
+      if (!NO_SUCH_TOOL.test(said)) throw error;
+      missing = said;
+      continue;
+    }
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return text;
+    }
   }
+  throw new Error(missing);
 }
 
 async function gitBranch($: EngineInterface, cwd: string): Promise<string> {

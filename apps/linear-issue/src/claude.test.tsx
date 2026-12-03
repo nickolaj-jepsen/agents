@@ -228,6 +228,10 @@ function world(
   });
   on("mcp.call", (_, e) => {
     w.calls.push({ tool: e.tool, args: e.args });
+    if (e.server === "linear-docs")
+      return {
+        value: { content: [{ type: "text", text: `Tool ${e.tool} not found` }], isError: true },
+      };
     const team = String(e.args.team ?? "");
     const answers: Record<string, unknown> = {
       get_user: {
@@ -604,6 +608,20 @@ test("Linear is found among the engine's servers, never in the tool list", async
   w.servers = NO_LINEAR;
   expect((await $.command.run({ ...RUN, args: "more" })).text).toContain("No Linear MCP server");
   expect(w.toolLists).toBe(0);
+});
+
+test("with two Linear-named servers, the one that has the tool is called", async ($, on) => {
+  const w = world(on, [
+    { name: "linear-docs", scope: "user", state: "connected" },
+    { name: "claude.ai Linear", scope: "user", state: "connected" },
+  ]);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.settle();
+  const pane = await $.ui.mount(PANE);
+  expect(await shows(pane, /Cap get_rate outage latency/)).toBe(true);
+  await pane.unmount();
+  expect(w.calls.some((c) => c.tool === "get_user")).toBe(true);
 });
 
 test("a write of the last filed team that another session beat is refused and retried", async ($, on) => {
