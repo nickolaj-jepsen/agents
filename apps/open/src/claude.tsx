@@ -18,8 +18,8 @@ import {
   besideCell,
   clientHit,
   keysHint,
-  keyRing,
   paintLines,
+  ring,
   ringKey,
   ringLanding,
   stack,
@@ -479,7 +479,7 @@ export const register: Register = (on) => {
     return {};
   }).catch((_$, e, next) => next(e));
 
-  // The pane's keys move the menu's focus, press it or press a row by its digit (`keyRing` and
+  // The pane's keys move the menu's focus, press it or press a row by its digit (`ring` and
   // `ringKey` in the kit); the rest go on.
   on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
     if (!ringKey(e, paneEls, (by) => moveFocus($, by))) return next(e);
@@ -539,7 +539,7 @@ export const register: Register = (on) => {
         paneEls = els;
         return stack(
           els,
-          keyRing(
+          ring(
             els,
             async () => {
               const now = await read($, menu);

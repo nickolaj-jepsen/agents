@@ -11,7 +11,7 @@ import type { NoticeStatus } from "@agents/kit-notice/contract.ts";
 import { notice as noticeGui } from "@agents/kit-notice/gui.tsx";
 import { notice as noticeLines } from "@agents/kit-notice/terminal.ts";
 import type { Gui } from "@agents/kit-core/paint/gui.tsx";
-import { keyRing, paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
+import { paintLines, ring, stack } from "@agents/kit-core/paint/claude.tsx";
 
 /** What the band draws from: the mod's atoms and whether a personal dictionary is set. */
 export type BandView = {
@@ -179,7 +179,7 @@ export function terminalBand(
     stack(
       els,
       // First, so a key read with others lands the engine's ring on a key of its own.
-      keyRing(
+      ring(
         els,
         () => (focus ? press(focus) : undefined),
         buttons.map((b) => ({ key: b.hotkey, press: () => press(b.hit as string) })),

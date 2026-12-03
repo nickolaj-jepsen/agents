@@ -17,7 +17,7 @@ import {
 } from "../lib/screen.ts";
 import { CARD_INSET } from "@agents/kit-card/terminal.ts";
 import { blank, line, span, type Line } from "@agents/kit-core/lines.ts";
-import { hotkeys, keyRing, keysHint, paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
+import { hotkeys, keysHint, paintLines, ring, stack } from "@agents/kit-core/paint/claude.tsx";
 import { sheetHead } from "@agents/kit-sheet/terminal.ts";
 import { ctxOf } from "@agents/kit-core/surfaces.ts";
 import { tokens } from "@agents/kit-core/tokens.ts";
@@ -102,10 +102,8 @@ export function terminalPane(k: Els, p: PaneProps): { tree: JSX.Element; drawn: 
     paintLines(k, [line([span(tokens.glyph.rule.repeat(fieldWidth), { role: "border" })])]);
   const tree = stack(
     k,
-    // First, so a key read with others lands the engine's ring on a key of its own. It stays
-    // while the field is typed in: Escape takes the ring off the field, and the next arrow or
-    // Enter is then the screen's.
-    keyRing(
+    // First, so a key read with others lands the engine's ring on a key of its own.
+    ring(
       k,
       () => p.send({ enter: true }, drawn),
       keysOf(p.form, p.view).map((key) => ({ key, press: () => p.send({ key }, drawn) })),

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The Claude Code focus notes keep the ring on nothing and take a site's keys through `ui.key`, punctuation marks included, instead of parking the ring on a button that draws nothing.
+
 ## [0.2.0] - 2026-12-01
 
 - A new screen gets one snapshot scenario; a flow through it is tested by its steps (`test: "steps"`) and commits nothing.

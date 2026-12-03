@@ -14,9 +14,9 @@ import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
 import { blank } from "@agents/kit-core/lines.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
-  keyRing,
   keysHint,
   paintLines,
+  ring,
   ringKey,
   ringLanding,
   stack,
@@ -525,7 +525,7 @@ export const register: Register = (on) => {
     return {};
   }).catch((_$, e, next) => next(e));
 
-  // The screen's keys move its focus or run its main action (`keyRing` and `ringKey` in the kit);
+  // The screen's keys move its focus or run its main action (`ring` and `ringKey` in the kit);
   // the letters are the ring's Buttons, and the rest go on.
   on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
     if (paneSurface !== "terminal" || !ringKey(e, paneEls, (by) => act($, { do: "move", by })))
@@ -615,7 +615,8 @@ export const register: Register = (on) => {
           els,
           below as JSX.Element,
           // First of the band's own, so the ring keeps its place whatever the line draws.
-          keyRing(els, () => pressed(focus ?? BAND.read)),
+          // Enter presses the focus as it is then: a step just taken may not be drawn yet.
+          ring(els, async () => pressed((await read($, bandFocus)) ?? BAND.read)),
           paintLines(
             els,
             [bandLine({ text: shown.text, hint: "read", width, hover: focus ?? undefined })],
@@ -643,7 +644,7 @@ export const register: Register = (on) => {
         return stack(
           els,
           // First, so the ring's take lands on a key of its own rather than a row.
-          keyRing(
+          ring(
             els,
             () => act($, { do: "main" }),
             SCREEN_KEYS.map((key) => ({ key, press: () => press($, key) })),

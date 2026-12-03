@@ -634,7 +634,7 @@ export const register: Register = (on, options) => {
   });
 
   // Tab and the arrows step through `focusOrder` and Enter presses the focus, while the band
-  // holds the keys (`keyRing` and `ringKey` in the kit); Escape hands them back to the prompt.
+  // holds the keys (`ring` and `ringKey` in the kit); Escape hands them back to the prompt.
   on("ui.key", { component: "AbovePrompt" }, async ($, e, next) => {
     const isMine = hasBandKeys && (e.plugin ?? PLUGIN) === PLUGIN;
     if (isMine && e.key === "escape") hasBandKeys = false;

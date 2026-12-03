@@ -55,9 +55,9 @@ import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
 import { blank, cellWidth } from "@agents/kit-core/lines.ts";
 import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
-  keyRing,
   keysHint,
   paintLines,
+  ring,
   ringKey,
   ringLanding,
   stack,
@@ -551,7 +551,7 @@ export const register: Register = (on) => {
     return next(to ? { ...e, element: to } : e);
   }).catch((_$, e, next) => next(e));
 
-  // The screen's keys move its focus or run its main action (`keyRing` and `ringKey` in the kit);
+  // The screen's keys move its focus or run its main action (`ring` and `ringKey` in the kit);
   // the letters are the ring's Buttons, and the rest go on.
   on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
     if (!ringKey(e, paneEls, (by) => act($, { do: "move", by }))) return next(e);
@@ -626,7 +626,7 @@ export const register: Register = (on) => {
       return stack(
         els,
         // First, so a key read with others lands the engine's ring on a key of its own.
-        keyRing(
+        ring(
           els,
           () => act($, { do: "main" }),
           SCREEN_KEYS.map((key) => ({ key, press: () => press($, key) })),

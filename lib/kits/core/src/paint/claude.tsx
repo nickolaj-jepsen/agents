@@ -8,7 +8,7 @@
 import type { BoxProps, ElementTable } from "claude-code";
 import { cellWidth, type Line, type Role, type Span } from "../lines.ts";
 import { ctxOf, type Ctx, type Events } from "../surfaces.ts";
-import { ringStep, type KeyPress } from "./keys.ts";
+import { bindRing, keyAddress, type RingKey } from "./keys.ts";
 // Type-only: the module itself is loaded by the engine from `dist/kit-lines.js`, never imported.
 import type { LinesProps } from "./lines.client.tsx";
 
@@ -272,116 +272,28 @@ export function quoted(
   );
 }
 
-/** A key a site binds, and what it does there. */
-export type RingKey = { key: string; press: () => unknown };
-
-/** What Enter does in the site whose ring was drawn with these elements. */
-const enters = new WeakMap<object, () => unknown>();
-
-/** The work of the keys taken so far, one after the other, in the order they came. */
-let taken: Promise<unknown> = Promise.resolve();
+export { keyAddress, ringKey, ringLanding, ringSettled, type RingKey } from "./keys.ts";
 
 /**
  * The keyboard's half of a terminal site where the kit draws its own focus: nothing here is
  * drawn. The engine's ring stays on nothing, so it inverts no row, and the mod's `ui.key` hook
  * on the site hands each key to `ringKey` with the elements this was drawn with: Tab and the
- * arrows move the kit's focus and Enter runs `enter`. The keys the site binds are Buttons that
- * draw nothing, which the engine presses while the site holds the keyboard: a plain Button
- * that shows its own hotkey prints it before its label, so the visible rows cannot carry them.
+ * arrows move the kit's focus, Enter runs `enter` and a bound key its `press`. The bound keys
+ * are also Buttons that draw nothing, which the engine presses for a key no `ui.key` hook hears
+ * (one read with others): a plain Button that shows its own hotkey prints it before its label,
+ * so the visible rows cannot carry them. Put it first in the site, so a key read with others
+ * lands the ring on one of its own (see `ringLanding`). A pane seated `full` raises no
+ * `ui.key`: its keys are the engine's own.
  * @param enter What Enter does: the action of the focused control.
  * @param keys One lowercase letter, digit or ASCII punctuation mark (`/`, `?`) each, as
- * `isBindable` in `keys.ts` says.
+ * `isBindable` in `keys.ts` says; any other is left out.
  */
-export function keyRing(k: Els, enter: () => unknown, keys: readonly RingKey[] = []): JSX.Element {
-  enters.set(k, enter);
+export function ring(k: Els, enter: () => unknown, keys: readonly RingKey[] = []): JSX.Element {
+  const bound = bindRing(k, enter, keys);
   const { Box, Button } = k;
   return (
     <Box width={0} height={0} overflow="hidden">
-      {keys.map(({ key, press }) => (
-        <Button key={keyAddress(key)} plain hotkey={key} label={key} onPress={press} />
-      ))}
-    </Box>
-  );
-}
-
-/**
- * For a mod's `ui.key` hook on a site it drew `keyRing` in: whether the key is the site's. When
- * it is, its work (`move`, or the ring's `enter`) is queued behind the keys before it and this
- * answers at once, so the hook takes the key (`{}`) within the engine's 50 ms. Otherwise the
- * hook passes it on (`next(e)`): Escape, Space, a bound key (its Button's), the rest.
- * @param k The elements the site's ring was drawn with last; none answers no.
- * @param move A step of the kit's focus: -1 back, 1 on.
- */
-export function ringKey(
-  e: KeyPress,
-  k: object | undefined,
-  move: (by: -1 | 1) => unknown,
-): boolean {
-  const enter = k ? enters.get(k) : undefined;
-  const step = enter ? ringStep(e) : undefined;
-  if (!enter || !step) return false;
-  const work = "by" in step ? () => move(step.by) : enter;
-  taken = taken.then(work).catch(() => undefined);
-  return true;
-}
-
-/**
- * For a mod's `ui.focus` hook on a site whose ring rests on nothing, which keeps the ring off the
- * site's rows (`{}`): whether the ring's landing on `element` was a step, and if so queues
- * `move` behind the keys `ringKey` took. `ui.key` is not raised for keys read at once (a burst of
- * arrows, one held down), so the engine moves the ring for those itself: from nothing, Down and
- * Tab land on the site's first Button, which is the ring's first key when `keyRing` is drawn
- * first in the site, and Shift+Tab on the engine's own stop, which names no element. Up lands on
- * the site's last Button, which is not told apart from a click on it. Seen on Claude Code 2.1.334.
- * @param isHeld Whether the site held the keys before: a landing that gives it them is a take.
- * @param move A step of the kit's focus: -1 back, 1 on.
- */
-export function ringLanding(
-  element: string | undefined,
-  isHeld: boolean,
-  move: (by: -1 | 1) => unknown,
-): boolean {
-  const by = !isHeld
-    ? undefined
-    : element === undefined
-      ? -1
-      : element.startsWith(keyAddress(""))
-        ? 1
-        : undefined;
-  if (!by) return false;
-  taken = taken.then(() => move(by)).catch(() => undefined);
-  return true;
-}
-
-/** Where the engine's focus ring is kept, and the stops either side that an arrow reaches. */
-export const RING = { up: "kit-ring-up", park: "kit-ring", down: "kit-ring-down" } as const;
-
-/** The address of a button that carries one key and draws nothing. */
-export const keyAddress = (key: string) => `kit-key-${key}`;
-
-/**
- * The keyboard's half of a site where the kit draws its own focus: nothing here is drawn. Put
- * it first in the site: the engine keeps its ring by a button's place among the site's buttons,
- * so one drawn after rows that come and go ends up on a row. The
- * engine's ring rests on the middle button, so Enter acts on what the kit drew focus on; the
- * two round it are where an arrow or Tab would take the ring, which the mod's `ui.focus` hook
- * turns into a move (see `ringMove`). The rest carry the keys the site binds: a plain Button
- * that shows its own hotkey prints it before its label, so the visible rows cannot carry them.
- * @param enter What Enter does: the action of the focused control.
- * @param keys One lowercase letter or digit each.
- */
-export function ring(
-  k: Els,
-  enter: () => unknown,
-  keys: readonly { key: string; press: () => unknown }[] = [],
-): JSX.Element {
-  const { Box, Button } = k;
-  return (
-    <Box width={0} height={0} overflow="hidden">
-      <Button key={RING.up} plain label="previous" onPress={() => undefined} />
-      <Button key={RING.park} plain autoFocus label="act" onPress={enter} />
-      <Button key={RING.down} plain label="next" onPress={() => undefined} />
-      {keys.map(({ key, press }) => (
+      {bound.map(({ key, press }) => (
         <Button key={keyAddress(key)} plain hotkey={key} label={key} onPress={press} />
       ))}
     </Box>
@@ -391,7 +303,8 @@ export function ring(
 /**
  * Keys alone, on buttons that draw nothing, for a site that keeps no focus of its own: a row
  * above the prompt, whose digits the engine presses from an empty prompt.
- * @param keys One lowercase letter or digit each.
+ * @param keys One lowercase letter, digit or ASCII punctuation mark (`/`, `?`) each, as
+ * `isBindable` in `keys.ts` says.
  */
 export function hotkeys(
   k: Els,
@@ -426,25 +339,6 @@ export function actionKey(k: Els, action: string, press: () => unknown): JSX.Ele
 export function stack(k: Els, ...parts: (JSX.Element | null | undefined)[]): JSX.Element {
   const { Box } = k;
   return <Box flexDirection="column">{parts.filter(Boolean)}</Box>;
-}
-
-/**
- * What the ring trying to move onto `element` means for the kit's own focus, for a mod's
- * `ui.focus` hook: a step up or down, a control the person clicked, or nothing (the ring was
- * headed for the parked button, or for something that is not the kit's). Whenever this answers,
- * the hook applies it to its state and lands the ring back: `next({ ...e, element: RING.park })`.
- * @param isControl Whether `element` is one of the site's own controls: a painted `hit`.
- */
-export function ringMove(
-  element: string | undefined,
-  isControl: (hit: string) => boolean,
-): { by: number } | { hit: string } | { by: 0 } | undefined {
-  if (!element || element === RING.park) return undefined;
-  if (element === RING.up) return { by: -1 };
-  if (element === RING.down) return { by: 1 };
-  if (element.startsWith(keyAddress(""))) return { by: 0 };
-  const hit = element.replace(/#\d+$/, "");
-  return isControl(hit) ? { hit } : undefined;
 }
 
 /**

@@ -7,7 +7,7 @@
 import { atom, read, update } from "claude-code";
 import type { Register } from "claude-code";
 import { stageWidth, storyId, stories, type Story } from "./claude/stories";
-import { choiceReduce, type ChoiceListState } from "@agents/kit-card/contract.ts";
+import { choiceOf, choiceReduce, type ChoiceListState } from "@agents/kit-card/contract.ts";
 import { liveChoices, liveStart } from "@agents/kit-card/stories.ts";
 import { keysHint, ringKey, ringLanding } from "@agents/kit-core/paint/claude.tsx";
 import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
@@ -52,9 +52,19 @@ const isLiveChoice = (id: string | null) => id === LIVE || id === PLACED;
  */
 const keys = atom({ plugin: "kit-catalog", key: "keys" } as const, false, { shape: "keys-1" });
 
-/** The elements the pane's and the band's rings were drawn with last, for their keys. */
+/**
+ * The elements the pane's and the band's rings were drawn with last, for their keys: none while
+ * the site draws no live choice story.
+ */
 let paneEls: object | undefined;
 let bandEls: object | undefined;
+/**
+ * Whether the band holds the keyboard: the engine's ring landed on one of the placed story's
+ * controls, and neither Escape, typing nor a landing on another plugin's control has taken the
+ * keys away since. The band's ring rests on nothing, so a key there names no plugin, and another
+ * mod's band hears it too: only the row the ring last landed on takes it.
+ */
+let hasBandKeys = false;
 
 async function hold($: Parameters<typeof read>[0], held: boolean) {
   if ((await read($, keys)) !== held) await update($, keys, () => held);
@@ -69,6 +79,29 @@ async function placedChoice($: Parameters<typeof read>[0]) {
     intent &&
     update($, live, () => ({ id: PLACED, state: choiceReduce(state, intent, liveChoices) }));
   return { state, send };
+}
+
+/** A step of the live choice story's focus. */
+const moveLive = ($: Parameters<typeof read>[0], id: string, by: -1 | 1) =>
+  update($, live, (held) => {
+    const state = (held?.id === id ? (held.state as ChoiceListState) : null) ?? liveStart();
+    return { id, state: choiceReduce(state, { do: "move", by }, liveChoices) };
+  });
+
+/** A step of the live choice story's focus, if one is still drawn. */
+async function moveLiveShown($: Parameters<typeof read>[0], by: -1 | 1) {
+  const id = await read($, story);
+  if (id && isLiveChoice(id)) await moveLive($, id, by);
+}
+
+/** The ring landing on a row of the live choice story, by a click: the kit's focus goes there. */
+async function focusClicked($: Parameters<typeof read>[0], id: string, element?: string) {
+  const at = choiceOf(element?.replace(/#\d+$/, ""));
+  if (at < 0) return;
+  await update($, live, (held) => {
+    const state = (held?.id === id ? (held.state as ChoiceListState) : null) ?? liveStart();
+    return { id, state: { ...state, focus: at } };
+  });
 }
 
 const find = (id: string | null): Story | undefined => stories.find((s) => storyId(s) === id);
@@ -123,42 +156,46 @@ export const register: Register = (on) => {
   });
 
   // A live choice story draws its own focus, as pi does: the engine's ring (which inverts what it
-  // rests on) is kept off its rows, and its keys move the kit's focus instead (`keyRing` and
-  // `ringKey` in the kit). The ring landing in the pane says it has the keyboard.
-  on("ui.focus", async ($, e, next) => {
+  // rests on) is kept off its rows, and its keys move the kit's focus instead (`ring` and
+  // `ringKey` in the kit). The ring landing in the pane says it has the keyboard, and a click
+  // on a row puts the kit's focus there.
+  on("ui.focus", { component: "Pane", requestId: PANE }, async ($, e, next) => {
     const id = await read($, story);
-    if (!id || !isLiveChoice(id) || e.component !== "Pane") return next(e);
+    if (!id || !isLiveChoice(id)) return next(e);
     // A key read with others, which no `ui.key` hook hears, moves the ring itself.
-    ringLanding(e.element, await read($, keys), (by) =>
-      update($, live, (held) => {
-        const state = (held?.id === id ? (held.state as ChoiceListState) : null) ?? liveStart();
-        return { id, state: choiceReduce(state, { do: "move", by }, liveChoices) };
-      }),
-    );
+    if (!ringLanding(e.element, await read($, keys), (by) => moveLive($, id, by)))
+      await focusClicked($, id, e.element);
     await hold($, true);
     return {};
   });
 
-  // Keys in the site that holds the live choice story's keys: the pane, or the band beside a
-  // placed one, which no other mod's ring holds. Any other key goes on.
-  on("ui.key", async ($, e, next) => {
-    if (e.component === "Prompt") return next(e);
-    const id = await read($, story);
-    if (!id || !isLiveChoice(id)) return next(e);
-    const els =
-      e.component === "Pane" && e.requestId === PANE
-        ? paneEls
-        : e.component === "AbovePrompt" && (e.plugin ?? PLUGIN) === PLUGIN
-          ? bandEls
-          : undefined;
-    const isMine = ringKey(e, els, async (by) => {
-      await update($, live, (held) => {
-        const state = (held?.id === id ? (held.state as ChoiceListState) : null) ?? liveStart();
-        return { id, state: choiceReduce(state, { do: "move", by }, liveChoices) };
-      });
-    });
-    if (!isMine) return next(e);
-    if (e.component === "AbovePrompt") void hold($, true);
+  // The band beside a placed story: the same, and it hears every plugin's landings in the band,
+  // as a landing on another's control gives that row the keys.
+  on("ui.focus", { component: "AbovePrompt", plugin: "*" }, async ($, e, next) => {
+    if (e.plugin !== undefined && e.plugin !== PLUGIN) {
+      hasBandKeys = false;
+      return next(e);
+    }
+    if ((await read($, story)) !== PLACED) return next(e);
+    if (!ringLanding(e.element, hasBandKeys, (by) => moveLive($, PLACED, by)))
+      await focusClicked($, PLACED, e.element);
+    hasBandKeys = true;
+    await hold($, true);
+    return {};
+  });
+
+  // Keys in the pane while it draws a live choice story; any other key goes on. Nothing is read
+  // before the key is known to be the story's, so the rest go on at once.
+  on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
+    if (!ringKey(e, paneEls, (by) => moveLiveShown($, by))) return next(e);
+    return {};
+  });
+
+  // Keys in the band while the placed story's row holds them; Escape hands them back.
+  on("ui.key", { component: "AbovePrompt" }, async ($, e, next) => {
+    const isMine = hasBandKeys && (e.plugin ?? PLUGIN) === PLUGIN;
+    if (isMine && e.key === "escape") hasBandKeys = false;
+    if (!isMine || !ringKey(e, bandEls, (by) => moveLiveShown($, by))) return next(e);
     return {};
   });
 
@@ -166,11 +203,15 @@ export const register: Register = (on) => {
   // bind takes the keyboard there with it.
   on("prompt.edit", async ($, e, next) => {
     // A `prompt.edit` is always the person's (its origin is the composer), unlike a change.
+    hasBandKeys = false;
     await hold($, false);
     return next(e);
   });
   on("prompt.change", async ($, e, next) => {
-    if (e.origin.kind !== "plugin") await hold($, false);
+    if (e.origin.kind !== "plugin") {
+      hasBandKeys = false;
+      await hold($, false);
+    }
     return next(e);
   });
 
@@ -185,6 +226,7 @@ export const register: Register = (on) => {
     const els = $.ui.resolve(e);
     const { Box, Text } = els;
     const s = find(await read($, story));
+    paneEls = undefined;
     if (!s) return <Text dimColor>/kit &lt;component&gt; [state]</Text>;
     const id = storyId(s);
     // A graphical surface draws the story's `gui.tsx` drawing: native controls, no width in cells.
@@ -199,7 +241,7 @@ export const register: Register = (on) => {
       state: held?.id === id ? held.state : null,
       set: (state) => update($, live, () => ({ id, state })),
     });
-    paneEls = els;
+    paneEls = isLiveChoice(id) ? els : undefined;
     // A pane without the keyboard says how to give it; Escape closes this one, so it names no way back.
     const hint = isLiveChoice(id) ? keysHint(els, await read($, keys)) : null;
     return (
@@ -218,7 +260,10 @@ export const register: Register = (on) => {
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     const choice = e.props.hasSurvey ? undefined : await placedChoice($);
-    if (!choice) return next(e);
+    if (!choice) {
+      bandEls = undefined;
+      return next(e);
+    }
     const els = $.ui.resolve(e);
     bandEls = els;
     const { Box } = els;

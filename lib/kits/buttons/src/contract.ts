@@ -4,7 +4,11 @@ import type { Span } from "@agents/kit-core/lines.ts";
 import type { Props, Surface } from "@agents/kit-core/surfaces.ts";
 
 export type Button = {
-  /** Key or key range, without brackets. The caller owns the binding. Empty where only a press reaches it. */
+  /**
+   * Key or key range, without brackets: a named key, a lowercase letter, a digit or a punctuation
+   * mark such as `/` or `?`. The caller owns the binding (`ring` in the Claude painter binds one
+   * key). Empty where only a press reaches it.
+   */
   hotkey: string;
   label: string;
   /**
