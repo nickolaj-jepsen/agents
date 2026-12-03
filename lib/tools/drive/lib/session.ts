@@ -27,6 +27,7 @@ import {
   sleep,
   type Grid,
   type ImageOptions,
+  type LaunchSpec,
   type RecordOptions,
   type Term,
 } from "./term.ts";
@@ -120,8 +121,20 @@ export type OpenOptions = {
   path?: string;
 };
 
+/** How a session's agent was started, so that `relaunch` can start it again the same way. */
+type Launch = { spec: LaunchSpec; name: string; backend: OpenOptions["backend"]; path?: string };
+
+/** Starts the agent of `launch` in a terminal of its own. */
+const launchTerm = (launch: Launch): Promise<Term> =>
+  launch.backend === "lib"
+    ? LibTerm.launch(launch.spec, launch.name)
+    : DaemonTerm.launch(launch.spec, launch.name, launch.path);
+
 export class Session {
-  readonly term: Term;
+  /** The terminal the agent runs in; a `relaunch` gives it a new one. */
+  term: Term;
+  /** How the agent was started, for `relaunch`. */
+  private launch?: Launch;
   readonly runDir: string;
   readonly cwd: string;
   readonly harness: HarnessName;
@@ -185,17 +198,16 @@ export class Session {
       cols: o.size[0],
       rows: o.size[1],
     });
+    const launch: Launch = { spec, name: o.name, backend: o.backend, path: o.path };
     let term: Term;
     try {
-      term =
-        o.backend === "lib"
-          ? await LibTerm.launch(spec, o.name)
-          : await DaemonTerm.launch(spec, o.name, o.path);
+      term = await launchTerm(launch);
     } catch (err) {
       stopStub(runDir);
       throw err;
     }
     const session = new Session(term, o.harness, runDir, ownsRun, o.project, spec.ready);
+    session.launch = launch;
     if (o.backend === "lib") track(session);
     try {
       await session.waitReady();
@@ -226,8 +238,9 @@ export class Session {
         await sleep(1000);
       } else if (this.ready === undefined ? h.ready(text) : matches(text, this.ready)) {
         // Fullscreen keeps the prompt at the bottom; the classic renderer prints it under the banner.
+        // The last such row: a resumed conversation shows its own prompts above it the same way.
         const rows = text.split("\n");
-        const at = rows.findIndex((r) => r.startsWith("❯"));
+        const at = rows.map((r) => r.startsWith("❯")).lastIndexOf(true);
         if (this.harness === "claude" && at >= 0 && at < (await this.term.size()).rows / 2)
           throw new Error(`claude started in its classic renderer; screen:\n${text}`);
         await this.settle();
@@ -238,6 +251,20 @@ export class Session {
     throw new Error(
       `${this.harness} did not reach its prompt after ${timeout / 1000}s; screen:\n${text}`,
     );
+  }
+
+  /**
+   * Ends the agent and starts it again in the same folder, run and size, with `args` after its
+   * own: how a scenario quits Claude and comes back with `--continue`. The replayed model goes on
+   * from the turn it had reached.
+   */
+  async relaunch(args: string[]) {
+    if (!this.launch) throw new Error("relaunch: this session was not started here");
+    const { cols, rows } = await this.term.size();
+    await this.term.close();
+    const spec = { ...this.launch.spec, args: [...this.launch.spec.args, ...args], cols, rows };
+    this.term = await launchTerm({ ...this.launch, spec });
+    await this.waitReady();
   }
 
   // ---- reading
