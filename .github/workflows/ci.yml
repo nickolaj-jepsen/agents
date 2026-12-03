@@ -40,6 +40,10 @@ jobs:
       # secrets are set) runs every task, as turbo does with no remote cache configured.
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      # The team's ID as well as its slug: turbo signs an artifact over the ID, and a checkout
+      # linked with `turbo link` verifies with it. Signed without one, nothing CI wrote could
+      # be read on a linked machine, whatever the key.
+      TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
       # CI writes the cache; a local run only reads it (`.envrc`).
       TURBO_CACHE: local:rw,remote:rw
@@ -102,6 +106,7 @@ jobs:
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
       TURBO_CACHE: local:rw,remote:rw
     steps:
@@ -149,6 +154,7 @@ jobs:
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
       TURBO_CACHE: local:rw,remote:rw
     steps:
