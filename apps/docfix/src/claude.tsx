@@ -33,6 +33,9 @@ import {
   toggleChoice,
   TOOL_DESCRIPTION,
   TOOL_NAME,
+  TOOL_SEARCH_HINT,
+  TOOL_TITLE,
+  TOOL_WHEN_TO_USE,
   type Choice,
   type Input,
   type Suggestion,
@@ -165,21 +168,47 @@ async function withReminder<T extends ToolCallResult>(
   return text ? { ...done, context: [...(done.context ?? []), text] } : done;
 }
 
+/**
+ * What each suggestion file stood at when it was last read (`$.fs.stat`'s `version`), so a write
+ * or a removal lands only while the file still stands there. Another session that changed the
+ * file meanwhile makes it a miss, and the later writer's older copy does not overwrite it.
+ */
+const versions = new Map<string, number>();
+
 async function loadAll($: EngineInterface, dir: string): Promise<Suggestion[]> {
   const entries = await $.fs.list(dir).catch(() => []);
   const loaded = await Promise.all(
     entries
       .filter((entry) => entry.kind === "file" && entry.name.endsWith(".md"))
-      .map(async (entry) => parse(await $.fs.read(`${dir}/${entry.name}`).catch(() => ""))),
+      .map(async (entry) => {
+        const path = `${dir}/${entry.name}`;
+        // Stat first, then read: a change between the two is then a miss, not a lost update.
+        const at = await $.fs.stat(path).catch(() => undefined);
+        if (at?.version !== undefined) versions.set(path, at.version);
+        return parse(await $.fs.read(path).catch(() => ""));
+      }),
   );
   return loaded.filter((s): s is Suggestion => s !== null);
 }
 
-const save = ($: EngineInterface, dir: string, s: Suggestion) =>
-  $.fs.write(`${dir}/${fileName(s.id)}`, serialize(s));
+/** False when another session changed the file since it was read: nothing is written then. */
+async function save($: EngineInterface, dir: string, s: Suggestion): Promise<boolean> {
+  const path = `${dir}/${fileName(s.id)}`;
+  const done = await $.fs.write(path, serialize(s), { ifVersion: versions.get(path) ?? 0 });
+  if (done.isSet) versions.set(path, done.version);
+  return done.isSet;
+}
 
-const removeFile = ($: EngineInterface, dir: string, s: Suggestion) =>
-  $.process.run(["rm", "-f", "--", `${dir}/${fileName(s.id)}`]);
+/** False when another session changed the file since it was read: it is left as it is then. */
+async function removeFile($: EngineInterface, dir: string, s: Suggestion): Promise<boolean> {
+  const path = `${dir}/${fileName(s.id)}`;
+  const done = await $.fs.remove(path, { ifVersion: versions.get(path) ?? 0 });
+  if (done.isDeleted) versions.delete(path);
+  return done.isDeleted;
+}
+
+const CHANGED = (s: Suggestion) =>
+  `${fileName(s.id)} was changed by another session since it was read; nothing was written, so look again`;
 
 async function refresh($: EngineInterface, where?: Place | string) {
   const at = where ?? (await place($, false));
@@ -297,7 +326,13 @@ async function settle(
       return false;
     }
     const now = new Date(await $.clock.now()).toISOString();
-    for (const s of dismissed) await save($, where.dir, dismiss(s, now));
+    const refused: Suggestion[] = [];
+    for (const s of dismissed) if (!(await save($, where.dir, dismiss(s, now)))) refused.push(s);
+    if (refused.length > 0) {
+      await refresh($, where);
+      await say($, `${CHANGED(refused[0]!)}.`, "error");
+      return false;
+    }
     await update($, choices, (cur) =>
       toggleChoice(
         cur,
@@ -442,6 +477,10 @@ export const register: Register = (on) => {
         description: TOOL_DESCRIPTION,
         inputSchema: structuredClone(INPUT_SCHEMA) as unknown as Record<string, unknown>,
         isDeferred: false,
+        // It writes the queue, so it is not read-only; the rest is how Claude lists and finds it.
+        title: TOOL_TITLE,
+        searchHint: TOOL_SEARCH_HINT,
+        whenToUse: TOOL_WHEN_TO_USE,
       })
       .catch((error) => $.ui.log(`docfix: tool not registered: ${String(error)}`, { to: "debug" }));
     await $.command
@@ -485,8 +524,10 @@ export const register: Register = (on) => {
       session: `claude:${await $.session.id()}`,
     });
     if (outcome.kind === "error") return { deny: outcome.text };
-    if (outcome.kind === "write") await save($, where.dir, outcome.suggestion);
-    if (outcome.kind === "remove") await removeFile($, where.dir, outcome.suggestion);
+    if (outcome.kind === "write" && !(await save($, where.dir, outcome.suggestion)))
+      return { deny: CHANGED(outcome.suggestion) };
+    if (outcome.kind === "remove" && !(await removeFile($, where.dir, outcome.suggestion)))
+      return { deny: CHANGED(outcome.suggestion) };
     await refresh($, where);
     return { result: outcome.text };
   }).catch((_$, _e, next) => ({ deny: `docfix failed: ${String(next.error)}` }));

@@ -31,6 +31,10 @@ function engine(on: On) {
   const fills: { text: string; mode?: string }[] = [];
   const toasts: string[] = [];
   const tools = new Map<string, string>();
+  // What each file stands at: another session's write bumps it, which is how a stale one is told.
+  const versions = new Map<string, number>();
+  let tick = 0;
+  const world = { race: undefined as undefined | (() => void) };
   const draft = { text: "" };
   on("session.start", (_$, e) => ({ cwd: e.cwd }));
   on("tool.register", (_$, e) => {
@@ -54,9 +58,36 @@ function engine(on: On) {
       })),
   }));
   on("fs.read", (_$, e) => ({ value: files.get(e.path) ?? "" }));
+  on("fs.stat", (_$, e) => {
+    if (!files.has(e.path)) throw new Error("ENOENT");
+    return {
+      value: {
+        kind: "file",
+        size: 0,
+        mtimeMs: 0,
+        isLink: false,
+        version: versions.get(e.path),
+      },
+    };
+  });
   on("fs.write", (_$, e) => {
+    // A race: another session's write lands just before this one's check.
+    world.race?.();
+    const now = versions.get(e.path) ?? 0;
+    if (e.ifVersion !== undefined && e.ifVersion !== now)
+      return { value: { isSet: false, version: now } };
     files.set(e.path, e.text);
-    return { value: undefined };
+    versions.set(e.path, ++tick);
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: tick } };
+  });
+  on("fs.remove", (_$, e) => {
+    world.race?.();
+    const now = versions.get(e.path) ?? 0;
+    if (e.ifVersion !== undefined && e.ifVersion !== now)
+      return { value: { isDeleted: false, version: now } };
+    files.delete(e.path);
+    versions.delete(e.path);
+    return { value: e.ifVersion === undefined ? undefined : { isDeleted: true, version: 0 } };
   });
   on("process.run", (_$, e) => {
     const [cmd, ...args] = e.argv;
@@ -80,7 +111,6 @@ function engine(on: On) {
           isStderrTruncated: false,
         },
       };
-    if (cmd === "rm") files.delete(args.at(-1) ?? "");
     return {
       value: {
         exitCode: 0,
@@ -114,7 +144,12 @@ function engine(on: On) {
     fills.push({ text: e.text, mode: e.mode });
     return { isFilled: true };
   });
-  return { files, fills, toasts, tools, draft };
+  /** Another session writes `path`: its file changes and stands at a new version. */
+  const elsewhere = (path: string, text: string) => {
+    files.set(path, text);
+    versions.set(path, ++tick);
+  };
+  return { files, fills, toasts, tools, draft, world, elsewhere };
 }
 
 const SUGGEST = {
@@ -515,3 +550,45 @@ for (const surface of ["desktop", "vscode"] as const) {
     await ui.unmount();
   });
 }
+
+test("the tool carries a title, a search hint and a when-to-use line, and is not read-only", async ($, on) => {
+  const world = engine(on);
+  await $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+  const spec = JSON.parse(world.tools.get("docfix") ?? "{}");
+  expect(spec.title).toBe("Doc suggestion");
+  expect(spec.searchHint).toMatch(/doc/);
+  expect(spec.searchHint.length).toBeLessThanOrEqual(256);
+  expect(spec.whenToUse).toMatch(/doc/);
+  expect(spec.whenToUse.length).toBeLessThanOrEqual(400);
+  expect(spec.isReadOnly).toBeUndefined();
+});
+
+test("a stale writer is refused and does not overwrite what another session wrote", async ($, on) => {
+  const world = engine(on);
+  await $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+  await $.tool.call(SUGGEST);
+  const path = `${DIR}/${ID}.md`;
+  const mine = world.files.get(path) ?? "";
+  // Another session rewrites the file between this session's read and its write.
+  const theirs = mine.replace("status: open", "status: dismissed");
+  world.world.race = () => {
+    world.world.race = undefined;
+    world.elsewhere(path, theirs);
+  };
+  const stale = await $.tool.call({ ...SUGGEST, action: "resolve", id: ID });
+  expect(stale.deny ?? stale.text).toContain("changed by another session");
+  expect(world.files.get(path)).toBe(theirs);
+});
+
+test("a pane whose file changed meanwhile keeps the other session's copy and says so", async ($, on) => {
+  const { world, ui } = await twoOpen($, on);
+  const path = `${DIR}/${SECOND}.md`;
+  const theirs = (world.files.get(path) ?? "").replace("A second gap", "Their wording");
+  world.elsewhere(path, theirs);
+  await ui.press({ key: `mark:${SECOND}` });
+  await ui.press({ key: "dismiss" });
+  await ui.press({ key: "main" });
+  expect(world.files.get(path)).toBe(theirs);
+  expect(world.fills).toHaveLength(0);
+  await ui.unmount();
+});

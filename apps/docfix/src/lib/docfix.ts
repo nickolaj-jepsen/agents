@@ -24,6 +24,15 @@ export type Suggestion = {
   evidence: Evidence[];
 };
 
+/** The transcript's name for the tool (at most 64 characters). */
+export const TOOL_TITLE = "Doc suggestion";
+/** What ToolSearch matches: one line, at most 256 characters. */
+export const TOOL_SEARCH_HINT =
+  "suggest a fix for a wrong or missing repo doc, AGENTS.md, README, docs";
+/** When to reach for it: one line, at most 400 characters. */
+export const TOOL_WHEN_TO_USE =
+  "A doc the session read or followed turned out wrong, stale or missing a fact it needed, with proof seen in this session.";
+
 export const TOOL_DESCRIPTION = [
   "File a suggestion that a doc in this repo is wrong, instead of editing it.",
   "Call it whenever this session has shown you that a git-tracked doc (AGENTS.md, CLAUDE.md, docs/**, a README) doesn't match reality, for example:",
