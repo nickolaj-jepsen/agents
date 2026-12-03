@@ -166,7 +166,7 @@ function engineHost($: EngineInterface): Host {
     },
     report(problems) {
       const text = problemsText(problems);
-      if (text) $.ui.toast(text);
+      if (text) $.ui.toast(text, { place: "bar", key: "open-config", priority: "medium" });
       for (const problem of problems) $.ui.log(`open: ${problem}`, { to: "debug" });
     },
   };
@@ -182,7 +182,12 @@ function pressHost($: EngineInterface, surface: RenderSurface): PressHost {
       const r = await runProcess($, [...DETACH, ...argv], GIT_TIMEOUT_MS, cwd);
       return r?.exitCode === 0;
     },
-    say: (text) => $.ui.toast(text),
+    say: (text, tone) =>
+      $.ui.toast(text, {
+        place: "bar",
+        key: "open",
+        priority: tone === "warning" ? "medium" : "low",
+      }),
   };
 }
 
@@ -289,7 +294,12 @@ async function show($: EngineInterface, kind: MenuKind, { isFloat = false } = {}
     const opened = await $.ui.open(
       paneOptions({ id: PANE, title, focus: true, closeOnEscape: true, rows: 10 }),
     );
-    if (!opened.isPlaced) $.ui.toast(`The ${title} menu can't show yet: ${opened.reason}`);
+    if (!opened.isPlaced)
+      $.ui.toast(`The ${title} menu can't show yet: ${opened.reason}`, {
+        place: "bar",
+        key: "open",
+        priority: "medium",
+      });
   }
   const built = await buildMenu(engineHost($), kind, cwd);
   // A close or another menu while git answered wins over this one.

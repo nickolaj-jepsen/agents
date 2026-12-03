@@ -52,6 +52,8 @@ type World = {
   copied: string[];
   /** Every toast. */
   toasts: string[];
+  /** The options each toast came with, in step with `toasts`. */
+  toastOptions: unknown[];
   /** The panes closed. */
   closed: string[];
   /** The panes opened. */
@@ -96,6 +98,7 @@ function world(
     launchCwds: [],
     copied: [],
     toasts: [],
+    toastOptions: [],
     closed: [],
     opened: [],
     ran: [],
@@ -115,6 +118,7 @@ function world(
   on("ui.panes", () => ({ value: [] }));
   on("ui.toast", (_, e) => {
     w.toasts.push(e.text);
+    w.toastOptions.push({ place: e.place, key: e.key, priority: e.priority });
     return { value: undefined };
   });
   on("ui.copy", (_, e) => {
@@ -225,6 +229,23 @@ test("a row that cannot run starts nothing", async ($, on) => {
   await pane.unmount();
   expect(w.launched).toEqual([]);
   expect(w.toasts).toEqual(["Create pull request: PR #12 is open"]);
+});
+
+test("what open says replaces the line before it, and a failure ranks above a notice", async ($, on) => {
+  const w = world(on, { installed: ["code", "nautilus"] });
+  await start($, on);
+  await $.command.run({ ...RUN, command: "git" });
+  await clock.advance(SETTLE_MS);
+  const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
+  await pane.press({ key: "pr" });
+  await pane.unmount();
+  const [first] = w.toastOptions as { key?: string; place?: string; priority?: string }[];
+  expect(first).toMatchObject({ place: "bar", key: "open", priority: "medium" });
+  w.toastOptions.length = 0;
+  const again = await $.ui.mount({ ...PANE, surface: "terminal" });
+  await again.press({ key: "pr" });
+  await again.unmount();
+  expect(w.toastOptions).toEqual([first]);
 });
 
 test("without a pull request, create links the compare page into the default branch", async ($, on) => {
