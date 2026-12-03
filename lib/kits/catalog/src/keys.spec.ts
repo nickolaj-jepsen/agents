@@ -5,22 +5,16 @@ describe("a key in a site whose focus the kit draws", () => {
   test("a punctuation mark is a key a site binds", () => {
     expect(isBindable("?")).toBe(true);
     expect(isBindable("/")).toBe(true);
-    expect(ringStep({ key: "?", shift: true }, ["?", "/"])).toEqual({ key: "?" });
-    expect(ringStep({ key: "/" }, ["?", "/"])).toEqual({ key: "/" });
+    expect(isBindable("~")).toBe(true);
   });
 
-  test("a letter or a digit is one too, a letter matched without its Shift", () => {
+  test("so are a lowercase letter and a digit, but not a capital, a space or a word", () => {
     expect(isBindable("w")).toBe(true);
     expect(isBindable("7")).toBe(true);
     expect(isBindable("W")).toBe(false);
-    expect(ringStep({ key: "W", shift: true }, ["w"])).toEqual({ key: "w" });
-  });
-
-  test("a space, a word or a key the site leaves alone is not", () => {
     expect(isBindable(" ")).toBe(false);
     expect(isBindable("ab")).toBe(false);
-    expect(ringStep({ key: "x" }, ["?"])).toBeUndefined();
-    expect(ringStep({ key: " " }, [])).toBeUndefined();
+    expect(isBindable("é")).toBe(false);
   });
 
   test("Tab and the arrows step the focus, Enter acts", () => {
@@ -33,10 +27,12 @@ describe("a key in a site whose focus the kit draws", () => {
     expect(ringStep({ key: "return" })).toEqual({ enter: true });
   });
 
-  test("Escape, a modified key and Shift+Enter go on to the engine", () => {
+  test("Escape, a bound key, a modified key and Shift+Enter go on to the engine", () => {
     expect(ringStep({ key: "escape" })).toBeUndefined();
+    expect(ringStep({ key: "?", shift: true })).toBeUndefined();
+    expect(ringStep({ key: "a" })).toBeUndefined();
     expect(ringStep({ key: "return", shift: true })).toBeUndefined();
-    expect(ringStep({ key: "?", ctrl: true }, ["?"])).toBeUndefined();
     expect(ringStep({ key: "down", meta: true })).toBeUndefined();
+    expect(ringStep({ key: "tab", ctrl: true })).toBeUndefined();
   });
 });

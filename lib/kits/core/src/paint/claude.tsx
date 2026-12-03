@@ -275,32 +275,40 @@ export function quoted(
 /** A key a site binds, and what it does there. */
 export type RingKey = { key: string; press: () => unknown };
 
-/** What the ring drawn with a site's elements does with Enter and its keys, by those elements. */
-const rings = new WeakMap<object, { enter: () => unknown; keys: readonly RingKey[] }>();
+/** What Enter does in the site whose ring was drawn with these elements. */
+const enters = new WeakMap<object, () => unknown>();
 
 /** The work of the keys taken so far, one after the other, in the order they came. */
 let taken: Promise<unknown> = Promise.resolve();
 
 /**
- * The keyboard's half of a terminal site where the kit draws its own focus. It draws nothing
- * and mounts no Button: the engine's ring stays on nothing, so it inverts no row, and the mod's
- * `ui.key` hook on the site hands each key to `ringKey` with the elements this was drawn with.
- * Tab and the arrows then move the kit's focus, Enter runs `enter`, and a bound key its `press`.
+ * The keyboard's half of a terminal site where the kit draws its own focus: nothing here is
+ * drawn. The engine's ring stays on nothing, so it inverts no row, and the mod's `ui.key` hook
+ * on the site hands each key to `ringKey` with the elements this was drawn with: Tab and the
+ * arrows move the kit's focus and Enter runs `enter`. The keys the site binds are Buttons that
+ * draw nothing, which the engine presses while the site holds the keyboard: a plain Button
+ * that shows its own hotkey prints it before its label, so the visible rows cannot carry them.
  * @param enter What Enter does: the action of the focused control.
- * @param keys One lowercase letter, digit or ASCII punctuation mark each (`/`, `?`), matched
- * as `isBindable` in `keys.ts` says.
+ * @param keys One lowercase letter, digit or ASCII punctuation mark (`/`, `?`) each, as
+ * `isBindable` in `keys.ts` says.
  */
 export function keyRing(k: Els, enter: () => unknown, keys: readonly RingKey[] = []): JSX.Element {
-  rings.set(k, { enter, keys });
-  const { Box } = k;
-  return <Box width={0} height={0} />;
+  enters.set(k, enter);
+  const { Box, Button } = k;
+  return (
+    <Box width={0} height={0} overflow="hidden">
+      {keys.map(({ key, press }) => (
+        <Button key={keyAddress(key)} plain hotkey={key} label={key} onPress={press} />
+      ))}
+    </Box>
+  );
 }
 
 /**
  * For a mod's `ui.key` hook on a site it drew `keyRing` in: whether the key is the site's. When
- * it is, its work (`move`, the ring's `enter` or a key's `press`) is queued behind the keys
- * before it and this answers at once, so the hook takes the key (`{}`) within the engine's 50
- * ms. Otherwise the hook passes it on (`next(e)`): Escape, Space, a key the site leaves alone.
+ * it is, its work (`move`, or the ring's `enter`) is queued behind the keys before it and this
+ * answers at once, so the hook takes the key (`{}`) within the engine's 50 ms. Otherwise the
+ * hook passes it on (`next(e)`): Escape, Space, a bound key (its Button's), the rest.
  * @param k The elements the site's ring was drawn with last; none answers no.
  * @param move A step of the kit's focus: -1 back, 1 on.
  */
@@ -309,19 +317,10 @@ export function ringKey(
   k: object | undefined,
   move: (by: -1 | 1) => unknown,
 ): boolean {
-  const site = k ? rings.get(k) : undefined;
-  if (!site) return false;
-  const step = ringStep(
-    e,
-    site.keys.map((b) => b.key),
-  );
-  if (!step) return false;
-  const work =
-    "by" in step
-      ? () => move(step.by)
-      : "enter" in step
-        ? site.enter
-        : (site.keys.find((b) => b.key === step.key)?.press ?? (() => undefined));
+  const enter = k ? enters.get(k) : undefined;
+  const step = enter ? ringStep(e) : undefined;
+  if (!enter || !step) return false;
+  const work = "by" in step ? () => move(step.by) : enter;
   taken = taken.then(work).catch(() => undefined);
   return true;
 }

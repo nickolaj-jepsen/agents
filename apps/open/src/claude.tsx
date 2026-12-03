@@ -18,10 +18,9 @@ import {
   besideCell,
   clientHit,
   keysHint,
+  keyRing,
   paintLines,
-  ring,
-  RING,
-  ringMove,
+  ringKey,
   stack,
 } from "@agents/kit-core/paint/claude.tsx";
 import { configPath, DETACH } from "@agents/launch/apps.ts";
@@ -64,7 +63,8 @@ const held = atom({ plugin: "open", key: "held" } as const, false);
 
 /** What the terminal drew last: the room the keys move the window in, and the rows that are controls. */
 let drawn = { width: 60, height: 10 };
-let hits = new Set<string>();
+/** The elements the pane's ring was drawn with last, for its keys. */
+let paneEls: object | undefined;
 let paneSurface: RenderSurface | undefined;
 /** When the rows last came or changed, in the engine's time; a press just after is not taken. */
 let changedAt = Number.NEGATIVE_INFINITY;
@@ -463,15 +463,19 @@ export const register: Register = (on) => {
   });
 
   on("ui.focus", { requestId: PANE }, async ($, e, next) => {
-    // The terminal draws its own focus: the engine's ring stays parked on a button that draws
-    // nothing, and its moves become the menu's (`ring` and `ringMove` in the kit).
+    // The terminal draws its own focus: the engine's ring is kept off the rows, which it would
+    // invert. Its landing says the pane has the keyboard.
     if (paneSurface !== "terminal") return next(e);
-    const move = ringMove(e.element, (hit) => hits.has(hit));
-    if (move && "hit" in move) await focusRow($, move.hit);
-    else if (move?.by) await moveFocus($, move.by);
-    const moved = await next(move ? { ...e, element: RING.park } : e);
-    if (!moved.deny) await update($, held, () => true);
-    return moved;
+    await update($, held, () => true);
+    return {};
+  }).catch((_$, e, next) => next(e));
+
+  // The pane's keys move the menu's focus, press it or press a row by its digit (`keyRing` and
+  // `ringKey` in the kit); the rest go on.
+  on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
+    if (!ringKey(e, paneEls, (by) => moveFocus($, by))) return next(e);
+    void read($, held).then((isHeld) => isHeld || update($, held, () => true));
+    return {};
   }).catch((_$, e, next) => next(e));
 
   // The wheel moves the terminal list's window.
@@ -514,7 +518,6 @@ export const register: Register = (on) => {
         const pad = e.props.placement === "inline" ? 0 : 1;
         const width = Math.max(20, e.props.bodyColumns - pad);
         drawn = { width, height: Math.max(CHROME + 1, e.props.scroll.bodyRows) };
-        hits = new Set(m?.rows?.filter((r) => r.action).map(hitOf));
         const isHeld = await read($, held);
         const look: Look = {
           focus: focusOf(m, await read($, focus)),
@@ -523,9 +526,10 @@ export const register: Register = (on) => {
         };
         const screen = drawMenu(m, look, width, drawn.height);
         const rows = m?.rows ?? [];
+        paneEls = els;
         return stack(
           els,
-          ring(
+          keyRing(
             els,
             async () => {
               const now = await read($, menu);
