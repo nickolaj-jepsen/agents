@@ -201,11 +201,12 @@ export function parseReply(
     const [, word = "", kind, fix = ""] = m;
     // The model sometimes answers an extra as a verdict; taken as one when the draft has it once.
     if (!distinct.has(word)) {
-      if (kind === "fix" && locate(text, word, 2) === undefined) found.push({ word, nth: 1, fix });
+      if (kind === "fix" && isSafeFix(word, fix.trim()) && locate(text, word, 2) === undefined)
+        found.push({ word, nth: 1, fix: fix.trim() });
       continue;
     }
     // A "fix" back to the same word says nothing either way.
-    const isFix = kind === "fix" && fix.trim() !== "" && fix.trim() !== word;
+    const isFix = kind === "fix" && isSafeFix(word, fix.trim()) && fix.trim() !== word;
     verdicts.set(
       word,
       isFix
@@ -217,7 +218,7 @@ export function parseReply(
   }
   for (const m of reply.matchAll(/<extra word="([^"]+)" nth="(\d+)">([^<]+)<\/extra>/g)) {
     const [, word = "", nth = "", fix = ""] = m;
-    found.push({ word, nth: Number(nth), fix });
+    if (isSafeFix(word, fix)) found.push({ word, nth: Number(nth), fix: fix.trim() });
   }
   return { verdicts, found };
 }
