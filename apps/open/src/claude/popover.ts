@@ -5,8 +5,8 @@
  * The drawing is the shared one (`@agents/kit-sheet/dropdown.ts`): the pre-sheet pi chrome's
  * look — the title in the top rule, one single-line choice per row with its note beside it, and
  * the only control it needs in the foot. The room comes from the engine's `BesidePrompt` cell
- * (`beside.ts`): the columns a floating Box may reach in from the terminal's right edge, and the
- * rows above the top of what is stacked on the prompt. A cell of width 0 always fits and takes no
+ * (its `ui.render` hook in `claude.tsx`): the columns a floating Box may reach in from the
+ * terminal's right edge, and the rows above the top of what is stacked on the prompt. A cell of width 0 always fits and takes no
  * room, so the dropdown is drawn from an empty one — a plugin beside this one, spellfix's typo
  * count say, keeps every column it asked for.
  *

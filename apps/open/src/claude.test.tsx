@@ -738,9 +738,8 @@ test("/open Terminal is `not set up` while the launcher has no terminal chosen",
   expect(w.launched).toEqual([]);
 });
 
-// The checkout's click, where the engine floats a cell beside the prompt (Claude Code 2.1.331+).
-// The site is absent from the pinned 2.1.330 the mods API types are written by, so what a test
-// here can check is the decision and the drawing; the cell itself is checked in a real session.
+// The checkout's click, where the engine floats a cell beside the prompt: the decision, the drawing
+// and the cell a `BesidePrompt` render is answered with.
 
 /** The menu a popover is drawn from: the folder menu, as `buildFolder` makes it. */
 const FOLDER: Menu = {
@@ -904,6 +903,25 @@ test("a click on the checkout with no cell beside the prompt takes the pane, as 
   await clock.advance(SETTLE_MS);
   expect(w.opened).toEqual(["open"]);
   expect(await paneText($)).toContain("Open folder");
+});
+
+test("a click on the checkout floats the menu from the cell that reported a room", async ($, on) => {
+  const w = world(on);
+  await start($, on);
+  const cell = await $.ui.mount({
+    plugin: "open",
+    surface: "terminal",
+    component: "BesidePrompt",
+    props: { maxColumns: 20, floatColumns: 60, floatRows: 12, isWorking: false, view: {} },
+    viewport: { columns: 160, rows: 45, isFullscreen: true },
+  });
+  // With no menu up the cell draws nothing of its own; its room is what the click reads.
+  expect(await cell.findAll({ type: "Client" })).toEqual([]);
+  await $.command.run({ ...RUN, command: "open", origin: { kind: "plugin", name: "footer" } });
+  await clock.advance(SETTLE_MS);
+  expect(w.opened).toEqual([]);
+  expect(await cell.findAll({ type: "Client" })).toHaveLength(1);
+  await cell.unmount();
 });
 
 /**

@@ -2,7 +2,6 @@ import { atom, read, update } from "claude-code";
 import type { EngineInterface, ProcessRunResult, Register, RenderSurface } from "claude-code";
 
 import { guiMenu } from "./claude/gui.tsx";
-import { type BesideEvent, resolveBeside } from "./claude/beside.ts";
 import {
   asksForFloat,
   drawPopover,
@@ -72,8 +71,8 @@ let changedAt = Number.NEGATIVE_INFINITY;
 /** A press is being carried out: another is dropped. */
 let isBusy = false;
 /**
- * The room the engine last gave a `BesidePrompt` cell. It is the popover's own size, and the only
- * proof the engine has the site at all: 2.1.331 and later raise it, 2.1.330 never does.
+ * The room the engine last gave a `BesidePrompt` cell: the popover's own size. None until the
+ * terminal has raised the site, which it does only in its fullscreen layout.
  */
 let floatRoom: FloatRoom | undefined;
 /** Whether that cell was drawn on a fullscreen terminal: a footer press floats only there. */
@@ -261,9 +260,9 @@ async function moveFocus($: EngineInterface, by: number) {
  * answers: one opened after the command hook returned counts as unasked and
  * stays hidden on narrower terminals.
  *
- * `isFloat` is the checkout's own click on a terminal that floats a cell beside the prompt
- * (`beside.ts`): the same menu, drawn above the prompt from an empty cell, with no pane to open.
- * The pane and the popover are one menu in two rooms, so neither can be up beside the other.
+ * `isFloat` is the checkout's own click on a terminal that floats a cell beside the prompt: the
+ * same menu, drawn above the prompt from an empty cell, with no pane to open. The pane and the
+ * popover are one menu in two rooms, so neither can be up beside the other.
  */
 async function show($: EngineInterface, kind: MenuKind, { isFloat = false } = {}) {
   const current = await read($, menu);
@@ -319,38 +318,6 @@ function watchFloat($: EngineInterface, kind: MenuKind) {
       await show($, kind);
     })();
   });
-}
-
-/** The part of a `ui.render` event this hook reads before it knows the site it is being asked for. */
-type RenderEvent = { component?: unknown; surface?: unknown };
-
-/**
- * The `BesidePrompt` cell: the room it is given is what a popover may be drawn in, and the cell
- * itself draws nothing — a width of 0 takes no column. A menu that floats is drawn from it, the
- * sheet's lines painted by the kit's `Client`; with none open the engine's own drawing stands.
- *
- * The hook is registered for `ui.render` alone rather than for the cell, because a registration
- * that names the site is a warning on 2.1.330 — "no component is named BesidePrompt, so it never
- * runs" — and the gate validates with `--strict`, which fails the mod for it. Naming no component,
- * it is asked for every drawing and hands each back untouched (`next(e)`) but the cell's.
- */
-async function onCell(
-  $: EngineInterface,
-  e: RenderEvent,
-  next: (e: RenderEvent) => Promise<unknown>,
-) {
-  if (e.component !== "BesidePrompt" || e.surface !== "terminal") return next(e);
-  const cell = e as BesideEvent;
-  floatRoom = { columns: cell.props.floatColumns, rows: cell.props.floatRows };
-  isCellFullscreen = cell.viewport?.isFullscreen === true;
-  if (!floating) return next(e);
-  const m = await read($, menu);
-  const lines = m ? drawPopover(m, floatRoom, floatTop) : undefined;
-  if (!lines || !floating) return next(e);
-  floating.drawn++;
-  floatTimer?.cancel();
-  floatTimer = undefined;
-  return besideCell(resolveBeside($), { cell: [], float: lines });
 }
 
 /**
@@ -422,10 +389,25 @@ export const register: Register = (on) => {
 
   // The checkout's menu above the prompt, drawn from a `BesidePrompt` cell that measures 0
   // columns: the room it takes is none, so a plugin's own cell beside this one keeps its columns.
-  // `onCell` says why the registration names no component, and `beside.ts` declares the event the
-  // pinned 2.1.330 types cannot: on that version the site is never raised, and the checkout's menu
-  // takes the pane, as it did before this feature.
-  on("ui.render", onCell as never);
+  // The room it is given is what a popover may be drawn in; a menu that floats is drawn from it,
+  // the sheet's lines painted by the kit's `Client`. With none open the engine's own drawing stands.
+  // The terminal's alone: the desktop's gutter is no room for the menu.
+  on("ui.render", { component: "BesidePrompt" }, async ($, e, next) => {
+    if (e.surface !== "terminal") return next(e);
+    floatRoom = { columns: e.props.floatColumns, rows: e.props.floatRows };
+    isCellFullscreen = e.viewport?.isFullscreen === true;
+    if (!floating) return next(e);
+    const m = await read($, menu);
+    const lines = m ? drawPopover(m, floatRoom, floatTop) : undefined;
+    if (!lines || !floating) return next(e);
+    floating.drawn++;
+    floatTimer?.cancel();
+    floatTimer = undefined;
+    return besideCell($.ui.resolve({ surface: "terminal", component: "BesidePrompt" }), {
+      cell: [],
+      float: lines,
+    });
+  });
 
   // A click in the popover, which the kit's `Client` reads off the pointer and posts: a row's, or
   // Close's. The prompt keeps the keyboard, so this is how a menu above it is picked.

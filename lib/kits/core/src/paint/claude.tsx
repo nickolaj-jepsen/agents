@@ -410,20 +410,18 @@ export function keysHint(
   );
 }
 
-/**
- * The props of the float's Box: absolute, anchored above the prompt, flush with the right edge.
- *
- * `anchor` arrived with the site in 2.1.331 and the API types this repo checks against are the
- * pinned 2.1.330's, which know no such Box prop. The box is only ever drawn on the engine that
- * raised `BesidePrompt`, so the cast costs nothing and nothing else here is cast: a Box prop the
- * engine's own types refuse, `right` say, still fails.
- */
 /** Cells the widest of `lines` takes: the region the float's `Client` is given, and its Box. */
 const measuredWidth = (lines: readonly Line[]) =>
   Math.max(...lines.map((l) => cellWidth(l.spans.map((s) => s.text).join(""))));
 
-const floatBox = (width: number, height: number) =>
-  ({ position: "absolute", anchor: "above", right: 0, width, height }) as unknown as BoxProps;
+/** The props of the float's Box: absolute, anchored above the prompt, flush with the right edge. */
+const floatBox = (width: number, height: number): BoxProps => ({
+  position: "absolute",
+  anchor: "above",
+  right: 0,
+  width,
+  height,
+});
 
 /**
  * A `BesidePrompt` cell: `cell` in the room beside the prompt and `float`, when given, floating
