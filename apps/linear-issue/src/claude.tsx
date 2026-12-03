@@ -74,8 +74,11 @@ let paneEls: object | undefined;
 /** One toast per Claude Code version, when the expanded card no longer has the anchor. */
 async function warnDrift($: EngineInterface) {
   const { version } = await $.session.version();
-  if ((await $.store.get("warnedVersion").catch(() => undefined)) === version) return;
-  await $.store.set("warnedVersion", version);
+  // Two sessions on this version both find it unwarned; only the one whose write lands toasts.
+  const held = await $.store.get("warnedVersion", { isVersioned: true }).catch(() => undefined);
+  if (!held || held.value === version) return;
+  const { isSet } = await $.store.set("warnedVersion", version, { ifVersion: held.version });
+  if (!isSet) return;
   $.ui.toast(
     `linear-issue: the You should know card no longer has "${ANCHOR}", so its Linear button is hidden; update apps/linear-issue`,
   );

@@ -1,5 +1,5 @@
 /* oxlint-disable react/forbid-elements -- the stand-in for the host's built-in "You should know" card */
-import type { On, ToolInfo } from "claude-code";
+import type { EngineState, On } from "claude-code";
 import { expect, mock, test } from "claude-code/testing";
 import type { Engine, MockClock, Mounted, Plugin } from "claude-code/testing";
 
@@ -109,11 +109,13 @@ const PANE = {
   surface: "terminal",
 } as const;
 
-const LINEAR_TOOLS: ToolInfo[] = [
-  { name: "Read", description: "", mcp: false },
-  { name: "mcp__claude_ai_Linear__list_issues", description: "", mcp: true },
-  { name: "mcp__claude_ai_Linear__save_issue", description: "", mcp: true },
+type Server = NonNullable<EngineState["servers"]>[number];
+
+const LINEAR_SERVERS: Server[] = [
+  { name: "claude.ai Gmail", scope: "user", state: "connected" },
+  { name: "claude.ai Linear", scope: "user", state: "connected" },
 ];
+const NO_LINEAR: Server[] = [{ name: "claude.ai Gmail", scope: "user", state: "connected" }];
 
 const DRAFT = {
   team: "MSC",
@@ -135,7 +137,9 @@ type World = {
   runs: string[][];
   draft: Record<string, unknown>;
   verdict: Record<string, unknown>;
-  tools: ToolInfo[];
+  servers: Server[];
+  /** How many times the session's tool list was asked for. */
+  toolLists: number;
 };
 
 const usage = {
@@ -146,7 +150,11 @@ const usage = {
 };
 
 /** Stands in for the engine beneath both plugins. */
-function world(on: On, tools: ToolInfo[] = LINEAR_TOOLS, env: Record<string, string> = {}): World {
+function world(
+  on: On,
+  servers: Server[] = LINEAR_SERVERS,
+  env: Record<string, string> = {},
+): World {
   const w: World = {
     clock: mock.clock(on),
     toasts: [],
@@ -156,11 +164,19 @@ function world(on: On, tools: ToolInfo[] = LINEAR_TOOLS, env: Record<string, str
     runs: [],
     draft: DRAFT,
     verdict: { duplicate: null },
-    tools,
+    servers,
+    toolLists: 0,
   };
   mock.store(on);
   mock.env(on, env);
-  on("tool.list", () => ({ value: w.tools }));
+  // The engine's own record of the session's MCP servers.
+  on("state.get", { plugin: "engine", key: "servers" }, () => ({
+    value: { value: w.servers, version: 1 },
+  }));
+  on("tool.list", () => {
+    w.toolLists++;
+    return { value: [] };
+  });
   on("ui.toast", (_, e) => {
     w.toasts.push(e.text);
     return { value: undefined };
@@ -332,7 +348,7 @@ test(
 );
 
 test("no Linear server, no button", { plugins: [YSK] }, async ($, on) => {
-  const w = world(on, [{ name: "Read", description: "", mcp: false }]);
+  const w = world(on, NO_LINEAR);
   const band = await $.ui.mount(BAND);
   await expand(band, w);
   expect(await band.find({ key: "linear-issue" })).toBeUndefined();
@@ -344,7 +360,7 @@ test(
   "a renamed anchor leaves the card as drawn and warns once per version",
   { plugins: [YSK] },
   async ($, on) => {
-    const w = world(on, LINEAR_TOOLS, { FAKE_ANCHOR: "Discuss in chat" });
+    const w = world(on, LINEAR_SERVERS, { FAKE_ANCHOR: "Discuss in chat" });
     const band = await $.ui.mount(BAND);
     for (let i = 0; i < 2; i++) {
       await expand(band, w);
@@ -471,7 +487,7 @@ test("an open issue the search finds can be commented on instead", async ($, on)
 });
 
 test("/linear without a Linear server says so and drafts nothing", async ($, on) => {
-  const w = world(on, [{ name: "Read", description: "", mcp: false }]);
+  const w = world(on, NO_LINEAR);
   await startSession($, on);
   const { text } = await $.command.run({ ...RUN, args: "anything" });
   expect(text).toContain("No Linear MCP server");
@@ -479,13 +495,11 @@ test("/linear without a Linear server says so and drafts nothing", async ($, on)
 });
 
 test("/linear right after start waits for the Linear server to connect", async ($, on) => {
-  const w = world(on, [
-    { name: "mcp__claude_ai_Linear__authenticate", description: "", mcp: true },
-  ]);
+  const w = world(on, [{ name: "claude.ai Linear", scope: "user", state: "needs-auth" }]);
   await startSession($, on);
   await $.command.run({ ...RUN, args: "rates" });
   await w.clock.advance(2000);
-  w.tools = LINEAR_TOOLS;
+  w.servers = LINEAR_SERVERS;
   await w.clock.advance(2000);
 
   const pane = await $.ui.mount(PANE);
@@ -582,6 +596,43 @@ test("the last filed team is the next draft's fallback", async ($, on) => {
   await again.unmount();
 });
 
+test("Linear is found among the engine's servers, never in the tool list", async ($, on) => {
+  const w = world(on);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.settle();
+  w.servers = NO_LINEAR;
+  expect((await $.command.run({ ...RUN, args: "more" })).text).toContain("No Linear MCP server");
+  expect(w.toolLists).toBe(0);
+});
+
+test("a write of the last filed team that another session beat is refused and retried", async ($, on) => {
+  const writes: { isSet: boolean }[] = [];
+  let isBeaten = false;
+  // Another session writes between this one's read and its write, once: the version the write
+  // was made on is stale by then.
+  on("store.set", { key: "last" }, async (_$, e, next) => {
+    if (e.ifVersion === undefined) return next(e);
+    const stale = !isBeaten;
+    isBeaten = true;
+    const result = await next(stale ? { ...e, ifVersion: e.ifVersion + 1000 } : e);
+    writes.push({ isSet: (result as unknown as { value: { isSet: boolean } }).value.isSet });
+    return result;
+  });
+  // After the hooks above, so that the store's own answers beneath them.
+  const w = world(on);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.settle();
+  const pane = await $.ui.mount(PANE);
+  await w.clock.advance(700);
+  await pane.press({ key: "act:create" });
+  await w.clock.settle();
+  await pane.unmount();
+
+  expect(writes.map((x) => x.isSet)).toEqual([false, true]);
+});
+
 test("Enter in the title keeps its text", async ($, on) => {
   const w = world(on);
   await startSession($, on);
@@ -664,7 +715,7 @@ test(
   "the button takes the next free digit when the card uses 3",
   { plugins: [YSK] },
   async ($, on) => {
-    const w = world(on, LINEAR_TOOLS, { FAKE_EXTRA: "Show me" });
+    const w = world(on, LINEAR_SERVERS, { FAKE_EXTRA: "Show me" });
     const band = await $.ui.mount(BAND);
     await expand(band, w);
     expect((await band.find({ key: "Show me" }))?.props.hotkey).toBe("3");
@@ -674,12 +725,12 @@ test(
 );
 
 test("a Linear server added later shows the button", { plugins: [YSK] }, async ($, on) => {
-  const w = world(on, [{ name: "Read", description: "", mcp: false }]);
+  const w = world(on, NO_LINEAR);
   const band = await $.ui.mount(BAND);
   await expand(band, w);
   expect(await band.find({ key: "linear-issue" })).toBeUndefined();
 
-  w.tools = LINEAR_TOOLS;
+  w.servers = LINEAR_SERVERS;
   await w.clock.advance(10_000);
   await band.press({ plugin: "cc-plugin-you-should-know", key: "Dismiss" });
   await expand(band, w);
@@ -917,9 +968,7 @@ for (const surface of ["desktop", "vscode"] as const) {
 
   test(`${surface}: the drafting and failed states`, async ($, on) => {
     // Signed out: only the auth stub is there.
-    const w = world(on, [
-      { name: "mcp__claude_ai_Linear__authenticate", description: "", mcp: true },
-    ]);
+    const w = world(on, [{ name: "claude.ai Linear", scope: "user", state: "needs-auth" }]);
     await startSession($, on, surface);
     // No server connects, so the draft stays drafting for the wait and then fails.
     await $.command.run({ ...RUN, args: "rates" });

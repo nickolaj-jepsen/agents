@@ -186,7 +186,9 @@ export default function linearIssue(pi: ExtensionAPI) {
     },
     origin: () => origin(ctx),
     last: async () => readLast(),
-    async remember(last) {
+    async remember(change) {
+      const last = change(readLast());
+      if (!last) return;
       const file = lastFile();
       if (!existsSync(dirname(file))) mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, `${JSON.stringify(last)}\n`);

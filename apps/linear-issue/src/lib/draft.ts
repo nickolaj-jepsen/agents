@@ -86,7 +86,8 @@ export type Host = {
   }): Promise<{ text: string } | { error: string }>;
   origin(): Promise<Origin>;
   last(): Promise<Last | undefined>;
-  remember(last: Last): Promise<void>;
+  /** Replaces what was last filed with what `change` makes of it; `undefined` leaves it be. */
+  remember(change: (last: Last | undefined) => Last | undefined): Promise<void>;
   read(): Form | null | Promise<Form | null>;
   /** Replaces the draft with what `change` makes of the one open now. */
   update(change: (current: Form | null) => Form | null): void | Promise<void>;
@@ -489,8 +490,7 @@ export function drafter(host: Host, teamOptions: TeamCache = new Map()) {
             body: f.duplicate.comment,
           });
           const url = /https:\/\/linear\.app\/[^"'\s)]+/.exec(JSON.stringify(r))?.[0] ?? "";
-          const last = await host.last().catch(() => undefined);
-          if (last) await host.remember({ ...last, open }).catch(() => undefined);
+          await host.remember((last) => last && { ...last, open }).catch(() => undefined);
           return { key: f.duplicate.issue, title: `commented: ${f.duplicate.title}`, url };
         }
         const r = await call<{ id?: string; identifier?: string; url?: string }>("save_issue", {
@@ -506,7 +506,9 @@ export function drafter(host: Host, teamOptions: TeamCache = new Map()) {
         const text = JSON.stringify(r);
         const key = r.identifier ?? r.id ?? /\b[A-Z][A-Z0-9]+-\d+\b/.exec(text)?.[0] ?? "";
         const url = r.url ?? /https:\/\/linear\.app\/[^"'\s)]+/.exec(text)?.[0] ?? "";
-        await host.remember({ team: f.team, priority: f.priority, open }).catch(() => undefined);
+        await host
+          .remember(() => ({ team: f.team, priority: f.priority, open }))
+          .catch(() => undefined);
         return { key, title: f.title, url };
       } catch (error) {
         await patch({ phase: "ready", error: errorText(error) });

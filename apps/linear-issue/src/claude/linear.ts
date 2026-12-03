@@ -3,35 +3,48 @@ import type { EngineInterface } from "claude-code";
 
 import { NO_LINEAR, repoName, type Host, type Last } from "../lib/draft.ts";
 
-const LINEAR_TOOL = /^mcp__(.*linear.*)__([^_].*)$/i;
 const SERVER_WAIT_S = 10;
-// How long hasLinear trusts its last answer; a missing server is looked for again sooner.
-const LINEAR_SEEN_MS = 60_000;
-const LINEAR_MISSING_MS = 5_000;
+const WRITE_TRIES = 5;
 
-let linearSeen: { at: number; isSeen: boolean } | undefined;
+const servers = { plugin: "engine", key: "servers" } as const;
 
-/** True when an MCP server named like Linear has a tool here, its auth stub included. */
-export async function hasLinear($: EngineInterface): Promise<boolean> {
-  const now = await $.clock.now();
-  const ttl = linearSeen?.isSeen ? LINEAR_SEEN_MS : LINEAR_MISSING_MS;
-  if (linearSeen && now - linearSeen.at < ttl) return linearSeen.isSeen;
-  const tools = await $.tool.list().catch(() => []);
-  linearSeen = { at: now, isSeen: tools.some((t) => /^mcp__.*linear.*__/i.test(t.name)) };
-  return linearSeen.isSeen;
+/** The session's MCP servers named like Linear, as the engine records them. */
+async function linearServers($: EngineInterface) {
+  const { value } = await $.state.get(servers);
+  return (value ?? []).filter((s) => /linear/i.test(s.name));
 }
 
-/** The first connected Linear server that can write issues, in tool-name spelling. */
+/** True when an MCP server named like Linear is here, one still waiting for sign-in included. */
+export async function hasLinear($: EngineInterface): Promise<boolean> {
+  return (await linearServers($)).some((s) => s.state === "connected" || s.state === "needs-auth");
+}
+
+/** The first connected Linear server, as /mcp names it. */
 async function linearServer($: EngineInterface): Promise<string | undefined> {
   // MCP servers connect after the session starts, so a /linear right away waits for one.
   for (let attempt = 0; attempt < SERVER_WAIT_S; attempt++) {
-    for (const { name } of await $.tool.list()) {
-      const m = LINEAR_TOOL.exec(name);
-      if (m?.[2] === "save_issue") return m[1];
-    }
+    const found = (await linearServers($)).find((s) => s.state === "connected");
+    if (found) return found.name;
     await $.clock.sleep(1000);
   }
   return undefined;
+}
+
+/**
+ * Writes `last` as `change` makes it from what the store holds, only while nobody else wrote in
+ * between: another session filing at the same time makes this one read again and retry.
+ */
+async function rememberLast(
+  $: EngineInterface,
+  change: (last: Last | undefined) => Last | undefined,
+) {
+  for (let attempt = 0; attempt < WRITE_TRIES; attempt++) {
+    const held = await $.store.get("last", { isVersioned: true });
+    const next = change(held.value as Last | undefined);
+    if (!next) return;
+    if ((await $.store.set("last", next, { ifVersion: held.version })).isSet) return;
+  }
+  throw new Error("linear-issue: the last filed team stayed busy");
 }
 
 /** Calls a Linear tool and parses its JSON answer; throws with the server's text on an error. */
@@ -88,7 +101,7 @@ export function hostFor($: EngineInterface, draft: Draft): Host {
       };
     },
     last: async () => (await $.store.get("last").catch(() => undefined)) as Last | undefined,
-    remember: (last) => $.store.set("last", last),
+    remember: (change) => rememberLast($, change),
     ...draft,
     log: (message) => $.ui.log(message, { to: "debug" }),
   };
