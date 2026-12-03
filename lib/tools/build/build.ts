@@ -3,6 +3,7 @@
  * its gitignored `dist/`, in the shape Claude Code and pi load:
  *
  *   dist/.claude-plugin/plugin.json   the package.json's `claude` field plus its `version` (`types` points at ./types.d.ts)
+ *                                     and the pinned Claude Code as its lowest `engines` (engine.ts)
  *   dist/hooks/hooks.json             the module (`../register.js`) and any settings-style `claude.hooks`
  *   dist/register.js                  `src/claude.tsx`, with the kit and `src/lib` bundled in
  *   dist/claude.test.ts               `src/claude.test.tsx`, which `claude plugin test` runs
@@ -36,6 +37,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { build, type InlineConfig } from "tsdown";
 import { publishedChangelog } from "./changelog.ts";
+import { engines } from "./engine.ts";
 
 type Pkg = {
   name: string;
@@ -88,6 +90,7 @@ function writeMetadata() {
         ...(pkg.description ? { description: pkg.description } : {}),
         version: pkg.version,
         ...(pkg.license ? { license: pkg.license } : {}),
+        engines,
       }),
     );
     put(join(dist, "hooks/hooks.json"), json({ ...hooks, modules: ["../register.js"] }));

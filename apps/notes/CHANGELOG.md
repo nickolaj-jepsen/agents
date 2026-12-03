@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.334 or later.
 - A store per repository, outside git and shared by every worktree, linked into each checkout as `.agents/store` when a session starts.
 - `/notes` lists, reads and opens what is in it, in Claude Code and pi; Claude Code's own memory for the project is listed too.
 - A note is only handed to an app that is set up: one whose `ready` check fails, such as a terminal with no terminal chosen, is passed over for the next app that takes the file.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.334 or later.
+
 ## [0.0.2] - 2026-12-01
 
 - Click the folder or branch for a dropdown of its actions without losing the draft. In pi it sits directly above the control; in fullscreen Claude it uses the prompt float when available.

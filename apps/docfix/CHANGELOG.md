@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.334 or later.
+
 ## [0.0.2] - 2026-12-01
 
 - Files suggestions in `.agents/store/docfix`, made with the first one, without the `agent-notes` command. With the notes plugin every checkout of the repository shares them.

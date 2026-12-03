@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.334 or later.
+
 ## [0.3.0] - 2026-12-01
 
 - Pi now previews local images linked in replies. Expand to compare more images, or follow **Open original** to the source file.
