@@ -90,6 +90,16 @@ export default scenarios({
       steps: [...draft(ONE), ...open],
       extreme: true,
     },
+    tabEnter: {
+      about:
+        "Tab, Tab and Enter pressed at once in the band: Enter picks the fix the second Tab moved to, `eh`",
+      from: "picker",
+      steps: [
+        { press: "Alt+a" },
+        { press: ["Tab", "Tab", "Enter"] },
+        { wait: "Please fix eh handler" },
+      ],
+    },
     nomodel: {
       about: "the picker when Haiku has no suggestion for the word",
       start: { turns: [reply, haiku('<word text="teh" verdict="unsure"/>')] },

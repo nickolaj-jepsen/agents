@@ -69,6 +69,7 @@ function world(on: On, haiku: (prompt: string) => string | Promise<string> = hai
     return { text, cursor: e.start + e.inputText.length };
   });
   on("prompt.change", (_, e) => ({ text: e.text }));
+
   on("fs.read", (_, e) => {
     const text = w.files.get(e.path);
     if (text === undefined) throw new Error(`ENOENT: ${e.path}`);
@@ -127,8 +128,20 @@ async function paste($: Engine, w: World, text: string, cursor = text.length) {
   await w.clock.advance(1000);
 }
 
-/** Types one key at the cursor, as the person does. */
+/**
+ * Types one key at the cursor, as the person does. The test engine cannot raise `ui.key`, which
+ * takes a key the open band binds before it is typed, so a bound key presses the band's own
+ * Button for it, the same work the hook queues.
+ */
 async function key($: Engine, w: World, k: string) {
+  const band = await $.ui.mount({ ...BAND, surface: "terminal" });
+  const bound = await band.find({ key: `kit-key-${k}` });
+  if (bound) await band.press({ key: `kit-key-${k}` });
+  await band.unmount();
+  if (bound) {
+    await w.clock.settle();
+    return;
+  }
   const { text, cursor } = w.box;
   w.box = await edit($, {
     key: { key: k },

@@ -30,6 +30,8 @@ export type BandActions = {
   toggle: () => unknown;
   pick: (key: string) => unknown;
   answer: (key: string) => unknown;
+  /** Enter on the band: presses the control the focus is on when the key arrives. */
+  enter: () => unknown;
 };
 
 /** The elements of a terminal event, which the kit paints its lines with. */
@@ -181,7 +183,7 @@ export function terminalBand(
       // First, so a key read with others lands the engine's ring on a key of its own.
       ring(
         els,
-        () => (focus ? press(focus) : undefined),
+        a.enter,
         buttons.map((b) => ({ key: b.hotkey, press: () => press(b.hit as string) })),
       ),
       paintLines(els, lines, { press, width }),

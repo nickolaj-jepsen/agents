@@ -1,7 +1,7 @@
 import { atom, read, update } from "claude-code";
 import type { EngineInterface, PluginOptions, PromptBox, Register, Timer } from "claude-code";
 
-import { bandPress, focusOrder, guiBand, terminalBand } from "./claude/band.tsx";
+import { bandPress, focusOf, focusOrder, guiBand, terminalBand } from "./claude/band.tsx";
 import type { BandActions, BandView } from "./claude/band.tsx";
 import { actionKey, ringKey, ringLanding, stack } from "@agents/kit-core/paint/claude.tsx";
 import { forSurface, guiOf } from "@agents/kit-core/paint/host.tsx";
@@ -499,6 +499,8 @@ async function pickFromBand($: EngineInterface, key: string) {
     written = fixed.text;
     await $.prompt.fill({ text: fixed.text, cursor: fixed.cursor, mode: "replace" });
   }
+  // A skip or an add changes the count without changing the draft.
+  if (fixed) scheduleCheck($, fixed);
 }
 
 /**
@@ -537,6 +539,37 @@ async function dismiss($: EngineInterface) {
   if ((await read($, added)).length) await update($, added, () => []);
 }
 
+/** Whether a plain `key` at the prompt answers the picker, the fix-all report or the auto-added notice. */
+async function answersKey($: EngineInterface, key: string): Promise<boolean> {
+  const p = await read($, picker);
+  if (p) {
+    const box = await $.prompt.read();
+    if (box.text.slice(p.start, p.end) === p.word) {
+      if (key === "s" || key === "a") return true;
+      if (key === "d" && !p.isExtra && config.personal) return true;
+      if (/^[1-9]$/.test(key) && (key !== "8" || (await read($, added)).length > 0)) return true;
+    }
+  }
+  if (key !== "8" && key !== "9") return false;
+  return (await read($, report)) !== null || (await read($, added)).length > 0;
+}
+
+/** A key that answers the picker or the report, in the order the keys came. */
+async function answerKey($: EngineInterface, key: string) {
+  const box = await $.prompt.read();
+  const answered = (await pick($, key, box)) ?? (await answerReport($, key, box));
+  if (!answered) return;
+  if (answered.text !== box.text) {
+    written = answered.text;
+    await $.prompt.fill({ text: answered.text, cursor: answered.cursor, mode: "replace" });
+  }
+  // A skip or an add changes the count without changing the draft.
+  scheduleCheck($, answered);
+}
+
+/** The work of the picker keys taken so far, one after the other. */
+let answering: Promise<unknown> = Promise.resolve();
+
 /** A step of the band's focus through `focusOrder`, from where it is. */
 async function stepBand($: EngineInterface, by: -1 | 1) {
   const order = focusOrder(await bandView($));
@@ -570,23 +603,8 @@ export const register: Register = (on, options) => {
     isEventDriven = true;
     hasBandKeys = false;
     if (await read($, focus)) await update($, focus, () => null);
-    const key = e.key && !e.key.ctrl && !e.key.meta ? e.key.key : undefined;
-    const box = { text: e.text, cursor: e.cursor };
-
-    if (key && (await read($, picker))) {
-      const picked = await pick($, key, box);
-      if (picked) {
-        scheduleCheck($, picked);
-        return picked;
-      }
-    }
+    // The picker's keys never get here: `ui.key` takes them first.
     await closePicker($);
-
-    const answered = key ? await answerReport($, key, box) : undefined;
-    if (answered) {
-      scheduleCheck($, answered);
-      return answered;
-    }
     await dismiss($);
 
     const edited = await next(e);
@@ -633,6 +651,16 @@ export const register: Register = (on, options) => {
     return {};
   });
 
+  // The picker's and the report's keys, taken at the prompt before they are typed. The work
+  // queues behind the keys taken before it and the hook answers at once, within the engine's 50 ms.
+  on("ui.key", { component: "Prompt" }, async ($, e, next) => {
+    if (e.ctrl || e.meta || !(await answersKey($, e.key))) return next(e);
+    hasBandKeys = false;
+    if (await read($, focus)) await update($, focus, () => null);
+    answering = answering.then(() => answerKey($, e.key)).catch(() => undefined);
+    return {};
+  }).catch((_$, e, next) => next(e));
+
   // Tab and the arrows step through `focusOrder` and Enter presses the focus, while the band
   // holds the keys (`ring` and `ringKey` in the kit); Escape hands them back to the prompt.
   on("ui.key", { component: "AbovePrompt" }, async ($, e, next) => {
@@ -663,16 +691,23 @@ export const register: Register = (on, options) => {
       toggle: () => togglePicker($),
       pick: (key) => pickFromBand($, key),
       answer: (key) => answerFromBand($, key),
+      // Reads the focus when the key arrives, not as of this render: Tab then Enter at once.
+      enter: async () => {
+        const now = await bandView($);
+        const held = now.focus === null ? undefined : focusOf(now);
+        if (held !== undefined) return bandPress(now, actions)(held);
+      },
     };
     return forSurface(e, {
       tui: () =>
         stack(
           els,
           below,
-          // Kept mounted whenever there's a draft, though nothing is drawn: the key bound to
-          // ACTION reaches only a mounted Button.
-          actionKey(els, ACTION, actions.toggle),
           isQuiet ? null : terminalBand(els, view, actions, e.props.bodyColumns),
+          // Kept mounted whenever there's a draft, though nothing is drawn: the key bound to
+          // ACTION reaches only a mounted Button. Last, so the band's ring holds the site's first
+          // Button, where a key read with others lands the engine's ring.
+          actionKey(els, ACTION, actions.toggle),
         ),
       gui: () =>
         isQuiet ? below : stack(els, below, guiBand(guiOf(els, e, bandPress(view, actions)), view)),
