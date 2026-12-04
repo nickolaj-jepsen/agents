@@ -1,9 +1,20 @@
 /**
  * Claude Code's same-machine cross-session protocol, as read out of the Claude Code 2.1.331 binary
- * and its cross-session-messaging docs: a session registry under `<config dir>/sessions`
- * (`~/.claude` on a plain install, `~/.claude-work` for a work wrapper), one Unix socket per session
- * under `cc-socks`, and newline-delimited JSON frames on it. Undocumented upstream, so any Claude
- * Code release may change it: everything here is read off one version, not promised by an API.
+ * and its cross-session-messaging docs, and probed against 2.1.335 (below): a session registry
+ * under `<config dir>/sessions` (`~/.claude` on a plain install, `~/.claude-work` for a work
+ * wrapper), one Unix socket per session under `cc-socks`, and newline-delimited JSON frames on it.
+ * Undocumented upstream, so any Claude Code release may change it: everything here is read off one
+ * version, not promised by an API.
+ *
+ * Probed on 2.1.335 (a hermetic `pnpm drive goto docfix queue` session): its registry entry has
+ * every field of `RegistryEntry` that Claude writes (`peerProtocol: 1`, `peerFeatures`
+ * `notify_idle`, `reply_across_default_dirs`, `artifact_yield`, socket
+ * `<runtime dir>/cc-socks/<pid>.sock`); `userFrame` written to that socket, with and without a
+ * first line `{"type":"auth","token":<peerToken>}` (the token is in
+ * `sessions/<pid>.<sha256 of the socket path>.key`, new since 2.1.331), reached the transcript as
+ * "Another Claude session sent a message". So the inbox's auth line is optional on a default
+ * install (the binary's `authRequired` flag is off); this module sends none, and would need to
+ * read the key file if a release turns it on.
  *
  * Node built-ins only, so it can run outside pi for protocol tests.
  */
