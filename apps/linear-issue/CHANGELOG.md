@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- **Breaking:** needs Claude Code 2.1.334 or later.
+- **Breaking:** needs Claude Code 2.1.335 or later.
 - Claude Code: in the draft pane Left and Right step through the rows as Up and Down do, instead of Left leaving the pane for the agents view, and Up on the description's first line stays in it. Escape in the title's or the description's field leaves it as Cancel does, as on pi, instead of keeping what was typed for the next Enter.
 
 ## [0.2.1] - 2026-12-01

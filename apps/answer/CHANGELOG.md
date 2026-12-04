@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- **Breaking:** needs Claude Code 2.1.334 or later.
+- **Breaking:** needs Claude Code 2.1.335 or later.
 - A round you have not answered yet comes back with its answers and notes when you resume or fork the conversation, goes back to where it stood when you rewind, and stays through a compaction. A round left in a conversation saved by an earlier version does not come back.
 - Sending your answers from the card starts a turn that Claude Code counts as yours, as your own message would.
 

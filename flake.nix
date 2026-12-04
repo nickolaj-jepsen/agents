@@ -78,6 +78,53 @@
         _module.args.pkgs = import nixpkgs {
           inherit system;
           config.allowUnfree = true;
+          overlays = [
+            # Claude Code 2.1.335 ahead of nixpkgs master (2.1.334), the CLI and the VS Code extension
+            # (which bundles its own binary), for the `.#full` shell, `.#media`, drive's VS Code harness
+            # and the checks. The CLI is nixpkgs' own package fed the release's manifest
+            # (`downloads.claude.ai/claude-code-releases/<version>/manifest.zst.json`); the extension is
+            # nixpkgs' own with the 2.1.335 VSIX of each platform nixpkgs covers. A consumer's
+            # `lib.mkClaudePlugin` keeps its own claude-code. Drop all of this, the manifest included,
+            # once nixpkgs master has 2.1.335 or later.
+            (final: prev: let
+              version = "2.1.335";
+              vsix = {
+                "x86_64-linux" = {
+                  arch = "linux-x64";
+                  hash = "sha256-qakCLzSLSssvMofUJjxg7K18HEXIy/TiOK567pTfYYo=";
+                };
+                "aarch64-linux" = {
+                  arch = "linux-arm64";
+                  hash = "sha256-lCA0xm/0RhxDl4qBWD6l3Q2uJzVp2kM/tqGHIUnkf5Y=";
+                };
+                "aarch64-darwin" = {
+                  arch = "darwin-arm64";
+                  hash = "sha256-2TD+DYHd+6K46bFBaTDaEtauLZN7UbG/hItruYq0ZmI=";
+                };
+              };
+            in {
+              claude-code = prev.claude-code.override {
+                manifest = final.lib.importJSON ./pkgs/claude-code-manifest.json;
+              };
+              vscode-extensions =
+                prev.vscode-extensions
+                // {
+                  anthropic =
+                    prev.vscode-extensions.anthropic
+                    // {
+                      claude-code = prev.vscode-extensions.anthropic.claude-code.overrideAttrs (_: {
+                        inherit version;
+                        src = final.fetchurl (import "${final.path}/pkgs/applications/editors/vscode/extensions/mktplcExtRefToFetchArgs.nix" ({
+                            publisher = "anthropic";
+                            name = "claude-code";
+                            inherit version;
+                          }
+                          // vsix.${final.stdenv.hostPlatform.system} or (throw "Unsupported system ${final.stdenv.hostPlatform.system}")));
+                      });
+                    };
+                };
+            })
+          ];
         };
       };
     };

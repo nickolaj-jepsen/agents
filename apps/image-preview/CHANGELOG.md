@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- **Breaking:** needs Claude Code 2.1.334 or later.
+- **Breaking:** needs Claude Code 2.1.335 or later.
 
 ## [0.3.0] - 2026-12-01
 

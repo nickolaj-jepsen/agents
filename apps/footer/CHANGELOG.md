@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- **Breaking:** needs Claude Code 2.1.334 or later.
+- **Breaking:** needs Claude Code 2.1.335 or later.
 - Claude Code: the row leads with the permission mode (`plan`, `accept edits`, `auto`, `don't ask`, `bypass`), before a configured profile badge, and says nothing in the default mode; and it warns `cache cold` once the prompt cache has expired, so the next message is known to cost a full prompt.
 
 ## [0.0.2] - 2026-12-01
