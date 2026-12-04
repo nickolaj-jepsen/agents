@@ -135,6 +135,8 @@ export class Session {
   term: Term;
   /** How the agent was started, for `relaunch`. */
   private launch?: Launch;
+  /** Started on the main screen (`CLAUDE_CODE_NO_FLICKER=0`): a relaunch waits for it too. */
+  private isClassic = false;
   readonly runDir: string;
   readonly cwd: string;
   readonly harness: HarnessName;
@@ -208,9 +210,11 @@ export class Session {
     }
     const session = new Session(term, o.harness, runDir, ownsRun, o.project, spec.ready);
     session.launch = launch;
+    session.isClassic = start.env?.CLAUDE_CODE_NO_FLICKER === "0";
     if (o.backend === "lib") track(session);
     try {
-      await session.waitReady();
+      // `CLAUDE_CODE_NO_FLICKER: "0"` in `start.env` asks for the main screen: not a failed start.
+      await session.waitReady(45_000, session.isClassic);
     } catch (err) {
       await session.close();
       throw err;
@@ -223,13 +227,13 @@ export class Session {
     return new Session(DaemonTerm.attach(name), harness, runDir, false);
   }
 
-  private async waitReady(timeout = 45_000) {
+  private async waitReady(timeout = 45_000, isClassic = false) {
     const h = harnesses[this.harness];
     const start = Date.now();
     let text = "";
     while (Date.now() - start < timeout) {
       text = await this.term.text().catch(() => "");
-      if (this.harness === "claude" && HICCUP.test(text))
+      if (this.harness === "claude" && !isClassic && HICCUP.test(text))
         throw new Error(`claude started in its classic renderer; screen:\n${text}`);
       if (h.failed?.(text)) throw new Error(`${this.harness} failed to start; screen:\n${text}`);
       const keys = h.dialog(text);
@@ -241,7 +245,12 @@ export class Session {
         // The last such row: a resumed conversation shows its own prompts above it the same way.
         const rows = text.split("\n");
         const at = rows.map((r) => r.startsWith("❯")).lastIndexOf(true);
-        if (this.harness === "claude" && at >= 0 && at < (await this.term.size()).rows / 2)
+        if (
+          this.harness === "claude" &&
+          !isClassic &&
+          at >= 0 &&
+          at < (await this.term.size()).rows / 2
+        )
           throw new Error(`claude started in its classic renderer; screen:\n${text}`);
         await this.settle();
         return;
@@ -264,7 +273,7 @@ export class Session {
     await this.term.close();
     const spec = { ...this.launch.spec, args: [...this.launch.spec.args, ...args], cols, rows };
     this.term = await launchTerm({ ...this.launch, spec });
-    await this.waitReady();
+    await this.waitReady(45_000, this.isClassic);
   }
 
   // ---- reading
