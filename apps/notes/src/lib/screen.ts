@@ -82,6 +82,8 @@ export type ScreenOptions = {
   height: number;
   /** Now, in ms: how old a note is. */
   now: number;
+  /** The pane is seated `full`: the host draws its Close, so the frame draws none. */
+  isFull?: boolean;
 };
 
 /** Rows of the screen the wheel scrolls, by the zone it is over: `[from, to)`. */
@@ -446,13 +448,13 @@ function drawReader(s: ScreenState, note: Note, o: ScreenOptions, f: Frame): Dra
               ],
               [span(old, { role: "dim" })],
             ]),
-          close: close(s),
+          close: o.isFull ? undefined : close(s),
         })
       : frameTop({
           width: o.width,
           title: TITLE,
           caption: (width) => caption(s, width),
-          close: close(s),
+          close: o.isFull ? undefined : close(s),
         });
   const from = f.head + head.length;
   return {

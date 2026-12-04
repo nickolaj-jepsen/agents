@@ -16,7 +16,9 @@ import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx"
 import {
   keysHint,
   paintLines,
+  isSeatRest,
   ring,
+  SEAT,
   ringKey,
   ringLanding,
   stack,
@@ -43,6 +45,7 @@ import {
   isScreenHit,
   keyIntent,
   reduce,
+  rowHit,
   TITLE,
   WHEEL_ROWS,
   zoneAt,
@@ -220,8 +223,11 @@ async function loadShelf($: EngineInterface, ensured?: Ensured): Promise<Shelf> 
   };
   await update($, shelf, () => next);
   const reading = (await read($, view)).reader;
-  if (reading && !isReaderLive(groups, reading))
+  if (reading && !isReaderLive(groups, reading)) {
     await update($, view, (v) => ({ ...v, reader: null }));
+    // The list is what shows now: a pane seated full for the note goes back to the dock.
+    await reseat($, false);
+  }
   return next;
 }
 
@@ -244,8 +250,11 @@ async function looked($: EngineInterface) {
 /** The width a pane is asked to open at, docked or inline; the surface caps it. */
 const WANTED_COLUMNS = 80;
 
-/** The pane as `$.ui.open` asks for it, the first time and when it takes the keyboard back. */
-const openArgs = () =>
+/**
+ * The pane as `$.ui.open` asks for it, the first time and when it takes the keyboard back.
+ * @param isFull Whether it asks for the whole window: the reader's, in the fullscreen layout.
+ */
+const openArgs = (isFull = false) =>
   paneOptions({
     id: PANE,
     title: TITLE,
@@ -254,6 +263,7 @@ const openArgs = () =>
     // The terminal's screen fills the pane it is given, so an inline one asks for room.
     rows: 40,
     columns: WANTED_COLUMNS,
+    ...(isFull ? { placement: "full" as const } : {}),
   });
 
 /**
@@ -299,7 +309,9 @@ async function openPane($: EngineInterface, id?: string) {
   }));
   await update($, keys, () => false);
   await update($, showAll, () => false);
-  const opened = await $.ui.open(openArgs());
+  isAskedFull = !!wanted && canSeatFull();
+  isSeatedFull = false;
+  const opened = await $.ui.open(openArgs(isAskedFull));
   if (!opened.isPlaced) {
     $.ui.toast(`The notes pane can't show yet: ${opened.reason}`);
     return;
@@ -311,8 +323,16 @@ async function openPane($: EngineInterface, id?: string) {
     await act($, { do: "loaded", id: wanted.id, body: await readBody(engineHost($), wanted) });
 }
 
-/** Where the pane was last drawn: the graphical surfaces keep their own pane and close. */
-let paneSurface = "terminal";
+/** Where the pane was last drawn, unknown before the first drawing: graphical surfaces keep their own pane and close. */
+let paneSurface: string | undefined;
+/** Whether the terminal draws its fullscreen layout, as the last drawing or command said. */
+let isFullscreen = false;
+/** Whether the pane last asked for the whole window, which the reader has in that layout. */
+let isAskedFull = false;
+/** Whether the engine seated the pane full, as its last drawing said (`props.placement`). */
+let isSeatedFull = false;
+/** Whether the reader may ask for the whole window: only a surface known to be the terminal's fullscreen layout. */
+const canSeatFull = () => isFullscreen && paneSurface === "terminal";
 /** The screen's size as last drawn, for a key or a wheel that comes between two draws. */
 let drawnAt: ScreenOptions = { width: 80, height: 24, now: 0 };
 let drawnScreen: ReturnType<typeof drawScreen> = { lines: [], zones: {} };
@@ -326,6 +346,8 @@ let bandEls: object | undefined;
  * band hears it too: only the row the ring last landed on takes it.
  */
 let hasBandKeys = false;
+/** The pane's Enter is being handed to the engine, whose ring is moved for it first. */
+let isGivingEnter = false;
 /** A hand-off is under way: a second press while it starts is dropped. */
 let isHanding = false;
 
@@ -366,6 +388,32 @@ async function carryOut($: EngineInterface, effect: Effect) {
   }
 }
 
+/**
+ * Seats the pane for what it shows: in the terminal's fullscreen layout a note read fills the
+ * window, and the list is docked again. Asked only when that changes.
+ */
+async function reseat($: EngineInterface, isReading: boolean) {
+  const isFull = isReading && canSeatFull();
+  if (isFull === isAskedFull) return;
+  isAskedFull = isFull;
+  await $.ui.open(openArgs(isFull)).catch(() => undefined);
+  // Full is the engine's to grant (a person's press): `seatFull` records what the drawing says
+  // and moves the ring only for a seat it gave.
+}
+
+/** Records the seat the engine drew (`props.placement`) and, for a full one, rests the ring where the kit's keys are read: the engine does not move it there by itself. */
+function seatFull($: EngineInterface, placement: string) {
+  const isFull = placement === "full";
+  const isNew = isFull && !isSeatedFull;
+  isSeatedFull = isFull;
+  // After the drawing, which is when the engine knows the seat's buttons.
+  if (isNew)
+    $.clock.after(
+      20,
+      () => void $.ui.focus({ requestId: PANE, key: SEAT.rest }).catch(() => undefined),
+    );
+}
+
 /** A key or a click on the screen: the reducer's next state into the atoms, then its effect. */
 async function act($: EngineInterface, intent: Intent | undefined) {
   if (!intent) return;
@@ -377,6 +425,7 @@ async function act($: EngineInterface, intent: Intent | undefined) {
     reader: state.reader ?? null,
     said: state.said ?? null,
   }));
+  await reseat($, isReaderLive(before.groups, state.reader));
   if (effect) await carryOut($, effect);
 }
 
@@ -488,7 +537,8 @@ export const register: Register = (on) => {
     return done;
   });
 
-  on("command.run", { command: "notes" }, async ($) => {
+  on("command.run", { command: "notes" }, async ($, e) => {
+    isFullscreen = e.presentation.isFullscreen;
     await openPane($);
     return { text: "Opened the notes pane." };
   }).catch((_$, _e, next) => ({ text: `notes: ${String(next.error)}` }));
@@ -514,6 +564,11 @@ export const register: Register = (on) => {
     // it would invert, and a click on a row puts the screen's focus there. The ring's landing
     // says the pane has the keyboard.
     if (paneSurface !== "terminal") return next(e);
+    // The ring Enter is handed with, and the full seat's resting place, are the engine's to draw.
+    if ((isGivingEnter && e.origin.kind === "plugin") || isSeatRest(e.element)) {
+      await hold($, true);
+      return next(e);
+    }
     // A control drawn twice is told apart by `#n` after its hit.
     const hit = e.element?.replace(/#\d+$/, "");
     // A key read with others, which no `ui.key` hook hears, moves the ring itself.
@@ -527,8 +582,24 @@ export const register: Register = (on) => {
   // The screen's keys move its focus or run its main action (`ring` and `ringKey` in the kit);
   // the letters are the ring's Buttons, and the rest go on.
   on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
-    if (paneSurface !== "terminal" || !ringKey(e, paneEls, (by) => act($, { do: "move", by })))
-      return next(e);
+    if (paneSurface !== "terminal") return next(e);
+    // The window is the person's to give, on a press: Enter on a row whose note opens is
+    // handed to the engine with its ring on that row, so the row's Button is what it presses.
+    if (isFullscreen && e.key === "return" && !e.shift && !e.ctrl && !e.meta) {
+      const s = await screenState($);
+      const row = s.reader ? undefined : s.focus;
+      const opens = isReaderLive(s.groups, reduce(s, { do: "main" }, drawnAt).state.reader);
+      if (row !== undefined && opens) {
+        isGivingEnter = true;
+        const moved = await $.ui
+          .focus({ requestId: PANE, key: rowHit(row) })
+          .catch((error: unknown) => ({ deny: String(error) }));
+        isGivingEnter = false;
+        // Refused, the ring is on nothing to press: Enter reads the note in the pane instead.
+        if (moved.deny === undefined) return next(e);
+      }
+    }
+    if (!ringKey(e, paneEls, (by) => act($, { do: "move", by }))) return next(e);
     void hold($, true);
     return {};
   }).catch((_$, e, next) => next(e));
@@ -603,6 +674,8 @@ export const register: Register = (on) => {
     if (e.props.hasSurvey) return next(e);
     const below = await next(e);
     const shown = await read($, band);
+    const isFullNow = e.surface === "terminal" ? e.viewport?.isFullscreen : undefined;
+    if (isFullNow !== undefined) isFullscreen = isFullNow;
     if (!shown || (await isPaneUp($))) return below;
     const els = $.ui.resolve(e);
     bandEls = els;
@@ -630,6 +703,9 @@ export const register: Register = (on) => {
 
   on("ui.render", { component: "Pane", requestId: PANE }, async ($, e) => {
     paneSurface = e.surface;
+    const isFullNow = e.surface === "terminal" ? e.viewport?.isFullscreen : undefined;
+    if (isFullNow !== undefined) isFullscreen = isFullNow;
+    seatFull($, e.props.placement);
     const els = $.ui.resolve(e);
     const now = await $.clock.now();
     return forSurface(e, {
@@ -637,7 +713,12 @@ export const register: Register = (on) => {
         // A docked pane keeps a cell from the engine's divider; an inline one has its box's.
         const pad = e.props.placement === "inline" ? 0 : 1;
         const width = Math.max(20, e.props.bodyColumns - pad);
-        drawnAt = { width, height: Math.max(4, e.props.scroll.bodyRows - ROWS_UNDER), now };
+        drawnAt = {
+          width,
+          height: Math.max(4, e.props.scroll.bodyRows - ROWS_UNDER),
+          now,
+          isFull: e.props.placement === "full",
+        };
         drawnScreen = drawScreen(await screenState($), drawnAt);
         paneEls = els;
         const held = await read($, keys);
@@ -648,6 +729,7 @@ export const register: Register = (on) => {
             els,
             () => act($, { do: "main" }),
             SCREEN_KEYS.map((key) => ({ key, press: () => press($, key) })),
+            { isFull: e.props.placement === "full" },
           ),
           paintLines(els, drawnScreen.lines, {
             press: (hit) => act($, { do: "press", hit }),

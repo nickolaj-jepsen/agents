@@ -67,6 +67,8 @@ type World = {
   launched: string[][];
   toasts: string[];
   opened: string[];
+  /** The seat each open asked for, `dock` where it asked for none. */
+  seats: string[];
   closed: string[];
   /** The events the plugin asked to be drawn again (`$.ui.invalidate`). */
   invalidated: string[];
@@ -118,6 +120,7 @@ function world(on: On, { state = "linked", files = STORE_FILES } = {}): World {
     launched: [],
     toasts: [],
     opened: [],
+    seats: [],
     closed: [],
     invalidated: [],
     ensured: [],
@@ -151,6 +154,7 @@ function world(on: On, { state = "linked", files = STORE_FILES } = {}): World {
   const up = new Set<string>();
   on("ui.open", (_$, e) => {
     w.opened.push(e.id);
+    w.seats.push(e.placement ?? "dock");
     up.add(e.id);
     return { value: { isPlaced: true } };
   });
@@ -310,6 +314,66 @@ test("a row's press reads the note in the pane, and Back goes back to the list a
   expect(await ui.find({ type: "Button", key: "back" })).toBeDefined();
   await ui.press({ key: "back" });
   expect(await shows(ui, /❯ retry-after\.md/)).toBe(true);
+  await ui.unmount();
+});
+
+test("in the fullscreen layout a note read asks for the whole window, and the list docks again", async ($, on) => {
+  const w = world(on);
+  const ui = await openList($);
+  await ui.press({ key: RETRY });
+  expect(w.seats).toEqual(["dock", "full"]);
+  await ui.unmount();
+  // Seated full, the engine's ring rests on the kit's own Button, and Enter there is Back.
+  const full = await $.ui.mount({
+    ...PANE,
+    props: { ...PANE.props, placement: "full" },
+    surface: "terminal",
+  });
+  await full.press({ key: "kit-seat-rest" });
+  expect(w.seats).toEqual(["dock", "full", "dock"]);
+  await full.unmount();
+  const docked = await $.ui.mount({ ...PANE, surface: "terminal" });
+  expect(await shows(docked, /❯ retry-after\.md/)).toBe(true);
+  await docked.unmount();
+});
+
+test("a full seat the engine did not give leaves the pane docked: nothing is asked again", async ($, on) => {
+  const w = world(on);
+  const ui = await openList($);
+  await ui.press({ key: RETRY });
+  expect(w.seats).toEqual(["dock", "full"]);
+  await ui.unmount();
+  // The engine drew it docked all the same: the reader is not seated.
+  const docked = await $.ui.mount({ ...PANE, surface: "terminal" });
+  await docked.press({ key: "kit-key-j" });
+  await docked.press({ key: "kit-key-k" });
+  expect(w.seats).toEqual(["dock", "full"]);
+  await docked.unmount();
+});
+
+test("on a graphical surface a note read stays docked even in the fullscreen layout", async ($, on) => {
+  const w = world(on);
+  const ui = await openList($, "desktop");
+  await ui.press({ key: RETRY });
+  expect(w.seats).toEqual(["dock"]);
+  await ui.unmount();
+});
+
+test("before any drawing says the surface, a note asked for opens docked", async ($, on) => {
+  const w = world(on);
+  await start($);
+  await $.command.run(COMMAND);
+  expect(w.seats).toEqual(["dock"]);
+});
+
+test("on the main screen a note read stays in the pane it opened in", async ($, on) => {
+  const w = world(on);
+  await start($);
+  await $.command.run({ ...COMMAND, presentation: { isFullscreen: false, columns: 160 } });
+  const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
+  await ui.press({ key: RETRY });
+  await ui.press({ key: "back" });
+  expect(w.seats).toEqual(["dock"]);
   await ui.unmount();
 });
 
@@ -559,6 +623,18 @@ test("a reader on a note that left the store is dropped when the shelf is walked
   await $.turn.complete(TURN);
   expect(await shows(ui, /The sync worker honours it now\./)).toBe(false);
   expect(await shows(ui, /hub\/PLAN\.md/)).toBe(true);
+  await ui.unmount();
+});
+
+test("a reader seated full on a note that left the store docks the list again", async ($, on) => {
+  const w = world(on);
+  const ui = await openList($);
+  await ui.press({ key: RETRY });
+  expect(w.seats).toEqual(["dock", "full"]);
+  // Gone: the list shows, so the pane is docked and Escape docks it rather than closing a full one.
+  w.files.delete(`${STORE}/plans/retry-after.md`);
+  await $.turn.complete(TURN);
+  expect(w.seats).toEqual(["dock", "full", "dock"]);
   await ui.unmount();
 });
 

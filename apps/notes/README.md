@@ -31,7 +31,8 @@ folder written to last comes first, and each note has its age beside it. Any oth
 While you read a note, the arrows, Page Up, Page Down and the wheel scroll it.
 
 In pi `/notes` is a sidebar on the right; drag its left edge to resize it. In Claude Code the pane
-has the keyboard after `/notes`, a click in it or `ctrl+x tab`. Claude Desktop and VS Code show the
+has the keyboard after `/notes`, a click in it or `ctrl+x tab`. In Claude Code's fullscreen layout a
+note you read fills the terminal, and `Esc` or **Back** puts the list back beside the transcript. Claude Desktop and VS Code show the
 same list as a pane, each row with **Read**, or **Open** for an HTML note, and the reader with
 **Back** and **Open**.
 

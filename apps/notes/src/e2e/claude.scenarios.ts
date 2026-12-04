@@ -54,8 +54,9 @@ export default scenarios({
     env: ENV,
     ...APPS,
   },
-  // Below 110 columns the pane is a box above the prompt, from 110 a column beside it.
-  region: region.any(region.sidebar, region.box()),
+  // Below 110 columns the pane is a box above the prompt, from 110 a column beside it; a note
+  // read in the fullscreen layout has the whole window.
+  region: region.any(region.sidebar, region.box(), region.full),
   scenarios: {
     list: {
       about:
@@ -117,11 +118,49 @@ export default scenarios({
         { wait: "❯ hub/PLAN.md" },
         { press: "Enter" },
         { wait: "Back ↵" },
-        { sleep: 300 },
         { press: "Escape" },
         { wait: "❯ hub/PLAN.md" },
         // The pane keeps the keyboard after the refused close: the next key moves its row.
-        { sleep: 300 },
+        { wait: "Keys here", gone: true },
+        { press: "Down" },
+        { wait: "❯ sync-latency.html" },
+      ],
+    },
+    readerFull: {
+      about:
+        "in the fullscreen layout Enter on a note reads it in the whole window; the docked list was beside the transcript",
+      from: "list",
+      sizes: [[160, 45]],
+      fresh: true,
+      steps: [
+        { press: "Down" },
+        { wait: "❯ hub/PLAN.md" },
+        { press: "Enter" },
+        // The engine's row over a full pane: the plugin's name and the way out.
+        { wait: /notes Notes .*Esc to close/ },
+        { wait: "Back ↵" },
+      ],
+    },
+    readerDocked: {
+      about:
+        "outside the fullscreen layout a note read stays in the docked pane, whose Close is its own",
+      from: "list",
+      sizes: [[160, 45]],
+      fresh: true,
+      start: { env: { ...ENV, CLAUDE_CODE_NO_FLICKER: "0" } },
+      steps: [{ press: "Down" }, { wait: "❯ hub/PLAN.md" }, { press: "Enter" }, { wait: "Back ↵" }],
+    },
+    readerFullBack: {
+      about:
+        "Escape in the full reader docks the list again at the same row, which keeps the keyboard",
+      test: "steps",
+      from: "readerFull",
+      fresh: true,
+      steps: [
+        { press: "Escape" },
+        { wait: "❯ hub/PLAN.md" },
+        { wait: "Claude Code v" },
+        { wait: "Keys here", gone: true },
         { press: "Down" },
         { wait: "❯ sync-latency.html" },
       ],
