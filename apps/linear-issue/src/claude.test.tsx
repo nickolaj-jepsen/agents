@@ -624,6 +624,24 @@ test("with two Linear-named servers, the one that has the tool is called", async
   expect(w.calls.some((c) => c.tool === "get_user")).toBe(true);
 });
 
+test("a server the state lists as connected before it takes calls is asked again", async ($, on) => {
+  let isRefused = false;
+  // Before the world's hooks: the first call finds no client yet, as the engine can answer then.
+  on("mcp.call", { server: "claude.ai Linear" }, (_$, e, next) => {
+    if (isRefused) return next(e);
+    isRefused = true;
+    return { deny: 'no connected server named "claude.ai Linear"' };
+  });
+  const w = world(on);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.settle();
+  await w.clock.advance(1000);
+  await w.clock.settle();
+  expect(isRefused).toBe(true);
+  expect(w.calls.some((c) => c.tool === "get_user")).toBe(true);
+});
+
 test("a Linear-named server's own error is not taken for a missing tool", async ($, on) => {
   // Before the world's hooks, so this answers for `linear-docs` first: it has the tool, and fails.
   on("mcp.call", { server: "linear-docs" }, () => ({

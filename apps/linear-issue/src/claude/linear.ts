@@ -29,6 +29,30 @@ async function connectedLinearServers($: EngineInterface): Promise<string[]> {
   return [];
 }
 
+/**
+ * What `$.mcp.call` says when the server is not taking calls yet: the engine's state can list it
+ * as connected a moment before its client does.
+ */
+const NOT_CONNECTED = /no connected server/i;
+
+/** Calls `tool` on `server`, asking again while the server is not taking calls yet. */
+async function callServer(
+  $: EngineInterface,
+  server: string,
+  tool: string,
+  args: Record<string, unknown>,
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await $.mcp.call(server, tool, args);
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error);
+      if (!NOT_CONNECTED.test(said) || attempt >= SERVER_WAIT_S) throw error;
+      await $.clock.sleep(1000);
+    }
+  }
+}
+
 /** What a server says when it has no such tool, as a `linear-docs` server would for `save_issue`. */
 const NO_SUCH_TOOL = /unknown tool|no such tool|tool \S+ (was )?not (found|exist)|tool not found/i;
 
@@ -60,7 +84,7 @@ async function call($: EngineInterface, tool: string, args: Record<string, unkno
   for (const server of names) {
     let text: string;
     try {
-      const result = await $.mcp.call(server, tool, args);
+      const result = await callServer($, server, tool, args);
       text = result.content.map((c) => ("text" in c ? c.text : "")).join("\n");
       if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
     } catch (error) {
