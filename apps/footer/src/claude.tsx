@@ -22,7 +22,9 @@
  * frame, and a document that does not parse costs the word it configures and never the row.
  *
  * The row is drawn before the session has answered: the engine asks for `PromptHint` before, or
- * while, `session.start` runs (measured on 2.1.330 and 2.1.332). So the data has three ways in —
+ * while, `session.start` runs. Measured on 2.1.335, with a probe that wrote a file from each hook in a
+ * `pnpm drive goto footer row` session: the first `PromptHint` render came with `ready` false 22 ms
+ * before `session.start` entered, and the next one 15 ms after it. So the data has three ways in —
  * the event's own `cwd` at `session.start`, a load the first frame starts without waiting for it,
  * and the timer and turns after that — and whoever fills it in redraws the row, since a hook after
  * the first frame has drawn would otherwise say nothing on screen until the next turn.
@@ -40,7 +42,10 @@ import {
   type HostSnapshot,
 } from "./lib/row.ts";
 
-/** Cells the engine keeps at each end of the prompt's rows: measured, two a side. */
+/**
+ * Cells the engine keeps at each end of the prompt's rows: two a side. On 2.1.335 the `footer row`
+ * snapshots start the row at column 2 and end it at width - 2 (a 70-column screen's row is 68 wide).
+ */
 const INDENT = 4;
 /** How often the row's own readings are read again, in milliseconds: a branch moves without a turn. */
 const POLL_MS = 2000;
@@ -173,7 +178,7 @@ async function loadGit($: EngineInterface): Promise<void> {
 
 /**
  * What the row is drawn from, asked for once and shared: a session's first frame comes before
- * `session.start` has read anything (measured on both versions), so the drawing asks too, and waits
+ * `session.start` has read anything (probed on 2.1.335, see the header), so the drawing asks too, and waits
  * for the answer it asked for — a few mods API calls, which the engine does not count against a
  * hook's time. Every frame after the first draws from what is kept.
  *
