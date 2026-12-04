@@ -116,6 +116,17 @@ export function ringKey(
 export const keyAddress = (key: string) => `kit-key-${key}`;
 
 /**
+ * The buttons that draw nothing which a pane seated `full` keeps its ring on, where no `ui.key`
+ * is raised and the engine moves its own ring: it rests on `rest` (`autoFocus`, Enter presses
+ * it), and a step lands on `up` or `down` beside it, which `ringLanding` reads as a step of the
+ * kit's focus while the ring stays at rest.
+ */
+export const SEAT = { up: "kit-seat-up", rest: "kit-seat-rest", down: "kit-seat-down" } as const;
+
+/** Whether the ring is landing on the full seat's rest, which a mod's `ui.focus` hook lets it do. */
+export const isSeatRest = (element: string | undefined) => element === SEAT.rest;
+
+/**
  * For a mod's `ui.focus` hook on a site whose ring rests on nothing, which keeps the ring off the
  * site's rows (`{}`): whether the ring's landing on `element` was a step, and if so queues
  * `move` behind the keys `ringKey` took. `ui.key` is not raised for keys read at once (a burst of
@@ -123,6 +134,8 @@ export const keyAddress = (key: string) => `kit-key-${key}`;
  * Tab land on the site's first Button, which is the ring's first key when `ring` is drawn
  * first in the site, and Shift+Tab on the engine's own stop, which names no element. Up lands on
  * the site's last Button, which is not told apart from a click on it. Seen on Claude Code 2.1.334.
+ * In a pane seated `full` the ring rests on `SEAT.rest`, and a landing on `SEAT.up` or
+ * `SEAT.down` is a step whether or not the site was held.
  * @param isHeld Whether the site held the keys before: a landing that gives it them is a take.
  * @param move A step of the kit's focus: -1 back, 1 on.
  */
@@ -131,13 +144,18 @@ export function ringLanding(
   isHeld: boolean,
   move: (by: -1 | 1) => unknown,
 ): boolean {
-  const by = !isHeld
-    ? undefined
-    : element === undefined
+  const by =
+    element === SEAT.up
       ? -1
-      : element.startsWith(keyAddress(""))
+      : element === SEAT.down
         ? 1
-        : undefined;
+        : !isHeld
+          ? undefined
+          : element === undefined
+            ? -1
+            : element.startsWith(keyAddress(""))
+              ? 1
+              : undefined;
   if (!by) return false;
   queue(() => move(by));
   return true;

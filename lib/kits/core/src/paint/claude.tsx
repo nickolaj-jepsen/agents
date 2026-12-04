@@ -8,7 +8,7 @@
 import type { BoxProps, ElementTable } from "claude-code";
 import { cellWidth, type Line, type Role, type Span } from "../lines.ts";
 import { ctxOf, type Ctx, type Events } from "../surfaces.ts";
-import { bindRing, keyAddress, type RingKey } from "./keys.ts";
+import { bindRing, keyAddress, SEAT, type RingKey } from "./keys.ts";
 // Type-only: the module itself is loaded by the engine from `dist/kit-lines.js`, never imported.
 import type { LinesProps } from "./lines.client.tsx";
 
@@ -272,7 +272,15 @@ export function quoted(
   );
 }
 
-export { keyAddress, ringKey, ringLanding, ringSettled, type RingKey } from "./keys.ts";
+export {
+  isSeatRest,
+  keyAddress,
+  ringKey,
+  ringLanding,
+  ringSettled,
+  SEAT,
+  type RingKey,
+} from "./keys.ts";
 
 /**
  * The keyboard's half of a terminal site where the kit draws its own focus: nothing here is
@@ -283,12 +291,19 @@ export { keyAddress, ringKey, ringLanding, ringSettled, type RingKey } from "./k
  * (one read with others): a plain Button that shows its own hotkey prints it before its label,
  * so the visible rows cannot carry them. Put it first in the site, so a key read with others
  * lands the ring on one of its own (see `ringLanding`). A pane seated `full` raises no
- * `ui.key`: its keys are the engine's own.
+ * `ui.key`: its keys are the engine's own, so there the ring also draws the seat's buttons
+ * (`SEAT`): the engine's ring rests on one that runs `enter`, and a step lands beside it.
  * @param enter What Enter does: the action of the focused control.
  * @param keys One lowercase letter, digit or ASCII punctuation mark (`/`, `?`) each, as
  * `isBindable` in `keys.ts` says; any other is left out.
+ * @param o `isFull`: the pane is seated `full` (`e.props.placement`).
  */
-export function ring(k: Els, enter: () => unknown, keys: readonly RingKey[] = []): JSX.Element {
+export function ring(
+  k: Els,
+  enter: () => unknown,
+  keys: readonly RingKey[] = [],
+  o: { isFull?: boolean } = {},
+): JSX.Element {
   const bound = bindRing(k, enter, keys);
   const { Box, Button } = k;
   return (
@@ -296,6 +311,13 @@ export function ring(k: Els, enter: () => unknown, keys: readonly RingKey[] = []
       {bound.map(({ key, press }) => (
         <Button key={keyAddress(key)} plain hotkey={key} label={key} onPress={press} />
       ))}
+      {o.isFull
+        ? [
+            <Button key={SEAT.up} plain label="up" onPress={() => undefined} />,
+            <Button key={SEAT.rest} plain autoFocus label="enter" onPress={enter} />,
+            <Button key={SEAT.down} plain label="down" onPress={() => undefined} />,
+          ]
+        : null}
     </Box>
   );
 }

@@ -2,11 +2,13 @@ import { describe, expect, test } from "vitest";
 import {
   bindRing,
   isBindable,
+  isSeatRest,
   keyAddress,
   ringKey,
   ringLanding,
   ringSettled,
   ringStep,
+  SEAT,
 } from "@agents/kit-core/paint/keys.ts";
 
 describe("a key in a site whose focus the kit draws", () => {
@@ -123,5 +125,18 @@ describe("the engine's ring landing in a site whose ring rests on nothing", () =
     expect(ringLanding(undefined, false, (by) => done.push(by))).toBe(false);
     await ringSettled();
     expect(done).toEqual([]);
+  });
+});
+
+describe("the engine's ring in a pane seated full, which raises no ui.key", () => {
+  test("a landing beside its rest is a step, held or not, and the rest itself none", async () => {
+    const done: number[] = [];
+    expect(ringLanding(SEAT.down, false, (by) => done.push(by))).toBe(true);
+    expect(ringLanding(SEAT.up, true, (by) => done.push(by))).toBe(true);
+    expect(ringLanding(SEAT.rest, true, (by) => done.push(by))).toBe(false);
+    await ringSettled();
+    expect(done).toEqual([1, -1]);
+    expect(isSeatRest(SEAT.rest)).toBe(true);
+    expect(isSeatRest(SEAT.down)).toBe(false);
   });
 });
