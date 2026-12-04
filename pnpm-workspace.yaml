@@ -31,15 +31,6 @@ catalog:
 # A plugin's peerDependencies name the packages pi supplies and stay "*"; its devDependencies pin the
 # one copy it is checked against. autoInstallPeers would add a second, unpinned copy of each peer.
 autoInstallPeers: false
-minimumReleaseAgeExclude:
-  - "@earendil-works/pi-agent-core@1.6.1"
-  - "@earendil-works/pi-ai@1.6.1"
-  - "@earendil-works/pi-codemode@1.6.1"
-  - "@earendil-works/pi-coding-agent@1.6.1"
-  - "@earendil-works/pi-mcp@1.6.1"
-  - "@earendil-works/pi-schema@1.6.1"
-  - "@earendil-works/pi-telemetry@1.6.1"
-  - "@earendil-works/pi-tui@1.6.1"
 patchedDependencies:
   "@astrojs/compiler-binding@0.5.3": patches/@astrojs__compiler-binding@0.5.3.patch
   rolldown@1.2.19: patches/rolldown@1.2.19.patch
