@@ -84,16 +84,6 @@ let isCellFullscreen = false;
  * drawn by `FLOAT_WAIT_MS` is not a click swallowed: the pane takes the menu instead.
  */
 let floating: { kind: MenuKind; drawn: number } | undefined;
-/**
- * A row a click in the dropdown picked, waiting for the tick that carries it out. A `Client`'s
- * post is its own dispatch, and a process can't be started from one — a launch there never runs,
- * measured on 2.1.332 — where the tick `session.start` owns can, as the footer's poll does.
- */
-let picked: { row: Row; surface: RenderSurface } | undefined;
-/** How often that tick looks for a click to carry out, in milliseconds. */
-const PICK_MS = 80;
-/** The one tick, made by the session's own dispatch and cancelled when it ends. */
-let picker: { cancel(): void } | undefined;
 /** The wait on a float's first frame, while it is still owed. */
 let floatTimer: { cancel(): void } | undefined;
 /** The line of the list the popover shows first: a click on its last row moves it. */
@@ -229,14 +219,6 @@ async function dismissFloat($: EngineInterface) {
   await $.ui.invalidate("ui.render");
 }
 
-/** Carries out the row a click picked, if one is waiting: the work a `ui.message` may not do. */
-async function drainPick($: EngineInterface) {
-  const pick = picked;
-  if (!pick) return;
-  picked = undefined;
-  await press($, pick.row, pick.surface, { isPointer: true });
-}
-
 /** Takes the menu away, from whichever room it is in. */
 async function dismiss($: EngineInterface) {
   if (floating) return dismissFloat($);
@@ -357,9 +339,6 @@ async function press(
 
 export const register: Register = (on) => {
   on("session.start", async ($, e, next) => {
-    // A click in the dropdown is carried out here, in a dispatch that may start a process.
-    picker?.cancel();
-    picker = $.clock.every(PICK_MS, () => void drainPick($));
     for (const { name, description } of COMMANDS) {
       await $.command
         .register({ name, description, immediate: true })
@@ -439,7 +418,13 @@ export const register: Register = (on) => {
       return next(e);
     }
     const row = (await read($, menu))?.rows?.find((r) => hitOf(r) === hit);
-    if (row) picked = { row, surface: e.surface };
+    // The row's press runs here, in the click's own dispatch. A launch from a `Client` post once
+    // never ran (2.1.332, so a tick carried it out). On 2.1.335, in `pnpm drive goto` sessions of
+    // the footer's folder and git menus (the stand-in `bin` and a real mouse click each), the
+    // launch row (Files) wrote `nautilus <cwd>` to `launched.log`, the url row (Open branch) wrote
+    // `xdg-open <url>`, and the copy row (Copy branch name) showed its "Copied" toast; each closed
+    // the menu. Claude's menus have no command row (Notes is pi's), so that kind is not probed.
+    if (row) await press($, row, e.surface, { isPointer: true });
     return next(e);
   });
 
@@ -457,9 +442,6 @@ export const register: Register = (on) => {
 
   // The conversation is over: nothing floats over the next one's prompt, and nothing waits.
   on("session.end", async ($, e, next) => {
-    picker?.cancel();
-    picker = undefined;
-    picked = undefined;
     if (floating) await dismissFloat($);
     return next(e);
   });
