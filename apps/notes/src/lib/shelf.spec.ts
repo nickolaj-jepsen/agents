@@ -134,7 +134,7 @@ describe("the small words", () => {
   });
 });
 
-/** Claude Code 2.1.330's own rule for a project's folder, written out again. */
+/** Claude Code's own rule for a project's folder, written out again. */
 const claudeKey = (path: string) => {
   const slug = path.replace(/[^a-zA-Z0-9]/g, "-");
   if (slug.length <= 200) return slug;

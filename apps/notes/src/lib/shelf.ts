@@ -156,9 +156,12 @@ export function writtenLabel(notes: readonly Note[], groups: readonly Group[]): 
 const KEY_MAX = 200;
 
 /**
- * Claude Code's name for a project's folder (2.1.330): the path with every character that is not a
+ * Claude Code's name for a project's folder: the path with every character that is not a
  * letter or digit as `-`; one over 200 is cut there and followed by `-` and the base-36 of a hash
- * of the whole path, a 32-bit sum over its UTF-16 units.
+ * of the whole path, a 32-bit sum over its UTF-16 units. Probed on 2.1.335: `claude -p` in a
+ * 361-character path ending in `é ü`, with a scratch `CLAUDE_CONFIG_DIR`, made a `projects/` folder
+ * named exactly as this returns for it, and the binary's own `replace(/[^a-zA-Z0-9]/g,"-")` and
+ * 200-character cut read the same.
  */
 export function projectKey(path: string): string {
   const slug = path.replace(/[^a-zA-Z0-9]/g, "-");
