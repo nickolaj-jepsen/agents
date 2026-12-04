@@ -105,8 +105,12 @@ export const surfaces = {
     ),
     inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
     input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-    select: unverified(),
-    progress: unverified(),
+    select: unverified(
+      "pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`",
+    ),
+    progress: unverified(
+      "pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one",
+    ),
     svg: fact(
       false,
       "pi draws cells; there is no vector element",
@@ -114,8 +118,10 @@ export const surfaces = {
     ),
     textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
     boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-    labelWraps: unverified(),
-    transcriptKeyScroll: unverified(),
+    labelWraps: unverified(
+      "a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane",
+    ),
+    transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
     images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
     cells: fact(
       true,
@@ -165,8 +171,12 @@ export const surfaces = {
       TYPES + ", TextProps.size",
     ),
     boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-    labelWraps: unverified(),
-    transcriptKeyScroll: unverified(),
+    labelWraps: unverified(
+      "a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane",
+    ),
+    transcriptKeyScroll: unverified(
+      "the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed",
+    ),
     images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
     cells: fact(
       true,
@@ -189,7 +199,9 @@ export const surfaces = {
     hotkeys: fact(
       false,
       "the webview does not act on a Button's `hotkey` (checked live)",
-      "lib/kits/buttons/src/manifest.ts, feature `bind`; " + VSCODE,
+      "lib/kits/buttons/src/manifest.ts, feature `bind`; " +
+        VSCODE +
+        "; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it",
     ),
     window: fact(
       false,
@@ -213,7 +225,7 @@ export const surfaces = {
     textSize: fact(
       false,
       "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes",
-      "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)",
+      "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle",
     ),
     boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
     labelWraps: fact(
