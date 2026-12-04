@@ -70,7 +70,9 @@ export function terminalPane(k: Els, p: PaneProps): { tree: JSX.Element; drawn: 
     // names neither.
     hasAllKeys: false,
     // The engine's field shows a long title's start and hides what is typed past it when it
-    // has one row (Claude Code 2.1.325); with more it wraps and keeps the cursor in sight.
+    // has one row (probed on 2.1.335: `rows={1}` showed the title's start with a `…` and hid the
+    // words typed past it). That more rows wrap and keep the cursor in sight is carried over
+    // from 2.1.325, not re-probed on 2.1.335; a body Input inside `paddingLeft` cutting lines was.
     fieldRows: 2,
     isFieldFlush: true,
   });
@@ -115,7 +117,8 @@ export function terminalPane(k: Els, p: PaneProps): { tree: JSX.Element; drawn: 
         // The description as the Markdown it is filed as, between two rules that mark the
         // field: the engine's own draws none. It stands at the pane's left edge, as the drawing
         // has it: the engine measures a field of several lines by its pane, and set in at all
-        // it cuts each line instead of wrapping it (Claude Code 2.1.325).
+        // it cuts each line instead of wrapping it (probed on 2.1.335 at 100 columns: inside a
+        // `paddingLeft={2}` Box the `**Where:** …` line ended in `…`; at the edge it wrapped).
         stack(
           k,
           rule(),
@@ -139,7 +142,8 @@ export function terminalPane(k: Els, p: PaneProps): { tree: JSX.Element; drawn: 
           key={hit}
           value={p.form?.title ?? ""}
           // Two rows: a field of one shows a long title's start and hides what is typed past
-          // it (Claude Code 2.1.325); one of several keeps the cursor in sight.
+          // it (probed on 2.1.335, see above); one of several keeping the cursor in sight is
+          // from 2.1.325, not re-probed.
           // The key that opened it, where the drawing has it: the field stands alone on its
           // rows, so its label is the only place for it.
           label="E"
