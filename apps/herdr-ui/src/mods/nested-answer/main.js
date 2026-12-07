@@ -1,5 +1,5 @@
 // Answers pi's question from the sidebar: the header, the question and its lettered options, as
-// the label showed them when the sidebar opened this (props {terminal, id, ask}). A letter or a
+// the label showed them when the sidebar opened this (props {terminal, id, ask, who}). A letter or a
 // click sends that letter to the terminal with `hc keys`, after reading the terminal again: only
 // while it is still blocked on the same question (`answerKey`); else it closes and says the
 // question is gone. Esc closes; "Open agent" jumps there.
@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, hc, props, closeOverlay, terminals, notify, theme } from "herdr";
-import { answerKey, letterIndex } from "./answer.js";
+import { answerKey, letterIndex, questionText } from "./answer.js";
 
 export default class Answer extends View {
   init(_props, cx) {
@@ -26,7 +26,7 @@ export default class Answer extends View {
     this.sent = true;
     // The address is Herdr's own (the sidebar's agent list), never the label's.
     const t = terminals().find((k) => k.address === p.terminal);
-    const key = answerKey(t, p.id, index);
+    const key = answerKey(t, p.id, index, questionText(p.ask));
     if (key === null) {
       notify({ title: "The question is gone", body: "Nothing was sent.", level: "warning" });
       return this.close();
@@ -85,7 +85,7 @@ export default class Answer extends View {
       .on_key_down((e, cx) => {
         const m = e.modifiers ?? {};
         if (e.key === "escape") this.close();
-        else if (!m.control && !m.platform && !m.alt && letterIndex(e.key) >= 0)
+        else if (!m.control && !m.platform && !m.alt && !m.shift && letterIndex(e.key) >= 0)
           this.answer(letterIndex(e.key), cx);
         else return;
         cx.stop_propagation();
@@ -108,9 +108,12 @@ export default class Answer extends View {
               .text_size(11)
               .font_semibold()
               .text_color(t.dim)
-              .child(ask.header || "Question"),
+              .child(p.who || p.terminal || "Question"),
           )
           .child(div().flex_none().text_size(11).text_color(t.dim).child("Esc")),
+      )
+      .when(Boolean(ask.header), (el) =>
+        el.child(div().truncate().text_size(11).text_color(t.dim).child(ask.header)),
       )
       .child(
         v_flex()

@@ -1,11 +1,17 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
   ASK,
   answerAction,
   answerKey,
   letterIndex,
+  plainText,
+  questionText,
   readAsk,
 } from "../mods/nested-answer/answer.js";
+
+const mods = join(__dirname, "..", "mods");
 
 const option = (label: string, description = "") => ({ label, description });
 const question = (over: Record<string, unknown> = {}) => ({
@@ -23,6 +29,11 @@ const term = (over: Record<string, unknown> = {}, value: string | null = label()
   report: { app: "pi", kind: "question", msg: "", state: "blocked" },
   labels: value === null ? {} : { [ASK]: value },
   ...over,
+});
+
+test("the sidebar's copy is the popup's", () => {
+  const read = (mod: string) => readFileSync(join(mods, mod, "answer.js"), "utf8");
+  expect(read("nested-spaces")).toBe(read("nested-answer"));
 });
 
 describe("readAsk", () => {
@@ -47,7 +58,7 @@ describe("readAsk", () => {
     const q = question({
       header: "h".repeat(200),
       question: "q".repeat(2000),
-      options: [option("l".repeat(200), "d".repeat(1000)), option("")],
+      options: [option("l".repeat(200), "d".repeat(1000)), option("x")],
     });
     expect(readAsk(label({ id: "i".repeat(200), questions: [q, q, q, q] }))).not.toBeNull();
   });
@@ -97,6 +108,12 @@ describe("readAsk", () => {
       "a description over 1000",
       label({ questions: [question({ options: [option("a"), option("b", "d".repeat(1001))] })] }),
     ],
+    ["a label over 40000 characters", label({ id: "i".repeat(40000) })],
+    ["a blank question", label({ questions: [question({ question: " \u200b\u3164\u2800 " })] })],
+    [
+      "a blank option label",
+      label({ questions: [question({ options: [option("a"), option("\u00ad \u2060\uffa0")] })] }),
+    ],
   ])("%s is no valid label", (_name, value) => {
     expect(readAsk(value)).toBeNull();
   });
@@ -122,6 +139,29 @@ describe("readAsk", () => {
     expect(ask?.questions[0]?.header).toBe(hostile);
     expect(ask?.questions[0]?.question).toBe("a [31mred  next x y");
     expect(ask?.questions[0]?.options).toEqual([option(hostile, hostile), option("-n", " ")]);
+  });
+
+  test("invisible and blank-looking characters become spaces; blank header and description pass", () => {
+    const ask = readAsk(
+      label({
+        questions: [
+          question({
+            header: "\u3164",
+            question:
+              "a\u00adb\u2060c\u206ad\u{e0041}e\ufff9f\u180eg\u2800h\u115fi\u1160j\uffa0k\u2029l",
+            options: [option("x\u00ady", "\u2800"), option("z")],
+          }),
+        ],
+      }),
+    );
+    expect(ask?.questions[0]?.question).toBe("a b c d e f g h i j k l");
+    expect(ask?.questions[0]?.options[0]).toEqual({ label: "x y", description: " " });
+  });
+
+  test("plainText cleans, trims and cuts", () => {
+    expect(plainText(" a\u00adb\x1b ", 10)).toBe("a b");
+    expect(plainText("abcdef", 3)).toBe("abc");
+    expect(plainText(5, 3)).toBe("");
   });
 
   test("keeps only the fields it knows", () => {
@@ -162,6 +202,12 @@ describe("answerAction", () => {
     expect(answerAction(term({ report: { ...codex, kind: "permission" } }, null))).toBe("peek");
   });
 
+  test("peek for an agent that is not pi even with a valid label left by a pi that died", () => {
+    const codex = { app: "codex", kind: "question", msg: "Allow?", state: "blocked" };
+    expect(answerAction(term({ report: codex }))).toBe("peek");
+    expect(answerKey(term({ report: codex }), "call-1", 0, drawn())).toBeNull();
+  });
+
   test("none for pi with no label, or no valid one", () => {
     expect(answerAction(term({}, null))).toBe("none");
     expect(answerAction(term({}, ""))).toBe("none");
@@ -178,14 +224,17 @@ describe("answerAction", () => {
   });
 });
 
+const drawn = () => questionText(readAsk(label())!.questions[0]);
+
 describe("answerKey, read just before sending", () => {
   test("still blocked on the same question: the letter of the option", () => {
-    expect(answerKey(term(), "call-1", 0)).toBe("a");
-    expect(answerKey(term(), "call-1", 1)).toBe("b");
+    expect(answerKey(term(), "call-1", 0, drawn())).toBe("a");
+    expect(answerKey(term(), "call-1", 1, drawn())).toBe("b");
     const four = label({
       questions: [question({ options: ["1", "2", "3", "4"].map((l) => option(l)) })],
     });
-    expect(answerKey(term({}, four), "call-1", 3)).toBe("d");
+    const fourQ = readAsk(four)!.questions[0];
+    expect(answerKey(term({}, four), "call-1", 3, questionText(fourQ))).toBe("d");
   });
 
   test.each([
@@ -199,13 +248,60 @@ describe("answerKey, read just before sending", () => {
       term({ report: { app: "pi", kind: "permission", state: "blocked" } }),
     ],
     ["the form became several questions", term({}, label({ questions: [question(), question()] }))],
+    [
+      "the question text changed under the same id",
+      term({}, label({ questions: [question({ question: "Which one?" })] })),
+    ],
+    [
+      "an option's label changed",
+      term(
+        {},
+        label({ questions: [question({ options: [option("Postgres"), option("MySQL")] })] }),
+      ),
+    ],
+    [
+      "a description changed",
+      term(
+        {},
+        label({
+          questions: [question({ options: [option("Postgres", "fast"), option("SQLite")] })],
+        }),
+      ),
+    ],
+    [
+      "two options swapped",
+      term(
+        {},
+        label({ questions: [question({ options: [option("SQLite"), option("Postgres")] })] }),
+      ),
+    ],
+    [
+      "an option was added",
+      term(
+        {},
+        label({
+          questions: [
+            question({ options: [option("Postgres"), option("SQLite"), option("MySQL")] }),
+          ],
+        }),
+      ),
+    ],
+    [
+      "an option was removed",
+      term({}, label({ questions: [question({ options: [option("Postgres")] })] })),
+    ],
+    ["the header changed", term({}, label({ questions: [question({ header: "Other" })] }))],
   ])("nothing is sent when %s", (_name, t) => {
-    expect(answerKey(t, "call-1", 0)).toBeNull();
+    expect(answerKey(t as never, "call-1", 0, drawn())).toBeNull();
+  });
+
+  test("no drawn text sends nothing", () => {
+    expect(answerKey(term(), "call-1", 0, undefined)).toBeNull();
   });
 
   test("an index outside the options sends nothing", () => {
     for (const i of [-1, 2, 4, 1.5, Number.NaN, "0", null])
-      expect(answerKey(term(), "call-1", i as number)).toBeNull();
+      expect(answerKey(term(), "call-1", i as number, drawn())).toBeNull();
   });
 });
 

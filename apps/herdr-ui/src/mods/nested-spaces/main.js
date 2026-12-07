@@ -8,6 +8,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { monitorRow, clean } from "./monitor-row.js";
 import { agentName } from "./agent-name.js";
 import { repoNames } from "./repo-names.js";
+import { ASK, answerAction, plainText, readAsk } from "./answer.js";
 import {
   isArray,
   isObject,
@@ -296,6 +297,9 @@ export default class Spaces extends View {
             break;
           case "next-needs":
             this.nextNeeds();
+            break;
+          case "answer":
+            this.answerLongest();
             break;
         }
         cx.notify();
@@ -697,6 +701,65 @@ export default class Spaces extends View {
     if (pick) run("agent.focus", { terminal: pick.a.address });
   }
 
+  // The blocked agent that has waited longest, answered as its row would be; pi with no label is
+  // shown instead.
+  answerLongest() {
+    const pick = this.needs.find((n) => n.s === "blocked");
+    if (!pick) return;
+    const t = terminals().find((k) => k.address === pick.a.address);
+    const action = answerAction(t);
+    if (action === "popup") this.openAnswer(t, "dialog");
+    else run(action === "peek" ? "terminal.peek" : "agent.focus", { terminal: pick.a.address });
+  }
+
+  // `t`: the terminal as Herdr lists it; its address is where the answer goes, never the label.
+  openAnswer(t, kind) {
+    if (answerAction(t) !== "popup") return;
+    const ask = readAsk(t.labels?.[ASK]);
+    if (!ask) return;
+    // Which agent a letter goes to, from Herdr's own records: its address, the name its row shows
+    // and its space. Nothing of the label is in it.
+    const runner = t.program?.name || t.app || "Agent";
+    const agent = monitorRow(t, t)?.name ?? (agentName(t) || runner);
+    const listed = agents().find((k) => k.address === t.address);
+    const space = spaces().find((s) => s.id === (t.space ?? listed?.space))?.name;
+    const who = [t.address, plainText(agent, 40), plainText(space, 40)].filter(Boolean).join(" · ");
+    openOverlay({
+      mod: "nested-answer",
+      kind,
+      width: 440,
+      height: 360,
+      props: { terminal: t.address, id: ask.id, ask: ask.questions[0], who },
+    });
+  }
+
+  // D3: a blocked row's answer control, or the message and a peek for an agent that is not pi.
+  answerControl(a, t) {
+    const action = answerAction(a);
+    if (action === "none") return null;
+    const peek = action === "peek";
+    return h_flex()
+      .id(`answer-${a.address}`)
+      .flex_none()
+      .h(18)
+      .px(7)
+      .items_center()
+      .rounded(9)
+      .bg(t.blocked + "33")
+      .text_size(10.5)
+      .font_medium()
+      .text_color(t.blocked)
+      .hover((el) => el.bg(t.blocked + "4D"))
+      .tooltip(peek ? "Peek at it" : action === "popup" ? "Answer here" : "Answer in the agent")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (action === "popup") this.openAnswer(a, "popup");
+        else run(peek ? "terminal.peek" : "agent.focus", { terminal: a.address });
+      })
+      .child(peek ? "Peek" : "Answer");
+  }
+
   toggle(set, storageKey, key) {
     set.has(key) ? set.delete(key) : set.add(key);
     if (storageKey) localStorage.setItem(storageKey, JSON.stringify([...set]));
@@ -798,7 +861,11 @@ export default class Spaces extends View {
     const tree = (a, depth) => {
       visited.add(a.address);
       const node = {
-        a: { ...a, labels: term.get(a.address)?.labels ?? a.labels },
+        a: {
+          ...a,
+          labels: term.get(a.address)?.labels ?? a.labels,
+          report: term.get(a.address)?.report,
+        },
         depth,
         helpers: [],
         kids: [],
@@ -1544,9 +1611,11 @@ export default class Spaces extends View {
     const bgs = helpers.filter(isBg).length;
     const mons = helpers.length - bgs;
     const chipKey = `chip-${a.address}`;
+    const answer = n.settled ? null : this.answerControl(a, t);
+    const msg = answer && answerAction(a) === "peek" ? plainText(a.report?.msg, 160) : "";
     return h_flex()
       .id(`agent-${a.address}`)
-      .h(sub ? 24 : 28)
+      .h((sub ? 24 : 28) + (msg ? 14 : 0))
       .flex_none()
       .pl(sub ? 4 + (depth - 1) * 14 : 4)
       .pr(6)
@@ -1577,15 +1646,22 @@ export default class Spaces extends View {
           .child(pic(t, a, sub ? 12 : 14)),
       )
       .child(
-        div()
+        v_flex()
           .flex_1()
           .min_w(0)
-          .truncate()
-          .text_size(sub || n.settled ? 11.5 : 12.5)
-          .when(on, (el) => el.font_medium())
-          .text_color(sub || n.settled ? t.muted : t.foreground)
-          .child(name),
+          .child(
+            div()
+              .truncate()
+              .text_size(sub || n.settled ? 11.5 : 12.5)
+              .when(on, (el) => el.font_medium())
+              .text_color(sub || n.settled ? t.muted : t.foreground)
+              .child(name),
+          )
+          .when(Boolean(msg), (el) =>
+            el.child(div().truncate().text_size(10.5).text_color(t.muted).child(msg)),
+          ),
       )
+      .when(Boolean(answer), (el) => el.child(answer))
       .when(helpers.length > 0, (el) =>
         el.child(
           h_flex()
