@@ -61,8 +61,8 @@ export function readAsk(value) {
 const onQuestion = (t) => t?.status === "blocked" && t.report?.kind === "question";
 
 /** What a terminal (`terminals()[i]`) offers: "popup" for one single-select question, "open
- *  agent" for a form a letter cannot answer, "peek" for an agent that is not pi and has no label,
- *  "none" for pi with no label or anything not blocked. */
+ *  agent" for a form a letter cannot answer, "peek" for an agent that is not pi (a label there is not
+ *  read), "none" for pi with no label or anything not blocked. */
 export function answerAction(t) {
   if (t?.status !== "blocked") return "none";
   const pi = (t.report?.app ?? t.app) === "pi";
