@@ -14,7 +14,9 @@ src/mods/open-from        the overlay that opens a checkout
 src/mods/open-in          the overlay that opens a path in an editor
                          (`link.js`: a Ctrl-click on a file link opens it at its line in the app
                          table's editor, a remote file in Zed over ssh; images, PDFs and folders
-                         are left to Herdr. A `localhost` link with a port, printed on another
+                         are left to Herdr, except that on another machine only a link ending in
+                         `/` is known to be a folder: without the slash the mod cannot tell one
+                         from a file, and it opens in Zed over ssh. A `localhost` link with a port, printed on another
                          machine, gets `ssh -N -L` in a background tab of this computer's
                          `tunnels` space, then the table's browser opens it at this end's port:
                          the same port when free here, so the page arrives from `localhost` on
