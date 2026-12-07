@@ -1,23 +1,14 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, setWindowTitle } from "herdr";
+import { spaces, agents, theme, run, window, keys, setWindowTitle, setBadge } from "herdr";
+import { formatShortcut, agentCount, needCount, badge } from "./count.js";
 
 export default class WorkspaceStatus extends View {
   // The palette key as actually bound, not a hardcoded one; without a
   // binding the hint stays useful ("commands") instead of lying.
   hint(t) {
-    const mac = window()?.platform === "macos";
-    const mod = {
-      cmd: mac ? "⌘" : "Ctrl+",
-      ctrl: mac ? "⌃" : "Ctrl+",
-      shift: mac ? "⇧" : "Shift+",
-      alt: mac ? "⌥" : "Alt+",
-      option: mac ? "⌥" : "Alt+",
-    };
     const b = keys().find((k) => k.section === "global" && k.action === "app.palette");
-    const parts =
-      b && b.keys.endsWith("--") ? [...b.keys.slice(0, -2).split("-"), "-"] : b?.keys.split("-");
-    const key = parts && parts.map((p) => mod[p.toLowerCase()] ?? p.toUpperCase()).join("");
+    const key = formatShortcut(b?.keys, window()?.platform === "macos");
     return key ? `${key}  commands` : "commands";
   }
 
@@ -25,7 +16,7 @@ export default class WorkspaceStatus extends View {
   // changes: the last call of any mod wins, and it does not outlive the app.
   title(space, needs) {
     const where = (space ? [space.name, space.branch].filter(Boolean).join(" · ") : "") || "Herdr";
-    const title = needs > 0 ? `${where} — ${needs} need you` : where;
+    const title = needs > 0 ? `${where} — ${needCount(needs)}` : where;
     if (title === this.shown) return;
     this.shown = title;
     setWindowTitle(title);
@@ -37,6 +28,12 @@ export default class WorkspaceStatus extends View {
     const list = agents();
     const needs = list.filter((a) => a.status === "blocked").length;
     this.title(space, needs);
+    // Set only when it changes: the last call wins and macOS alone shows it.
+    const dock = badge(needs, window()?.platform);
+    if (dock !== this.dock) {
+      this.dock = dock;
+      setBadge(dock);
+    }
     const label = (icon, text) =>
       h_flex()
         .gap(6)
@@ -62,9 +59,13 @@ export default class WorkspaceStatus extends View {
           .gap(6)
           .items_center()
           .child(div().size(6).rounded(3).bg(t.dim))
-          .child(`${list.length} agents`)
+          .child(agentCount(list.length))
           .when(needs > 0, (el) =>
-            el.child(div().text_color(t.blocked).child(`· ${needs} needs you`)),
+            el.child(
+              div()
+                .text_color(t.blocked)
+                .child(`· ${needCount(needs)}`),
+            ),
           ),
       )
       .child(div().flex_1())
