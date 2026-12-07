@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 - Writes a small task up as a short plan of one or two items. It used to point to `/dispatch`, which is retired.
 - Keeps your exact words for a constraint when a paraphrase could change its meaning.
 - Interviews with `grill-me`, which now holds what the `grilling` skill did.

@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "[scope] [--quick]"
 arguments: scope
 metadata:
-  version: 0.2.1
+  version: 0.3.0
   uses: [grill-me, run-handoff]
   summary: "Writes a finished plan up as a short handoff another agent can build from."
   category: plan-build-ship
