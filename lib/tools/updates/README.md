@@ -8,7 +8,7 @@ The design is one sentence: **a launch loads store paths, an update publishes ne
 agents status                          # what is published, and the pinned revision
 agents update answer                   # both halves of one plugin, from the checkout's working tree
 agents update answer --harness pi      # only pi's half
-agents update grilling --skill         # a skill
+agents update grill-me --skill         # a skill
 agents update answer --dry-run         # what would be built, and nothing else
 agents update answer --live pi         # ...and ask running pi sessions to reload
 agents update herdr-ui                 # Herdr's UI artifact, deployed where the app reads it
@@ -39,7 +39,7 @@ The wrapper (`agents`'s environment) names one JSON file, `AGENTS_BASELINE`. It 
     "answer": { "pi": "/nix/store/…-agents-answer", "claude": "/nix/store/…-claude-answer" },
     "docfix": { "pi": "/nix/store/…-agents-docfix", "claude": null }
   },
-  "skills": { "grilling": "/nix/store/…-agents-skills/grilling" },
+  "skills": { "grill-me": "/nix/store/…-agents-skills/grill-me" },
   "ui": { "herdr-ui": "/nix/store/…-herdr-ui" }
 }
 ```

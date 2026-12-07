@@ -4,7 +4,7 @@ description: "Explore deeper module designs with a visual report and interview."
 disable-model-invocation: true
 metadata:
   version: 0.2.0
-  uses: [codebase-design, grilling]
+  uses: [codebase-design, grill-me]
   summary: "Explores deeper module designs with a visual report and interview."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s improve-codebase-architecture](https://github.com/mattpocock/skills)."
@@ -67,7 +67,7 @@ Do NOT propose interfaces yet. After the file is written, ask the user: "Which o
 
 ### 3. Grilling loop
 
-Once the user picks one or more candidates, read [the grilling procedure](../grilling/SKILL.md) and walk the decision tree with them: constraints, dependencies, the shape of the deepened module, what sits behind the seam, what tests survive.
+Once the user picks one or more candidates, read [the grilling procedure](../grill-me/SKILL.md) and walk the decision tree with them: constraints, dependencies, the shape of the deepened module, what sits behind the seam, what tests survive.
 
 To explore alternative interfaces for a deepened module, read [codebase design](../codebase-design/SKILL.md) and use its design-it-twice parallel sub-agent pattern.
 

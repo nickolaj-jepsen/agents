@@ -6,7 +6,7 @@ argument-hint: "[scope] [--quick]"
 arguments: scope
 metadata:
   version: 0.2.1
-  uses: [grilling, run-handoff]
+  uses: [grill-me, run-handoff]
   summary: "Writes a finished plan up as a short handoff another agent can build from."
   category: plan-build-ship
 ---
@@ -36,7 +36,7 @@ The reader is a builder agent that never saw this conversation. It runs `/run-ha
 
    Give independent areas to cheap read-only subagents in the background, each with an objective, an output format and its boundaries, and join once.
 
-4. **Grill what the cut depends on.** Load the `grilling` skill (Claude Code: the Skill tool; pi: read its SKILL.md). The open decisions are the ones research couldn't settle, that are the owner's, and that would change the items, including where tests attach: the highest seam that proves the outcome. With none, skip this step.
+4. **Grill what the cut depends on.** Load the `grill-me` skill (Claude Code: the Skill tool; pi: read its SKILL.md). The open decisions are the ones research couldn't settle, that are the owner's, and that would change the items, including where tests attach: the highest seam that proves the outcome. With none, skip this step.
 
 5. **Cut the items** by the rules under Items.
 
