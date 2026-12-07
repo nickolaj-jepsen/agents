@@ -1,11 +1,11 @@
 ---
-name: code-review
-description: "Review a diff separately for standards and spec compliance."
+name: spec-review
+description: "Review a diff separately for spec compliance and for the repo's standards."
 disable-model-invocation: true
 metadata:
   version: 0.2.0
-  summary: "Reviews a diff separately for standards and spec compliance."
-  category: modified-public
+  summary: "Reviews a diff separately for spec compliance and for the repo's standards."
+  category: plan-build-ship
   credit: "Adapted from [Matt Pocock’s code-review](https://github.com/mattpocock/skills)."
 ---
 
