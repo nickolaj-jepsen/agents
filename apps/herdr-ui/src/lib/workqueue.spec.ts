@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { POLL, startFeeds } from "../mods/workqueue/pause.js";
-import { build, mineReason, needs, parseClones, task, workingMs } from "../mods/workqueue/queue.js";
+import {
+  agentCalls,
+  build,
+  mineReason,
+  needs,
+  parseClones,
+  task,
+  workingMs,
+} from "../mods/workqueue/queue.js";
 
 // What this spec reads of a card: `queue.js` is plain JavaScript, which Herdr loads as it is, so
 // its cards are inferred loosely and the spec names the fields it looks at.
@@ -187,5 +195,35 @@ describe("feeds while the window is hidden", () => {
     shown.v = true;
     vi.advanceTimersByTime(POLL);
     expect(ran).toEqual(["gh"]);
+  });
+});
+
+describe("agentCalls", () => {
+  const base = { folder: "/w/r", name: "Claude", argv: ["claude"], task: "go" };
+  const args = { folder: "/w/r", name: "Claude", argv: ["claude"], task: "go" };
+
+  test("focused, in an open space: select it, then a tab in it", () => {
+    expect(agentCalls({ ...base, at: "s1", focus: true })).toEqual([
+      ["space.select", { id: "s1" }],
+      ["tab.new", { space: "s1", ...args }],
+    ]);
+  });
+
+  test("focused, no space yet: a new space", () => {
+    expect(agentCalls({ ...base, at: undefined, focus: true })).toEqual([
+      ["space.new", { folder: "/w/r", argv: ["claude"], task: "go" }],
+    ]);
+  });
+
+  test("in the background, in an open space: no select, an unfocused tab", () => {
+    expect(agentCalls({ ...base, at: "s1", focus: false })).toEqual([
+      ["tab.new", { space: "s1", ...args, focus: false }],
+    ]);
+  });
+
+  test("in the background, no space yet: an unfocused new space", () => {
+    expect(agentCalls({ ...base, at: undefined, focus: false })).toEqual([
+      ["space.new", { folder: "/w/r", argv: ["claude"], task: "go", focus: false }],
+    ]);
   });
 });

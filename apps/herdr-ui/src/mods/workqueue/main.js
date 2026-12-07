@@ -29,7 +29,7 @@ import {
   window,
 } from "herdr";
 import { startFeeds } from "./pause.js";
-import { WORK_ORG, ago, build, needs, parseClones, task } from "./queue.js";
+import { WORK_ORG, agentCalls, ago, build, needs, parseClones, task } from "./queue.js";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
 const OWN = (name) => `mods/workqueue/${name}.svg`;
@@ -217,7 +217,7 @@ export default class WorkQueue extends View {
     this.menu = p.menu ?? null;
     if (this.menu) {
       this.busy = null;
-      this.picking = null; // "worktree" | "agent": choosing a repo for a Linear issue
+      this.picking = null; // "worktree" | "agent" | "background": choosing a repo for a Linear issue
       return;
     }
     this.feed = Boolean(p.feed);
@@ -630,7 +630,7 @@ export default class WorkQueue extends View {
 
   // Into the card's worktree: its open space, or a new one. `repo`: the clone to make
   // it in (a Linear issue's pick); PRs use their own repo's clone.
-  async enter(card, repo, agent) {
+  async enter(card, repo, agent, focus = true) {
     const at = spaceFor(card, panes());
     let folder = at?.cwd;
     if (!folder) {
@@ -647,11 +647,15 @@ export default class WorkQueue extends View {
     const known = await knownAgents().catch(() => []);
     const found = known.find((a) => a.key === key);
     const argv = found?.run ?? [key];
-    const first = task(card);
-    if (at) {
-      run("space.select", { id: at.space.id });
-      run("tab.new", { space: at.space.id, folder, name: found?.name, argv, task: first });
-    } else run("space.new", { folder, argv, task: first });
+    const calls = agentCalls({
+      at: at?.space.id,
+      folder,
+      name: found?.name,
+      argv,
+      task: task(card),
+      focus,
+    });
+    for (const [method, params] of calls) run(method, params);
   }
 
   // A Linear issue without a known repo asks which work clone to use.
@@ -665,14 +669,16 @@ export default class WorkQueue extends View {
     const c = this.menu;
     if (this.picking) return this.renderPicker(t, c);
     const pr = c.kind !== "linear";
-    const go = (id, agent) => (_e, cx) => {
-      if (this.needsPick(c)) {
-        this.picking = id;
-        cx.notify();
-        return;
-      }
-      this.act(id, cx, () => this.enter(c, null, agent));
-    };
+    const go =
+      (id, agent, focus = true) =>
+      (_e, cx) => {
+        if (this.needsPick(c)) {
+          this.picking = id;
+          cx.notify();
+          return;
+        }
+        this.act(id, cx, () => this.enter(c, null, agent, focus));
+      };
     const copy = (text) => (_e, cx) => {
       cx.write_to_clipboard(text);
       closeOverlay(props()?.overlay);
@@ -694,6 +700,12 @@ export default class WorkQueue extends View {
         click: go("worktree", false),
       },
       { id: "agent", icon: "terminal", label: "Start agent in worktree", click: go("agent", true) },
+      {
+        id: "background",
+        icon: "terminal",
+        label: "Start agent in background",
+        click: go("background", true, false),
+      },
       c.branch && { id: "branch", icon: "git-branch", label: "Copy branch", click: copy(c.branch) },
       pr
         ? { id: "url", icon: "files", label: "Copy URL", click: copy(c.url) }
@@ -748,7 +760,8 @@ export default class WorkQueue extends View {
     const clones = workClones();
     const linked = clones.find((k) => k.repo === c.repo);
     const rows = linked ? [linked, ...clones.filter((k) => k !== linked)] : clones;
-    const agent = this.picking === "agent";
+    const agent = this.picking !== "worktree";
+    const focus = this.picking !== "background";
     return v_flex()
       .w_full()
       .h(222)
@@ -778,7 +791,9 @@ export default class WorkQueue extends View {
                 .text_color(this.busy && this.busy !== k.repo ? t.dim : t.foreground)
                 .cursor_pointer()
                 .hover((s) => s.bg(t.hover))
-                .on_click((_e, cx) => this.act(k.repo, cx, () => this.enter(c, k.path, agent)))
+                .on_click((_e, cx) =>
+                  this.act(k.repo, cx, () => this.enter(c, k.path, agent, focus)),
+                )
                 .child(div().flex_1().truncate().child(base(k.repo)))
                 .when(k === linked, (el) =>
                   el.child(div().text_size(10.5).text_color(t.dim).child(`PR #${c.number}`)),

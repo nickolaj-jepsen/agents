@@ -300,3 +300,15 @@ export function task(card) {
   }[card.why];
   return `${what} Don't push or comment without asking.`;
 }
+
+/** The Herdr calls that start an agent for a card, as [method, params] pairs. `at`: the card's
+ * open space (its id), if any. `focus: false` leaves the view where it is: no space.select, and
+ * the new tab or space is created unfocused. */
+export function agentCalls({ at, folder, name, argv, task: first, focus }) {
+  const keep = focus ? {} : { focus: false };
+  if (!at) return [["space.new", { folder, argv, task: first, ...keep }]];
+  return [
+    ...(focus ? [["space.select", { id: at }]] : []),
+    ["tab.new", { space: at, folder, name, argv, task: first, ...keep }],
+  ];
+}
