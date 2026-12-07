@@ -23,6 +23,7 @@ import { age } from "./shelf.js";
 import { clean } from "./clean.js";
 import { createNotes, followKey, followOf, pathOf } from "./work.js";
 import { createController, createPanel, store } from "./controller.js";
+import { matchRanges } from "./mark.js";
 import { headingOf, searchState } from "./present.js";
 import { herdrHost, shellEnv } from "./host.js";
 
@@ -90,6 +91,10 @@ export default class Notes extends View {
       this.panel = createPanel();
       this.handle = cx.focus_handle();
       this.scroll = ScrollHandle.new();
+      this.bodyScroll = ScrollHandle.new(); // the open note's
+      this.cx = cx;
+      this.tries = 0;
+      this.scrolledTo = null; // the note and query the reader was last brought to the first match for
       this.typing = false;
       this.rowAt = new Map(); // a note's row in what the list drew, for the keyboard to find it
       this.input = InputState.new({ placeholder: "Search notes" });
@@ -814,7 +819,9 @@ export default class Notes extends View {
           .min_h(0)
           .gap(4)
           .py(4)
+          .relative()
           .overflow_y_scrollbar()
+          .track_scroll(this.bodyScroll)
           .children(this.bodyRows(t, note, body)),
       );
   }
@@ -827,17 +834,46 @@ export default class Notes extends View {
     if (!body) return [this.hint(t, "Reading…")];
     if ("problem" in body) return [this.notice(t, body.problem, true)];
     if (!body.text.trim()) return [this.hint(t, "This note is empty.")];
-    return [
+    // The search's words are painted where they sit, and the first is brought into view once per
+    // note and query: Herdr scrolls only to a child, so a see-through one stands where it is.
+    const ranges = matchRanges(body.text, this.panel.query);
+    const view = TextView.markdown("notes-md", body.text)
+      .id("notes-md")
+      .selectable(true)
+      .text_size(12)
+      .text_color(t.foreground);
+    for (const { start, end } of ranges) view.highlight_range(start, end, t.selection);
+    const rows = [
       // A line of text is read at a comfortable measure, however wide the panel is.
-      div()
-        .max_w(720)
-        .child(
-          TextView.markdown("notes-md", body.text)
-            .id("notes-md")
-            .selectable(true)
-            .text_size(12)
-            .text_color(t.foreground),
-        ),
+      div().max_w(720).child(view),
     ];
+    const key = ranges.length ? `${note.id}\n${this.panel.query.trim()}` : null;
+    if (key !== this.scrolledTo) {
+      const total = this.bodyScroll.content_size().height;
+      const span = this.bodyScroll.viewport_size().height;
+      if (!key) this.scrolledTo = null;
+      else if (total > 0 && span > 0) {
+        // Where the first match sits is guessed from how far into the text it is; a marker a screen
+        // tall, centred on the guess, is what is revealed, so the guess may be a screen out.
+        const guess = (ranges[0].start / body.text.length) * total;
+        rows.push(
+          div()
+            .absolute()
+            .top(Math.max(0, guess - span / 2))
+            .h(span)
+            .w(1),
+        );
+        this.bodyScroll.scroll_to_item(rows.length - 1);
+        this.scrolledTo = key;
+        this.tries = 0;
+      } else if (this.tries++ < 20) {
+        // The first frame of a note has no size yet: look again once it has one.
+        this.cx.spawn(async (cx) => {
+          await cx.sleep(100);
+          cx.notify();
+        });
+      }
+    }
+    return rows;
   }
 }

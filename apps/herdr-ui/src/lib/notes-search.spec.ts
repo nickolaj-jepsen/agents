@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { MAX_READ_BYTES } from "../mods/notes/hand.js";
+import { matchRanges } from "../mods/notes/mark.js";
 import { shelve } from "../mods/notes/shelf.js";
 import { MAX_SCAN, pathOf, searchNotes } from "../mods/notes/work.js";
 
@@ -143,4 +144,34 @@ test("a note's path in the list is under its folder, or bare when it is in none"
   const [plans, loose] = shelf;
   expect(pathOf(shelf, plans?.notes[0])).toBe("plans/retry-after.md");
   expect(pathOf(shelf, loose?.notes[0])).toBe("loose.md");
+});
+
+// The words a search found, painted in the note that is read: where they sit in its text.
+const ranges = matchRanges as unknown as (
+  text: string,
+  query: string,
+) => { start: number; end: number }[];
+
+test("a query's ranges in a text are found without regard to case, over lines, and side by side", () => {
+  const text = "Backoff here\nand BACKOFF there,\nbackoffBackOff";
+  const spans = ranges(text, "  backoff ");
+  expect(spans.map((r) => text.slice(r.start, r.end))).toEqual([
+    "Backoff",
+    "BACKOFF",
+    "backoff",
+    "BackOff",
+  ]);
+  // Adjacent matches do not overlap or merge: the last two touch.
+  expect(spans[3]?.start).toBe(spans[2]?.end);
+  expect(ranges("aaaa", "aa")).toEqual([
+    { start: 0, end: 2 },
+    { start: 2, end: 4 },
+  ]);
+});
+
+test("an empty query, or a text without it, has no ranges", () => {
+  expect(ranges("some text", "")).toEqual([]);
+  expect(ranges("some text", "   ")).toEqual([]);
+  expect(ranges("some text", "absent")).toEqual([]);
+  expect(ranges("", "x")).toEqual([]);
 });

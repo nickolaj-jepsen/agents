@@ -30,7 +30,7 @@ The work queue keeps its cards in `queue.js` beside its `main.js`, and its two m
 
 ## The Notes tab
 
-The queue's neighbour in the panel is the shown repository's store: the same folders and ages `/notes` lists, the same Claude Code memory read-only beside them, a search over names and text, and a note read in place as Markdown.
+The queue's neighbour in the panel is the shown repository's store: the same folders and ages `/notes` lists, the same Claude Code memory read-only beside them, a search over names and text, and a note read in place as Markdown, with the search's words painted in it and the first of them scrolled into view (where it sits is guessed from how far into the text it is, so a long note lands near it rather than on it).
 
 It is read as a heading over a tree. The heading names the repository — its main checkout's folder, so a worktree shows the repository rather than the branch it is cut into — and says how many notes there are; the store's path is its tooltip. Under it, the store's folders are the tree's roots, with the notes under each placed under the folders their own paths name: a note's row is its file, the tab's own mark says Markdown or HTML, and its age sits at the right, while the folders above it say where it is (the full path is its tooltip, and nothing repeats it on the row). A folder sorts before a file, both by name. Every folder's count is the notes below it, all the way down — a store's other files are a `+2` beside its root, spelled in the root's tooltip — so the tree is where a project's shape is read.
 
