@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { label } from "../mods/nested-header/tab-label.js";
 import { newSwipe, readPanels, wheelStep } from "../mods/nested-header/wheel.js";
+import { dropIndex, moved } from "../mods/nested-header/drop.js";
 
 const agent = (title: string, extra = {}) => ({
   title,
@@ -61,5 +62,31 @@ describe("readPanels", () => {
     expect(readPanels("null")).toEqual({});
     expect(readPanels(null)).toEqual({});
     expect(readPanels('{"a":"files"}')).toEqual({ a: "files" });
+  });
+});
+
+describe("dropIndex", () => {
+  // Three tabs 100 wide with a 3 gap, starting at 10: [10,110) [113,213) [216,316).
+  const row = { sizes: [100, 100, 100], gap: 3 };
+  test("the tab under the pointer is where the dragged one lands", () => {
+    expect(dropIndex({ ...row, from: 0, fromStart: 10, pointer: 60 })).toBe(0);
+    expect(dropIndex({ ...row, from: 0, fromStart: 10, pointer: 150 })).toBe(1);
+    expect(dropIndex({ ...row, from: 2, fromStart: 216, pointer: 150 })).toBe(1);
+  });
+  test("past either end it is the first or last tab", () => {
+    expect(dropIndex({ ...row, from: 0, fromStart: 10, pointer: 900 })).toBe(2);
+    expect(dropIndex({ ...row, from: 1, fromStart: 113, pointer: -40 })).toBe(0);
+  });
+  test("tabs of different widths are measured, not counted", () => {
+    const sizes = [40, 200, 60];
+    expect(dropIndex({ sizes, gap: 3, from: 0, fromStart: 0, pointer: 100 })).toBe(1);
+    expect(dropIndex({ sizes, gap: 3, from: 0, fromStart: 0, pointer: 250 })).toBe(2);
+  });
+});
+
+describe("moved", () => {
+  test("the others make room for the held one", () => {
+    expect(moved(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
+    expect(moved(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
   });
 });

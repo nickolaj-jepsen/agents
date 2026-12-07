@@ -3,6 +3,7 @@ import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout } from "herdr";
 import { label } from "./tab-label.js";
 import { newSwipe, wheelStep, readPanels } from "./wheel.js";
+import { dropIndex, moved, SLOP } from "./drop.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -15,7 +16,10 @@ function find(node, id) {
 
 export default class Tabs extends View {
   init() {
-    this.pressed = null;
+    // A press on a tab: { id, from, x, start, sizes, over } while the button is down, `over` set
+    // once the pointer has moved far enough for it to be a drag.
+    this.drag = null;
+    this.sizes = {};
     this.scroll = ScrollHandle.new();
     this.panels = readPanels(localStorage.getItem("panels"));
     this.swipe = newSwipe();
@@ -68,7 +72,10 @@ export default class Tabs extends View {
   render() {
     const t = theme();
     const space = spaces().find((p) => p.active);
-    const shown = space?.tabs ?? [];
+    const tabs = space?.tabs ?? [];
+    // While a tab is held, the others are drawn as if it had already landed.
+    const dragging = this.drag?.over != null && tabs[this.drag.from]?.id === this.drag.id;
+    const shown = dragging ? moved(tabs, this.drag.from, this.drag.over) : tabs;
     const active = shown.findIndex((tab) => tab.active);
     const selected = shown[active]?.id;
     if (selected !== this.selected || active !== this.selectedIndex) {
@@ -97,6 +104,7 @@ export default class Tabs extends View {
         panes().find((p) => p.tab === c.id);
       const program = lead?.program;
       const name = label(c, lead);
+      const held = dragging && this.drag.id === c.id;
       return (
         h_flex()
           .id(`tab-${c.id}`)
@@ -108,31 +116,40 @@ export default class Tabs extends View {
           .flex_none()
           .text_size(12.8)
           // A rename or status dot on this or an earlier tab can push the active one out.
-          .when(i <= active, (el) =>
-            el.on_size_change((_size, cx) => {
+          .on_size_change((size, cx) => {
+            this.sizes[c.id] = size.width;
+            if (i <= active && !this.drag) {
               this.scroll.scroll_to_item(active);
               cx.notify();
-            }),
-          )
+            }
+          })
           .border(1)
           .border_color(c.active ? t.border : t.chrome)
-          .bg(c.active ? t.raised : t.chrome)
+          .bg(c.active || held ? t.raised : t.chrome)
+          .opacity(held ? 0.7 : 1)
           .text_color(c.active ? t.foreground : t.muted)
           .hover((s) => s.bg(t.hover))
           .on_mouse_down("left", (e, cx) => {
             cx.stop_propagation();
-            this.pressed = i;
+            const from = tabs.findIndex((x) => x.id === c.id);
+            this.drag = {
+              id: c.id,
+              from,
+              x: e.position.x,
+              // The tab's own left edge in the window; the others follow from their widths.
+              start: e.position.x - (e.local_position?.x ?? 0),
+              sizes: tabs.map((x) => this.sizes[x.id] ?? 0),
+              over: null,
+            };
             if (e.click_count === 2) run("tab.rename", { id: c.id });
           })
           .on_mouse_up("left", () => {
-            const from = this.pressed;
-            this.pressed = null;
-            if (from !== null && from !== i)
-              run("tab.move", {
-                id: shown[from].id,
-                index: space.tabs.findIndex((x) => x.id === c.id) + 1,
-              });
-            else run("tab.select", { id: c.id });
+            // A drag drops in the window's handler; only a press and release on one tab selects.
+            const press = this.drag;
+            if (press?.id === c.id && press.over === null) {
+              this.drag = null;
+              run("tab.select", { id: c.id });
+            }
           })
           .on_mouse_down("right", (_e, cx) => {
             cx.stop_propagation();
@@ -257,8 +274,35 @@ export default class Tabs extends View {
       .bg(t.chrome)
       .border(1)
       .border_color(t.border)
-      .on_mouse_up("left", () => {
-        this.pressed = null;
+      .on_window_mouse_move((e, cx) => {
+        const d = this.drag;
+        if (!d) return;
+        // A release outside the window never arrives: the next move says no button is down.
+        if (e.pressed_button !== "left") {
+          this.drag = null;
+          if (d.over !== null) cx.notify();
+          return;
+        }
+        if (d.over === null && Math.abs(e.position.x - d.x) < SLOP) return;
+        const over = dropIndex({
+          sizes: d.sizes,
+          gap: 3,
+          from: d.from,
+          fromStart: d.start,
+          pointer: e.position.x,
+        });
+        if (over !== d.over) {
+          d.over = over;
+          cx.notify();
+        }
+      })
+      .on_window_mouse_up("left", (_e, cx) => {
+        const d = this.drag;
+        // A press that never became a drag is a click: the tab's own handler finishes it.
+        if (!d || d.over === null) return;
+        this.drag = null;
+        if (d.over !== d.from) run("tab.move", { id: d.id, index: d.over + 1 });
+        cx.notify();
       })
       .on_scroll_wheel((e) => {
         const step = wheelStep(this.swipe, e, Date.now());
