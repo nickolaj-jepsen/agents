@@ -118,15 +118,6 @@
       }
     },
     {
-      "name": "spec-to-ship",
-      "source": {
-        "source": "git-subdir",
-        "url": "nickolaj-jepsen/agents",
-        "path": "bundles/spec-to-ship",
-        "ref": "dist"
-      }
-    },
-    {
       "name": "understand-decide",
       "source": {
         "source": "git-subdir",

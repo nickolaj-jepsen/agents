@@ -4,7 +4,7 @@
 
 Plugins for [Claude Code](https://claude.com/claude-code) and [pi](https://github.com/earendil-works/pi), and skills for any agent that reads them. Each installs on its own.
 
-[Browse 14 plugins](https://nickolaj-jepsen.github.io/agents/plugins/) · [Browse 40 skills](https://nickolaj-jepsen.github.io/agents/skills/)
+[Browse 14 plugins](https://nickolaj-jepsen.github.io/agents/plugins/) · [Browse 29 skills](https://nickolaj-jepsen.github.io/agents/skills/)
 
 ## Try one
 
@@ -21,7 +21,7 @@ claude plugin marketplace add nickolaj-jepsen/agents
 claude plugin install spellfix@nickolaj-jepsen
 ```
 
-**More at once.** In Claude Code, `skills@nickolaj-jepsen` from the same marketplace is every skill, and a [bundle](https://nickolaj-jepsen.github.io/agents/#bundles) such as `spec-to-ship@nickolaj-jepsen` is a set of skills that work together. For pi, each [plugin’s page](https://nickolaj-jepsen.github.io/agents/plugins/) has its install command.
+**More at once.** In Claude Code, `skills@nickolaj-jepsen` from the same marketplace is every skill, and a [bundle](https://nickolaj-jepsen.github.io/agents/#bundles) such as `plan-build-ship@nickolaj-jepsen` is a set of skills that work together. For pi, each [plugin’s page](https://nickolaj-jepsen.github.io/agents/plugins/) has its install command.
 
 ## Development
 

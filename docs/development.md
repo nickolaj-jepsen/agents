@@ -166,9 +166,9 @@ A bundle is a named set of skills that install together: `bundles/<name>/README.
 
 ```markdown
 ---
-title: Spec to ship
+title: Docs
 tagline: "One line for the lists."
-skills: [to-spec, to-tickets, implement] # or `category: clean-up`: every skill of it but the 0.0.x ones
+skills: [mermaid, onboard, prune-docs] # or `category: clean-up`: every skill of it but the 0.0.x ones
 credit: "Optional, as a skill's credit."
 ---
 
