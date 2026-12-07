@@ -19,7 +19,7 @@
 ▎   0 of 2 answered  Fill prompt
 
 
-● Prompt dropped by a hook: The note is still waiting
+∷ Prompt dropped by a hook: The note is still waiting
 
 
 
@@ -50,7 +50,7 @@ Q1/2   jk move A–B pick C write n note r review keys here                     
 4 .x20 5x11 .x63 4
 4x96
 -
-6 . 6x51
+6 . 7x51
 -
 -
 -
@@ -59,7 +59,7 @@ Q1/2   jk move A–B pick C write n note r review keys here                     
 -
 -
 -
-7x6 . 3x7 . 3x8 . 3x7 . 3x6 . 3x8 . 3x9 .x99 3x3
+8x6 . 3x7 . 3x8 . 3x7 . 3x6 . 3x8 . 3x9 .x99 3x3
 --- legend
 1 bold
 2 fg=#d77757
@@ -67,4 +67,5 @@ Q1/2   jk move A–B pick C write n note r review keys here                     
 4 dim
 5 fg=#d77757 bold
 6 fg=#ffc107
-7 fg=#d77757 bold inverse
+7 fg=#999999 italic
+8 fg=#d77757 bold inverse

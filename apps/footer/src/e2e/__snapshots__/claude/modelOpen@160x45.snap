@@ -43,7 +43,7 @@
 
   ◐ Medium effort (default) ←/→ to adjust
 
-  s to use this session only · Enter to save · Esc to cancel
+  ↑/↓ to navigate · s to use this session only · Enter to save · Esc to cancel
 --- styles
 -
 1x2 2x6 .x3 3x11 . 4x5
@@ -89,7 +89,7 @@
 -
 .x2 1 4x38
 -
-.x2 4x58
+.x2 4x76
 --- legend
 1 fg=#d77757
 2 fg=#d77757 bg=#000000
