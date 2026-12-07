@@ -22,6 +22,9 @@ const ROLE: Record<Role, ThemeColor> = {
   code: "mdCode",
   link: "mdLink",
   border: "borderMuted",
+  // pi draws no permission mode; the nearest of its own colours.
+  plan: "syntaxType",
+  edits: "syntaxKeyword",
 };
 
 /** One span in the theme: a span with no role keeps the terminal's own colour. */

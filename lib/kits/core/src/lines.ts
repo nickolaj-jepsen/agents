@@ -10,6 +10,8 @@ import { tokens, type TypeRole } from "./tokens.ts";
  * A colour role of the style. Each painter maps it to its own theme.
  * - `code` is inline code, `link` the words of a link.
  * - `border` is a rule or a frame's line.
+ * - `plan` and `edits` are a permission mode's colours alone (plan mode, accept edits), as Claude
+ *   draws them: nothing else wears them.
  */
 export type Role =
   | "text"
@@ -20,7 +22,9 @@ export type Role =
   | "error"
   | "code"
   | "link"
-  | "border";
+  | "border"
+  | "plan"
+  | "edits";
 
 export type Style = {
   role?: Role;

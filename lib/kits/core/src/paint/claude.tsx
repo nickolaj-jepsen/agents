@@ -27,6 +27,8 @@ export const COLOR: Record<Role, string | undefined> = {
   code: "permission",
   link: undefined,
   border: undefined,
+  plan: "planMode",
+  edits: "autoAccept",
 };
 
 export const isDim = (role: Role | undefined) => role === "dim" || role === "border";

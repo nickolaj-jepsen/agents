@@ -52,6 +52,10 @@ export const roleProps = (role: Role | undefined) => {
       return { backgroundColor: tokens.gui.chip, mono: true as const };
     case "link":
       return { underline: true as const };
+    case "plan":
+      return { color: "planMode" };
+    case "edits":
+      return { color: "autoAccept" };
   }
 };
 

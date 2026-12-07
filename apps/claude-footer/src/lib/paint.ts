@@ -17,6 +17,8 @@ const SGR: Partial<Record<Role, string>> = {
   // A link is underlined as well as coloured, the way a terminal shows one.
   link: "36;4",
   border: "2",
+  plan: "36",
+  edits: "35",
 };
 
 /** One span, painted. */

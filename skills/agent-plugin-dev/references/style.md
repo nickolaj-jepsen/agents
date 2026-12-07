@@ -12,7 +12,7 @@ These hold on both clients. A kit component already follows them; they matter wh
 - **Close** sits in the frame's top-right corner. A form that would lose answers asks there, in place, before it closes. So does any other button that throws work away, such as Discard, while the buttons under it stand quiet.
 - **Buttons** are label first with the key dim after it (`Send ↵`, `Note [n]`), the main action first. The suggested action is the only accented one.
 - **Hints** are for keys a person would not guess. Arrows and Tab still work but are not printed.
-- **Colour** comes from a role (`text`, `dim`, `accent`, `success`, `warning`, `error`), never from a raw colour. Use `success`, `warning` and `error` only for an actual state.
+- **Colour** comes from a role (`text`, `dim`, `accent`, `success`, `warning`, `error`), never from a raw colour. Use `success`, `warning` and `error` only for an actual state. `plan` and `edits` are Claude's colours for those permission modes, and only a mode wears them.
 - **Shades:** words are `text` or `dim`. Rows told apart by slightly different whites read as noise.
 - **Rules** carry a section's heading the way the frame's top carries its caption (`captionRule`: `─ Evidence ── 9 days ago ──── Read [e] ─`). Parts of a heading are set apart by a short rule, not by `·`.
 - **Rails** down the left of a card or a group mean "answer each of these", as in Answer. A list nobody has to finish, such as docfix's queue, goes without (`rail: false`).
