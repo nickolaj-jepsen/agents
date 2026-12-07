@@ -1,1 +1,5 @@
-{ "place": "none", "overlay": { "width": 230, "height": 230 } }
+{
+  "place": "none",
+  "overlay": { "width": 230, "height": 230 },
+  "link_handlers": [{ "kind": "file", "pattern": "." }]
+}

@@ -10,11 +10,15 @@ src/mods/nested-status    the status bar, and the window's title: `<space> · <b
 src/mods/new-space        the overlay that starts a space
 src/mods/open-from        the overlay that opens a checkout
 src/mods/open-in          the overlay that opens a path in an editor
+                         (`link.js`: a Ctrl-click on a file link opens it at its line in the app
+                         table's editor, a remote file in Zed over ssh; images, PDFs and folders
+                         are left to Herdr)
 src/mods/repo-agent-menu  the overlay that starts an agent in a checkout
 src/mods/notes           the panel's notes: the shown repository's store, searched and read
                          (`controller.js` is what it does; `main.js` is what it draws)
 src/mods/workqueue        the panel's work queue: GitHub reviews and your PRs, and Linear issues
-scripts/notes-core.js     writes the notes mod's copy of the notes plugin's own steps
+scripts/notes-core.js     writes the notes mod's copy of the notes plugin's own steps, and the app
+                         table into notes and open-in
 scripts/instance.sh       a Herdr of its own on these mods, to drive and photograph (see below)
 src/lib/                  the specs of the mods' helpers; not part of what Herdr loads
 ```

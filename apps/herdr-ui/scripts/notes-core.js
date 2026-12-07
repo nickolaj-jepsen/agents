@@ -17,14 +17,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** The app (`apps/herdr-ui`), the checkout, and the folder the mod's generated files ship in. */
 const app = dirname(dirname(fileURLToPath(import.meta.url)));
 const root = dirname(dirname(app));
-const out = join(app, "src", "mods", "notes");
+const mods = join(app, "src", "mods");
 
 /** oxfmt is the repo's formatter (`lib/tools/lint`), the same one `pnpm fmt` runs. */
 const oxfmt = join(root, "lib", "tools", "lint", "node_modules", ".bin", "oxfmt");
 const config = join(root, ".oxfmtrc.json");
 
-/** The sources, in the order they read: a file the mod ships as, and where it comes from. */
-const SOURCES = [
+/** The sources, in the order they read: where a file comes from, and what the mod ships it as. */
+const NOTES = [
   ["apps/notes/src/lib/clean.ts", "clean.js"],
   ["apps/notes/src/lib/shelf.ts", "shelf.js"],
   ["apps/notes/src/lib/walk.ts", "walk.js"],
@@ -35,12 +35,20 @@ const SOURCES = [
   ["apps/notes/src/lib/gather.ts", "gather.js"],
 ];
 
+/** `open-in` opens a file link in the app the table picks, so it carries the same two files. */
+const OPEN_IN = [
+  ["lib/shared/launch/src/apps.ts", "launch.js"],
+  ["lib/shared/launch/src/load.ts", "launch-load.js"],
+];
+
+/** Each mod that carries generated files: its folder under `src/mods/` and its sources. */
+const MODS = { notes: NOTES, "open-in": OPEN_IN };
+
 const banner = (from) =>
   `// Generated from ${from} by apps/herdr-ui/scripts/notes-core.js, with its types stripped:\n` +
   `// that file is the one copy of this logic, and the specs fail when this is out of date.\n` +
   `// Run \`pnpm turbo run notes-core --filter=@nickolaj-jepsen/herdr-ui\`; don't edit this.\n`;
 
-const shipped = new Map(SOURCES);
 const LAUNCH = "@agents/launch/";
 
 /** The source an import in `from` names: beside it, or in the launcher's package. */
@@ -53,24 +61,27 @@ const named = (from, specifier) =>
  * Each import of a source, as the file that source ships as beside the mod. One that names a
  * file the mod does not ship fails here, instead of in Herdr when the mod loads.
  */
-const specifiers = (from, code) =>
+const specifiers = (shipped, from, code) =>
   code.replace(
     /(from\s+")((?:\.{1,2}\/|@agents\/launch\/)[^"]*\.ts)(")/g,
     (_, open, specifier, close) => {
       const as = shipped.get(named(from, specifier));
-      if (!as) throw new Error(`${from} imports ${specifier}, which is not one of SOURCES.`);
+      if (!as) throw new Error(`${from} imports ${specifier}, which that mod does not ship.`);
       return `${open}./${as}${close}`;
     },
   );
 
 /** Every file the mod ships, as it is written: its name, where it comes from and its text. */
-export function plan() {
-  return SOURCES.map(([from, as]) => ({
+export function plan(mod) {
+  const sources = MODS[mod];
+  const shipped = new Map(sources);
+  return sources.map(([from, as]) => ({
     as,
     from,
     text:
       banner(from) +
       specifiers(
+        shipped,
         from,
         stripTypeScriptTypes(readFileSync(join(root, from), "utf8"), { mode: "strip" }),
       ),
@@ -92,24 +103,31 @@ function formatted(files) {
   }
 }
 
-/** Writes every file into the mod, answering what it wrote. */
+/** Writes every file into the mods, answering what it wrote. */
 export function generate() {
-  const files = formatted(plan());
-  for (const file of files) writeFileSync(join(out, file.as), file.text);
-  return files.map((file) => join(out, file.as));
+  return Object.keys(MODS).flatMap((mod) => {
+    const files = formatted(plan(mod));
+    for (const file of files) writeFileSync(join(mods, mod, file.as), file.text);
+    return files.map((file) => join(mods, mod, file.as));
+  });
 }
 
-/** The files that are not what the sources say they should be; nothing when they all are. */
-export function stale() {
-  return formatted(plan())
-    .filter((file) => {
-      try {
-        return readFileSync(join(out, file.as), "utf8") !== file.text;
-      } catch {
-        return true;
-      }
-    })
-    .map((file) => join(out, file.as));
+/**
+ * The files of a mod (every mod, when none is named) that are not what the sources say they
+ * should be; nothing when they all are.
+ */
+export function stale(mod) {
+  return (mod ? [mod] : Object.keys(MODS)).flatMap((name) =>
+    formatted(plan(name))
+      .filter((file) => {
+        try {
+          return readFileSync(join(mods, name, file.as), "utf8") !== file.text;
+        } catch {
+          return true;
+        }
+      })
+      .map((file) => join(mods, name, file.as)),
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -120,10 +138,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const files = check ? stale() : generate();
   if (check && files.length) {
     console.error(
-      `The mod's notes core is out of date (${files.map((file) => relative(app, file)).join(", ")}).\n` +
+      `A mod's generated files are out of date (${files.map((file) => relative(app, file)).join(", ")}).\n` +
         "Run `pnpm turbo run notes-core --filter=@nickolaj-jepsen/herdr-ui`.",
     );
     process.exit(1);
   }
-  if (!check) console.log(`Wrote ${files.length} files into ${relative(root, out)}.`);
+  if (!check) console.log(`Wrote ${files.length} files into ${relative(root, mods)}.`);
 }
