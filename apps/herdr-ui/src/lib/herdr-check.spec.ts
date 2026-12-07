@@ -5,7 +5,7 @@
 //
 // The app is not a dependency of this repo, so without it there is nothing to check with and the specs
 // skip: `herdr-app` on `PATH`, or `HERDR_APP=/path/to/herdr-app pnpm turbo run test --filter=...`.
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -34,17 +34,15 @@ afterAll(() => {
 describe.skipIf(!app)("herdr-app check", () => {
   for (const { name } of app ? readdirSync(mods, { withFileTypes: true }) : []) {
     test(`${name} compiles`, () => {
-      let output = "";
-      try {
-        output = execFileSync(app as string, ["check", join(scratch, name)], {
-          encoding: "utf8",
-          stdio: "pipe",
-          timeout: 120_000,
-        });
-      } catch (error) {
-        const { stdout, stderr } = error as { stdout?: string; stderr?: string };
-        output = `${stdout ?? ""}${stderr ?? ""}`;
-      }
+      // spawnSync, not execFileSync: the warnings are on stderr, which a passing check drops.
+      const { stdout, stderr } = spawnSync(app as string, ["check", join(scratch, name)], {
+        encoding: "utf8",
+        timeout: 120_000,
+      });
+      const output = `${stdout}${stderr}`;
+      // `init()` runs for real under check: it must start nothing (guard with `checking()`).
+      expect(output).not.toContain("runs for real");
+      expect(output).not.toContain("stranded script tasks");
       expect(output).toContain(`check passed: ${join(scratch, name)}`);
     });
   }

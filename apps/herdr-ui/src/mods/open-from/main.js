@@ -6,7 +6,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { theme, props, run, exec, closeOverlay } from "herdr";
+import { theme, props, run, exec, closeOverlay, checking } from "herdr";
 
 const LIMIT = 40;
 // Shown before anything is typed: how many of each.
@@ -52,6 +52,7 @@ export default class OpenFrom extends View {
       const item = this.shown()[this.at];
       if (item) this.open(item, cx);
     });
+    if (checking()) return; // `herdr-app check` runs init() for real: start nothing
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
     cx.spawn(async (cx) => {

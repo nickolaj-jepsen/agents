@@ -6,7 +6,18 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { theme, props, run, exec, home, closeOverlay, shared, spaces, panes } from "herdr";
+import {
+  theme,
+  props,
+  run,
+  exec,
+  home,
+  closeOverlay,
+  shared,
+  spaces,
+  panes,
+  checking,
+} from "herdr";
 
 const LIMIT = 40;
 // Folders worth offering on every host, as globs under its home.
@@ -57,6 +68,7 @@ export default class NewSpace extends View {
       const item = this.shown()[this.at];
       if (item) this.open(item);
     });
+    if (checking()) return; // `herdr-app check` runs init() for real: start nothing
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
     this.list(null, cx);

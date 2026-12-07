@@ -28,6 +28,7 @@ import {
   nextCommand,
   shared,
   setShared,
+  checking,
 } from "herdr";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -254,6 +255,7 @@ export default class Spaces extends View {
     this.drag = null; // { kind: "repo" | "checkout", scope, id, over }
     this.needs = [];
     this.tick = Date.now();
+    if (checking()) return; // `herdr-app check` runs init() for real: start nothing
     this.refreshMachines(cx);
     cx.timer.every(15000, (cx) => this.refreshMachines(cx));
     // Refresh only when the refs could have changed (see `due`).

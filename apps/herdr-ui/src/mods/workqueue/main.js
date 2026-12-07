@@ -25,6 +25,7 @@ import {
   notify,
   readTextFile,
   knownAgents,
+  checking,
 } from "herdr";
 import { WORK_ORG, ago, build, needs, parseClones, task } from "./queue.js";
 
@@ -220,6 +221,7 @@ export default class WorkQueue extends View {
     this.feed = Boolean(p.feed);
     this.tab = localStorage.getItem("tab") === "personal" ? "personal" : "work";
     this.open = new Set();
+    if (checking()) return; // `herdr-app check` runs init() for real: start nothing
     if (store.feeding) return;
     store.feeding = true;
     for (const kind of ["clones", "gh", "linear"]) {

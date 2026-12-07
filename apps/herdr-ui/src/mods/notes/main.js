@@ -17,6 +17,7 @@ import {
   home,
   layout,
   watchFolder,
+  checking,
 } from "herdr";
 import { age } from "./shelf.js";
 import { clean } from "./clean.js";
@@ -112,6 +113,7 @@ export default class Notes extends View {
       });
       // Opening the tab reads what is there: the link is asked about now, and the count starts
       // again from here.
+      if (checking()) return; // `herdr-app check` runs init() for real: start nothing
       const follow = followed();
       state().opened(follow);
       controller().publish(followKey(follow));
@@ -121,6 +123,7 @@ export default class Notes extends View {
       cx.timer.every(TICK, (cx) => this.revalidate(cx));
       return;
     }
+    if (checking()) return; // `herdr-app check` runs init() for real: start nothing
     if (store.feeding) return;
     store.feeding = true;
     // A restart counts from nothing: the header may hold the last session's count until the first
