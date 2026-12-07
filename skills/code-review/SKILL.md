@@ -4,7 +4,6 @@ description: "Review a diff separately for standards and spec compliance."
 disable-model-invocation: true
 metadata:
   version: 0.2.0
-  uses: [to-spec]
   summary: "Reviews a diff separately for standards and spec compliance."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s code-review](https://github.com/mattpocock/skills)."
@@ -16,8 +15,6 @@ Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
 - **Spec**: does the code faithfully implement the originating issue / spec?
 
 Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
-
-Use the [workflow notes convention](../to-spec/workflow-notes.md) to resolve `.agents/store/workflows/<slug>/`.
 
 ## Process
 
@@ -31,11 +28,13 @@ Before going further, confirm the fixed point resolves (`git rev-parse <fixed-po
 
 ### 2. Identify the spec source
 
-Look for the originating spec, in this order:
+The spec is whatever states what this change was meant to do. Take the first of these that exists:
 
-1. The ticket or spec path the user supplied.
-2. The selected workflow’s `spec.md` and relevant files in `tickets/`.
-3. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+1. The path, issue or ticket the user supplied.
+2. The plan the branch was built from: `plans/<slug>/HANDOFF.md` in the project's store, where `<slug>` is the name of the branch under review. The store is `.agents/store/` in the checkout the session started in; from another worktree, use its absolute path. A plan's requirements are its Goal, Scope, Owner decisions and each item's Outcome.
+3. The plan agreed earlier in this conversation. Write it out for the **Spec** sub-agent as the outcomes and decisions that were agreed: it cannot see the conversation.
+
+With none of these, skip the **Spec** sub-agent and report "no spec available". Don't ask for one.
 
 ### 3. Identify the standards sources
 
@@ -80,7 +79,7 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 **Spec sub-agent prompt** should include:
 
 - The diff command and commit list.
-- The path or fetched contents of the spec.
+- The path or fetched contents of the spec, or the plan as written out in step 2.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.

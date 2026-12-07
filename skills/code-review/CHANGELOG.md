@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **Breaking:** no longer reads a workflow's `spec.md` and tickets. It checks the diff against a path you give, else the `HANDOFF.md` of the plan named after the branch, else the plan agreed in the conversation.
+- With nothing to check against, it runs the standards review alone and says so, where it used to ask for a spec.
+
 ## [0.2.0] - 2026-12-01
 
 - The standards review now covers the tests a diff adds: it flags one that cannot fail, one that repeats another test's protection, and one larger than the bug needs.
