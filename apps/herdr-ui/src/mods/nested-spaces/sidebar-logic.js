@@ -73,3 +73,26 @@ export function dropWatches(watching, used) {
     }
   return dropped;
 }
+
+// The sidebar list scrolls by direct child (`scroll_to_item`), so each host and repo is a
+// child of its own, not nested in a box. `hosts` is, in drawing order, `{ folded, repos:
+// [{ spaces: [id] }] }`; the list is the New space button, then per host its header, its
+// login note (`note`) and, unless folded, its repos. Returns the index of the child showing
+// `spaceId`: its repo, or the host header when the host is folded; -1 when nothing shows it.
+export function activeChild(hosts, spaceId) {
+  let at = 1;
+  for (const host of hosts) {
+    if (host.folded) {
+      if (host.repos.some((r) => r.spaces.includes(spaceId))) return at;
+      at += 1 + (host.note ? 1 : 0);
+      continue;
+    }
+    at += 1 + (host.note ? 1 : 0);
+    for (const r of host.repos) {
+      if (r.spaces.includes(spaceId)) return at;
+      at += 1;
+    }
+    if (host.loading) at += 1;
+  }
+  return -1;
+}

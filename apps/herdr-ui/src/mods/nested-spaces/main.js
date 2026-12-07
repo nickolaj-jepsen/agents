@@ -4,7 +4,7 @@
 // ctrl-shift-j shows the agent that has needed you longest.
 
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { monitorRow, clean } from "./monitor-row.js";
 import { agentName } from "./agent-name.js";
 import { repoNames } from "./repo-names.js";
@@ -16,6 +16,7 @@ import {
   waitingSince,
   repoName,
   atOnce,
+  activeChild,
   all,
   afterFailedCheck,
   dropGone,
@@ -269,6 +270,9 @@ export default class Spaces extends View {
     this.checkoutOrder = readJSON(localStorage, "order.checkouts", {}, isObject);
     this.drag = null; // { kind: "repo" | "checkout", scope, id, over }
     this.needs = [];
+    this.scroll = ScrollHandle.new(); // the list's position: the active space is brought into view through it
+    this.revealed = null; // the active space last brought into view, and where it was
+    this.revealedAt = -1;
     this.tick = Date.now();
     if (checking()) return; // `herdr-app check` runs init() for real: start nothing
     this.refreshMachines(cx);
@@ -813,11 +817,14 @@ export default class Spaces extends View {
           top: key,
           git: g,
           space: s.id,
+          spaces: [],
           rows: [],
           shells: [],
           settled: [],
         });
-      return { repo, checkout: repo.checkouts.get(key) };
+      const checkout = repo.checkouts.get(key);
+      if (!checkout.spaces.includes(s.id)) checkout.spaces.push(s.id);
+      return { repo, checkout };
     };
     let waiting = false;
     for (const s of sp) {
@@ -947,6 +954,19 @@ export default class Spaces extends View {
   }
 
   full(m, hostList, hue, t, now, visible, order) {
+    const info = [];
+    const rows = hostList.flatMap((name) =>
+      this.host(name, m.hosts.get(name) ?? [], hue(name), t, now, visible, order, info),
+    );
+    // Bring the active space into view when it, or its place in the list, changes; a row
+    // already in view stays put. Not mid-drag: the drop line is a child too.
+    const active = spaces().find((s) => s.active)?.id;
+    const at = active && !this.drag ? activeChild(info, active) : -1;
+    if (!this.drag && (active !== this.revealed || at !== this.revealedAt)) {
+      this.revealed = active;
+      this.revealedAt = at;
+      if (at >= 0) this.scroll.scroll_to_item(at);
+    }
     return v_flex()
       .size_full()
       .min_h(0)
@@ -957,8 +977,16 @@ export default class Spaces extends View {
           .id("sidebar-scroll")
           .flex_1()
           .min_h(0)
-          .gap(14)
+          .gap(6)
           .overflow_y_scrollbar()
+          .track_scroll(this.scroll)
+          // Another block growing, or the window resizing, shrinks the list and can push
+          // the active space out.
+          .on_size_change((_size, cx) => {
+            if (this.revealedAt < 0) return;
+            this.scroll.scroll_to_item(this.revealedAt);
+            cx.notify();
+          })
           .on_mouse_up("left", (_e, cx) => {
             if (!this.drag) return;
             this.drag = null;
@@ -970,11 +998,7 @@ export default class Spaces extends View {
             cx.notify();
           })
           .child(this.newSpace(t))
-          .children(
-            hostList.map((name) =>
-              this.host(name, m.hosts.get(name) ?? [], hue(name), t, now, visible, order),
-            ),
-          ),
+          .children(rows),
       )
       .child(this.footer(t, false));
   }
@@ -1016,7 +1040,9 @@ export default class Spaces extends View {
       .child(svg(ICON("chevron-down")).size(11).text_color(t.dim));
   }
 
-  host(name, repos, hue, t, now, visible, order) {
+  // The host as direct children of the sidebar list (header, login note, repos) so the list can
+  // scroll to one; `info` gets the host's entry for `activeChild`.
+  host(name, repos, hue, t, now, visible, order, info) {
     const folded = this.folded.has(name);
     const repair = this.reconnecting[name];
     const machine = this.machines.find((k) => k.name === name) ?? repair?.machine;
@@ -1060,6 +1086,21 @@ export default class Spaces extends View {
           ),
       )
       .child(div().flex_shrink(1).min_w(0).truncate().text_size(13.5).font_semibold().child(label))
+      .when(machine?.keeps_running_after_logout === false, (el) =>
+        el.child(
+          div()
+            .id(`machine-logout-${key}`)
+            .flex_none()
+            .text_color(t.blocked)
+            .tooltip("Agents stop when you disconnect. Click for the fix.")
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              openOverlay({ mod: "machine-add", kind: "dialog", width: 560 });
+            })
+            .child("⚠"),
+        ),
+      )
       .child(div().flex_1())
       .when(!connected && !rebuilt, (el) =>
         el.child(div().flex_none().text_size(11).text_color(t.dim).child(state)),
@@ -1126,27 +1167,29 @@ export default class Spaces extends View {
           )
       : null;
     const ids = repos.map((r) => r.id);
-    return v_flex()
-      .id(`host-box-${key}`)
-      .flex_none()
-      .gap(6)
-      .child(header)
-      .when(Boolean(guidance), (el) => el.child(guidance))
-      .when(!folded, (el) =>
-        el
-          .children(
-            this.marked(
-              "repo",
-              name ?? "",
-              ids,
-              repos.map((r) => this.repo(r, hue, t, now, visible, order, ids)),
-              t,
-            ),
-          )
-          .when(!repos.length && loading, (el) =>
-            el.child(div().px(8).h(24).text_size(12).text_color(t.dim).child("Loading…")),
-          ),
-      );
+    const spaceIds = (r) => r.checkouts.flatMap((c) => c.spaces);
+    const showLoading = !folded && !repos.length && loading;
+    info.push({
+      folded,
+      note: Boolean(guidance),
+      loading: showLoading,
+      repos: repos.map((r) => ({ spaces: spaceIds(r) })),
+    });
+    // The gap above a host the list's own gap does not give.
+    return [
+      header.mt(8),
+      ...(guidance ? [guidance] : []),
+      ...(folded
+        ? []
+        : this.marked(
+            "repo",
+            name ?? "",
+            ids,
+            repos.map((r) => this.repo(r, hue, t, now, visible, order, ids)),
+            t,
+          )),
+      ...(showLoading ? [div().px(8).h(24).text_size(12).text_color(t.dim).child("Loading…")] : []),
+    ];
   }
 
   repo(r, hue, t, now, visible, order, ids) {
@@ -1160,6 +1203,7 @@ export default class Spaces extends View {
     const common = gitDir ? JSON.parse(gitDir)[1] : "";
     const mainFolder = common.endsWith("/.git") ? common.slice(0, -5) : main?.top;
     const scope = r.machine ?? "";
+    const activeSpace = spaces().find((s) => s.active)?.id;
     const header = h_flex()
       .id(`repo-${r.id}`)
       .h(26)
@@ -1170,6 +1214,10 @@ export default class Spaces extends View {
       .items_center()
       .rounded(6)
       .cursor_pointer()
+      // Folded, the repo hides the row of the active space: it shows it instead.
+      .when(folded && r.checkouts.some((c) => c.spaces.includes(activeSpace)), (el) =>
+        el.bg(t.selected),
+      )
       .hover((el) => el.bg(t.selected))
       .on_hover(this.hovering(`repo-${r.id}`))
       .tooltip(main?.top || r.name)

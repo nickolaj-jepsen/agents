@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  activeChild,
   afterFailedCheck,
   all,
   atOnce,
@@ -92,4 +93,22 @@ test("a watch of a repo no longer shown is removed and handed back to cancel", (
   expect(dropped).toHaveLength(2);
   expect(dropped[0]).toMatchObject({ n: "b" });
   expect([...watching.keys()]).toEqual(["/a"]);
+});
+
+test("the active space's child of the list counts New space, headers, notes and repos", () => {
+  const hosts = [
+    { folded: false, note: false, repos: [{ spaces: ["a"] }, { spaces: ["b", "c"] }] },
+    { folded: false, note: true, loading: false, repos: [{ spaces: ["d"] }] },
+    { folded: true, note: false, repos: [{ spaces: ["e"] }] },
+    { folded: false, note: false, loading: true, repos: [] },
+    { folded: false, note: false, repos: [{ spaces: ["f"] }] },
+  ];
+  // 0 New space, 1 header, 2 a, 3 b+c, 4 header, 5 note, 6 d, 7 header (folded, shows e),
+  // 8 header, 9 Loading, 10 header, 11 f
+  expect(activeChild(hosts, "a")).toBe(2);
+  expect(activeChild(hosts, "c")).toBe(3);
+  expect(activeChild(hosts, "d")).toBe(6);
+  expect(activeChild(hosts, "e")).toBe(7);
+  expect(activeChild(hosts, "f")).toBe(11);
+  expect(activeChild(hosts, "gone")).toBe(-1);
 });
