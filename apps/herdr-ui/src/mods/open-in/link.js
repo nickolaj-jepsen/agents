@@ -1,12 +1,28 @@
 // Ctrl-click on a file link in a terminal: the file opens at its line in the editor the app table
 // picks, as a note is handed to an app. A file on another machine opens in Zed over ssh. Images,
 // PDFs and folders are left to Herdr's own opener ("pass"). What is decided is in `link-plan.js`.
-import { exec, hc, home, readTextFile, window } from "herdr";
+// A `localhost` URL printed on another machine is reached through an ssh tunnel from this one, and
+// the browser is pointed at this end; `tunnel-plan.js` decides that.
+import { exec, hc, home, notify, readTextFile, run, spaces, terminals, window } from "herdr";
 import { configPath, DETACH } from "./launch.js";
 import { loadApps } from "./launch-load.js";
 import { hostOf, openArgv, target } from "./link-plan.js";
+import {
+  browserArgv,
+  liveTunnel,
+  localPorts,
+  throughTunnel,
+  tunnelArgv,
+  tunnelCall,
+  tunnelName,
+  tunnelPlan,
+  tunnelState,
+  tunnelVerdict,
+} from "./tunnel-plan.js";
 
 const PROBE_MS = 3000;
+// A handler has 30 s to answer: what is left after this is for asking and for the browser.
+const CONNECT_MS = 20_000;
 
 async function config() {
   const env = await exec("sh", ["-c", 'printf "%s\\n" "${XDG_CONFIG_HOME-}"']).catch(
@@ -26,7 +42,120 @@ const loader = {
   config,
 };
 
+async function machineList() {
+  const listed = await hc(["machine", "ls", "--json"]).catch(() => undefined);
+  try {
+    return JSON.parse(listed?.stdout ?? "{}").machines;
+  } catch {
+    return undefined;
+  }
+}
+
+// Whether something on this computer takes connections on a loopback port, on either address
+// family (ssh listens on both); with `wait`, tried for about a second. The port is a number.
+const PROBE = `for _ in 1 2 3 4; do
+  { : >"/dev/tcp/127.0.0.1/$1"; } 2>/dev/null && exit 0
+  { : >"/dev/tcp/::1/$1"; } 2>/dev/null && exit 0
+  [ "$2" = wait ] || exit 1
+  sleep 0.25
+done
+exit 1`;
+// true, false, or undefined when the probe could not run at all.
+const listening = async (port, wait = false) => {
+  const r = await exec("bash", ["-c", PROBE, "bash", String(port), wait ? "wait" : "once"], {
+    timeout: PROBE_MS,
+  }).catch(() => undefined);
+  return r && r.code === 0;
+};
+
+/** Until the tunnel's port takes connections ("up"), its ssh ends ("ended") or time runs out. */
+async function connected(argv, local, ignore) {
+  const until = Date.now() + CONNECT_MS;
+  while (Date.now() < until) {
+    const up = await listening(local, true);
+    if (up === undefined) return "timeout";
+    const verdict = tunnelVerdict(up, tunnelState(terminals(), argv, ignore));
+    if (verdict === "open") return "up";
+    if (verdict === "ended") return "ended";
+    // Listening already (the probe returned at once) but not yet known to be this tunnel's ssh.
+    if (up) await exec("sleep", ["0.25"]).catch(() => undefined);
+  }
+  return "timeout";
+}
+
+// Every way a tunnel does not come up ends as Herdr's own opening of the link, said in a toast so
+// the page it opens is not taken for the other machine's.
+function gaveUp(plan, why) {
+  notify({
+    title: `No tunnel to ${plan.host}:${plan.port}`,
+    body: `${why}. The link opened on this computer instead.`,
+    level: "warning",
+  });
+  return "pass";
+}
+
+// Local ports a click has chosen and is still bringing a tunnel up on: a second click's probe finds
+// them free until ssh has bound them.
+const claimed = new Set();
+
+async function handleUrl(click) {
+  const mine = new Set();
+  try {
+    return await tunnelUrl(click, mine);
+  } finally {
+    for (const port of mine) claimed.delete(port);
+  }
+}
+
+async function tunnelUrl(click, mine) {
+  const plan = tunnelPlan(click, click.source.machine ? await machineList() : undefined);
+  if ("decline" in plan) return "pass";
+  const live = liveTunnel(terminals(), plan.host, plan.port);
+  let local = live?.local;
+  // Every terminal but the one waited for: a new tab's, or the live tunnel's.
+  const ignore = new Set(terminals().map((t) => t?.address));
+  if (live) ignore.delete(live.address);
+  if (local === undefined) {
+    for (const port of localPorts(plan.port, claimed)) {
+      // Claimed before the probe awaits, so a click that starts meanwhile skips it.
+      if (claimed.has(port)) continue;
+      claimed.add(port);
+      mine.add(port);
+      if ((await listening(port)) === false) {
+        local = port;
+        break;
+      }
+      claimed.delete(port);
+      mine.delete(port);
+    }
+    if (local === undefined) return gaveUp(plan, "No local port was free");
+    const [method, params] = tunnelCall(
+      spaces(),
+      tunnelArgv(local, plan.port, plan.host),
+      tunnelName(plan.host, plan.port),
+      home(),
+    );
+    try {
+      run(method, params);
+    } catch {
+      return gaveUp(plan, "Herdr did not start its tab");
+    }
+  }
+  // A reused tunnel may still be connecting too.
+  const state = await connected(tunnelArgv(local, plan.port, plan.host), local, ignore);
+  if (state === "ended") return gaveUp(plan, "ssh ended; its words are in the tunnel's tab");
+  if (state === "timeout") return gaveUp(plan, "ssh is still connecting; see the tunnel's tab");
+  const { config: table, installed } = await loadApps(loader, { probeMs: PROBE_MS });
+  const argv = browserArgv(table.apps, installed, throughTunnel(plan.url, local));
+  if (!argv) return gaveUp(plan, "No browser in the app table");
+  const ran = await exec(DETACH[0], [...DETACH.slice(1), ...argv], { timeout: PROBE_MS }).catch(
+    () => undefined,
+  );
+  return ran?.code === 0 ? "handled" : gaveUp(plan, "The browser did not start");
+}
+
 export async function handleLink(click) {
+  if (click.link.kind === "url") return handleUrl(click).catch(() => "pass");
   const t = target(click);
   if ("decline" in t) return "pass";
   // Local only: nothing carrying link text runs on a remote machine, as it cannot be checked that
@@ -37,15 +166,7 @@ export async function handleLink(click) {
     : await exec("sh", ["-c", 'test -d "$1"', "sh", t.file], { timeout: PROBE_MS }).catch(
         () => undefined,
       );
-  let host;
-  if (t.remote) {
-    const listed = await hc(["machine", "ls", "--json"]).catch(() => undefined);
-    let machines;
-    try {
-      machines = JSON.parse(listed?.stdout ?? "{}").machines;
-    } catch {}
-    host = hostOf(machines, click.source.machine);
-  }
+  const host = t.remote ? hostOf(await machineList(), click.source.machine) : undefined;
   const { config: table, installed } = await loadApps(loader, { probeMs: PROBE_MS });
   const open = openArgv(click, table.apps, installed, { host, isDir: stat?.code === 0 });
   if (!open.argv) return "pass";

@@ -88,6 +88,7 @@ test("the artifact is the mods and the layout, and the files Herdr needs to load
     "mods/open-in/link.js",
     "mods/open-in/main.js",
     "mods/open-in/mod.json",
+    "mods/open-in/tunnel-plan.js",
     "mods/repo-agent-menu/main.js",
     "mods/repo-agent-menu/mod.json",
     "mods/workqueue/inbox.svg",

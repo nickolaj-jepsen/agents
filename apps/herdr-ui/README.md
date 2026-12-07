@@ -13,7 +13,14 @@ src/mods/open-from        the overlay that opens a checkout
 src/mods/open-in          the overlay that opens a path in an editor
                          (`link.js`: a Ctrl-click on a file link opens it at its line in the app
                          table's editor, a remote file in Zed over ssh; images, PDFs and folders
-                         are left to Herdr)
+                         are left to Herdr. A `localhost` link with a port, printed on another
+                         machine, gets `ssh -N -L` in a background tab of this computer's
+                         `tunnels` space, then the table's browser opens it at this end's port:
+                         the same port when free here, so the page arrives from `localhost` on
+                         this computer and shares its cookies and stored data with other
+                         `localhost` pages (inherent to a tunnel). A live tunnel is reused;
+                         closing its tab ends it. If ssh fails, a toast says so and Herdr opens the link here.
+                         `tunnel-plan.js` decides; a local terminal's link is Herdr's)
 src/mods/repo-agent-menu  the overlay that starts an agent in a checkout
 src/mods/notes           the panel's notes: the shown repository's store, searched and read
                          (`controller.js` is what it does; `main.js` is what it draws)
