@@ -84,7 +84,8 @@
                         },
                         "reveal": "always",
                         "height": 30,
-                        "position": "top"
+                        "position": "top",
+                        "program_background": true
                       },
                       "background": "background",
                       "border": {
@@ -95,11 +96,16 @@
                         "width": 1,
                         "color": "accent"
                       },
-                      "radius": 10,
+                      "corners": {
+                        "radii": [10, 10, 10, 10],
+                        "outside": "canvas"
+                      },
+                      "veil": 0.15,
                       "gap": 8,
                       "lone": true
                     }
-                  }
+                  },
+                  "background": "canvas"
                 },
                 {
                   "id": "panel",
