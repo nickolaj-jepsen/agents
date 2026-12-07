@@ -2,7 +2,7 @@
 name: grill-me
 description: Interview the user relentlessly about a plan, design or decision until reaching shared understanding, asking the decision tree in rounds. Use when the user names /grill-me, wants a plan stress-tested or asks to be grilled, or when another skill says to grill.
 metadata:
-  version: 0.1.1
+  version: 0.2.0
   summary: "Interviews you about a plan in rounds until its decisions are settled."
   category: plan-build-ship
   credit: "Reworked from the latest version of [Matt Pocock's `grill-me`](https://github.com/mattpocock/skills)."

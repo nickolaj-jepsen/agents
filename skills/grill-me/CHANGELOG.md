@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 - **Breaking:** holds the interview itself. The separate `grilling` skill is gone, and a skill that loaded `grilling` loads `grill-me`.
 - Listed under "Plan, build and ship", so the `plan-build-ship` bundle installs it.
 
