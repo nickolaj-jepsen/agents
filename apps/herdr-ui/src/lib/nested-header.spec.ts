@@ -1,0 +1,65 @@
+import { describe, expect, test } from "vitest";
+import { label } from "../mods/nested-header/tab-label.js";
+import { newSwipe, readPanels, wheelStep } from "../mods/nested-header/wheel.js";
+
+const agent = (title: string, extra = {}) => ({
+  title,
+  terminal: "t1",
+  program: { name: "Claude", key: "claude", agent: true },
+  ...extra,
+});
+
+describe("label", () => {
+  test("a tab Herdr named follows the agent's live title", () => {
+    expect(label({ name: "Claude", named: true }, agent("✳ fix login"))).toBe("fix login");
+    expect(label({ name: "tb1", named: false }, agent("fix login"))).toBe("fix login");
+  });
+  test("a name the person gave stays", () => {
+    expect(label({ name: "mine", named: true }, agent("fix login"))).toBe("mine");
+  });
+  test("a title that tells nothing falls back to the program", () => {
+    expect(label({ name: "tb1", named: false }, agent("~/src/x"))).toBe("Claude");
+    expect(label({ name: "tb1", named: false }, agent("me@host"))).toBe("Claude");
+    expect(label({ name: "tb1", named: false }, agent("claude"))).toBe("Claude");
+  });
+  test("a pane that is no agent keeps the program's name", () => {
+    const lead = { title: "vim", terminal: "t1", program: { name: "Vim", key: "vim" } };
+    expect(label({ name: "tb1", named: false }, lead)).toBe("Vim");
+    expect(label({ name: "tb1", named: false }, undefined)).toBe("Terminal");
+  });
+});
+
+describe("wheelStep", () => {
+  test("a mouse notch is one tab", () => {
+    expect(wheelStep(newSwipe(), { delta_lines: { y: 1 }, delta: { y: 40 } }, 1000)).toBe(
+      "tab.prev",
+    );
+    expect(wheelStep(newSwipe(), { delta_lines: { y: -3 }, delta: { y: -90 } }, 1000)).toBe(
+      "tab.next",
+    );
+  });
+  test("a touchpad needs 20 px, then 60 per step, one per 100 ms", () => {
+    const s = newSwipe();
+    const ev = (y: number) => ({ delta: { y } });
+    expect(wheelStep(s, ev(10), 1000)).toBeNull();
+    expect(wheelStep(s, ev(10), 1010)).toBe("tab.prev");
+    expect(wheelStep(s, ev(50), 1020)).toBeNull();
+    expect(wheelStep(s, ev(20), 1030)).toBeNull(); // 70 px, but within 100 ms
+    expect(wheelStep(s, ev(1), 1200)).toBe("tab.prev");
+  });
+  test("a turn starts a new gesture", () => {
+    const s = newSwipe();
+    wheelStep(s, { delta: { y: 10 } }, 1000);
+    expect(wheelStep(s, { delta: { y: -25 } }, 1010)).toBe("tab.next");
+  });
+});
+
+describe("readPanels", () => {
+  test("a broken value is an empty object", () => {
+    expect(readPanels("{nope")).toEqual({});
+    expect(readPanels("[1]")).toEqual({});
+    expect(readPanels("null")).toEqual({});
+    expect(readPanels(null)).toEqual({});
+    expect(readPanels('{"a":"files"}')).toEqual({ a: "files" });
+  });
+});

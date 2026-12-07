@@ -1,6 +1,8 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout } from "herdr";
+import { label } from "./tab-label.js";
+import { newSwipe, wheelStep, readPanels } from "./wheel.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -15,7 +17,8 @@ export default class Tabs extends View {
   init() {
     this.pressed = null;
     this.scroll = ScrollHandle.new();
-    this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
+    this.panels = readPanels(localStorage.getItem("panels"));
+    this.swipe = newSwipe();
   }
 
   // The side panel is remembered per space: switching shows that space's choice
@@ -89,10 +92,11 @@ export default class Tabs extends View {
         .on_click(action)
         .child(label);
     const item = (c, i) => {
-      const program =
-        panes().find((p) => p.tab === c.id && p.program?.agent)?.program ??
-        panes().find((p) => p.tab === c.id)?.program;
-      const name = /^tb\d+$/.test(c.name) ? (program?.name ?? "Terminal") : c.name;
+      const lead =
+        panes().find((p) => p.tab === c.id && p.program?.agent) ??
+        panes().find((p) => p.tab === c.id);
+      const program = lead?.program;
+      const name = label(c, lead);
       return (
         h_flex()
           .id(`tab-${c.id}`)
@@ -257,7 +261,8 @@ export default class Tabs extends View {
         this.pressed = null;
       })
       .on_scroll_wheel((e) => {
-        if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next");
+        const step = wheelStep(this.swipe, e, Date.now());
+        if (step) run(step);
       })
       .child(
         h_flex()
