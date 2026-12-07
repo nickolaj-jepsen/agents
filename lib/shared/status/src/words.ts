@@ -3,6 +3,9 @@
  * cache, and the permission mode. One builder for each, returning the part or nothing, so both
  * harnesses use one id, one role and one "only when bad" rule: pi's low hit rate and Claude's
  * expired cache are the same `cache` alarm, and a mode the person left at its default is silent.
+ *
+ * A mode is drawn as Claude's own line under the prompt draws it, less the words around it: its
+ * glyph and its name in its colour (`⏵⏵ auto mode on` there is `⏵⏵ auto` here).
  */
 import type { Role } from "@agents/kit-core/lines.ts";
 import type { Part } from "./line.ts";
@@ -29,16 +32,24 @@ export const cacheWord = (reading: CacheReading): Part | undefined => {
   };
 };
 
-/** The words for the permission modes that are not the default, as settings spell the mode. */
+/** Claude's glyph for a mode that lets the model go on without asking: one cell each. */
+export const RUN_GLYPH = "\u23f5\u23f5";
+/** Claude's glyph for plan mode, where nothing is changed: one cell. */
+export const PAUSE_GLYPH = "\u23f8";
+
+/**
+ * The words for the permission modes that are not the default, as settings spell the mode: the
+ * glyph and the colour Claude's own line gives each.
+ */
 export const MODE_WORDS: Record<string, { text: string; role: Role }> = {
-  plan: { text: "plan", role: "text" },
-  acceptEdits: { text: "accept edits", role: "text" },
-  auto: { text: "auto", role: "text" },
-  dontAsk: { text: "don't ask", role: "warning" },
-  bypassPermissions: { text: "bypass", role: "error" },
+  plan: { text: `${PAUSE_GLYPH} plan`, role: "plan" },
+  acceptEdits: { text: `${RUN_GLYPH} accept edits`, role: "edits" },
+  auto: { text: `${RUN_GLYPH} auto`, role: "warning" },
+  dontAsk: { text: `${RUN_GLYPH} don't ask`, role: "warning" },
+  bypassPermissions: { text: `${RUN_GLYPH} bypass`, role: "error" },
 };
 
-/** The permission mode as plain text, absent in the default mode and in one this does not know. */
+/** The permission mode's word, absent in the default mode and in one this does not know. */
 export const modeWord = (mode: string | undefined): Part | undefined => {
   const word = mode === undefined ? undefined : MODE_WORDS[mode];
   return word ? { id: "mode", text: word.text, role: word.role } : undefined;

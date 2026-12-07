@@ -6,7 +6,7 @@
  *
  * | pi | here | from |
  * | --- | --- | --- |
- * | provider | the permission mode unless it is `default`, then the machine's profile badge, when one is configured | `$.state` (`engine`, `mode`), `$CLAUDE_FOOTER_CONFIG` |
+ * | provider | the machine's profile badge, when one is configured, then the permission mode in Claude's glyph and colour unless it is `default` | `$CLAUDE_FOOTER_CONFIG`, `$.state` (`engine`, `mode`) |
  * | model (bold, dim) | the same, and nothing when the host has not said yet | `$.session.model()`, and `turn.step`'s `e.model` |
  * | effort chip (`⚡ medium`) | the same | `turn.step`'s `e.effort`; no other API reports it |
  * | extension statuses | absent | a mod cannot read another's status line |
@@ -101,18 +101,20 @@ export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLA
   const plan = planParts(config, { limits: host.limits });
   const cache = cacheWord({ isCold: host.cacheCold });
   const mode = modeWord(host.mode);
-  // The permission mode leads the row, with the profile badge after it; a narrow row gives the
-  // badge away first and keeps the mode. Neither is a control.
+  // The profile badge leads the row, with the permission mode after it; a narrow row gives the
+  // badge away first and keeps the mode, in the mode's own colour. Neither is a control: no mods
+  // API sets the mode, so shift+tab and the engine's own line above stay the way to change it.
   const provider: Part | undefined =
     mode && plan.profile
       ? {
           id: "mode",
-          text: `${mode.text} ${plan.profile.text}`,
+          text: `${plan.profile.text} ${mode.text}`,
           short: mode.text,
+          role: mode.role,
           spans: [
-            { text: mode.text, role: mode.role },
-            { text: " " },
             { text: plan.profile.text, role: plan.profile.role },
+            { text: " " },
+            { text: mode.text, role: mode.role },
           ],
         }
       : (mode ?? plan.profile);
@@ -133,7 +135,7 @@ export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLA
     : undefined;
 
   return {
-    // The mode, and the badge after it, lead the row where the provider would.
+    // The badge, and the mode after it, lead the row where the provider would.
     ...(provider ? { provider } : {}),
     // A model the host has not named yet is left out: the row says what it knows, and the words it
     // does not have are not drawn as a `no model` it would have to take back.

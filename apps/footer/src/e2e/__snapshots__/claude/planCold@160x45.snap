@@ -2,12 +2,12 @@
 ❯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ⏸ plan mode on (shift+tab to cycle)
-  plan  claude-sonnet-5-5   medium                                                             cache cold  0% / 1M  <••••••  <tmp>                footer-row
+  ⏸ plan  claude-sonnet-5-5   medium                                                           cache cold  0% / 1M  <••••••  <tmp>                footer-row
 --- styles
 .x2 1
 2x160
 .x2 3x14 4x21
-.x8 5x17 .x2 4x8 .x61 6x10 .x2 4x7 .x11 4x5 .x15 7 4x11
+.x2 3x6 .x2 5x17 .x2 4x8 .x59 6x10 .x2 4x7 .x11 4x5 .x15 7 4x11
 --- legend
 1 inverse
 2 fg=#888888

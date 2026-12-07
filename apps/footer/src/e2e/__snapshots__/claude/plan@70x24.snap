@@ -2,12 +2,12 @@
 ❯
 ──────────────────────────────────────────────────────────────────────
   ⏸ plan mode on (shift+tab to cycle)
-  plan work  claude-sonnet-5-5      <tmp>                footer-row
+  work ⏸ plan  claude-sonnet-5-5    <tmp>                footer-row
 --- styles
 .x2 1
 2x70
 .x2 3x14 4x21
-.x7 5x4 .x2 6x17 .x6 4x5 .x15 7 4x11
+.x2 5x4 . 3x6 .x2 6x17 .x4 4x5 .x15 7 4x11
 --- legend
 1 inverse
 2 fg=#888888

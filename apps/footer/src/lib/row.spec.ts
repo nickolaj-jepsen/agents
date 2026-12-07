@@ -110,23 +110,33 @@ describe("footerParts", () => {
     expect(footerParts(host()).alarms).toBeUndefined();
   });
 
-  it("leads with the permission mode, before a configured badge", () => {
+  it("leads with a configured badge, then the permission mode in Claude's glyph and colour", () => {
     const badge = { profile: "work", fast: false, limits: undefined };
     const parts = footerParts(host({ mode: "plan" }), badge);
-    expect(parts.provider?.text).toBe("plan work");
+    expect(parts.provider?.text).toBe("work ⏸ plan");
     expect(parts.provider?.spans?.map((s) => [s.text, s.role])).toEqual([
-      ["plan", "text"],
-      [" ", undefined],
       ["work", "warning"],
+      [" ", undefined],
+      ["⏸ plan", "plan"],
     ]);
-    // A narrow row gives the badge away first and keeps the mode.
-    expect(parts.provider?.short).toBe("plan");
-    expect(words(footerRow(host({ mode: "plan" }), 156, badge).spans).startsWith("plan work")).toBe(
-      true,
-    );
-    // Without a badge the mode leads alone, and it is no control.
-    const alone = footerParts(host({ mode: "plan" }));
-    expect(alone.provider?.text).toBe("plan");
+    // A narrow row gives the badge away first and keeps the mode, in its own colour.
+    expect(parts.provider?.short).toBe("⏸ plan");
+    expect(parts.provider?.role).toBe("plan");
+    expect(
+      words(footerRow(host({ mode: "plan" }), 156, badge).spans).startsWith("work ⏸ plan"),
+    ).toBe(true);
+    // Squeezed, the mode stays in its colour wherever it is drawn, and some width keeps it alone.
+    let aloneAt: number | undefined;
+    for (let width = 156; width >= 20; width--) {
+      const spans = footerRow(host({ mode: "plan" }), width, badge).spans;
+      for (const s of spans.filter((s) => s.text.includes("⏸"))) expect(s.role).toBe("plan");
+      if (aloneAt === undefined && words(spans).startsWith("⏸ plan")) aloneAt = width;
+    }
+    expect(aloneAt).toBeDefined();
+    // Without a badge the mode leads alone, and it is no control: no mods API sets the mode.
+    const alone = footerParts(host({ mode: "acceptEdits" }));
+    expect(alone.provider?.text).toBe("⏵⏵ accept edits");
+    expect(alone.provider?.role).toBe("edits");
     expect(alone.provider?.action).toBeUndefined();
   });
 

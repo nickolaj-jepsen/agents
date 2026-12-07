@@ -11,9 +11,10 @@
  *
  * What a mod is told is less than pi is told (`lib/row.ts` lists what is missing and why), so the
  * provider label, the speed and pull request the pi footer draws have no part here: nothing is
- * invented to fill the row. Where pi leads with its provider the row leads with the permission mode
- * (unless `default`) and then the machine's profile badge, and the prompt cache's word is `cache
- * cold` once it has expired, where pi says `cache N%`. Fast mode is one of those gaps, and a
+ * invented to fill the row. Where pi leads with its provider the row leads with the machine's profile
+ * badge and then the permission mode (unless `default`) in the glyph and colour of the engine's own
+ * line above (`⏸ plan`, `⏵⏵ auto`). The mode is no control: a mod reads it, and no mods API sets it.
+ * The prompt cache's word is `cache cold` once it has expired, where pi says `cache N%`. Fast mode is one of those gaps, and a
  * deliberate one: no mods API reports whether a session is in it, so the row never says it.
  *
  * A machine may add words of its own through the file `$CLAUDE_FOOTER_CONFIG` names — the same

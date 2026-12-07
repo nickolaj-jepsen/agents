@@ -95,19 +95,20 @@ native row and this plugin's would show the line twice. With this plugin install
 
 A Claude Code mod is told less than a pi extension, so the Claude Code row is shorter.
 
-| pi's footer                                                     | Claude's hint row                 | from                                               |
-| --------------------------------------------------------------- | --------------------------------- | -------------------------------------------------- |
-| provider, dim                                                   | **absent**                        | a Claude mod is given no provider name             |
-| the model, bold                                                 | the same                          | pi's model, or `$.session.model()`                 |
-| effort chip `⚡ medium`                                         | the same                          | pi's thinking level, or `turn.step`'s `effort`     |
-| extension statuses                                              | **absent**                        | a mod cannot read another's status line            |
-| cache alarm                                                     | **absent**                        | no cache reading is exposed to a mod               |
-| context `42% / 200k`                                            | the same                          | pi's context usage, or `$.session.usage().context` |
-| cost                                                            | the same, once something is spent | pi's estimate, or `$.session.usage().cost`         |
-| speed                                                           | **absent**                        | no reading is exposed to a mod                     |
-| path, dimmed to its last segment                                | the same                          | pi's checkout, or `$.session.cwd()` and `$HOME`    |
-| branch: glyph, name, dirty mark, operation, conflicts, upstream | glyph, name, dirty mark           | git itself, read by each half                      |
-| pull-request glyph                                              | **absent**                        | no PR reading is exposed to a mod                  |
+| pi's footer                                                     | Claude's hint row                  | from                                                 |
+| --------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------- |
+| provider, dim                                                   | **absent**                         | a Claude mod is given no provider name               |
+| no permission mode                                              | `⏸ plan`, `⏵⏵ auto`, …, no control | `$.state` (`engine`, `mode`), which a mod only reads |
+| the model, bold                                                 | the same                           | pi's model, or `$.session.model()`                   |
+| effort chip `⚡ medium`                                         | the same                           | pi's thinking level, or `turn.step`'s `effort`       |
+| extension statuses                                              | **absent**                         | a mod cannot read another's status line              |
+| cache alarm                                                     | **absent**                         | no cache reading is exposed to a mod                 |
+| context `42% / 200k`                                            | the same                           | pi's context usage, or `$.session.usage().context`   |
+| cost                                                            | the same, once something is spent  | pi's estimate, or `$.session.usage().cost`           |
+| speed                                                           | **absent**                         | no reading is exposed to a mod                       |
+| path, dimmed to its last segment                                | the same                           | pi's checkout, or `$.session.cwd()` and `$HOME`      |
+| branch: glyph, name, dirty mark, operation, conflicts, upstream | glyph, name, dirty mark            | git itself, read by each half                        |
+| pull-request glyph                                              | **absent**                         | no PR reading is exposed to a mod                    |
 
 - **A reading the host cannot give is left out**: no context before one is measured, no cost for a
   model that is free, no speed until a reply took long enough to measure, no cache rate from a

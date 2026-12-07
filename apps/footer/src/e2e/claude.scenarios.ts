@@ -98,7 +98,7 @@ export default scenarios({
     },
     plan: {
       about:
-        "a session started in plan mode, with a machine's profile badge: the mode leads the row and the badge follows it",
+        "a session started in plan mode, with a machine's profile badge: the badge leads the row and `⏸ plan` follows it in plan mode's colour",
       setup: (ctx) => {
         machineConfig(ctx, { profile: "work" });
         checkout(ctx);
@@ -112,7 +112,7 @@ export default scenarios({
     },
     planCold: {
       about:
-        "plan mode after one canned turn, whose cache the host reports as no longer holding: `plan` leads, and `cache cold` warns beside the readings",
+        "plan mode after one canned turn, whose cache the host reports as no longer holding: `⏸ plan` leads, and `cache cold` warns beside the readings",
       setup: checkout,
       start: { turns: [{ text: "ok" }], args: ["--permission-mode", "plan"] },
       steps: [
