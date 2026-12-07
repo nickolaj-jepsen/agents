@@ -640,6 +640,7 @@ export default class Notes extends View {
       .when(cursor, (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
       .tooltip(path)
+      .drag_paths([node.note.file])
       .on_click((_e, cx) => this.read(node.note, cx))
       .child(
         h_flex()
