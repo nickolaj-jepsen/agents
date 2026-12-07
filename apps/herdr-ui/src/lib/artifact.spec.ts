@@ -39,6 +39,9 @@ test("the package declares the Herdr UI artifact, which is what publishes it", (
 test("the artifact is the mods and the layout, and the files Herdr needs to load them", () => {
   expect(runtime()).toEqual([
     "layouts/nested.json",
+    "mods/nested-answer/answer.js",
+    "mods/nested-answer/main.js",
+    "mods/nested-answer/mod.json",
     "mods/nested-header/drop.js",
     "mods/nested-header/main.js",
     "mods/nested-header/mod.json",

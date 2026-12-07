@@ -1,0 +1,148 @@
+// Answers pi's question from the sidebar: the header, the question and its lettered options, as
+// the label showed them when the sidebar opened this (props {terminal, id, ask}). A letter or a
+// click sends that letter to the terminal with `hc keys`, after reading the terminal again: only
+// while it is still blocked on the same question (`answerKey`); else it closes and says the
+// question is gone. Esc closes; "Open agent" jumps there.
+
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { run, hc, props, closeOverlay, terminals, notify, theme } from "herdr";
+import { answerKey, letterIndex } from "./answer.js";
+
+export default class Answer extends View {
+  init(_props, cx) {
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    this.sent = false;
+  }
+
+  close() {
+    closeOverlay(props().overlay);
+  }
+
+  answer(index, cx) {
+    const p = props();
+    if (this.sent || !(index >= 0 && index < (p.ask?.options?.length ?? 0))) return;
+    this.sent = true;
+    // The address is Herdr's own (the sidebar's agent list), never the label's.
+    const t = terminals().find((k) => k.address === p.terminal);
+    const key = answerKey(t, p.id, index);
+    if (key === null) {
+      notify({ title: "The question is gone", body: "Nothing was sent.", level: "warning" });
+      return this.close();
+    }
+    cx.spawn(async () => {
+      const r = await hc(["keys", t.address, key]).catch(() => null);
+      if (r?.code !== 0) notify({ title: "The answer was not sent", level: "error" });
+      this.close();
+    });
+  }
+
+  render(cx) {
+    const t = theme();
+    const p = props() ?? {};
+    const ask = p.ask ?? { header: "", question: "", options: [] };
+    const option = (o, i) =>
+      h_flex()
+        .id(`option-${i}`)
+        .flex_none()
+        .px(8)
+        .py(6)
+        .gap(10)
+        .items_start()
+        .rounded(6)
+        .cursor_pointer()
+        .hover((el) => el.bg(t.hover))
+        .on_click((_e, cx) => this.answer(i, cx))
+        .child(
+          div()
+            .flex_none()
+            .w(20)
+            .h(20)
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(4)
+            .bg(t.raised)
+            .text_size(11)
+            .font_semibold()
+            .text_color(t.foreground)
+            .child("ABCD"[i]),
+        )
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .gap(2)
+            .child(div().text_size(13).text_color(t.foreground).child(o.label))
+            .when(Boolean(o.description), (el) =>
+              el.child(div().text_size(11.5).text_color(t.muted).child(o.description)),
+            ),
+        );
+    return v_flex()
+      .id("answer")
+      .track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        const m = e.modifiers ?? {};
+        if (e.key === "escape") this.close();
+        else if (!m.control && !m.platform && !m.alt && letterIndex(e.key) >= 0)
+          this.answer(letterIndex(e.key), cx);
+        else return;
+        cx.stop_propagation();
+      })
+      .size_full()
+      .min_h(0)
+      .p(14)
+      .gap(10)
+      .rounded(8)
+      .bg(t.popover)
+      .child(
+        h_flex()
+          .gap(8)
+          .items_center()
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .text_size(11)
+              .font_semibold()
+              .text_color(t.dim)
+              .child(ask.header || "Question"),
+          )
+          .child(div().flex_none().text_size(11).text_color(t.dim).child("Esc")),
+      )
+      .child(
+        v_flex()
+          .id("answer-body")
+          .flex_1()
+          .min_h(0)
+          .gap(8)
+          .overflow_y_scrollbar()
+          .child(div().text_size(14).text_color(t.foreground).child(ask.question))
+          .child(v_flex().gap(2).children(ask.options.slice(0, 4).map(option))),
+      )
+      .child(
+        h_flex()
+          .justify_end()
+          .child(
+            h_flex()
+              .id("open-agent")
+              .h(28)
+              .px(12)
+              .items_center()
+              .rounded(6)
+              .bg(t.raised)
+              .text_size(12)
+              .text_color(t.foreground)
+              .cursor_pointer()
+              .hover((el) => el.opacity(0.88))
+              .on_click(() => {
+                this.close();
+                run("agent.focus", { terminal: p.terminal });
+              })
+              .child("Open agent"),
+          ),
+      );
+  }
+}
