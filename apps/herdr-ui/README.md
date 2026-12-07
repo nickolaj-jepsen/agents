@@ -15,6 +15,7 @@ src/mods/notes           the panel's notes: the shown repository's store, search
                          (`controller.js` is what it does; `main.js` is what it draws)
 src/mods/workqueue        the panel's work queue: GitHub reviews and your PRs, and Linear issues
 scripts/notes-core.js     writes the notes mod's copy of the notes plugin's own steps
+scripts/instance.sh       a Herdr of its own on these mods, to drive and photograph (see below)
 src/lib/                  the specs of the mods' helpers; not part of what Herdr loads
 ```
 
@@ -39,6 +40,27 @@ The search fills the body with its own states: that it is looking (with the spin
 A press on the tree or the reader gives the panel the keyboard — the tab is not `focusable`, so `pane.go` never lands on the layout's 0px feed copy — and it is a tree's keyboard: `↑`/`↓` (or `k`/`j`) walk folders and notes alike, `→` (or `l`) opens the folder the keys are on and then steps into it, `←` (or `h`) closes it and then steps out to the folder that holds the row, `Enter` opens or closes a folder and reads a note, and while a note is read `Esc`, `Backspace` or `←` go back to the tree (and clear the search when one is drawn); `/` puts the cursor in the field. Walking down from a note being read reads the next note in place, past the folders between. A press in the field keeps it there.
 
 A search and a note being read are answers about one revision of the store. When the folder or the store moves — a note written, one deleted — the answer is dropped rather than drawn, the rows from before cannot be pressed, and the same words are searched again; a note that was written again is read again without being reopened, and one that is gone closes the reader. A note is opened in a repository, not at a path: `plans/x.md` in another repository is another note, while another worktree of the same one keeps it open (and reads it again if it was written), and a read that answers late for an older state of the note never replaces the newer words.
+
+## The test instance
+
+`scripts/instance.sh` runs the installed `herdr-app` on this checkout's `src/mods` and `src/layouts`, apart from the Herdr you work in: a headless sway with its own home, runtime folder and herdr-core, started from a short list of environment variables, so no token, agent socket or session bus comes along. Your Herdr settings, keys and themes are copied in. One instance per checkout, in `/tmp/herdr-instance/<hash of the checkout's path>`, or wherever `HERDR_INSTANCE` names.
+
+```bash
+scripts/instance.sh up [--size 1600x1000]   # start it, from scratch (a few seconds); size is <digits>x<digits>
+scripts/instance.sh sync                    # copy the mods and layouts in again; Herdr reloads them; what the checkout lost goes
+scripts/instance.sh app status              # herdr-app against the instance: status, commands, do …
+scripts/instance.sh app do space.new --folder /tmp --argv '["sh"]'
+scripts/instance.sh run hc ls               # any command in its environment: hc, swaymsg -t get_tree
+scripts/instance.sh key -M ctrl -k Tab -m ctrl   # keys, as wtype takes them
+scripts/instance.sh click 500 116 ctrl      # the pointer, in the output's pixels: move X Y,
+scripts/instance.sh press 310 134           #   click|press|release [X Y [ctrl|shift|alt|logo…]], wheel X Y N
+scripts/instance.sh shot [name]             # a PNG of the screen (name has no /); prints its path
+scripts/instance.sh down                    # end everything it started; the instance is unusable until the next up
+```
+
+A drag is `press`, `move`, `release`; a ctrl-click is `click X Y ctrl` (X Y count only as two whole numbers, so `click ctrl alt` is two modifiers; the modifier is down 0.5 s before the button and held 1 s in all, so `press X Y ctrl` holds it only that long, not until `release`). Herdr reloads a mod when its file changes, but the instance runs a copy: `sync` after an edit.
+
+In this shell, a bare `hc` or `herdr-app do` reaches the Herdr you work in; through `run` and `app` they reach the instance. `down` finds the instance's processes by their `XDG_RUNTIME_DIR`, never by name, and fails if any survive; a failing `up` stops what it started. `up` wipes its folder only when it is absent, empty or marked by an earlier `up`, and `HERDR_INSTANCE` must be absolute. `instance.spec.ts` holds the script to that: the nested layout loads without errors, two blocked agents give the whole window title `<space> — 2 need you`, `gh` is logged out and no token is in the environment of the script or of a terminal in the instance, and nothing is left after `down`. It skips, and says so, without a `herdr-app`.
 
 ## The artifact
 
