@@ -39,10 +39,29 @@ export function handOff(apps, installed, file, way) {
       : choices(apps, installed, { kind: "file", file });
   const choice = preferred(offered);
   if (choice?.argv) return { argv: choice.argv, cwd: choice.cwd, label: choice.app.label };
-  return {
-    problem:
-      way === "browser"
-        ? "No app that opens a link is installed, so there is nothing to open the note in."
-        : "No app that opens a file is installed. Add one to ~/.config/agents/open.json.",
-  };
+  return { problem: nothingTook(offered, way) };
+}
+
+/** `Mine is not set up`, `Lazygit has no terminal to run it in`: why an app there cannot run. */
+const whyNot = (choice) =>
+  choice.unavailable === "no terminal to run it in"
+    ? `${choice.app.label} has no terminal to run it in`
+    : `${choice.app.label} is ${choice.unavailable ?? "not available"}`;
+
+/**
+ * Why nothing took the note. An app that is installed but cannot run says so, and names itself,
+ * so a terminal program with no terminal is not mistaken for an app that is not there; only
+ * apps that are not installed, or none at all, get the words that say where to add one.
+ */
+function nothingTook(offered, way) {
+  const blocked = offered.filter(
+    (choice) => choice.unavailable !== undefined && choice.unavailable !== "not installed",
+  );
+  const [first] = blocked;
+  if (!first)
+    return way === "browser"
+      ? "No app that opens a link is installed, so there is nothing to open the note in."
+      : "No app that opens a file is installed. Add one to ~/.config/agents/open.json.";
+  const more = blocked.length > 1 ? ` (and ${blocked.length - 1} more)` : "";
+  return `${whyNot(first)}${more}, so there is nothing to open the note in.`;
 }

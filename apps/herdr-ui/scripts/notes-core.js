@@ -3,7 +3,7 @@
 // shell script with its safeguards, the walk over a store, what a store means as a shelf, and the
 // hand-off to an app. A Herdr mod loads plain JavaScript and only files that ship beside it, so
 // that code is written into `src/mods/notes/` here with its types stripped. Nothing else changes:
-// one line of an import that names a `.ts` file is pointed at the `.js` it ships as.
+// an import that names another of these sources is pointed at the `.js` that one ships as.
 //
 // `notes-core.spec.ts` runs this in `--check` mode, so an edit to the plugin's lib that is not
 // carried over fails the package's specs.
@@ -31,6 +31,7 @@ const SOURCES = [
   ["apps/notes/src/lib/store.ts", "store.js"],
   ["apps/notes/src/lib/hand.ts", "hand.js"],
   ["lib/shared/launch/src/apps.ts", "launch.js"],
+  ["lib/shared/launch/src/load.ts", "launch-load.js"],
   ["apps/notes/src/lib/gather.ts", "gather.js"],
 ];
 
@@ -39,11 +40,28 @@ const banner = (from) =>
   `// that file is the one copy of this logic, and the specs fail when this is out of date.\n` +
   `// Run \`pnpm turbo run notes-core --filter=@nickolaj-jepsen/herdr-ui\`; don't edit this.\n`;
 
-/** A `.ts` specifier, and the launcher's table, as the files that ship beside a mod. */
-const specifiers = (code) =>
-  code
-    .replace(/(from\s+"\.{1,2}\/[^"]*)\.ts(")/g, "$1.js$2")
-    .replace(/(from\s+")@agents\/launch\/apps\.ts(")/g, "$1./launch.js$2");
+const shipped = new Map(SOURCES);
+const LAUNCH = "@agents/launch/";
+
+/** The source an import in `from` names: beside it, or in the launcher's package. */
+const named = (from, specifier) =>
+  specifier.startsWith(LAUNCH)
+    ? `lib/shared/launch/src/${specifier.slice(LAUNCH.length)}`
+    : join(dirname(from), specifier);
+
+/**
+ * Each import of a source, as the file that source ships as beside the mod. One that names a
+ * file the mod does not ship fails here, instead of in Herdr when the mod loads.
+ */
+const specifiers = (from, code) =>
+  code.replace(
+    /(from\s+")((?:\.{1,2}\/|@agents\/launch\/)[^"]*\.ts)(")/g,
+    (_, open, specifier, close) => {
+      const as = shipped.get(named(from, specifier));
+      if (!as) throw new Error(`${from} imports ${specifier}, which is not one of SOURCES.`);
+      return `${open}./${as}${close}`;
+    },
+  );
 
 /** Every file the mod ships, as it is written: its name, where it comes from and its text. */
 export function plan() {
@@ -52,7 +70,10 @@ export function plan() {
     from,
     text:
       banner(from) +
-      specifiers(stripTypeScriptTypes(readFileSync(join(root, from), "utf8"), { mode: "strip" })),
+      specifiers(
+        from,
+        stripTypeScriptTypes(readFileSync(join(root, from), "utf8"), { mode: "strip" }),
+      ),
   }));
 }
 

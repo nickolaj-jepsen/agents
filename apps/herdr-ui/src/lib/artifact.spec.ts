@@ -59,6 +59,7 @@ test("the artifact is the mods and the layout, and the files Herdr needs to load
     "mods/notes/hand.js",
     "mods/notes/host.js",
     "mods/notes/html.svg",
+    "mods/notes/launch-load.js",
     "mods/notes/launch.js",
     "mods/notes/listing.js",
     "mods/notes/main.js",
