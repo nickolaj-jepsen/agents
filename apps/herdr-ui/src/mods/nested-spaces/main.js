@@ -7,6 +7,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { monitorRow, clean } from "./monitor-row.js";
 import { agentName } from "./agent-name.js";
+import { dropIndex, moved, SLOP } from "./drop.js";
 import { repoNames } from "./repo-names.js";
 import { ASK, answerAction, plainText, readAsk } from "./answer.js";
 import {
@@ -22,6 +23,7 @@ import {
   afterFailedCheck,
   dropGone,
   dropWatches,
+  landed,
 } from "./sidebar-logic.js";
 import {
   agents,
@@ -270,6 +272,11 @@ export default class Spaces extends View {
     this.repoOrder = readJSON(localStorage, "order.repos", [], isArray);
     this.checkoutOrder = readJSON(localStorage, "order.checkouts", {}, isObject);
     this.drag = null; // { kind: "repo" | "checkout", scope, id, over }
+    // Agent rows, by address, in the order dragged; new ones go after.
+    this.agentOrder = readJSON(localStorage, "order.agents", [], isArray);
+    this.rowDrag = null; // { id, from, y, start, sizes, over }: set on a press, a drag once `over` is a number
+    this.rowSizes = {}; // address -> height of that agent's block, as laid out
+    this.droppedAt = 0; // when a row drag last ended, so its release is no click
     this.needs = [];
     this.scroll = ScrollHandle.new(); // the list's position: the active space is brought into view through it
     this.revealed = null; // the active space last brought into view, and where it was
@@ -820,6 +827,58 @@ export default class Spaces extends View {
     }
   }
 
+  // A press on an agent's row: a click until the pointer has moved SLOP, then a drag. The row's
+  // own control stops its press, so it never gets here.
+  grabRow(e, cx, rows, id) {
+    cx.stop_propagation();
+    this.rowDrag = {
+      id,
+      from: rows.findIndex((n) => n.a.address === id),
+      ids: rows.map((n) => n.a.address),
+      y: e.position.y,
+      // The block's own top in the window; the others follow from their heights.
+      start: e.position.y - (e.local_position?.y ?? 0),
+      sizes: rows.map((n) => this.rowSizes[n.a.address] ?? 0),
+      over: null,
+    };
+  }
+
+  rowMove(e, cx) {
+    const d = this.rowDrag;
+    if (!d) return;
+    // A release outside the window never arrives: the next move says no button is down.
+    if (e.pressed_button !== "left") {
+      this.rowDrag = null;
+      if (d.over !== null) cx.notify();
+      return;
+    }
+    if (d.over === null && Math.abs(e.position.y - d.y) < SLOP) return;
+    const over = dropIndex({
+      sizes: d.sizes,
+      gap: 1,
+      from: d.from,
+      fromStart: d.start,
+      pointer: e.position.y,
+    });
+    if (over !== d.over) {
+      d.over = over;
+      cx.notify();
+    }
+  }
+
+  rowDrop(cx) {
+    const d = this.rowDrag;
+    if (!d) return;
+    this.rowDrag = null;
+    if (d.over === null) return; // never became a drag: the row's own click
+    this.droppedAt = Date.now();
+    if (d.over !== d.from) {
+      this.agentOrder = landed(this.agentOrder, d.ids, d.from, d.over);
+      localStorage.setItem("order.agents", JSON.stringify(this.agentOrder));
+    }
+    cx.notify();
+  }
+
   hovering(id) {
     return (hovered, cx) => {
       if (hovered) this.hover = id;
@@ -945,6 +1004,7 @@ export default class Spaces extends View {
       // As dragged, else the main checkout first, then worktrees as they first appear.
       checkouts.sort((a, b) => Number(Boolean(a.git?.linked)) - Number(Boolean(b.git?.linked)));
       ranked(checkouts, this.checkoutOrder[repo.id], (c) => c.key);
+      for (const c of checkouts) ranked(c.rows, this.agentOrder, (n) => n.a.address);
       repo.checkouts = checkouts;
       const counts = {};
       const count = (n) => {
@@ -1043,8 +1103,8 @@ export default class Spaces extends View {
     // Bring the active space into view when it, or its place in the list, changes; a row
     // already in view stays put. Not mid-drag: the drop line is a child too.
     const active = spaces().find((s) => s.active)?.id;
-    const at = active && !this.drag ? activeChild(info, active) : -1;
-    if (!this.drag && (active !== this.revealed || at !== this.revealedAt)) {
+    const at = active && !this.drag && !this.rowDrag ? activeChild(info, active) : -1;
+    if (!this.drag && !this.rowDrag && (active !== this.revealed || at !== this.revealedAt)) {
       this.revealed = active;
       this.revealedAt = at;
       if (at >= 0) this.scroll.scroll_to_item(at);
@@ -1054,6 +1114,8 @@ export default class Spaces extends View {
       .min_h(0)
       .gap(8)
       .text_size(13)
+      .on_window_mouse_move((e, cx) => this.rowMove(e, cx))
+      .on_window_mouse_up("left", (_e, cx) => this.rowDrop(cx))
       .child(
         v_flex()
           .id("sidebar-scroll")
@@ -1522,15 +1584,35 @@ export default class Spaces extends View {
           })
           .child(svg("mods/nested-spaces/open.svg").size(11)),
       );
+    // Top-level rows drag among themselves, each with its helpers and sub-agents; while one
+    // is held the others are drawn as if it had already landed.
+    const rd = this.rowDrag;
+    const dragging = rd?.over != null && c.rows[rd.from]?.a.address === rd.id;
+    const shown = dragging ? moved(c.rows, rd.from, rd.over) : c.rows;
     const rows = [];
-    const add = (n) => {
+    const add = (n, into, grab) => {
       order.push(n.a.address);
-      rows.push(this.agentRow(n, t, now));
+      into.push(this.agentRow(n, t, now, grab));
       if (n.helpers.length && this.open.has(`chip-${n.a.address}`))
-        for (const k of n.helpers) rows.push(this.helperRow(k, n.depth + 1, t));
-      n.kids.forEach(add);
+        for (const k of n.helpers) into.push(this.helperRow(k, n.depth + 1, t));
+      n.kids.forEach((k) => add(k, into));
     };
-    c.rows.forEach(add);
+    for (const n of shown) {
+      const address = n.a.address;
+      const inner = [];
+      add(n, inner, (e, cx) => this.grabRow(e, cx, c.rows, address));
+      rows.push(
+        v_flex()
+          .id(`block-${address}`)
+          .flex_none()
+          .gap(1)
+          .when(dragging && rd.id === address, (el) => el.opacity(0.6))
+          .on_size_change((size) => {
+            this.rowSizes[address] = size.height;
+          })
+          .children(inner),
+      );
+    }
     const extra = (kind, count, label, icon, items) => {
       const key = `${kind}-${c.key}`;
       const open = this.open.has(key);
@@ -1588,7 +1670,7 @@ export default class Spaces extends View {
       );
   }
 
-  agentRow(n, t, now) {
+  agentRow(n, t, now, grab) {
     const { a, depth, helpers } = n;
     const on = focused()?.terminal === a.address || focused()?.agent === a.address;
     const monitor = monitorRow(a, a);
@@ -1627,7 +1709,12 @@ export default class Spaces extends View {
       .hover((el) => el.bg(on ? t.selected : t.hover))
       .cursor_pointer()
       .tooltip(monitor?.tooltip ?? `${[...new Set([runner, name])].join(" · ")} · ${label}`)
-      .on_click(() => run(monitor ? "terminal.peek" : "agent.focus", { terminal: a.address }))
+      .when(Boolean(grab), (el) => el.on_mouse_down("left", grab))
+      .on_click(() => {
+        // A drop ends over the row it moved to, which Herdr can count as a click on it.
+        if (Date.now() - this.droppedAt < 300) return;
+        run(monitor ? "terminal.peek" : "agent.focus", { terminal: a.address });
+      })
       .when(Boolean(a.pane), (el) =>
         el.on_mouse_down("right", () =>
           openOverlay({

@@ -52,6 +52,7 @@ test("the artifact is the mods and the layout, and the files Herdr needs to load
     "mods/nested-pane/mod.json",
     "mods/nested-spaces/agent-name.js",
     "mods/nested-spaces/answer.js",
+    "mods/nested-spaces/drop.js",
     "mods/nested-spaces/main.js",
     "mods/nested-spaces/mod.json",
     "mods/nested-spaces/monitor-row.js",

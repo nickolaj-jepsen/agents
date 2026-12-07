@@ -96,3 +96,13 @@ export function activeChild(hosts, spaceId) {
   }
   return -1;
 }
+
+// The stored order of agent addresses after the one at `from` in `ids` (the rows as shown)
+// was dropped at `to`: the shown ones as moved, then whatever was stored for rows not shown.
+export function landed(order, ids, from, to) {
+  const next = ids.slice();
+  const [one] = next.splice(from, 1);
+  next.splice(to, 0, one);
+  const shown = new Set(next);
+  return [...next, ...order.filter((k) => !shown.has(k))];
+}
