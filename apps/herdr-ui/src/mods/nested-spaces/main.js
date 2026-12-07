@@ -9,6 +9,19 @@ import { monitorRow, clean } from "./monitor-row.js";
 import { agentName } from "./agent-name.js";
 import { repoNames } from "./repo-names.js";
 import {
+  isArray,
+  isObject,
+  isObjectOfObjects,
+  readJSON,
+  waitingSince,
+  repoName,
+  atOnce,
+  all,
+  afterFailedCheck,
+  dropGone,
+  dropWatches,
+} from "./sidebar-logic.js";
+import {
   agents,
   terminals,
   focused,
@@ -56,6 +69,8 @@ const base = (path) => (path ?? "").replace(/\/+$/, "").split("/").pop();
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 10000;
+// Places looked at together: a few hundred spaces at once would run out of open files.
+const AT_ONCE = 6;
 // A space waits this long for its git before it shows, so a worktree appears on its
 // repo's rail instead of jumping there.
 const SETTLE_IN = 1500;
@@ -228,21 +243,21 @@ export default class Spaces extends View {
     this.busy = {}; // pane -> an agent working or a program in front of its shell
     this.ready = {}; // machine -> its layout was readable at the last look
     this.at = {}; // space -> its where() at the last look
-    this.watching = new Set(); // local repos' git folders
+    this.watching = new Map(); // local repos' git folders -> their pending watchFolder
     this.seen = Object.fromEntries(spaces().map((s) => [s.id, 0])); // space -> first seen
-    this.given = JSON.parse(localStorage.getItem("spaces.named") ?? "{}"); // see repo-names.js
+    this.given = readJSON(localStorage, "spaces.named", {}, isObject); // see repo-names.js
     this.renaming = {}; // space -> { name, at }: a rename sent, until spaces() shows it
     this.machines = [];
-    this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
+    this.reconnecting = readJSON(localStorage, "machines.reconnecting", {}, isObjectOfObjects);
     for (const state of Object.values(this.reconnecting)) state.busy = false;
-    this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
-    this.foldedRepos = new Set(JSON.parse(localStorage.getItem("repos.folded") ?? "[]"));
+    this.folded = new Set(readJSON(localStorage, "machines.folded", [], isArray));
+    this.foldedRepos = new Set(readJSON(localStorage, "repos.folded", [], isArray));
     // Repos with no agents fold by themselves; these were opened anyway.
-    this.openedRepos = new Set(JSON.parse(localStorage.getItem("repos.opened") ?? "[]"));
-    this.failedAt = JSON.parse(localStorage.getItem("bg.failedAt") ?? "{}"); // address -> ms
+    this.openedRepos = new Set(readJSON(localStorage, "repos.opened", [], isArray));
+    this.failedAt = readJSON(localStorage, "bg.failedAt", {}, isObject); // address -> ms
     this.expired = new Set(); // failed bg tasks past FAILED_FOR
     // address -> { s, at }: the status an agent is in and since when (Herdr doesn't say).
-    this.since = JSON.parse(localStorage.getItem("status.since") ?? "{}");
+    this.since = readJSON(localStorage, "status.since", {}, isObject);
     this.prs = {}; // checkout key -> PR or null
     this.prChecked = {};
     this.prQueue = [];
@@ -250,8 +265,8 @@ export default class Spaces extends View {
     this.open = new Set(); // chips, shells and settled lines shown open
     this.hover = null; // the repo under the pointer
     // Drag order: repo ids, and per repo its checkout keys; new ones go after.
-    this.repoOrder = JSON.parse(localStorage.getItem("order.repos") ?? "[]");
-    this.checkoutOrder = JSON.parse(localStorage.getItem("order.checkouts") ?? "{}");
+    this.repoOrder = readJSON(localStorage, "order.repos", [], isArray);
+    this.checkoutOrder = readJSON(localStorage, "order.checkouts", {}, isObject);
     this.drag = null; // { kind: "repo" | "checkout", scope, id, over }
     this.needs = [];
     this.tick = Date.now();
@@ -373,6 +388,8 @@ export default class Spaces extends View {
       const s = spaceByTab.get(p.tab);
       if (s && p.cwd) keys.add(JSON.stringify([s.machine ?? null, p.cwd]));
     }
+    dropGone(keys, this.git, this.checked, this.unsure);
+    this.unwatch();
     const due = new Set([...keys].filter((k) => !(k in this.git)));
     for (const [id, k] of Object.entries(at))
       if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
@@ -394,7 +411,7 @@ export default class Spaces extends View {
         for (const k of keys) if (JSON.parse(k)[0] === m.name) due.add(k);
       this.ready[m.name] = ready;
     }
-    if (window().active) {
+    if (window()?.active) {
       for (const k of keys) {
         const asks = this.git[k] || this.unsure.has(k);
         if (asks && !this.folded.has(JSON.parse(k)[0]) && now - (this.checked[k] ?? 0) > FALLBACK)
@@ -482,19 +499,24 @@ export default class Spaces extends View {
       while (this.pending.size) {
         const keys = [...this.pending];
         this.pending.clear();
-        await Promise.all(keys.map((key) => this.check(key, cx)));
+        await atOnce(keys, AT_ONCE, (key) => this.check(key, cx));
       }
-      const used = new Set(
-        Object.values(this.git)
-          .filter(Boolean)
-          .map((g) => JSON.parse(g.repo))
-          .filter(([on]) => !on)
-          .map(([, repo]) => repo),
-      );
-      for (const repo of this.watching) if (!used.has(repo)) this.watching.delete(repo);
+      this.unwatch();
       this.refreshing = false;
       cx.notify();
     });
+  }
+
+  // Stops watching the repos no place shows any more.
+  unwatch() {
+    const used = new Set(
+      Object.values(this.git)
+        .filter(Boolean)
+        .map((g) => JSON.parse(g.repo))
+        .filter(([on]) => !on)
+        .map(([, repo]) => repo),
+    );
+    for (const w of dropWatches(this.watching, used)) w?.cancel(); // a null one has not started
   }
 
   // One place's git: branch, ahead/behind, diff, its repo.
@@ -504,21 +526,22 @@ export default class Spaces extends View {
     this.unsure.delete(key);
     try {
       // Keep path reads separate: a folder name may itself contain a newline.
-      const [r, common] = await Promise.all([
+      const [r, common] = await all([
         exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
         exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
       ]);
       if (r.code !== 0 || common.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
-        if (!/not a git repository/i.test(r.code !== 0 ? r.stderr : common.stderr))
-          this.unsure.add(key);
-        this.git[key] = null;
+        const no = /not a git repository/i.test(r.code !== 0 ? r.stderr : common.stderr);
+        const left = afterFailedCheck(this.git[key], no);
+        this.git[key] = left.facts;
+        if (left.unsure) this.unsure.add(key);
         return;
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
       const top = r.stdout.replace(/\n$/, ""),
         repo = common.stdout.replace(/\n$/, "");
-      const [branch, counts, status, diff] = await Promise.all([
+      const [branch, counts, status, diff] = await all([
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
         exec("git", ["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"], {
@@ -530,9 +553,7 @@ export default class Spaces extends View {
           on,
         }),
       ]);
-      const name = repo.endsWith("/.git")
-        ? base(repo.slice(0, -5))
-        : base(repo).replace(/\.git$/, "");
+      const name = repoName(repo);
       const [ahead, behind] =
         counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
       // HEAD compares the combined staged + unstaged result, without double-counting.
@@ -572,34 +593,40 @@ export default class Spaces extends View {
       if (!on) this.watch(repo, cx);
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
-      this.git[key] ??= null;
+      const left = afterFailedCheck(this.git[key], false);
+      this.git[key] = left.facts;
       this.unsure.add(key);
     }
   }
 
   watch(repo, cx) {
     if (this.watching.has(repo)) return;
-    this.watching.add(repo);
+    this.watching.set(repo, null);
     cx.spawn(async (cx) => {
+      let w = null;
       try {
-        while (this.watching.has(repo)) {
-          await watchFolder(repo);
+        for (;;) {
+          if (!this.watching.has(repo)) return;
+          w = watchFolder(repo);
+          this.watching.set(repo, w);
+          await w;
+          // Cancelled (the repo is no longer shown), or another loop took over.
+          if (this.watching.get(repo) !== w) return;
           const mine = JSON.stringify([null, repo]);
-          if (this.watching.has(repo))
-            this.refreshGit(
-              Object.keys(this.git).filter((k) => this.git[k]?.repo === mine),
-              cx,
-            );
+          this.refreshGit(
+            Object.keys(this.git).filter((k) => this.git[k]?.repo === mine),
+            cx,
+          );
         }
       } catch {
-        this.watching.delete(repo);
+        if (this.watching.get(repo) === w) this.watching.delete(repo);
       }
     });
   }
 
   // Each drawn checkout's PR, through gh on its machine, every PR_EVERY while in front.
   duePrs(now, cx) {
-    if (!window().active) return;
+    if (!window()?.active) return;
     for (const c of this.visible)
       if (
         !this.prQueue.some((q) => q.key === c.key) &&
@@ -858,7 +885,7 @@ export default class Spaces extends View {
       .map((a) => ({
         a: { ...a, labels: term.get(a.address)?.labels },
         s: statusOf(a.status),
-        at: this.since[a.address]?.at ?? now,
+        at: waitingSince(a, this.since[a.address]) ?? now,
         place: placeOf.get(a.address),
       }))
       .sort((x, y) => (x.s === y.s ? x.at - y.at : x.s === "blocked" ? -1 : 1));
@@ -1426,8 +1453,8 @@ export default class Spaces extends View {
     const label =
       monitor?.label ??
       { blocked: "Needs you", done: "Finished", working: "Working", idle: "Idle" }[status];
-    const since = this.since[a.address];
-    const showAge = !n.settled && (status === "blocked" || status === "done") && since;
+    const since = waitingSince(a, this.since[a.address]);
+    const showAge = !n.settled && (status === "blocked" || status === "done") && since !== null;
     const failed = helpers.filter(
       (k) => failedBg(k) || k.labels?.["fireproof.pi-agent-state"] === "failed",
     );
@@ -1521,7 +1548,7 @@ export default class Spaces extends View {
             .flex_none()
             .text_size(10.5)
             .text_color(status === "blocked" ? t.blocked : t.dim)
-            .child(ago(now - since.at)),
+            .child(ago(now - since)),
         ),
       )
       .child(
