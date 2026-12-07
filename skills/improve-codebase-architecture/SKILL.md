@@ -3,7 +3,7 @@ name: improve-codebase-architecture
 description: "Explore deeper module designs with a visual report and interview."
 disable-model-invocation: true
 metadata:
-  version: 0.2.0
+  version: 0.3.0
   uses: [codebase-design, grill-me]
   summary: "Explores deeper module designs with a visual report and interview."
   category: modified-public
