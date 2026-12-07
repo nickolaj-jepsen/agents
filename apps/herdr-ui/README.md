@@ -6,7 +6,7 @@ The window Herdr itself draws: the nested layout, and the mods that fill it. Thi
 src/layouts/nested.json   the layout: the tab strip on top, the spaces sidebar, the panel, the status bar
 src/mods/nested-header    the tab strip, with the open tabs and their controls
 src/mods/nested-spaces    the sidebar: spaces, the agents in each, and their monitor rows
-src/mods/nested-status    the status bar
+src/mods/nested-status    the status bar, and the window's title: `<space> · <branch> — N need you`
 src/mods/new-space        the overlay that starts a space
 src/mods/open-from        the overlay that opens a checkout
 src/mods/open-in          the overlay that opens a path in an editor

@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys } from "herdr";
+import { spaces, agents, theme, run, window, keys, setWindowTitle } from "herdr";
 
 export default class WorkspaceStatus extends View {
   // The palette key as actually bound, not a hardcoded one; without a
@@ -21,11 +21,22 @@ export default class WorkspaceStatus extends View {
     return key ? `${key}  commands` : "commands";
   }
 
+  // `<space> · <branch> — N need you`, for window switchers and time trackers. Set only when it
+  // changes: the last call of any mod wins, and it does not outlive the app.
+  title(space, needs) {
+    const where = (space ? [space.name, space.branch].filter(Boolean).join(" · ") : "") || "Herdr";
+    const title = needs > 0 ? `${where} — ${needs} need you` : where;
+    if (title === this.shown) return;
+    this.shown = title;
+    setWindowTitle(title);
+  }
+
   render() {
     const t = theme();
     const space = spaces().find((s) => s.active);
     const list = agents();
     const needs = list.filter((a) => a.status === "blocked").length;
+    this.title(space, needs);
     const label = (icon, text) =>
       h_flex()
         .gap(6)
