@@ -4,5 +4,19 @@
   "cloned_from": {
     "name": "spaces",
     "version": "0.1.15"
-  }
+  },
+  "palette": [
+    { "title": "New space", "command": "nested-spaces.new-space", "words": "folder repo worktree" },
+    { "title": "Open from…", "command": "nested-spaces.open-from", "words": "worktree branch pr" },
+    {
+      "title": "Work queue",
+      "command": "nested-spaces.work-queue",
+      "words": "reviews prs issues inbox"
+    },
+    {
+      "title": "Next agent that needs you",
+      "command": "nested-spaces.next-needs",
+      "words": "blocked waiting"
+    }
+  ]
 }

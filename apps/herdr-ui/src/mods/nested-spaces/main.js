@@ -282,7 +282,22 @@ export default class Spaces extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "next-needs") this.nextNeeds();
+        // The palette entries of mod.json name these: src/lib/palette.spec.ts keeps them in step.
+        switch (command) {
+          case "new-space":
+            this.openNewSpace("dialog");
+            break;
+          case "open-from":
+            this.openFromActive("dialog");
+            break;
+          case "work-queue":
+            run("layout.select", { stack: "panel-body", child: "workqueue" });
+            run("layout.show", { id: "panel" });
+            break;
+          case "next-needs":
+            this.nextNeeds();
+            break;
+        }
         cx.notify();
       }
     });
@@ -1003,15 +1018,32 @@ export default class Spaces extends View {
       .child(this.footer(t, false));
   }
 
-  openNewSpace() {
+  // `kind` is "popup" (at the pointer) from a button, "dialog" (centred) from the palette.
+  openNewSpace(kind = "popup") {
     openOverlay({
       mod: "new-space",
-      kind: "popup",
+      kind,
       width: 320,
       height: 420,
       props: {
         machines: this.machines.filter((k) => k.state === "connected").map((k) => k.name),
       },
+    });
+  }
+
+  // "Open from…" for the shown space's repository; a space that is no repository has nothing to open from.
+  openFromActive(kind = "popup") {
+    const s = spaces().find((x) => x.active);
+    const g = s ? this.git[where(s, panes())] : null;
+    if (!g?.repo) return;
+    const common = JSON.parse(g.repo)[1];
+    const folder = common.endsWith("/.git") ? common.slice(0, -5) : g.top;
+    openOverlay({
+      mod: "open-from",
+      kind,
+      width: 300,
+      height: 380,
+      props: { machine: s.machine, folder, repo: g.name },
     });
   }
 
