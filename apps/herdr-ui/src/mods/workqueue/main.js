@@ -26,7 +26,9 @@ import {
   readTextFile,
   knownAgents,
   checking,
+  window,
 } from "herdr";
+import { startFeeds } from "./pause.js";
 import { WORK_ORG, ago, build, needs, parseClones, task } from "./queue.js";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -224,16 +226,15 @@ export default class WorkQueue extends View {
     if (checking()) return; // `herdr-app check` runs init() for real: start nothing
     if (store.feeding) return;
     store.feeding = true;
-    for (const kind of ["clones", "gh", "linear"]) {
-      cx.spawn(async () => {
-        await refresh(kind);
-      });
-      cx.timer.every(EVERY[kind], (cx) =>
-        cx.spawn(async () => {
+    startFeeds({
+      every: (ms, fn) => cx.timer.every(ms, fn),
+      visible: () => window()?.visible === true,
+      intervals: EVERY,
+      refresh: (kind, tcx) =>
+        (tcx ?? cx).spawn(async () => {
           await refresh(kind);
         }),
-      );
-    }
+    });
   }
 
   async close() {

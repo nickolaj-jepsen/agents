@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { POLL, startFeeds } from "../mods/workqueue/pause.js";
 import { build, mineReason, needs, parseClones, task, workingMs } from "../mods/workqueue/queue.js";
 
 // What this spec reads of a card: `queue.js` is plain JavaScript, which Herdr loads as it is, so
@@ -135,4 +136,56 @@ test("clones map to their origin, the one named like the repo first", () => {
   ) as Record<string, string[]>;
   expect(clones["o/agents"]).toEqual(["/h/dev/agents", "/h/dev/agents-x"]);
   expect(clones["O/r"]).toEqual(["/h/p/r"]);
+});
+
+describe("feeds while the window is hidden", () => {
+  const intervals = { gh: 120000, linear: 300000, clones: 600000 };
+  const start = (shown: { v: boolean }) => {
+    const ran: string[] = [];
+    startFeeds({
+      every: (ms: number, fn: (cx?: unknown) => void) => setInterval(fn, ms),
+      visible: () => shown.v,
+      intervals,
+      refresh: (kind: string) => ran.push(kind),
+    });
+    return ran;
+  };
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  test("no feed works while hidden, and each refreshes once on return", () => {
+    const shown = { v: false };
+    const ran = start(shown);
+    vi.advanceTimersByTime(30 * 60000);
+    expect(ran).toEqual([]);
+    shown.v = true;
+    vi.advanceTimersByTime(POLL);
+    expect(ran.slice().sort()).toEqual(["clones", "gh", "linear"]);
+  });
+
+  test("a feed whose refresh was not skipped is not refreshed again on return", () => {
+    const shown = { v: true };
+    const ran = start(shown);
+    expect(ran.slice().sort()).toEqual(["clones", "gh", "linear"]);
+    ran.length = 0;
+    vi.advanceTimersByTime(POLL * 3);
+    expect(ran).toEqual([]);
+    shown.v = false;
+    vi.advanceTimersByTime(60000);
+    shown.v = true;
+    vi.advanceTimersByTime(POLL);
+    expect(ran).toEqual([]);
+  });
+
+  test("only the feeds that came due while hidden are made up", () => {
+    const shown = { v: true };
+    const ran = start(shown);
+    ran.length = 0;
+    vi.advanceTimersByTime(110000);
+    shown.v = false;
+    vi.advanceTimersByTime(20000); // gh (2 min) comes due hidden
+    shown.v = true;
+    vi.advanceTimersByTime(POLL);
+    expect(ran).toEqual(["gh"]);
+  });
 });

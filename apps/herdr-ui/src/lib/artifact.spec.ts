@@ -88,6 +88,7 @@ test("the artifact is the mods and the layout, and the files Herdr needs to load
     "mods/workqueue/main.js",
     "mods/workqueue/message.svg",
     "mods/workqueue/mod.json",
+    "mods/workqueue/pause.js",
     "mods/workqueue/queue.js",
   ]);
 });
