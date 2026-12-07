@@ -4,7 +4,7 @@ description: Build a handoff written by /handoff, unattended, on one integration
 disable-model-invocation: true
 argument-hint: "[handoff-dir] [models or pace]"
 metadata:
-  version: 0.2.1
+  version: 0.3.0
   summary: "Builds a handoff unattended: a fresh worker per item, every check re-run by the lead."
   category: plan-build-ship
 ---

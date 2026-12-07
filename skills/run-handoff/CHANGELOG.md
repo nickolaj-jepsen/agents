@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 - Tells each worker which tests to add: only those that fail without the change, at the smallest size that can catch the bug. A change the existing tests already cover ships with none.
 - Asks its reviewers for added tests that cannot fail or that repeat another.
 - Reviews a plan of one item once, at the end.
