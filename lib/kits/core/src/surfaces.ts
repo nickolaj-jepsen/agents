@@ -240,8 +240,8 @@ export const surfaces = {
     ),
     images: fact(
       false,
-      "the table has no `Image`: the host shows an image itself, and a mod draws nothing there",
-      TYPES + ", Elements.vscode (`Image` is the terminal's alone)",
+      "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself",
+      TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)",
     ),
     cells: fact(
       false,
@@ -282,10 +282,8 @@ export const surfaces = {
       "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live",
       TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions",
     ),
-    images: fact(
-      false,
-      "the table has no `Image`: the host shows an image itself, and a mod draws nothing there",
-      TYPES + ", Elements.desktop (`Image` is the terminal's alone)",
+    images: unverified(
+      "the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source",
     ),
     cells: fact(
       false,
@@ -323,8 +321,8 @@ export const surfaces = {
     transcriptKeyScroll: unverified(),
     images: fact(
       false,
-      "the table has no `Image`: the host shows an image itself, and a mod draws nothing there",
-      TYPES + ", Elements.mobile (`Image` is the terminal's alone)",
+      "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself",
+      TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)",
     ),
     cells: fact(
       false,
