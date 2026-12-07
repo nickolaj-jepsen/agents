@@ -5,6 +5,7 @@ The window Herdr itself draws: the nested layout, and the mods that fill it. Thi
 ```
 src/layouts/nested.json   the layout: the tab strip on top, the spaces sidebar, the panel, the status bar
 src/mods/nested-header    the tab strip, with the open tabs and their controls; a tab Herdr named reads its agent's live title (`tab-label.js`), a tab you named keeps its name, a wheel notch over the strip moves one tab (`wheel.js`), and a tab dragged along the strip drops where it is released, anywhere in the window, the others making room while it is held (`drop.js` works out where it lands; a press that hardly moves is still a click)
+src/mods/nested-pane      the pane header: upstream's `sheet-pane`, plus a button that jumps back to the end while the pane is scrolled up into history (`jump.js` decides when; none at the end or on the alternate screen)
 src/mods/nested-spaces    the sidebar: spaces, the agents in each, and their monitor rows; it scrolls the active space into view, and marks a remote machine that stops agents at logout with a warning that opens Add machine
 src/mods/nested-status    the status bar, and the window's title: `<space> · <branch> — N need you`
 src/mods/new-space        the overlay that starts a space

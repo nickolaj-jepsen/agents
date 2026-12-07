@@ -80,7 +80,7 @@
                     "pane": {
                       "header": {
                         "content": {
-                          "mod": "pane"
+                          "mod": "nested-pane"
                         },
                         "reveal": "always",
                         "height": 30,
