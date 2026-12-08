@@ -5,7 +5,7 @@
   stdenvNoCC,
   claude-code,
   name,
-  # The plugin's build (`packages.<system>.<name>`): the folder `lib/tools/build/build.ts` wrote.
+  # The plugin's build (`packages.<system>.<name>`): the folder `tools/build/build.ts` wrote.
   dist,
 }:
 stdenvNoCC.mkDerivation {

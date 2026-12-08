@@ -9,10 +9,10 @@
     "skills/mermaid/scripts/vendor/**",
     "skills/agent-plugin-dev/references/upstream/**",
     "plugins/*/src/claude/types.d.ts",
-    "lib/kits/catalog/src/claude/types.d.ts",
+    "packages/ui/catalog/src/claude/types.d.ts",
     "apps/*/dist/**",
     "plugins/*/dist/**",
-    "lib/kits/catalog/dist/**",
+    "packages/ui/catalog/dist/**",
     "apps/site/dist/**",
     "apps/site/.astro/**"
   ],
@@ -168,7 +168,7 @@
     // clear of pi-tui, and runs in the mod engine, which has no Node. This is where
     // "no node: imports" is held, in place of a tsconfig without Node types.
     {
-      "files": ["plugins/*/src/lib/**", "apps/*/src/lib/**", "lib/shared/*/src/**"],
+      "files": ["plugins/*/src/lib/**", "apps/*/src/lib/**", "packages/runtime/*/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -211,7 +211,7 @@
       "files": [
         "plugins/*/src/lib/**/*.spec.ts",
         "apps/*/src/lib/**/*.spec.ts",
-        "lib/shared/*/src/**/*.spec.ts"
+        "packages/runtime/*/src/**/*.spec.ts"
       ],
       "rules": {
         "no-restricted-imports": "off",
@@ -257,7 +257,7 @@
         ]
       }
     },
-    // The site reads its content as collections (src/content.config.ts), so its pages reach into lib/ for
+    // The site reads its content as collections (src/content.config.ts), so its pages reach into tools/ and packages/ui/ for
     // types only; the loaders are the one place that reads the model's code. Covers the frontmatter of
     // .astro pages too.
     {
@@ -268,9 +268,9 @@
           {
             "patterns": [
               {
-                "regex": "^(\\.\\./)+lib/(tools|kits)/",
+                "regex": "^(\\.\\./)+(tools|packages/ui)/",
                 "allowTypeImports": true,
-                "message": "Pages import only types from lib/; the model is read by src/content.config.ts and src/loaders/, and the pages read its collections. See docs/development.md#preview-the-published-site."
+                "message": "Pages import only types from tools/ and packages/ui/; the model is read by src/content.config.ts and src/loaders/, and the pages read its collections. See docs/development.md#preview-the-published-site."
               },
               {
                 "group": ["@agents/kit-*/internal.ts"],

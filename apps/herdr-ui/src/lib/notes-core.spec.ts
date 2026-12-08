@@ -12,7 +12,7 @@ const app = fileURLToPath(new URL("../..", import.meta.url));
 const root = fileURLToPath(new URL("../../../..", import.meta.url));
 const generator = join(app, "scripts", "notes-core.js");
 /** The formatter the generator runs, which decides what the committed bytes are. */
-const oxfmt = join(root, "lib", "tools", "lint", "node_modules", ".bin", "oxfmt");
+const oxfmt = join(root, "tools", "lint", "node_modules", ".bin", "oxfmt");
 
 describe.skipIf(!existsSync(oxfmt))("the notes plugin's code, as the tab ships it", () => {
   test("the files the mod ships are what the plugin's sources say", async () => {

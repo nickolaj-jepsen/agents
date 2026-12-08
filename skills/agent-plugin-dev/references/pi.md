@@ -4,7 +4,7 @@ For the API use the installed pi's `docs/extensions.md` and `docs/tui.md`, or th
 
 ## Debug a session
 
-Use the [terminal driver](../../../lib/tools/drive/README.md#drive-a-parked-session). If the extension is missing, check `pnpm drive terminal text` at startup for `[Extension issues]`. After an edit run `reload`; a parked session is not watched, so saving alone changes nothing.
+Use the [terminal driver](../../../tools/drive/README.md#drive-a-parked-session). If the extension is missing, check `pnpm drive terminal text` at startup for `[Extension issues]`. After an edit run `reload`; a parked session is not watched, so saving alone changes nothing.
 
 The driver prints the run folder. Look in its `sessions/` directory for the session JSONL. After a snapshot test, use `pnpm drive test <package> --keep` to retain it.
 
@@ -25,4 +25,4 @@ If a registered tool is missing from the recorded prompt, inspect its exposure a
 - A widget takes the mouse through `handleMouse`, but never the keyboard. Give its buttons a click, and name the command that does the same for the keyboard. pi sends no event when the pointer leaves a component, so a hovered control stays lit until the pointer moves elsewhere inside it.
 - pi-tui's `Editor` sizes itself: it shows at most 30% of `tui.terminal.rows` lines, five at least, between two rules of its own. To give it a set number of rows inside another component, hand it a stand-in for the `tui` whose `terminal.rows` answers for that many lines, and pad under its text. It only asks the `tui` for that and `requestRender`.
 - pi-tui's `Input` has no way to place its cursor: `setValue` leaves it at the start. Send it `ctrl+e` after setting a value that is to be continued.
-- A component's `render(width)` must fit in terminal cells, not JavaScript string length. Use the [kit](../../../lib/kits/README.md) or pi-tui's width helpers. If an overlay doesn't respond to clicks, check its mouse handler before blaming the driver.
+- A component's `render(width)` must fit in terminal cells, not JavaScript string length. Use the [kit](../../../packages/ui/README.md) or pi-tui's width helpers. If an overlay doesn't respond to clicks, check its mouse handler before blaming the driver.

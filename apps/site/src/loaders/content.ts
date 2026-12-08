@@ -1,5 +1,5 @@
 /**
- * The repo's content as collections, read from the sources by `lib/tools/build/content.ts`, the
+ * The repo's content as collections, read from the sources by `tools/build/content.ts`, the
  * model the README generator reads too: the plugins (an app's package.json and README), skills,
  * bundles, docs, the discovery index (products.json) and the media manifests the recorders leave under `apps/site/media/`.
  * One loader per collection; each reads the model whole and keeps its part. Nothing here fails a
@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Loader } from "astro/loaders";
-import { type Content, loadContent, repoRoot } from "../../../../lib/tools/build/content.ts";
+import { type Content, loadContent, repoRoot } from "../../../../tools/build/content.ts";
 import { put, readAndWatch } from "./sync.ts";
 
 export type Part = "plugins" | "skills" | "bundles" | "categories" | "docs" | "site" | "files";

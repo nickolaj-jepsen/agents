@@ -1,5 +1,5 @@
 # Every plugin and command the discovery index (products.json) lists, built with the repo's own
-# bundler (`lib/tools/build/build.ts`): one derivation each, whose output is its `dist/` (the folder Claude Code and pi load, or the
+# bundler (`tools/build/build.ts`): one derivation each, whose output is its `dist/` (the folder Claude Code and pi load, or the
 # executable file a command is). Returns { apps, releasedApps, pnpmDeps }.
 #
 # The dependencies are one fixed-output fetch for every app. It installs only the apps, the kit
@@ -23,7 +23,7 @@
   # What the apps themselves never need: the e2e driver, and the catalogue it records.
   devOnly = ["@agents/drive" "@agents/kit-catalog"];
 
-  # The discovery index, written by lib/tools/build/products.ts: which apps are plugins (and what
+  # The discovery index, written by tools/build/products.ts: which apps are plugins (and what
   # halves they have, and whether they are unreleased) and which are commands. A package.json that
   # says otherwise fails the evaluation, so a stale index does not build the wrong set.
   products = lib.importJSON (root + "/products.json");
@@ -32,7 +32,7 @@
   workspaceDirs = lib.concatMap (parent:
     map (name: "${parent}/${name}") (
       lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir (root + "/${parent}")))
-    )) ["apps" "plugins" "lib/kits" "lib/shared" "lib/tools"];
+    )) ["apps" "plugins" "packages/ui" "packages/ui/components" "packages/runtime" "tools"];
   manifest = dir: lib.importJSON (root + "/${dir}/package.json");
   workspace = lib.listToAttrs (map (dir: {
     inherit (manifest dir) name;
@@ -146,7 +146,7 @@
       dontFixup = true;
       buildPhase = ''
         runHook preBuild
-        node lib/tools/build/build.ts ${w.dir}
+        node tools/build/build.ts ${w.dir}
         runHook postBuild
       '';
       installPhase = ''

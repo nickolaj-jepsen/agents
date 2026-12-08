@@ -1,4 +1,4 @@
-// Generated from lib/shared/launch/src/load.ts by apps/herdr-ui/scripts/notes-core.js, with its types stripped:
+// Generated from packages/runtime/launch/src/load.ts by apps/herdr-ui/scripts/notes-core.js, with its types stripped:
 // that file is the one copy of this logic, and the specs fail when this is out of date.
 // Run `pnpm turbo run notes-core --filter=@nickolaj-jepsen/herdr-ui`; don't edit this.
 /**

@@ -19,8 +19,8 @@ const app = dirname(dirname(fileURLToPath(import.meta.url)));
 const root = dirname(dirname(app));
 const mods = join(app, "src", "mods");
 
-/** oxfmt is the repo's formatter (`lib/tools/lint`), the same one `pnpm fmt` runs. */
-const oxfmt = join(root, "lib", "tools", "lint", "node_modules", ".bin", "oxfmt");
+/** oxfmt is the repo's formatter (`tools/lint`), the same one `pnpm fmt` runs. */
+const oxfmt = join(root, "tools", "lint", "node_modules", ".bin", "oxfmt");
 const config = join(root, ".oxfmtrc.json");
 
 /** The sources, in the order they read: where a file comes from, and what the mod ships it as. */
@@ -30,15 +30,15 @@ const NOTES = [
   ["plugins/notes/src/lib/walk.ts", "walk.js"],
   ["plugins/notes/src/lib/store.ts", "store.js"],
   ["plugins/notes/src/lib/hand.ts", "hand.js"],
-  ["lib/shared/launch/src/apps.ts", "launch.js"],
-  ["lib/shared/launch/src/load.ts", "launch-load.js"],
+  ["packages/runtime/launch/src/apps.ts", "launch.js"],
+  ["packages/runtime/launch/src/load.ts", "launch-load.js"],
   ["plugins/notes/src/lib/gather.ts", "gather.js"],
 ];
 
 /** `open-in` opens a file link in the app the table picks, so it carries the same two files. */
 const OPEN_IN = [
-  ["lib/shared/launch/src/apps.ts", "launch.js"],
-  ["lib/shared/launch/src/load.ts", "launch-load.js"],
+  ["packages/runtime/launch/src/apps.ts", "launch.js"],
+  ["packages/runtime/launch/src/load.ts", "launch-load.js"],
 ];
 
 /** Each mod that carries generated files: its folder under `src/mods/` and its sources. */
@@ -54,7 +54,7 @@ const LAUNCH = "@agents/launch/";
 /** The source an import in `from` names: beside it, or in the launcher's package. */
 const named = (from, specifier) =>
   specifier.startsWith(LAUNCH)
-    ? `lib/shared/launch/src/${specifier.slice(LAUNCH.length)}`
+    ? `packages/runtime/launch/src/${specifier.slice(LAUNCH.length)}`
     : join(dirname(from), specifier);
 
 /**

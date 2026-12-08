@@ -4,9 +4,9 @@
  * leaves in `apps/site/media/kit/<package>/`, and the VS Code pictures of its `media:vscode`).
  */
 import { getCollection } from "astro:content";
-import type { ComponentModel, StoryModel } from "../../../../lib/kits/catalog/src/model.ts";
-import type { Harness } from "../../../../lib/kits/core/src/manifest.ts";
-import type { Layout } from "../../../../lib/kits/catalog/src/crops.ts";
+import type { ComponentModel, StoryModel } from "../../../../packages/ui/catalog/src/model.ts";
+import type { Harness } from "../../../../packages/ui/core/src/manifest.ts";
+import type { Layout } from "../../../../packages/ui/catalog/src/crops.ts";
 import { href, mediaUrl } from "./content.ts";
 
 export type { Harness, Layout };
@@ -55,7 +55,7 @@ export const guiShots = (s: Story) =>
 export const LAYOUT_LABEL: Record<Layout, string> = { wide: "Wide window", narrow: "Narrow pane" };
 /**
  * From how many columns a terminal size stands for the wide window: Claude Code docks a pane
- * beside the transcript from there (`lib/kits/catalog/src/e2e/claude.ts`), as VS Code does beside
+ * beside the transcript from there (`packages/ui/catalog/src/e2e/claude.ts`), as VS Code does beside
  * a wide window. Below it, the pane sits above the prompt in both.
  */
 export const WIDE_FROM = 110;

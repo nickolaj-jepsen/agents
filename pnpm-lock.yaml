@@ -243,16 +243,16 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/status':
         specifier: workspace:*
-        version: link:../../lib/shared/status
+        version: link:../../packages/runtime/status
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -292,46 +292,46 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/kit-band':
         specifier: workspace:*
-        version: link:../../lib/kits/band
+        version: link:../../packages/ui/components/band
       '@agents/kit-buttons':
         specifier: workspace:*
-        version: link:../../lib/kits/buttons
+        version: link:../../packages/ui/components/buttons
       '@agents/kit-card':
         specifier: workspace:*
-        version: link:../../lib/kits/card
+        version: link:../../packages/ui/components/card
       '@agents/kit-catalog':
         specifier: workspace:*
-        version: link:../../lib/kits/catalog
+        version: link:../../packages/ui/catalog
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/kit-detail':
         specifier: workspace:*
-        version: link:../../lib/kits/detail
+        version: link:../../packages/ui/components/detail
       '@agents/kit-fields':
         specifier: workspace:*
-        version: link:../../lib/kits/fields
+        version: link:../../packages/ui/components/fields
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../../lib/kits/frame
+        version: link:../../packages/ui/components/frame
       '@agents/kit-image':
         specifier: workspace:*
-        version: link:../../lib/kits/image
+        version: link:../../packages/ui/components/image
       '@agents/kit-list':
         specifier: workspace:*
-        version: link:../../lib/kits/list
+        version: link:../../packages/ui/components/list
       '@agents/kit-notice':
         specifier: workspace:*
-        version: link:../../lib/kits/notice
+        version: link:../../packages/ui/components/notice
       '@agents/kit-prose':
         specifier: workspace:*
-        version: link:../../lib/kits/prose
+        version: link:../../packages/ui/components/prose
       '@agents/kit-sheet':
         specifier: workspace:*
-        version: link:../../lib/kits/sheet
+        version: link:../../packages/ui/components/sheet
       '@nickolaj-jepsen/answer':
         specifier: workspace:*
         version: link:../../plugins/answer
@@ -381,15 +381,8 @@ importers:
         specifier: workspace:*
         version: link:../../plugins/worktree
 
-  lib/kits/band:
-    dependencies:
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
+  packages/runtime/actions:
     devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -400,37 +393,8 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
-  lib/kits/buttons:
-    dependencies:
-      '@agents/kit-card':
-        specifier: workspace:*
-        version: link:../card
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
+  packages/runtime/launch:
     devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-
-  lib/kits/card:
-    dependencies:
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@earendil-works/pi-tui':
-        specifier: 'catalog:'
-        version: 1.7.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -441,50 +405,65 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
-  lib/kits/catalog:
+  packages/runtime/status:
+    devDependencies:
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../ui/core
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/catalog:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../tools/build
+        version: link:../../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../tools/drive
+        version: link:../../../tools/drive
       '@agents/kit-band':
         specifier: workspace:*
-        version: link:../band
+        version: link:../components/band
       '@agents/kit-buttons':
         specifier: workspace:*
-        version: link:../buttons
+        version: link:../components/buttons
       '@agents/kit-card':
         specifier: workspace:*
-        version: link:../card
+        version: link:../components/card
       '@agents/kit-core':
         specifier: workspace:*
         version: link:../core
       '@agents/kit-detail':
         specifier: workspace:*
-        version: link:../detail
+        version: link:../components/detail
       '@agents/kit-fields':
         specifier: workspace:*
-        version: link:../fields
+        version: link:../components/fields
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../frame
+        version: link:../components/frame
       '@agents/kit-image':
         specifier: workspace:*
-        version: link:../image
+        version: link:../components/image
       '@agents/kit-list':
         specifier: workspace:*
-        version: link:../list
+        version: link:../components/list
       '@agents/kit-notice':
         specifier: workspace:*
-        version: link:../notice
+        version: link:../components/notice
       '@agents/kit-prose':
         specifier: workspace:*
-        version: link:../prose
+        version: link:../components/prose
       '@agents/kit-sheet':
         specifier: workspace:*
-        version: link:../sheet
+        version: link:../components/sheet
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -507,7 +486,255 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
 
-  lib/kits/core:
+  packages/ui/components/band:
+    dependencies:
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/components/buttons:
+    dependencies:
+      '@agents/kit-card':
+        specifier: workspace:*
+        version: link:../card
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+
+  packages/ui/components/card:
+    dependencies:
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@earendil-works/pi-tui':
+        specifier: 'catalog:'
+        version: 1.7.0
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/components/detail:
+    dependencies:
+      '@agents/kit-buttons':
+        specifier: workspace:*
+        version: link:../buttons
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+      '@agents/kit-fields':
+        specifier: workspace:*
+        version: link:../fields
+      '@agents/kit-frame':
+        specifier: workspace:*
+        version: link:../frame
+      '@agents/kit-prose':
+        specifier: workspace:*
+        version: link:../prose
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/components/fields:
+    dependencies:
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/components/frame:
+    dependencies:
+      '@agents/kit-buttons':
+        specifier: workspace:*
+        version: link:../buttons
+      '@agents/kit-card':
+        specifier: workspace:*
+        version: link:../card
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+
+  packages/ui/components/image:
+    dependencies:
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/components/list:
+    dependencies:
+      '@agents/kit-buttons':
+        specifier: workspace:*
+        version: link:../buttons
+      '@agents/kit-card':
+        specifier: workspace:*
+        version: link:../card
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+      '@agents/kit-detail':
+        specifier: workspace:*
+        version: link:../detail
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/components/notice:
+    dependencies:
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/components/prose:
+    dependencies:
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/components/sheet:
+    dependencies:
+      '@agents/kit-buttons':
+        specifier: workspace:*
+        version: link:../buttons
+      '@agents/kit-card':
+        specifier: workspace:*
+        version: link:../card
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../core
+      '@agents/kit-fields':
+        specifier: workspace:*
+        version: link:../fields
+      '@agents/kit-frame':
+        specifier: workspace:*
+        version: link:../frame
+    devDependencies:
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../../../tools/drive
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/ui/core:
     devDependencies:
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
@@ -525,329 +752,35 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
-  lib/kits/detail:
-    dependencies:
-      '@agents/kit-buttons':
-        specifier: workspace:*
-        version: link:../buttons
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
-      '@agents/kit-fields':
-        specifier: workspace:*
-        version: link:../fields
-      '@agents/kit-frame':
-        specifier: workspace:*
-        version: link:../frame
-      '@agents/kit-prose':
-        specifier: workspace:*
-        version: link:../prose
-    devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/kits/fields:
-    dependencies:
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/kits/frame:
-    dependencies:
-      '@agents/kit-buttons':
-        specifier: workspace:*
-        version: link:../buttons
-      '@agents/kit-card':
-        specifier: workspace:*
-        version: link:../card
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-
-  lib/kits/image:
-    dependencies:
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/kits/list:
-    dependencies:
-      '@agents/kit-buttons':
-        specifier: workspace:*
-        version: link:../buttons
-      '@agents/kit-card':
-        specifier: workspace:*
-        version: link:../card
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
-      '@agents/kit-detail':
-        specifier: workspace:*
-        version: link:../detail
-    devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/kits/notice:
-    dependencies:
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/kits/prose:
-    dependencies:
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/kits/sheet:
-    dependencies:
-      '@agents/kit-buttons':
-        specifier: workspace:*
-        version: link:../buttons
-      '@agents/kit-card':
-        specifier: workspace:*
-        version: link:../card
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../core
-      '@agents/kit-fields':
-        specifier: workspace:*
-        version: link:../fields
-      '@agents/kit-frame':
-        specifier: workspace:*
-        version: link:../frame
-    devDependencies:
-      '@agents/drive':
-        specifier: workspace:*
-        version: link:../../tools/drive
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/shared/actions:
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/shared/launch:
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/shared/status:
-    devDependencies:
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../../kits/core
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/tools/build:
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.23.7(typescript@7.1.0-dev.20261127.1)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
-
-  lib/tools/drive:
-    dependencies:
-      '@agents/kit-core':
-        specifier: workspace:*
-        version: link:../../kits/core
-      chokidar:
-        specifier: 'catalog:'
-        version: 6.0.0
-      commander:
-        specifier: 'catalog:'
-        version: 15.1.0
-    devDependencies:
-      '@agents/actions':
-        specifier: workspace:*
-        version: link:../../shared/actions
-      '@earendil-works/pi-ai':
-        specifier: 'catalog:'
-        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
-      '@earendil-works/pi-coding-agent':
-        specifier: 'catalog:'
-        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
-      '@microsoft/tui-test':
-        specifier: 'catalog:'
-        version: 0.1.1
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      playwright-core:
-        specifier: 'catalog:'
-        version: 1.65.1
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.0-dev.20261127.1
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  lib/tools/lint:
-    devDependencies:
-      oxfmt:
-        specifier: 0.80.0
-        version: 0.80.0(@astrojs/compiler-rs@0.5.3)
-      oxlint:
-        specifier: 1.95.0
-        version: 1.95.0
-      shellcheck:
-        specifier: 4.1.0
-        version: 4.1.0(bare-buffer@3.7.3)
-
   plugins/answer:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-band':
         specifier: workspace:*
-        version: link:../../lib/kits/band
+        version: link:../../packages/ui/components/band
       '@agents/kit-buttons':
         specifier: workspace:*
-        version: link:../../lib/kits/buttons
+        version: link:../../packages/ui/components/buttons
       '@agents/kit-card':
         specifier: workspace:*
-        version: link:../../lib/kits/card
+        version: link:../../packages/ui/components/card
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../../lib/kits/frame
+        version: link:../../packages/ui/components/frame
       '@agents/kit-notice':
         specifier: workspace:*
-        version: link:../../lib/kits/notice
+        version: link:../../packages/ui/components/notice
       '@agents/kit-prose':
         specifier: workspace:*
-        version: link:../../lib/kits/prose
+        version: link:../../packages/ui/components/prose
       '@earendil-works/pi-agent-core':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -883,7 +816,7 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -907,10 +840,10 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -934,16 +867,16 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/status':
         specifier: workspace:*
-        version: link:../../lib/shared/status
+        version: link:../../packages/runtime/status
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -967,13 +900,13 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1000,13 +933,13 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1036,31 +969,31 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-band':
         specifier: workspace:*
-        version: link:../../lib/kits/band
+        version: link:../../packages/ui/components/band
       '@agents/kit-buttons':
         specifier: workspace:*
-        version: link:../../lib/kits/buttons
+        version: link:../../packages/ui/components/buttons
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/kit-detail':
         specifier: workspace:*
-        version: link:../../lib/kits/detail
+        version: link:../../packages/ui/components/detail
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../../lib/kits/frame
+        version: link:../../packages/ui/components/frame
       '@agents/kit-list':
         specifier: workspace:*
-        version: link:../../lib/kits/list
+        version: link:../../packages/ui/components/list
       '@agents/kit-notice':
         specifier: workspace:*
-        version: link:../../lib/kits/notice
+        version: link:../../packages/ui/components/notice
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1090,10 +1023,10 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -1117,22 +1050,22 @@ importers:
     devDependencies:
       '@agents/actions':
         specifier: workspace:*
-        version: link:../../lib/shared/actions
+        version: link:../../packages/runtime/actions
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/launch':
         specifier: workspace:*
-        version: link:../../lib/shared/launch
+        version: link:../../packages/runtime/launch
       '@agents/status':
         specifier: workspace:*
-        version: link:../../lib/shared/status
+        version: link:../../packages/runtime/status
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -1156,28 +1089,28 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-buttons':
         specifier: workspace:*
-        version: link:../../lib/kits/buttons
+        version: link:../../packages/ui/components/buttons
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../../lib/kits/frame
+        version: link:../../packages/ui/components/frame
       '@agents/kit-image':
         specifier: workspace:*
-        version: link:../../lib/kits/image
+        version: link:../../packages/ui/components/image
       '@agents/kit-notice':
         specifier: workspace:*
-        version: link:../../lib/kits/notice
+        version: link:../../packages/ui/components/notice
       '@agents/launch':
         specifier: workspace:*
-        version: link:../../lib/shared/launch
+        version: link:../../packages/runtime/launch
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -1201,43 +1134,43 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-band':
         specifier: workspace:*
-        version: link:../../lib/kits/band
+        version: link:../../packages/ui/components/band
       '@agents/kit-buttons':
         specifier: workspace:*
-        version: link:../../lib/kits/buttons
+        version: link:../../packages/ui/components/buttons
       '@agents/kit-card':
         specifier: workspace:*
-        version: link:../../lib/kits/card
+        version: link:../../packages/ui/components/card
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/kit-detail':
         specifier: workspace:*
-        version: link:../../lib/kits/detail
+        version: link:../../packages/ui/components/detail
       '@agents/kit-fields':
         specifier: workspace:*
-        version: link:../../lib/kits/fields
+        version: link:../../packages/ui/components/fields
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../../lib/kits/frame
+        version: link:../../packages/ui/components/frame
       '@agents/kit-list':
         specifier: workspace:*
-        version: link:../../lib/kits/list
+        version: link:../../packages/ui/components/list
       '@agents/kit-notice':
         specifier: workspace:*
-        version: link:../../lib/kits/notice
+        version: link:../../packages/ui/components/notice
       '@agents/kit-prose':
         specifier: workspace:*
-        version: link:../../lib/kits/prose
+        version: link:../../packages/ui/components/prose
       '@agents/kit-sheet':
         specifier: workspace:*
-        version: link:../../lib/kits/sheet
+        version: link:../../packages/ui/components/sheet
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1264,37 +1197,37 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-band':
         specifier: workspace:*
-        version: link:../../lib/kits/band
+        version: link:../../packages/ui/components/band
       '@agents/kit-buttons':
         specifier: workspace:*
-        version: link:../../lib/kits/buttons
+        version: link:../../packages/ui/components/buttons
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/kit-detail':
         specifier: workspace:*
-        version: link:../../lib/kits/detail
+        version: link:../../packages/ui/components/detail
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../../lib/kits/frame
+        version: link:../../packages/ui/components/frame
       '@agents/kit-list':
         specifier: workspace:*
-        version: link:../../lib/kits/list
+        version: link:../../packages/ui/components/list
       '@agents/kit-notice':
         specifier: workspace:*
-        version: link:../../lib/kits/notice
+        version: link:../../packages/ui/components/notice
       '@agents/kit-prose':
         specifier: workspace:*
-        version: link:../../lib/kits/prose
+        version: link:../../packages/ui/components/prose
       '@agents/launch':
         specifier: workspace:*
-        version: link:../../lib/shared/launch
+        version: link:../../packages/runtime/launch
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1324,31 +1257,31 @@ importers:
     devDependencies:
       '@agents/actions':
         specifier: workspace:*
-        version: link:../../lib/shared/actions
+        version: link:../../packages/runtime/actions
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../../lib/kits/frame
+        version: link:../../packages/ui/components/frame
       '@agents/kit-list':
         specifier: workspace:*
-        version: link:../../lib/kits/list
+        version: link:../../packages/ui/components/list
       '@agents/kit-notice':
         specifier: workspace:*
-        version: link:../../lib/kits/notice
+        version: link:../../packages/ui/components/notice
       '@agents/kit-sheet':
         specifier: workspace:*
-        version: link:../../lib/kits/sheet
+        version: link:../../packages/ui/components/sheet
       '@agents/launch':
         specifier: workspace:*
-        version: link:../../lib/shared/launch
+        version: link:../../packages/runtime/launch
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1375,13 +1308,13 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -1399,22 +1332,22 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-buttons':
         specifier: workspace:*
-        version: link:../../lib/kits/buttons
+        version: link:../../packages/ui/components/buttons
       '@agents/kit-card':
         specifier: workspace:*
-        version: link:../../lib/kits/card
+        version: link:../../packages/ui/components/card
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../../lib/kits/frame
+        version: link:../../packages/ui/components/frame
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -1441,31 +1374,31 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-band':
         specifier: workspace:*
-        version: link:../../lib/kits/band
+        version: link:../../packages/ui/components/band
       '@agents/kit-buttons':
         specifier: workspace:*
-        version: link:../../lib/kits/buttons
+        version: link:../../packages/ui/components/buttons
       '@agents/kit-card':
         specifier: workspace:*
-        version: link:../../lib/kits/card
+        version: link:../../packages/ui/components/card
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@agents/kit-frame':
         specifier: workspace:*
-        version: link:../../lib/kits/frame
+        version: link:../../packages/ui/components/frame
       '@agents/kit-notice':
         specifier: workspace:*
-        version: link:../../lib/kits/notice
+        version: link:../../packages/ui/components/notice
       '@agents/kit-sheet':
         specifier: workspace:*
-        version: link:../../lib/kits/sheet
+        version: link:../../packages/ui/components/sheet
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1492,13 +1425,13 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1525,13 +1458,13 @@ importers:
     devDependencies:
       '@agents/build':
         specifier: workspace:*
-        version: link:../../lib/tools/build
+        version: link:../../tools/build
       '@agents/drive':
         specifier: workspace:*
-        version: link:../../lib/tools/drive
+        version: link:../../tools/drive
       '@agents/kit-core':
         specifier: workspace:*
-        version: link:../../lib/kits/core
+        version: link:../../packages/ui/core
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -1550,6 +1483,73 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  tools/build:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(typescript@7.1.0-dev.20261127.1)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+
+  tools/drive:
+    dependencies:
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../packages/ui/core
+      chokidar:
+        specifier: 'catalog:'
+        version: 6.0.0
+      commander:
+        specifier: 'catalog:'
+        version: 15.1.0
+    devDependencies:
+      '@agents/actions':
+        specifier: workspace:*
+        version: link:../../packages/runtime/actions
+      '@earendil-works/pi-ai':
+        specifier: 'catalog:'
+        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
+      '@earendil-works/pi-coding-agent':
+        specifier: 'catalog:'
+        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
+      '@microsoft/tui-test':
+        specifier: 'catalog:'
+        version: 0.1.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      playwright-core:
+        specifier: 'catalog:'
+        version: 1.65.1
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  tools/lint:
+    devDependencies:
+      oxfmt:
+        specifier: 0.80.0
+        version: 0.80.0(@astrojs/compiler-rs@0.5.3)
+      oxlint:
+        specifier: 1.95.0
+        version: 1.95.0
+      shellcheck:
+        specifier: 4.1.0
+        version: 4.1.0(bare-buffer@3.7.3)
 
 packages:
 

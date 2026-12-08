@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Names the driver guide at `tools/drive/README.md` and expects `tools/` in a checkout, where `lib/tools/` was.
 - Points publication work at the updater's guide where it now is, `apps/agents-updates/README.md`.
 
 ## [0.1.1] - 2026-12-01

@@ -15,7 +15,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/plugins/notes/src/lib/**",
-        "$TURBO_ROOT$/lib/shared/launch/src/**"
+        "$TURBO_ROOT$/packages/runtime/launch/src/**"
       ]
     },
     "check-types": {

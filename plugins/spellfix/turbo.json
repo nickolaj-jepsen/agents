@@ -2,24 +2,24 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "command": ["node", "../../lib/tools/build/build.ts"]
+      "command": ["node", "../../tools/build/build.ts"]
     },
     "test": {
       "command": ["./node_modules/.bin/vitest", "run"]
     },
     "test:claude": {
-      "command": ["sh", "../../lib/tools/build/claude-plugin-test.sh"]
+      "command": ["sh", "../../tools/build/claude-plugin-test.sh"]
     },
     "e2e": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "spellfix"],
+      "command": ["node", "../../tools/drive/drive.ts", "test", "spellfix"],
       "dependsOn": ["$TURBO_EXTENDS$", "@nickolaj-jepsen/notes#build"]
     },
     "e2e:update": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "spellfix", "--update"],
+      "command": ["node", "../../tools/drive/drive.ts", "test", "spellfix", "--update"],
       "dependsOn": ["$TURBO_EXTENDS$", "@nickolaj-jepsen/notes#build"]
     },
     "types": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "types", "spellfix"]
+      "command": ["node", "../../tools/drive/drive.ts", "types", "spellfix"]
     },
     "check-types": {
       "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json", "tsconfig.claude.json"]
@@ -31,7 +31,7 @@
         "../..#media",
         "--",
         "node",
-        "../../lib/tools/drive/drive.ts",
+        "../../tools/drive/drive.ts",
         "record",
         "spellfix",
         "--harness",
@@ -50,7 +50,7 @@
         "../..#media",
         "--",
         "node",
-        "../../lib/tools/drive/drive.ts",
+        "../../tools/drive/drive.ts",
         "record",
         "spellfix",
         "--harness",

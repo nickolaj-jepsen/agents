@@ -5,9 +5,9 @@
  */
 import { defineCollection } from "astro:content";
 import { z } from "astro/zod";
-import type { Bundle, Doc, Meta, Plugin, Skill } from "../../../lib/tools/build/content.ts";
-import type { Pictures } from "../../../lib/kits/catalog/src/crops.ts";
-import type { ComponentModel } from "../../../lib/kits/catalog/src/model.ts";
+import type { Bundle, Doc, Meta, Plugin, Skill } from "../../../tools/build/content.ts";
+import type { Pictures } from "../../../packages/ui/catalog/src/crops.ts";
+import type { ComponentModel } from "../../../packages/ui/catalog/src/model.ts";
 import { contentLoader, type SkillFile } from "./loaders/content.ts";
 import { kitLoader, type Render } from "./loaders/kit.ts";
 import type { Positioned } from "./loaders/sync.ts";

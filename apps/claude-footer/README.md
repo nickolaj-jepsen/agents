@@ -18,7 +18,7 @@ src/lib/paint.ts  the kit's colour roles as the SGR sequences every terminal has
 src/e2e/          a real Claude session in which the settings name this command
 ```
 
-What it shares with [pi's footer](../../plugins/footer/) is [the status library](../../lib/shared/status/README.md),
+What it shares with [pi's footer](../../plugins/footer/) is [the status library](../../packages/runtime/status/README.md),
 not a copy of it: the same words, the same cell-accurate layout, the same order of giving way as the
 row narrows, and the same rule that a reading the host did not give is left out rather than drawn as
 a zero.
@@ -58,7 +58,7 @@ plan's windows when a machine asks for them, and, at the right edge, **the check
 the branch, a dirty mark, an in-progress merge or rebase, untracked files, conflicts, how far it is
 from its upstream, and the pull request Claude's own badge reports.
 
-Below, the row gives way in the order pi's footer does — [the shared ladder](../../lib/shared/status/README.md)
+Below, the row gives way in the order pi's footer does — [the shared ladder](../../packages/runtime/status/README.md)
 is where that order is written down, step by step, for both hosts — so at 70 columns the model, the
 checkout's own name and the branch are still there. What goes before them are the secondary words
 (the cost, the window, the effort, a profile badge and fast mode), then the model's long name, then
@@ -96,7 +96,7 @@ The [`footer`](../../plugins/footer/README.md) mod reads this same file, for the
 badge and a plan's `limits` windows, from the readings a mod is given (`$.session.usage()`'s
 `rateLimits`). It draws no `fast` word, because the mods API reports no fast-mode reading. So one
 file configures both rows — and both draw a window at the same fill, since the document and its
-policy are [the status library's](../../lib/shared/status/src/plan.ts), not a copy here.
+policy are [the status library's](../../packages/runtime/status/src/plan.ts), not a copy here.
 
 Which file a session reads is the machine's to decide: `CLAUDE_FOOTER_CONFIG` is read from the
 environment the session runs in, so a checkout that is on a different account can point at a

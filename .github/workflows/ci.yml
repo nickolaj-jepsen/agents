@@ -93,7 +93,7 @@ jobs:
           path: |
             plugins/*/src/e2e/__snapshots__/**/*.actual.*
             apps/*/src/e2e/__snapshots__/**/*.actual.*
-            lib/kits/*/e2e/__snapshots__/**/*.actual.*
+            packages/ui/components/*/e2e/__snapshots__/**/*.actual.*
           if-no-files-found: ignore
 
   # `pnpm gate:nix` beside the gate, not after it: `nix flake check` builds every plugin from its
@@ -194,7 +194,7 @@ jobs:
           NIX: ${{ needs.nix.result }}
 
   # What a push of this commit to main releases: each plugin and skill whose version differs from the
-  # one the `dist` branch records (lib/tools/build/plan.ts). A merged version bump is the whole
+  # one the `dist` branch records (tools/build/plan.ts). A merged version bump is the whole
   # release. On a pull request this is the preview, on the run's summary page; it fails on a version
   # that goes down or carries a suffix, and on a bump with no changelog section.
   plan:
@@ -223,7 +223,7 @@ jobs:
       - id: plan
         name: Plan the release
         run: |
-          node lib/tools/build/plan.ts --json plan.json --summary "$GITHUB_STEP_SUMMARY"
+          node tools/build/plan.ts --json plan.json --summary "$GITHUB_STEP_SUMMARY"
           {
             echo "release=$(jq '(.publish | length) + (.bundles | length) + (.retire | length) > 0' plan.json)"
             echo "plugins=$(jq -c '[.publish[] | select(.kind == "plugin") | .name]' plan.json)"
@@ -262,7 +262,7 @@ jobs:
 
   # The plan, carried out: the released plugins built by nix (`nix build .#<name>`) from the commit
   # the gate passed on, the released skills copied from it, appended to the `dist` branch as one
-  # commit with a `<name>--v<version>` tag per unit (lib/tools/build/publish.ts), then a GitHub
+  # commit with a `<name>--v<version>` tag per unit (tools/build/publish.ts), then a GitHub
   # Release each. Nothing else holds a write token. To retry a publish that failed, run this workflow
   # on main: the plan is made against `dist`, so what did not get there is planned again.
   publish:
@@ -309,7 +309,7 @@ jobs:
         run: |
           mkdir -p built
           printf '%s' "$PLAN" > plan.json
-          node lib/tools/build/publish.ts --plan plan.json --built built --result result.json
+          node tools/build/publish.ts --plan plan.json --built built --result result.json
         env:
           PLAN: ${{ needs.plan.outputs.plan }}
           DIST_REMOTE: ${{ github.server_url }}/${{ github.repository }}

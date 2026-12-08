@@ -5,7 +5,7 @@
       "command": ["./node_modules/.bin/vitest", "run"]
     },
     "build": {
-      "command": ["node", "../../lib/tools/build/build.ts"]
+      "command": ["node", "../../tools/build/build.ts"]
     },
     "media": {
       "command": [
@@ -14,7 +14,7 @@
         "../..#media",
         "--",
         "node",
-        "../../lib/tools/drive/drive.ts",
+        "../../tools/drive/drive.ts",
         "record",
         "claude-compat",
         "--harness",

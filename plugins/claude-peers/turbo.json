@@ -2,7 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "command": ["node", "../../lib/tools/build/build.ts"]
+      "command": ["node", "../../tools/build/build.ts"]
     },
     "test": {
       "command": ["./node_modules/.bin/vitest", "run"]
@@ -11,10 +11,10 @@
       "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json"]
     },
     "e2e": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "claude-peers"]
+      "command": ["node", "../../tools/drive/drive.ts", "test", "claude-peers"]
     },
     "e2e:update": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "claude-peers", "--update"]
+      "command": ["node", "../../tools/drive/drive.ts", "test", "claude-peers", "--update"]
     },
     "media": {
       "command": [
@@ -23,7 +23,7 @@
         "../..#media",
         "--",
         "node",
-        "../../lib/tools/drive/drive.ts",
+        "../../tools/drive/drive.ts",
         "record",
         "claude-peers",
         "--harness",

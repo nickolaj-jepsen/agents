@@ -159,4 +159,4 @@ Firefox, or `xdg-open` where there is none.
 In pi the commands are the only owners of these actions. A plugin that draws a control for them in
 pi's frame invokes `/open` and `/git` instead of registering its own, so a click and a typed command
 open the same menu, and a draft in the prompt is left as it was. See
-[`@agents/actions`](../../lib/shared/actions/README.md).
+[`@agents/actions`](../../packages/runtime/actions/README.md).

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The guides it points to are where they now are: the kit guide at `packages/ui/README.md` and the driver guide at `tools/drive/README.md`.
 - The harness notes link the example plugins where they now are, under `plugins/<name>/`.
 
 ## [0.3.0] - 2026-12-08

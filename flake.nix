@@ -22,7 +22,7 @@
       flake = let
         inherit (nixpkgs) lib;
         skillsDir = ./skills;
-        # The discovery index, written from the manifests by lib/tools/build/products.ts (`pnpm turbo
+        # The discovery index, written from the manifests by tools/build/products.ts (`pnpm turbo
         # run products`) and checked against them by its spec. Nix reads it as it is, so an id is
         # checked here too before it names an attribute.
         products = lib.importJSON ./products.json;

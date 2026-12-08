@@ -90,7 +90,7 @@ until_true() {
 
 # The model: canned replies on a port of this machine.
 printf '%s\n' '[{"text":"Noted."},{"text":"Noted again."}]' > "$P/turns.json"
-node "$repo/lib/tools/drive/lib/stub.ts" "$P/turns.json" > "$P/stub.port" &
+node "$repo/tools/drive/lib/stub.ts" "$P/turns.json" > "$P/stub.port" &
 stub_pid=$!
 stub_up() { [ -s "$P/stub.port" ]; }
 until_true stub_up 10 "the model stub did not start"

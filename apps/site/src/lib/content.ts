@@ -12,7 +12,7 @@ import type {
   Plugin,
   Section,
   Skill,
-} from "../../../../lib/tools/build/content.ts";
+} from "../../../../tools/build/content.ts";
 
 export type { Bundle, Content, Doc, Plugin, Section, Skill };
 

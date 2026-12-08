@@ -1,0 +1,53 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "command": ["./node_modules/.bin/vitest", "run"]
+    },
+    "e2e": {
+      "command": ["node", "../../../../tools/drive/drive.ts", "test", "kit-detail"],
+      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
+    },
+    "e2e:update": {
+      "command": ["node", "../../../../tools/drive/drive.ts", "test", "kit-detail", "--update"],
+      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
+    },
+    "media": {
+      "command": [
+        "nix",
+        "run",
+        "../../../..#media",
+        "--",
+        "node",
+        "../../../../tools/drive/drive.ts",
+        "record",
+        "kit-detail"
+      ],
+      "outputs": [
+        "$TURBO_ROOT$/apps/site/media/kit/detail/**",
+        "!$TURBO_ROOT$/apps/site/media/kit/detail/vscode-*",
+        "!$TURBO_ROOT$/apps/site/media/kit/detail/media-vscode.json"
+      ],
+      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
+    },
+    "media:vscode": {
+      "command": [
+        "nix",
+        "run",
+        "../../../..#media",
+        "--",
+        "node",
+        "../../../../tools/drive/drive.ts",
+        "record",
+        "kit-detail",
+        "--harness",
+        "vscode"
+      ],
+      "outputs": [
+        "$TURBO_ROOT$/apps/site/media/kit/detail/vscode-*",
+        "$TURBO_ROOT$/apps/site/media/kit/detail/media-vscode.json"
+      ],
+      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
+    }
+  }
+}

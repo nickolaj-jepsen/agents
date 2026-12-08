@@ -1,9 +1,11 @@
 packages:
   - apps/*
   - plugins/*
-  - lib/kits/*
-  - lib/shared/*
-  - lib/tools/*
+  - packages/ui/core
+  - packages/ui/catalog
+  - packages/ui/components/*
+  - packages/runtime/*
+  - tools/*
 allowBuilds:
   "@google/genai": false
   esbuild: true
@@ -12,7 +14,7 @@ allowBuilds:
 # Each package installs what it uses, so bumping a tool changes only the tasks of the packages that
 # have it: turbo hashes the root's dependencies into every task, and a root that held them all would
 # rerun the whole suite on every Dependabot bump. That is why the root holds turbo alone and the
-# linters live in lib/tools/lint/. The catalog states each shared version once; Dependabot updates it here.
+# linters live in tools/lint/. The catalog states each shared version once; Dependabot updates it here.
 catalog:
   "@earendil-works/pi-agent-core": 1.7.0
   "@earendil-works/pi-ai": 1.7.0

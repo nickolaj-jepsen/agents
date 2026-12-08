@@ -5,13 +5,13 @@
       "command": ["./node_modules/.bin/vitest", "run"]
     },
     "build": {
-      "command": ["node", "../../lib/tools/build/build.ts"]
+      "command": ["node", "../../tools/build/build.ts"]
     },
     "e2e": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "questions"]
+      "command": ["node", "../../tools/drive/drive.ts", "test", "questions"]
     },
     "e2e:update": {
-      "command": ["node", "../../lib/tools/drive/drive.ts", "test", "questions", "--update"]
+      "command": ["node", "../../tools/drive/drive.ts", "test", "questions", "--update"]
     },
     "media": {
       "command": [
@@ -20,7 +20,7 @@
         "../..#media",
         "--",
         "node",
-        "../../lib/tools/drive/drive.ts",
+        "../../tools/drive/drive.ts",
         "record",
         "questions",
         "--harness",

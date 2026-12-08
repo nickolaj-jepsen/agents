@@ -35,7 +35,7 @@
     // Each package installs its own tools and turbo's PATH holds only the root's `node_modules/.bin`,
     // so a package task names its tool by path (`./node_modules/.bin/tsc`), run from the package.
     // A package's build is a task of its own: an app's or the catalogue's bundle in `dist/` (see
-    // lib/tools/build/build.ts), which `test:claude`, the e2e scenarios and the recordings load. What
+    // tools/build/build.ts), which `test:claude`, the e2e scenarios and the recordings load. What
     // it imports reaches it through `^topo`: the kit packages, and the build tool itself.
     "build": {
       "dependsOn": ["^topo"],
@@ -90,7 +90,7 @@
     },
     "test:claude": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/lib/tools/build/claude-plugin-test.sh"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/build/claude-plugin-test.sh"]
     },
     // Screen tests, `drive test <package>`: the package's scenarios and snapshots, its build and the
     // kit packages and harness it imports. The flags of `drive test` are the command's, never the
@@ -123,7 +123,7 @@
     // this file is an input to every task of the root: as `//#media-env`, any edit here, a comment
     // too, recorded everything again.
     "@agents/drive#media-env": {
-      "command": ["nix", "build", "../../..#mediaEnvironment", "--no-link"],
+      "command": ["nix", "build", "../..#mediaEnvironment", "--no-link"],
       "inputs": [
         "$TURBO_ROOT$/pkgs/media-environment.nix",
         "$TURBO_ROOT$/devshell.nix",
@@ -212,13 +212,13 @@
       "outputs": ["node_modules/.cache/tui-test/**"]
     },
     // The root's dependencies are in every task's hash, so the root holds turbo alone. oxlint, oxfmt and
-    // shellcheck live in `lib/tools/lint/` and the tasks name them by path; its `package.json` is their
+    // shellcheck live in `tools/lint/` and the tasks name them by path; its `package.json` is their
     // input, which is where a bump of one shows.
     "//#lint": {
-      "command": ["./lib/tools/lint/node_modules/.bin/oxlint", "--deny-warnings"],
+      "command": ["./tools/lint/node_modules/.bin/oxlint", "--deny-warnings"],
       "inputs": [
         "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,vue,astro,svelte}",
-        "lib/tools/lint/package.json",
+        "tools/lint/package.json",
         ".oxlintrc.json",
         ".gitignore",
         "!**/node_modules/**",
@@ -231,7 +231,7 @@
     },
     "//#fmt": {
       "command": [
-        "./lib/tools/lint/node_modules/.bin/oxfmt",
+        "./tools/lint/node_modules/.bin/oxfmt",
         "--write",
         "**/*.{cjs,css,graphql,hbs,html,js,json,json5,jsonc,jsx,md,mdx,mjs,mustache,scss,ts,tsx,vue,yaml,yml}"
       ],
@@ -239,7 +239,7 @@
     },
     "//#fmt:check": {
       "command": [
-        "./lib/tools/lint/node_modules/.bin/oxfmt",
+        "./tools/lint/node_modules/.bin/oxfmt",
         "--check",
         "**/*.{cjs,css,graphql,hbs,html,js,json,json5,jsonc,jsx,md,mdx,mjs,mustache,scss,ts,tsx,vue,yaml,yml}"
       ],
@@ -258,18 +258,14 @@
     // Writes the committed files generated from sources: README.md, COMPONENTS.md and the kit index
     // in AGENTS.md (their freshness specs say so when they are stale).
     "//#readme": {
-      "command": ["node", "lib/tools/build/readme.ts"],
+      "command": ["node", "tools/build/readme.ts"],
       "cache": false
     },
     // Writes products.json, the discovery index nix reads, from the plugins' and apps' package.json, the skills'
     // SKILL.md and the bundles' folders, then .claude-plugin/marketplace.json; the build tool's specs
     // fail when either is stale.
     "//#products": {
-      "command": [
-        "sh",
-        "-c",
-        "node lib/tools/build/products.ts && node lib/tools/build/marketplace.ts"
-      ],
+      "command": ["sh", "-c", "node tools/build/products.ts && node tools/build/marketplace.ts"],
       "cache": false
     },
     // `pnpm turbo run build`: every package's build, those files, the media and the site built from
@@ -285,9 +281,9 @@
     // COMPONENTS.md and the kit index in AGENTS.md, from the kits' manifests and sources. Both are
     // committed, so they are inputs too: a copy edited by hand is written again.
     "//#catalog:docs": {
-      "command": ["node", "lib/kits/catalog/src/build.ts"],
+      "command": ["node", "packages/ui/catalog/src/build.ts"],
       "inputs": [
-        "lib/kits/**",
+        "packages/ui/**",
         "AGENTS.md",
         "!**/node_modules/**",
         "!**/.turbo/**",
@@ -300,10 +296,10 @@
         "!**/*.spec.ts",
         "!**/e2e/**"
       ],
-      "outputs": ["AGENTS.md", "lib/kits/catalog/COMPONENTS.md"]
+      "outputs": ["AGENTS.md", "packages/ui/catalog/COMPONENTS.md"]
     },
     "//#kit-new": {
-      "command": ["node", "lib/kits/new.ts"],
+      "command": ["node", "packages/ui/new.ts"],
       "cache": false
     },
     "check": {
@@ -346,25 +342,20 @@
       "command": ["uv", "run", "--frozen", "ruff", "format"],
       "cache": false
     },
-    // `lib/tools/lint/shellcheck.js` runs the release it names: the package alone fetches the
+    // `tools/lint/shellcheck.js` runs the release it names: the package alone fetches the
     // latest one on its first run, whatever its environment asks for.
     "//#lint:sh": {
       "command": [
         "sh",
         "-c",
-        "git ls-files -z \"*.sh\" \".githooks/*\" | xargs -0 node lib/tools/lint/shellcheck.js -S warning"
+        "git ls-files -z \"*.sh\" \".githooks/*\" | xargs -0 node tools/lint/shellcheck.js -S warning"
       ],
-      "inputs": [
-        "**/*.sh",
-        ".githooks/*",
-        "lib/tools/lint/package.json",
-        "lib/tools/lint/shellcheck.js"
-      ]
+      "inputs": ["**/*.sh", ".githooks/*", "tools/lint/package.json", "tools/lint/shellcheck.js"]
     },
     // Not part of `check`: the one task that needs nix. `nix flake check` builds every plugin
     // (`packages.plugins`, and each Claude half through `lib.mkClaudePlugin`), so it keys on the nix
     // files, the lockfile and the hash that pins it, the discovery index (products.json) and the
-    // sources nix builds from: the plugins, the apps (the updater among them), the kits and the build tool, less what only tests and
+    // sources nix builds from: the plugins, the apps (the updater among them), the kits, the shared runtime packages and the build tool, less what only tests and
     // recordings read. A stale `pkgs/pnpm-deps.hash` fails it;
     // `nix run .#update-deps-hash` rewrites it. CI runs it when this key misses (see
     // .github/workflows/ci.yml).
@@ -384,10 +375,12 @@
         "pnpm-workspace.yaml",
         "plugins/*/**",
         "apps/*/**",
-        "lib/kits/*/**",
-        "lib/tools/build/**",
+        "packages/ui/core/**",
+        "packages/ui/components/*/**",
+        "packages/runtime/*/**",
+        "tools/build/**",
         "!apps/site/**",
-        "!lib/kits/catalog/**",
+        "!packages/ui/catalog/**",
         "!**/e2e/**",
         "!**/src/e2e/**",
         "!**/node_modules/**",
