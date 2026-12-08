@@ -34,8 +34,12 @@ export type Step =
   | { doubleClick: Target }
   /** Move the pointer onto the text. */
   | { hover: Target }
-  /** Block until the screen shows the text (or, with `gone`, stops showing it). */
-  | { wait: Pattern; gone?: boolean; timeout?: number }
+  /**
+   * Block until the screen shows the text (or, with `gone`, stops showing it). The narrow size
+   * asks again for the `wait`s a scenario ends on: `narrow: false` leaves out one whose text that
+   * size cuts or scrolls away, or that is gone by then, as a toast is.
+   */
+  | { wait: Pattern; gone?: boolean; timeout?: number; narrow?: false }
   | { sleep: number }
   | { resize: Size }
   /** Anything else. */

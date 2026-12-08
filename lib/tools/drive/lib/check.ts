@@ -106,14 +106,15 @@ type Wait = Extract<Step, { wait: unknown }>;
 /**
  * The `wait`s a scenario ends on: what its steps say its last screen shows. They are read from the
  * scenario's own steps when it has any: a child that only waits has left the screen its parent's
- * last `wait` was for.
+ * last `wait` was for. One marked `narrow: false` is left out.
  */
 export function endWaits(steps: Step[]): Wait[] {
   const out: Wait[] = [];
   for (let i = steps.length - 1; i >= 0; i--) {
     const step = steps[i]!;
-    if ("wait" in step) out.unshift(step);
-    else if (!("sleep" in step)) break;
+    if ("wait" in step) {
+      if (step.narrow !== false) out.unshift(step);
+    } else if (!("sleep" in step)) break;
   }
   return out;
 }

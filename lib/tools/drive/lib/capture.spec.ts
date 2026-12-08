@@ -191,6 +191,28 @@ it("asks the narrow size for a child's own waits, not the one its parent ended o
   expect(waited).toEqual(["Working"]);
 });
 
+it("leaves out a wait the narrow size is not asked for", async () => {
+  setOptions({ png: false, update: true });
+  const waited: unknown[] = [];
+  const toast = resolveScenario(
+    {
+      ...set,
+      scenarios: {
+        toast: { steps: [{ wait: "Saved", narrow: false }, { sleep: 1 }, { wait: "Title" }] },
+      },
+    },
+    "toast",
+  );
+  await capture(
+    session("the wide screen", undefined, {
+      cells: async () => [[...""].map((char) => ({ char }))] as never,
+      wait: async (pattern) => void waited.push(pattern),
+    }),
+    toast,
+  );
+  expect(waited).toEqual(["Title"]);
+});
+
 it("tests a flow by its steps: nothing to commit, and it has to end on what it checks", async () => {
   const flows: ScenarioSet = {
     ...set,
