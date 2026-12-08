@@ -9,7 +9,7 @@ import type { Register } from "claude-code";
 import { stageWidth, storyId, stories, type Story } from "./claude/stories";
 import { choiceOf, choiceReduce, type ChoiceListState } from "@agents/kit-card/contract.ts";
 import { liveChoices, liveStart } from "@agents/kit-card/stories.ts";
-import { keysHint, ringKey, ringLanding } from "@agents/kit-core/paint/claude.tsx";
+import { keysHint, ringKey, ringLanding, seated } from "@agents/kit-core/paint/claude.tsx";
 import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import { guiStoryOf } from "./stories.gui.tsx";
 import { choiceRing, choiceRows, renders, type ChoiceSend } from "./claude/render";
@@ -61,8 +61,9 @@ let bandEls: object | undefined;
 /**
  * Whether the band holds the keyboard: the engine's ring landed on one of the placed story's
  * controls, and neither Escape, typing nor a landing on another plugin's control has taken the
- * keys away since. The band's ring rests on nothing, so a key there names no plugin, and another
- * mod's band hears it too: only the row the ring last landed on takes it.
+ * keys away since. The engine's ring then rests on the band's seat, which draws nothing, and a
+ * key there names this plugin. One read before the ring is seated names none, and another mod's
+ * band hears it too: only the row the ring last landed on takes it.
  */
 let hasBandKeys = false;
 
@@ -75,9 +76,14 @@ async function placedChoice($: Parameters<typeof read>[0]) {
   if ((await read($, story)) !== PLACED) return undefined;
   const held = await read($, live);
   const state = (held?.id === PLACED ? (held.state as ChoiceListState) : null) ?? liveStart();
+  // From the state as it is when the key arrives, not as of this drawing: an Enter read with a
+  // Tab is pressed before the step is drawn.
   const send: ChoiceSend = (intent) =>
     intent &&
-    update($, live, () => ({ id: PLACED, state: choiceReduce(state, intent, liveChoices) }));
+    update($, live, (now) => {
+      const from = (now?.id === PLACED ? (now.state as ChoiceListState) : null) ?? liveStart();
+      return { id: PLACED, state: choiceReduce(from, intent, liveChoices) };
+    });
   return { state, send };
 }
 
@@ -169,19 +175,22 @@ export const register: Register = (on) => {
     return {};
   });
 
-  // The band beside a placed story: the same, and it hears every plugin's landings in the band,
-  // as a landing on another's control gives that row the keys.
+  // The band beside a placed story: the same, but the ring rests on the band's seat while the
+  // row holds the keys (`seated`), where an Enter read with other keys presses it and a Tab or
+  // Down read so lands beside it, a step. It hears every plugin's landings in the band, as a
+  // landing on another's control gives that row the keys.
   on("ui.focus", { component: "AbovePrompt", plugin: "*" }, async ($, e, next) => {
     if (e.plugin !== undefined && e.plugin !== PLUGIN) {
       hasBandKeys = false;
       return next(e);
     }
     if ((await read($, story)) !== PLACED) return next(e);
-    if (!ringLanding(e.element, hasBandKeys, (by) => moveLive($, PLACED, by)))
-      await focusClicked($, PLACED, e.element);
+    const isStep = hasBandKeys && ringLanding(e.element, true, (by) => moveLive($, PLACED, by));
+    if (!isStep) await focusClicked($, PLACED, e.element);
     hasBandKeys = true;
     await hold($, true);
-    return {};
+    // One of the engine's own stops names no element of the row to seat the ring on.
+    return isStep || e.element === undefined ? {} : next(seated(e));
   });
 
   // Keys in the pane while it draws a live choice story; any other key goes on. Nothing is read
@@ -270,7 +279,7 @@ export const register: Register = (on) => {
     return (
       <Box flexDirection="column">
         {keysHint(els, await read($, keys), true)}
-        {choiceRing(els, choice.send)}
+        {choiceRing(els, choice.send, true)}
       </Box>
     );
   });

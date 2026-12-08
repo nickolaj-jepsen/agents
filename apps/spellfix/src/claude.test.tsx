@@ -2,7 +2,7 @@ import type { On, PromptBox, PromptEditInput, PromptEditResult } from "claude-co
 import { expect, mock, test } from "claude-code/testing";
 import type { Engine, MockClock, Mounted } from "claude-code/testing";
 import { notice } from "@agents/kit-notice/terminal.ts";
-import { paintLines } from "@agents/kit-core/paint/claude.tsx";
+import { paintLines, SEAT } from "@agents/kit-core/paint/claude.tsx";
 import { expectNative } from "@agents/kit-core/paint/checks.tsx";
 
 const BAND = {
@@ -34,6 +34,8 @@ type World = {
   files: Map<string, string>;
   /** The `schema` of each model call, undefined for one sent without. */
   asked: (Record<string, unknown> | undefined)[];
+  /** The element the engine's ring landed on last, once the hooks let a landing through. */
+  ring?: string;
 };
 
 // What the fake hunspell rejects, and what it suggests for each.
@@ -79,6 +81,11 @@ function world(on: On, haiku: (prompt: string) => string | Promise<string> = hai
   const known = (word: string) => !(word in DICT) || personal(w).has(word);
 
   on("prompt.read", () => ({ value: w.box }));
+  // The engine's side of a landing the band lets through: every plugin's, as the band hears them.
+  on("ui.focus", { plugin: "*" }, (_, e) => {
+    w.ring = e.element;
+    return {};
+  });
   on("prompt.fill", (_, e) => {
     w.box = { text: e.text, cursor: e.cursor ?? e.text.length };
     return { isFilled: true };
@@ -239,6 +246,34 @@ test("a picked suggestion replaces the word under the cursor and keeps the curso
   await key($, w, "1");
   expect(w.box).toEqual({ text: "the quick fox and the dog", cursor: 6 });
   expect(await band.find({ key: "ai" })).toBeUndefined();
+  await band.unmount();
+});
+
+test("an Enter read with a Tab presses the control the Tab moved the band's focus to", async ($, on) => {
+  const w = world(on);
+
+  await paste($, w, "the qiuck fox", 6);
+  const band = await openPicker($, w);
+  // Keys read at once raise no `ui.key`: the engine moves its own ring for them, and presses
+  // what that ring rests on for Enter.
+  const land = (element: string) =>
+    $.ui.focus({
+      component: "AbovePrompt",
+      requestId: "band",
+      plugin: "spellfix",
+      element,
+      origin: { kind: "person" },
+    });
+  // Into the band by a click on a control: the ring goes on to the seat's rest, and stays.
+  await land("ai");
+  expect(w.ring).toBe(SEAT.rest);
+  // Tab lands it beside the seat, a step from Haiku's fix to the first suggestion, which the
+  // band keeps the ring out of; Enter presses the rest before that step is done.
+  await land(SEAT.down);
+  expect(w.ring).toBe(SEAT.rest);
+  await band.press({ key: SEAT.rest });
+  await w.clock.settle();
+  expect(w.box).toEqual({ text: "the quick fox", cursor: 6 });
   await band.unmount();
 });
 

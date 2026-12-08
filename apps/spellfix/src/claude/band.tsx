@@ -150,9 +150,9 @@ const context = (p: Picker, lead: string, trail: string, isUnderlined: boolean):
 
 /**
  * The band in the terminal: the kit's lines painted as one block, every control a plain Button.
- * The keys sit on buttons that draw nothing and the engine's focus ring rests on nothing, so the
- * band draws the keyboard's focus itself (`ui.key` moves it). Null when there is nothing to
- * say.
+ * The keys sit on buttons that draw nothing, and so does the engine's focus ring while the band
+ * holds the keys (the ring's seat), so the band draws the keyboard's focus itself (`ui.key`
+ * moves it). Null when there is nothing to say.
  * @param width The band's room in cells.
  */
 export function terminalBand(
@@ -180,11 +180,12 @@ export function terminalBand(
   const painted = (lines: Line[], buttons: readonly Button[]) =>
     stack(
       els,
-      // First, so a key read with others lands the engine's ring on a key of its own.
+      // First, so the engine's ring keeps its place on the seat whatever the lines draw.
       ring(
         els,
         a.enter,
         buttons.map((b) => ({ key: b.hotkey, press: () => press(b.hit as string) })),
+        { isBand: true },
       ),
       paintLines(els, lines, { press, width }),
     );

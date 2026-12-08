@@ -3,7 +3,7 @@ import type { EngineInterface, PluginOptions, PromptBox, Register, Timer } from 
 
 import { bandPress, focusOf, focusOrder, guiBand, terminalBand } from "./claude/band.tsx";
 import type { BandActions, BandView } from "./claude/band.tsx";
-import { actionKey, ringKey, ringLanding, stack } from "@agents/kit-core/paint/claude.tsx";
+import { actionKey, ringKey, ringLanding, seated, stack } from "@agents/kit-core/paint/claude.tsx";
 import { forSurface, guiOf } from "@agents/kit-core/paint/host.tsx";
 import type { Picker, Report } from "./claude/types.d.ts";
 import {
@@ -94,8 +94,9 @@ let bandEls: object | undefined;
 /**
  * Whether the band holds the keyboard: the engine's ring landed on one of its controls, and
  * neither Escape, typing nor a landing on another plugin's control has taken the keys away
- * since. The band's ring rests on nothing, so a key there names no plugin, and another mod's
- * band hears it too: only the row the ring last landed on takes it.
+ * since. The engine's ring then rests on the band's seat, which draws nothing, and a key there
+ * names this plugin. One read before the ring is seated names none, and another mod's band hears
+ * it too: only the row the ring last landed on takes it.
  */
 let hasBandKeys = false;
 
@@ -652,9 +653,11 @@ export const register: Register = (on, options) => {
   });
 
   // The band draws its own focus, so the engine's ring (which inverts what it rests on) is kept
-  // off its controls. The ring landing on one says the band has the keyboard, and puts the
-  // band's focus there; a key read with others, which no `ui.key` hook hears, lands it too. It
-  // hears every plugin's landings in the band: one on another's control gives that row the keys.
+  // off its controls. The ring landing on one says the band has the keyboard and puts the
+  // band's focus there, and the ring goes on to the seat (`seated`), where it rests: an Enter
+  // read with other keys, which no `ui.key` hook hears, presses it. A Tab or Down read so lands
+  // the ring beside the seat, a step, and the ring stays. It hears every plugin's landings in
+  // the band: one on another's control gives that row the keys.
   on("ui.focus", { component: "AbovePrompt", plugin: "*" }, async ($, e, next) => {
     if (e.plugin !== undefined && e.plugin !== PLUGIN) {
       hasBandKeys = false;
@@ -663,14 +666,14 @@ export const register: Register = (on, options) => {
     }
     const order = focusOrder(await bandView($));
     const held = await read($, focus);
-    if (ringLanding(e.element, held !== null, (by) => stepBand($, by))) return {};
+    if (held !== null && ringLanding(e.element, true, (by) => stepBand($, by))) return {};
     // A control drawn twice is told apart by `#n` after its hit.
     const hit = e.element?.replace(/#\d+$/, "");
     if (hit === undefined) return next(e);
     hasBandKeys = true;
     const target = order.includes(hit) ? hit : held && order.includes(held) ? held : order[0];
     if (target !== undefined && target !== held) await update($, focus, () => target ?? null);
-    return {};
+    return next(seated(e));
   });
 
   // The picker's and the report's keys, taken at the prompt before they are typed. The work
@@ -731,8 +734,8 @@ export const register: Register = (on, options) => {
           below,
           isQuiet ? null : terminalBand(els, view, actions, e.props.bodyColumns),
           // Kept mounted whenever there's a draft, though nothing is drawn: the key bound to
-          // ACTION reaches only a mounted Button. Last, so the band's ring holds the site's first
-          // Button, where a key read with others lands the engine's ring.
+          // ACTION reaches only a mounted Button. Last, so the band's ring holds the row's first
+          // Button: the seat's rest, where the engine's ring lands as the band takes the keys.
           actionKey(els, ACTION, actions.toggle),
         ),
       gui: () =>

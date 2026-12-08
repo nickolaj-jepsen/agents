@@ -8,6 +8,7 @@ import type { On } from "claude-code";
 import { expect, mock, test } from "claude-code/testing";
 import type { Engine, Mounted } from "claude-code/testing";
 import { expectNative } from "@agents/kit-core/paint/checks.tsx";
+import { SEAT } from "@agents/kit-core/paint/claude.tsx";
 import { DETACH } from "@agents/launch/apps.ts";
 
 const ROOT = "/repo";
@@ -175,7 +176,8 @@ function world(on: On, { state = "linked", files = STORE_FILES } = {}): World {
       isPlaced: true,
     })),
   }));
-  on("ui.focus", () => ({}));
+  // Every plugin's landings, as the band's hook hears them and passes one on.
+  on("ui.focus", { plugin: "*" }, () => ({}));
   on("ui.toast", (_$, e) => {
     w.toasts.push(e.text);
     return { value: undefined };
@@ -467,6 +469,34 @@ test("a turn that writes a note puts it above the prompt; its way in reads it, D
   await again.press({ key: "notes:dismiss" });
   await again.unmount();
   expect(await band()).toBeUndefined();
+});
+
+test("an Enter read with a Tab in the band presses Dismiss, where the Tab moved the focus", async ($, on) => {
+  const w = world(on);
+  await start($);
+  w.files.set(`${STORE}/plans/new.md`, { text: "# New\n\nFresh.", at: NOW + 1 });
+  await $.turn.complete(TURN);
+  const band = await $.ui.mount({ ...BAND, surface: "terminal" });
+  // Keys read at once raise no `ui.key`: the engine moves its own ring for them, and presses
+  // what that ring rests on for Enter.
+  const land = (element: string) =>
+    $.ui.focus({
+      component: "AbovePrompt",
+      requestId: "band",
+      plugin: "notes",
+      element,
+      origin: { kind: "person" },
+    });
+  // Into the band, on its way in; Tab lands the ring beside the seat, a step on to Dismiss.
+  await land(SEAT.rest);
+  await land(SEAT.down);
+  await band.press({ key: SEAT.rest });
+  await band.unmount();
+  // Enter on the way in would have opened the pane.
+  expect(w.opened).toEqual([]);
+  const after = await $.ui.mount({ ...BAND, surface: "terminal" });
+  expect(await after.find({ type: "Button", key: "notes:read" })).toBeUndefined();
+  await after.unmount();
 });
 
 // The graphical drawing is the kit's own: the same list and reader in the elements those surfaces

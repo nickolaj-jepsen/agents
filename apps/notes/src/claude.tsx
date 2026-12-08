@@ -19,6 +19,7 @@ import {
   isSeatRest,
   ring,
   SEAT,
+  seated,
   ringKey,
   ringLanding,
   stack,
@@ -355,7 +356,8 @@ let bandEls: object | undefined;
 /**
  * Whether the band holds the keyboard: the engine's ring landed on one of its controls, and
  * neither Escape, typing nor a landing on another plugin's control has taken the keys away
- * since. The band's ring rests on nothing, so a key there names no plugin, and another mod's
+ * since. The engine's ring then rests on the band's seat, which draws nothing, and a key there
+ * names this plugin. One read before the ring is seated names none, and another mod's
  * band hears it too: only the row the ring last landed on takes it.
  */
 let hasBandKeys = false;
@@ -463,6 +465,15 @@ const ROWS_UNDER = 1;
 
 /** The band's controls, in the order the keyboard steps through them. */
 const BAND_ORDER = [BAND.read, BAND.dismiss] as const;
+
+/** A step of the band's focus through its controls, round at either end. */
+async function stepBand($: EngineInterface, by: -1 | 1) {
+  const held = await read($, bandFocus);
+  const at = BAND_ORDER.indexOf((held ?? "") as (typeof BAND_ORDER)[number]);
+  const from = at < 0 ? (by > 0 ? -1 : 0) : at;
+  const target = BAND_ORDER[(from + by + BAND_ORDER.length) % BAND_ORDER.length];
+  if (target !== held) await update($, bandFocus, () => target ?? null);
+}
 
 /** A press on the band: its way in reads the newest note, Dismiss takes it down. */
 async function pressBand($: EngineInterface, hit: string) {
@@ -618,8 +629,10 @@ export const register: Register = (on) => {
   }).catch((_$, e, next) => next(e));
 
   // The band draws its own focus too: the ring landing on one of its controls puts the band's
-  // focus there, or keeps the one it had, and the ring stays off the row. It hears every
-  // plugin's landings in the band: one on another's control gives that row the keys.
+  // focus there, or keeps the one it had, and the ring goes on to the band's seat, which draws
+  // nothing, so the band's own focus is the one mark. Resting there, an Enter read with other
+  // keys presses it, and a Tab or Down read so lands beside it: a step. It hears every plugin's
+  // landings in the band: one on another's control gives that row the keys.
   on("ui.focus", { component: "AbovePrompt", plugin: "*" }, async ($, e, next) => {
     if (e.plugin !== undefined && e.plugin !== "notes") {
       hasBandKeys = false;
@@ -627,12 +640,14 @@ export const register: Register = (on) => {
       return next(e);
     }
     const hit = e.element?.replace(/#\d+$/, "");
-    if (!hit || !(BAND_ORDER as readonly string[]).includes(hit)) return next(e);
+    if (!hit) return next(e);
+    if (hasBandKeys && ringLanding(hit, true, (by) => stepBand($, by))) return {};
+    const isControl = (BAND_ORDER as readonly string[]).includes(hit);
+    if (!isControl && !isSeatRest(hit) && hit !== SEAT.down) return next(e);
     hasBandKeys = true;
     const held = await read($, bandFocus);
-    if (held === null) await update($, bandFocus, () => hit);
-    // No `next`: the engine's ring stays where it was, and the band's own focus is the one mark.
-    return {};
+    if (held === null) await update($, bandFocus, () => (isControl ? hit : BAND.read));
+    return next(seated(e));
   }).catch((_$, e, next) => next(e));
 
   // Tab and the arrows step between the band's way in and Dismiss, and Enter presses the one it
@@ -641,14 +656,7 @@ export const register: Register = (on) => {
     const isMine = hasBandKeys && (e.plugin ?? "notes") === "notes";
     if (isMine && e.key === "escape") hasBandKeys = false;
     if (!isMine) return next(e);
-    const taken = ringKey(e, bandEls, async (by) => {
-      const held = await read($, bandFocus);
-      const at = BAND_ORDER.indexOf((held ?? "") as (typeof BAND_ORDER)[number]);
-      const from = at < 0 ? (by > 0 ? -1 : 0) : at;
-      const target = BAND_ORDER[(from + by + BAND_ORDER.length) % BAND_ORDER.length];
-      if (target !== held) await update($, bandFocus, () => target ?? null);
-    });
-    return taken ? {} : next(e);
+    return ringKey(e, bandEls, (by) => stepBand($, by)) ? {} : next(e);
   }).catch((_$, e, next) => next(e));
 
   // The wheel over the list moves its window, over the reader its text; the page keys move
@@ -702,7 +710,9 @@ export const register: Register = (on) => {
           below as JSX.Element,
           // First of the band's own, so the ring keeps its place whatever the line draws.
           // Enter presses the focus as it is then: a step just taken may not be drawn yet.
-          ring(els, async () => pressed((await read($, bandFocus)) ?? BAND.read)),
+          ring(els, async () => pressed((await read($, bandFocus)) ?? BAND.read), [], {
+            isBand: true,
+          }),
           paintLines(
             els,
             [bandLine({ text: shown.text, hint: "read", width, hover: focus ?? undefined })],

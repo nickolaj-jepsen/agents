@@ -213,6 +213,18 @@ export default scenarios({
       from: "band",
       steps: [{ press: "Alt+a" }, { press: "Tab" }, { sleep: 500 }],
     },
+    bandAtOnce: {
+      about:
+        "into the band, then Tab and Enter read at once: Enter presses Dismiss, where the Tab moved the focus",
+      from: "band",
+      test: "steps",
+      steps: [
+        { press: "Alt+a" },
+        // One write, so Claude Code reads both in one chunk and raises no `ui.key` for either.
+        { run: (s) => s.term.write("\t\r") },
+        { wait: "Note written", gone: true },
+      ],
+    },
     bandClicked: {
       about: "a click on the line above the prompt reads the note, and the line steps aside",
       from: "band",

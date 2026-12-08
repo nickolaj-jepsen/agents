@@ -46,26 +46,11 @@ const draft = (text: string): Step[] => [...greet, { type: text }, { wait: /\d m
 const open: Step[] = [{ press: "Ctrl+q" }, { wait: /fix all/ }];
 
 /**
- * Enter once more when the one pressed with the Tabs was dropped. Keys the engine reads in one
- * chunk raise no `ui.key`: a Tab among them still lands the engine's ring on the band, which the
- * band reads as a step, but Enter presses what that ring rests on, and the band keeps it on
- * nothing. A busy machine reads the second Tab and Enter together about as often as not. The
- * band's focus is on the fix by then, so this Enter picks what the first one should have; an
- * Enter that pressed the control from before the Tabs still fails the `wait` that follows.
+ * Tab, Tab and Enter in one write, so Claude Code reads them in one chunk and raises no `ui.key`
+ * for any: it moves its own ring for the Tabs and presses what that ring rests on for Enter.
+ * `press` writes a key at a time, and whether two are read together is the machine's to decide.
  */
-const enterIfDropped: Step = {
-  run: async (s) => {
-    await s.settle(1000);
-    const shows = (pattern: string | RegExp) =>
-      s.wait(pattern, { timeout: 1000 }).then(
-        () => true,
-        () => false,
-      );
-    if (await shows("Please fix eh handler")) return;
-    // Only while the draft is as it was: after any pick the keys are the prompt's again.
-    if (await shows(/❯\sPlease fix teh handler/)) await s.press(["Enter"], { settle: false });
-  },
-};
+const tabTabEnterAtOnce: Step = { run: (s) => s.term.write("\t\t\r") };
 
 /** A git checkout named to a notes store that is there and empty, as notes' own fixture makes it. */
 function checkout(ctx: SetupContext) {
@@ -114,14 +99,9 @@ export default scenarios({
     },
     tabEnter: {
       about:
-        "Tab, Tab and Enter pressed at once in the band: Enter picks the fix the second Tab moved to, `eh`",
+        "Tab, Tab and Enter read at once in the band: Enter picks the fix the second Tab moved to, `eh`",
       from: "picker",
-      steps: [
-        { press: "Alt+a" },
-        { press: ["Tab", "Tab", "Enter"] },
-        enterIfDropped,
-        { wait: "Please fix eh handler" },
-      ],
+      steps: [{ press: "Alt+a" }, tabTabEnterAtOnce, { wait: "Please fix eh handler" }],
     },
     reEnter: {
       about:

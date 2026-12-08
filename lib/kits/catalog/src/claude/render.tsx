@@ -28,8 +28,11 @@ export const choiceRows = (els: Els, state: ChoiceListState, width: number, send
     width,
   });
 
-/** The live choice list's keyboard, for the site that holds the keys: Enter and the letters. */
-export const choiceRing = (els: Els, send: ChoiceSend) =>
+/**
+ * The live choice list's keyboard, for the site that holds the keys: Enter and the letters.
+ * @param isBand The site is a row of the band above the prompt, which keeps the ring seated.
+ */
+export const choiceRing = (els: Els, send: ChoiceSend, isBand = false) =>
   ring(
     els,
     () => send({ do: "pick" }),
@@ -37,6 +40,7 @@ export const choiceRing = (els: Els, send: ChoiceSend) =>
       key: item.key.toLowerCase(),
       press: () => send(choiceKey(liveChoices.items, item.key)),
     })),
+    { isBand },
   );
 
 /** A story that reacts keeps one value in the catalogue's state and replaces it. */
