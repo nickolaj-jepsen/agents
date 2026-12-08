@@ -119,6 +119,16 @@ To keep a plugin unreleased, set `"private": true` in its `package.json`. It is 
 - In pi, import the [shared UI kit](../packages/ui/README.md) as packages (`@agents/kit-core/paint/pi.ts`); the build bundles them into the extension. List the packages pi ships as `peerDependencies` with `"*"` and as catalog `devDependencies` for the type-check and specs, never as `dependencies`: pi supplies them (and TypeBox) at runtime, and the build leaves them out. Import `Type` from `typebox`, not from pi-ai. Read settings inside an event or tool, not the extension factory.
 - Try new slash commands in a real session. Claude can refuse a name that conflicts with a built-in or skill even when validation and tests pass. See the [Claude guide](../skills/agent-plugin-dev/references/claude.md) if a wrapper prevents `claude plugin test` from running.
 
+### Import boundaries
+
+`pnpm turbo run lint` holds these with `no-restricted-imports` in `.oxlintrc.json`, by package name and by relative path; `tools/lint/boundaries.spec.ts` (the lint package's `test` task, in `pnpm gate`) runs the real linter on rejecting and accepting fixtures for each rule, at paths the rule's `files` glob matches, and fails a glob that matches no tracked file.
+
+- **Shipped code takes no test tooling.** What a plugin, an app, the kit or the runtime bundles (`src/**` outside specs, `*.test.*`, `e2e/`, `test/` and `*.scenarios.ts`) does not import `@agents/testkit`, `@agents/drive`, `tools/drive` or a test helper. Test files (`*.spec.*`, `*.test.*`, `*.scenarios.*`, and `e2e/` and `test/` folders in a plugin or app) import the testkit and the driver, and keep the bans of the host half they sit in: a pi spec still takes no pi-tui drawing helpers, and a mod's spec no `node:` module or pi-tui. The site's loaders (`apps/site/src/loaders`, `content.config.ts`) read the model's code, so only the pages' types-only rule is lifted for them.
+- **Portable code takes no host API.** A lib (`plugins/*/src/lib`, `apps/*/src/lib`) and the runtime packages import no `node:` module, no Node or DOM global and no pi or Claude half; a mod imports no `node:` module or pi-tui; pi-tui's drawing helpers and `theme.fg` stay out of every host entry.
+- **One plugin takes no other's source.** A plugin or app, test files and loaders included, does not import `@nickolaj-jepsen/*`, `@agents/updates` or `@agents/site` (bare or by a path inside it) or `../../other/src/…`; shared code goes through a shared package (`@agents/kit-*`, `@agents/launch`, `@agents/status`).
+
+An override replaces a rule's options whole, so a rule you add for a folder restates the patterns it keeps. In a list with a negated group (the lib's), put the other patterns first: a negated match ends the check of the ones after it.
+
 ### One-liners
 
 Every plugin, skill and bundle has one line that says what it is, and the home page shows them side by side. A plugin's is `description` in its `package.json`, which the build also writes into the Claude and the pi manifest, so the `claude` object carries none. A skill's is `metadata.summary` in its `SKILL.md`, and a bundle's is `tagline` in its `README.md`.
