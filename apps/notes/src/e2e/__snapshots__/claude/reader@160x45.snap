@@ -40,7 +40,7 @@
 
    The worker reads the header, waits, and tries again; step 3 of the plan covers
    one more case of the API's answers, so the paragraph runs over a line or two.
-   ↓ 75 more
+↓ 75 more
  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
    Back ↵  Open [o]
 
@@ -86,7 +86,7 @@
 -
 -
 -
-.x3 2x9
+2x9
 . 2x159
 .x8 2 .x7 2x3
 -

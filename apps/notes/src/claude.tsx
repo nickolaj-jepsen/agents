@@ -13,9 +13,11 @@ import type { EngineInterface, Register } from "claude-code";
 import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
 import { blank } from "@agents/kit-core/lines.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
+import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
 import {
   keysHint,
   paintLines,
+  scrollPane,
   isSeatRest,
   ring,
   SEAT,
@@ -416,6 +418,9 @@ async function reseat($: EngineInterface, isReading: boolean) {
   // and moves the ring only for a seat it gave.
 }
 
+/** Whether the last drawing handed the reader's text to the engine's scrolling box. */
+let isScrollDrawn = false;
+
 /** Records the seat the engine drew (`props.placement`) and, for a full one, rests the ring where the kit's keys are read: the engine does not move it there by itself. */
 function seatFull($: EngineInterface, placement: string) {
   const isFull = placement === "full";
@@ -623,6 +628,8 @@ export const register: Register = (on) => {
         if (moved.deny === undefined) return next(e);
       }
     }
+    // The engine scrolls the reader's text with these.
+    if (drawnScreen.parts && ["up", "down", "pageup", "pagedown"].includes(e.key)) return next(e);
     if (!ringKey(e, paneEls, (by) => act($, { do: "move", by }))) return next(e);
     void hold($, true);
     return {};
@@ -659,10 +666,11 @@ export const register: Register = (on) => {
     return ringKey(e, bandEls, (by) => stepBand($, by)) ? {} : next(e);
   }).catch((_$, e, next) => next(e));
 
-  // The wheel over the list moves its window, over the reader its text; the page keys move
-  // those. The screen fits its pane, so the engine has nothing to move.
+  // The wheel over the list moves its window, the page keys too. The reader's text is the
+  // engine's to scroll: its wheel and keys never get here.
   on("ui.scroll", { requestId: PANE }, async ($, e, next) => {
     if (paneSurface !== "terminal") return next(e);
+    if ((await read($, view)).reader !== null && drawnScreen.parts) return next(e);
     const isReading = (await read($, view)).reader !== null;
     const zone = e.pointer
       ? zoneAt(drawnScreen.zones, e.pointer.row)
@@ -741,24 +749,39 @@ export const register: Register = (on) => {
           height: Math.max(4, e.props.scroll.bodyRows - ROWS_UNDER),
           now,
           isFull: e.props.placement === "full",
+          isScrolling: can(ctxOf("claude-terminal"), "scrollBody"),
         };
         drawnScreen = drawScreen(await screenState($), drawnAt);
         paneEls = els;
+        // A tree that gains or loses its scrolling box is mounted afresh and the engine puts its
+        // ring on a button of the screen: the full seat's rest takes it back, as drawn.
+        const isScroll = drawnScreen.parts !== undefined;
+        if (e.props.placement === "full" && (isScroll || isScrollDrawn))
+          $.clock.after(
+            20,
+            () => void $.ui.focus({ requestId: PANE, key: SEAT.rest }).catch(() => undefined),
+          );
+        isScrollDrawn = isScroll;
         const held = await read($, keys);
+        // The engine scrolls the reader's text: the screen's letters that scroll have nothing to do.
+        const keysHere = drawnScreen.parts ? SCREEN_KEYS.filter((key) => key === "o") : SCREEN_KEYS;
+        const opts = {
+          press: (hit: string) => act($, { do: "press", hit }),
+          width,
+          indent: pad,
+        };
         return stack(
           els,
           // First, so the ring's take lands on a key of its own rather than a row.
           ring(
             els,
             () => act($, { do: "main" }),
-            SCREEN_KEYS.map((key) => ({ key, press: () => press($, key) })),
+            keysHere.map((key) => ({ key, press: () => press($, key) })),
             { isFull: e.props.placement === "full" },
           ),
-          paintLines(els, drawnScreen.lines, {
-            press: (hit) => act($, { do: "press", hit }),
-            width,
-            indent: pad,
-          }),
+          drawnScreen.parts
+            ? scrollPane(els, drawnScreen.parts, opts)
+            : paintLines(els, drawnScreen.lines, opts),
           // Always a row, so the frame keeps its place; set in to the screen's left edge.
           keysHint(els, held, false, pad + captionFrameLayout.x) ??
             paintLines(els, [blank()], { indent: pad }),

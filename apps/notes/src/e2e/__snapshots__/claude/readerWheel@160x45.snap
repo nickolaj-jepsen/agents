@@ -4,7 +4,13 @@
 
    plans/retry-after.md
  ─ plans ── 1h ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   ↑ 10 more
+   minute.
+
+   Steps
+
+   1. Read Retry-After from the response, seconds or a date.
+   2. Sleep that long before the next attempt, capped at five minutes.
+   3. Count the wait against the job's deadline, not the attempt's.
 
    Open questions
 
@@ -34,13 +40,7 @@
 
    • One case.
    • Another case.
-
-   Step 4
-
-   The worker reads the header, waits, and tries again; step 4 of the plan covers
-   one more case of the API's answers, so the paragraph runs over a line or two.
-
-   ↓ 66 more
+↑ 3 more · ↓ 72 more
  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
    Back ↵  Open [o]
 
@@ -50,7 +50,13 @@
 -
 .x3 1x20
 . 2 . 2x5 . 2x2 . 2x2 . 2x145
-.x3 2x9
+-
+-
+.x3 1x5
+-
+.x3 2x2 .x6 4x11
+.x3 2x2
+.x3 2x2
 -
 .x3 1x14
 -
@@ -80,13 +86,7 @@
 -
 .x3 2
 .x3 2
--
-.x3 1x6
--
--
--
--
-.x3 2x9
+2x20
 . 2x159
 .x8 2 .x7 2x3
 -
@@ -94,3 +94,4 @@
 1 bold
 2 fg=#999999
 3 fg=#d77757 bold
+4 fg=#b1b9f9

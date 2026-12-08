@@ -84,12 +84,18 @@ export type ScreenOptions = {
   now: number;
   /** The pane is seated `full`: the host draws its Close, so the frame draws none. */
   isFull?: boolean;
+  /** The engine scrolls the reader's text (`can(ctx, "scrollBody")`): it is given all of it, uncut. */
+  isScrolling?: boolean;
 };
 
 /** Rows of the screen the wheel scrolls, by the zone it is over: `[from, to)`. */
 export type Zones = { list?: [number, number]; reader?: [number, number] };
 
-export type Drawn = { lines: Line[]; zones: Zones };
+/** The reader as the three parts a scrolling pane paints: only the middle moves. */
+export type Parts = { head: Line[]; body: Line[]; foot: Line[] };
+
+/** `parts` is there when the engine scrolls the reader (`ScreenOptions.isScrolling`) and its text is taller than its rows; `lines` are the same rows, the text uncut. */
+export type Drawn = { lines: Line[]; zones: Zones; parts?: Parts };
 
 /** What the client does after a key or click, besides drawing again. */
 export type Effect =
@@ -457,6 +463,16 @@ function drawReader(s: ScreenState, note: Note, o: ScreenOptions, f: Frame): Dra
           close: o.isFull ? undefined : close(s),
         });
   const from = f.head + head.length;
+  // Only a text taller than its rows: a short one keeps the height it has.
+  const all = bodyLines(s.reader as Reader, f).map(inset);
+  if (o.isScrolling && all.length > rows) {
+    const parts: Parts = {
+      head: [top, ...(f.mode === "tall" ? [blank()] : []), ...head],
+      body: all,
+      foot: [...said.map(inset), ...(f.mode === "tiny" ? [] : [rule(o.width)]), footer(s, f, keys)],
+    };
+    return { lines: [...parts.head, ...parts.body, ...parts.foot], zones: {}, parts };
+  }
   return {
     lines: [
       top,

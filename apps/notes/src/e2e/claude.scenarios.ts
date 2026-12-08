@@ -99,14 +99,14 @@ export default scenarios({
       from: "reader",
       sizes: [[160, 45]],
       fresh: true,
-      steps: [{ press: Array(12).fill("Down") }, { wait: "↑ 13 more" }],
+      steps: [{ press: Array(12).fill("Down") }, { wait: "↑ 12 more" }],
     },
     readerWheel: {
       about: "the wheel over the reader scrolls it",
       from: "reader",
       sizes: [[160, 45]],
       fresh: true,
-      steps: [wheel(130, 12), { wait: "↑ 10 more" }],
+      steps: [wheel(130, 12), { wait: "↑ 3 more · ↓ 72 more" }],
     },
     readerBack: {
       about: "Escape in the reader goes back to the list at the same row; the pane stays",

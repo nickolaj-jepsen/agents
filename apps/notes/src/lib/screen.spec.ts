@@ -209,6 +209,20 @@ describe("the reader", () => {
     expect(rows.at(-1)).toMatch(/^ {2}Back ↵ {2}Open \[o\]/);
   });
 
+  it("gives a scrolling surface the whole text between a head and a foot, and a short one its height", () => {
+    const scrolling = { ...TALL, isScrolling: true };
+    const { parts, zones } = drawScreen(reading(RETRY, LONG), scrolling);
+    const body = texts(parts?.body ?? []);
+    expect(body).toContain("  Paragraph 1.");
+    expect(body).toContain("  Paragraph 60.");
+    expect(has(texts(parts?.head ?? []), /^─ plans ── 1h/)).toBe(true);
+    expect(texts(parts?.foot ?? []).at(-1)).toMatch(/^ {2}Back ↵/);
+    expect(has(texts(parts?.body ?? []).concat(texts(parts?.foot ?? [])), /more/)).toBe(false);
+    expect(zones.reader).toBeUndefined();
+    expect(drawScreen(reading(RETRY, "Short."), scrolling).parts).toBeUndefined();
+    expect(drawScreen(reading(RETRY, LONG), TALL).parts).toBeUndefined();
+  });
+
   it("scrolls with the arrows, the page keys and the wheel, and says what it hides", () => {
     let s = reading(RETRY, LONG);
     expect(has(shown(s, TALL), /↓ \d+ more/)).toBe(true);
