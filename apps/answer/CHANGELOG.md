@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - Claude Code: `ctrl+x q` at the prompt does what `/answer` does.
 - A round you have not answered yet comes back with its answers and notes when you resume or fork the conversation, goes back to where it stood when you rewind, and stays through a compaction. A round left in a conversation saved by an earlier version does not come back.
