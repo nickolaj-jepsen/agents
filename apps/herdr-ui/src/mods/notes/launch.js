@@ -331,3 +331,14 @@ export const DETACH = [
   'exec >/dev/null 2>&1 </dev/null; if command -v setsid >/dev/null; then setsid "$@" & else "$@" & fi',
   "sh",
 ];
+
+/**
+ * The argv that opens `target` with the platform's opener, detached: `xdg-open`, or `open` on
+ * `darwin`. The target is one positional argument after the opener, never part of the `sh -c`
+ * text, so a space, a quote or a `$( )` in it is only a character. `undefined` for a target that
+ * starts with `-`, which an opener would read as an option.
+ */
+export const opener = (target, platform = globalThis.process?.platform ?? "") =>
+  target.startsWith("-")
+    ? undefined
+    : [...DETACH, platform === "darwin" ? "open" : "xdg-open", target];

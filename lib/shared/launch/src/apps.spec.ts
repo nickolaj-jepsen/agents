@@ -9,6 +9,7 @@ import {
   choices,
   configPath,
   DETACH,
+  opener,
   type Installed,
   preferred,
   probeArgv,
@@ -362,5 +363,26 @@ describe("the probe", () => {
     expect(found.commands.get(tool)).toBe(tool);
     expect(found.commands.get("sh")).toMatch(/^\//);
     expect([...found.paths]).toEqual([home]);
+  });
+});
+
+describe("opener", () => {
+  it("detaches xdg-open on Linux and open on Darwin", () => {
+    expect(opener("/a/b.png", "linux")).toEqual([...DETACH, "xdg-open", "/a/b.png"]);
+    expect(opener("/a/b.png", "darwin")).toEqual([...DETACH, "open", "/a/b.png"]);
+    expect(opener("/a/b.png", "freebsd")?.at(-2)).toBe("xdg-open");
+  });
+
+  it("refuses a target that starts with a dash", () => {
+    expect(opener("-rf", "linux")).toBeUndefined();
+    expect(opener("--help", "darwin")).toBeUndefined();
+  });
+
+  it("keeps a target with spaces, quotes and $( ) as one argv element", () => {
+    const target = `/tmp/a b"$(touch x) 'q' \`y\`.png`;
+    const argv = opener(target, "linux");
+    expect(argv?.at(-1)).toBe(target);
+    expect(argv?.length).toBe(DETACH.length + 2);
+    expect(argv?.[2]).toBe(DETACH[2]);
   });
 });
