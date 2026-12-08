@@ -62,6 +62,61 @@ export type PrKind = "open" | "draft" | "merged" | "closed";
 /** The branch's pull request: what the footer draws as a glyph. */
 export type PrRef = { url: string; number: number; state: PrKind };
 
+/**
+ * The branch's pull request checks, counted: how many there are, how many have finished, and how
+ * many of those failed. `url` is the first failing check's address as `gh` printed it, cleaned of
+ * controls; whether it may be opened is the caller's to decide.
+ */
+export type Checks = { total: number; done: number; failed: number; url?: string };
+
+/** The states `gh pr checks` prints in its second column, and what each counts as. */
+const CHECK_STATES: Record<string, "pending" | "passed" | "failed"> = {
+  pending: "pending",
+  pass: "passed",
+  skipping: "passed",
+  fail: "failed",
+  // A cancelled check did not pass: the branch is not green until it runs again.
+  cancel: "failed",
+};
+
+/**
+ * `gh pr checks` output, `--watch` or not, as counts. Each line is `name<TAB>state<TAB>duration
+ * <TAB>url`; `--watch` prints the whole table again on every interval with nothing between two
+ * tables, so the latest line of each name is that check's state. A line that is not a check (an
+ * unknown state, no tab, a line cut short) is skipped. Names and addresses are written by whoever
+ * opened the pull request, so what is kept of them has every terminal sequence and control removed.
+ */
+export const parseChecks = (text: string): Checks => {
+  const latest = new Map<string, { state: "pending" | "passed" | "failed"; url: string }>();
+  for (const line of text.split("\n")) {
+    const fields = line.replace(/\r$/, "").split("\t");
+    if (fields.length < 2) continue;
+    const state = CHECK_STATES[fields[1]!.trim()];
+    const name = sanitizeLabel(fields[0]!);
+    if (!state || !name) continue;
+    latest.set(name, { state, url: sanitizeLabel(fields[3] ?? "").replace(/\s/g, "") });
+  }
+  const all = [...latest.values()];
+  const failing = all.find((check) => check.state === "failed" && check.url);
+  return {
+    total: all.length,
+    done: all.filter((check) => check.state !== "pending").length,
+    failed: all.filter((check) => check.state === "failed").length,
+    ...(failing ? { url: failing.url } : {}),
+  };
+};
+
+/**
+ * The checks' mark: done over total while any runs, a check mark once all passed, a cross and the
+ * count once all finished with failures. Nothing for a pull request with no checks.
+ */
+const checksSpan = (checks: Checks | null | undefined): Span | undefined => {
+  if (!checks || checks.total === 0) return undefined;
+  if (checks.done < checks.total) return after(`${checks.done}/${checks.total}`, "warning");
+  if (checks.failed > 0) return after(`✗${checks.failed}`, "error");
+  return after("✓", "success");
+};
+
 export type GitState = {
   /** Null on a detached HEAD, whose commit is `oid` instead. */
   branch: string | null;
@@ -162,6 +217,8 @@ export const branchPart = (
   mode: "full" | "glyph" | "none",
   /** The folder the session is in: a worktree's branch may be the same word as its folder. */
   folder: string,
+  /** The pull request's checks, drawn as a mark at the block's end; absent, no mark. */
+  checks?: Checks | null,
 ): Part | null => {
   if (mode === "none" || !state) return null;
 
@@ -204,6 +261,8 @@ export const branchPart = (
         "dim",
       ),
     );
+  const mark = checksSpan(checks);
+  if (mark) spans.push(mark);
 
   return { id: "branch", text: spans.map((s) => s.text).join(""), spans };
 };

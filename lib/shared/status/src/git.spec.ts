@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cellWidth } from "@agents/kit-core/lines.ts";
-import { branchPart, detectOperation, parseStatus } from "./git.ts";
+import { branchPart, detectOperation, parseChecks, parseStatus } from "./git.ts";
 
 const CLEAN = `# branch.oid 1a2b3c4d5e6f7a8b
 # branch.head feature/frame-extract
@@ -125,5 +125,71 @@ describe("the operation a repository is in the middle of", () => {
 
   it("is nothing in a repository that is in the middle of nothing", () => {
     expect(detectOperation(files({}), "/g")).toBeUndefined();
+  });
+});
+
+/** One `gh pr checks` line: `name<TAB>state<TAB>duration<TAB>url`. */
+const check = (
+  name: string,
+  state: string,
+  url = `https://github.com/acme/orders-api/runs/${name}`,
+) => `${name}\t${state}\t12s\t${url}\n`;
+
+describe("the pull request's checks, as `gh pr checks` prints them", () => {
+  it("counts the checks, those done and those failed, the latest line of each name winning", () => {
+    // `--watch` prints the whole table again with nothing between two tables.
+    const first = check("build", "pending") + check("lint", "pass") + check("test", "pending");
+    const second = check("build", "pass") + check("lint", "pass") + check("test", "fail");
+    expect(parseChecks(first)).toEqual({ total: 3, done: 1, failed: 0 });
+    expect(parseChecks(first + second)).toEqual({
+      total: 3,
+      done: 3,
+      failed: 1,
+      url: "https://github.com/acme/orders-api/runs/test",
+    });
+  });
+
+  it("counts a skipped check as passed and a cancelled one as failed", () => {
+    expect(parseChecks(check("docs", "skipping") + check("deploy", "cancel"))).toMatchObject({
+      total: 2,
+      done: 2,
+      failed: 1,
+    });
+  });
+
+  it("skips what is not a check line: an unknown state, no tab, a line cut short", () => {
+    const text = `Some checks were not successful\n${check("build", "pass")}lint\tweird\t1s\tx\nbuild\tpen`;
+    expect(parseChecks(text)).toEqual({ total: 1, done: 1, failed: 0 });
+    expect(parseChecks("")).toEqual({ total: 0, done: 0, failed: 0 });
+  });
+
+  it("keeps no terminal sequence or control from a name or an address", () => {
+    // Whoever opens the pull request names its checks: a name may carry a sequence that would
+    // recolour, move or retitle the terminal, and an address a control between its characters.
+    const text =
+      check("evil\u001b]0;pwned\u0007\u001b[2J", "fail", "https://x.invalid/\u001b[31mrun\u0085") +
+      check("evil", "pass");
+    const checks = parseChecks(text);
+    // The cleaned name is the same check as the plain one, so its later line wins.
+    expect(checks).toMatchObject({ total: 1, done: 1, failed: 0 });
+    const failed = parseChecks(
+      check("a\u001b[31mb", "fail", "https://x.invalid/\u001b[31mrun\u0085/1"),
+    );
+    expect(failed).toEqual({ total: 1, done: 1, failed: 1, url: "https://x.invalid/run/1" });
+    expect(JSON.stringify(failed)).not.toMatch(/\\u00(1b|85)/);
+  });
+
+  it("draws the mark at the end of the branch block: running, passed, failed", () => {
+    const state = parseStatus(CLEAN);
+    const text = (checks: Parameters<typeof branchPart>[4]) =>
+      branchPart(state, null, "full", "cwd", checks)?.text;
+    expect(text({ total: 3, done: 1, failed: 0 })).toBe(" feature/frame-extract ⇡2⇣1 1/3");
+    expect(text({ total: 3, done: 3, failed: 0 })).toBe(" feature/frame-extract ⇡2⇣1 ✓");
+    expect(text({ total: 3, done: 3, failed: 2 })).toBe(" feature/frame-extract ⇡2⇣1 ✗2");
+    // No checks, or none yet: no mark.
+    expect(text({ total: 0, done: 0, failed: 0 })).toBe(" feature/frame-extract ⇡2⇣1");
+    expect(text(null)).toBe(" feature/frame-extract ⇡2⇣1");
+    const roles = branchPart(state, null, "glyph", "cwd", { total: 2, done: 2, failed: 1 })?.spans;
+    expect(roles?.at(-1)).toEqual({ text: " ✗1", role: "error" });
   });
 });
