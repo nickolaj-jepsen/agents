@@ -140,6 +140,19 @@ test("deploy-ui honours a published override", async () => {
   assert.equal(deployedText(f, "mods/demo/main.js"), "// main\n");
 });
 
+test("deploy-ui has help, and its usage errors name it", async () => {
+  const f = set();
+  const help = await f.runCli("deploy-ui", "--help");
+  assert.equal(help.code, 0, help.err);
+  assert.match(help.out, /^usage: agents deploy-ui \[-h\] \[--dry-run\] NAME\n/);
+  const bare = await f.runCli("deploy-ui");
+  assert.equal(bare.code, 2);
+  assert.match(
+    bare.err,
+    /^usage: agents deploy-ui .*\n.*the following arguments are required: NAME/,
+  );
+});
+
 test("deploy-ui --dry-run writes nothing", async () => {
   const f = set();
   const { code, out, err } = await f.runCli("deploy-ui", "herdr-ui", "--dry-run");

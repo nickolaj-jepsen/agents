@@ -880,7 +880,7 @@ state: $XDG_STATE_HOME/agents-updates/current.json; harnesses read the effective
 \`agents resolve\`
 `;
 
-const COMMAND_HELP: Record<string, string> = {
+const COMMAND_HELP: Record<Command["command"], string> = {
   update: `usage: agents update [-h] [--skill] [--harness {pi,claude}] [--live {pi,claude,all}]
                      [--dry-run] NAME [NAME ...]
 
@@ -909,15 +909,24 @@ options:
   check: "usage: agents check [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   resolve:
     "usage: agents resolve [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+  "deploy-ui": `usage: agents deploy-ui [-h] [--dry-run] NAME
+
+positional arguments:
+  NAME        a UI artifact, such as herdr-ui
+
+options:
+  -h, --help  show this help message and exit
+  --dry-run   show what would be written
+`,
 };
 
 const isHelp = (token: string): boolean => token === "-h" || token === "--help";
 
-function usageError(command: string | undefined, message: string): ParseResult {
+function usageError(command: Command["command"] | undefined, message: string): ParseResult {
   const usage =
     command === undefined
       ? "usage: agents [-h] COMMAND ..."
-      : COMMAND_HELP[command]!.split("\n")[0]!;
+      : COMMAND_HELP[command].split("\n")[0]!;
   return { kind: "error", text: `${usage}\n${PROG}: error: ${message}\n` };
 }
 
@@ -949,7 +958,7 @@ export function parseArguments(argv: readonly string[]): ParseResult {
   // `--` ends the options: a `-h` after it is a NAME, which validateNames then refuses.
   const terminator = rest.indexOf("--");
   const options = terminator < 0 ? rest : rest.slice(0, terminator);
-  if (options.some(isHelp)) return { kind: "help", text: COMMAND_HELP[command]! };
+  if (options.some(isHelp)) return { kind: "help", text: COMMAND_HELP[command] };
   if (command === "status" || command === "check" || command === "resolve") {
     if (rest.length > 0) return usageError(command, `unrecognized arguments: ${rest.join(" ")}`);
     return { kind: "run", command: { command } };
