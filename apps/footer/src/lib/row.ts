@@ -17,7 +17,7 @@
  * | path, dimmed to its last segment | the same | `$.session.cwd()` and `$HOME` |
  * | branch, its glyph and dirty mark | the same | `git status --porcelain=v2 --branch` |
  * | pull-request glyph | the same | one `gh pr view` per branch, and after a `gh pr` command |
- * | absent | the pull request's checks at the end of the branch block: done over total, then `✓`, or `✗` and the count, a control of its own | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
+ * | absent | the pull request's checks at the end of the branch block: done over total (led by `✗` and the failed count once one failed), then `✓`, or `✗` and the count, a control of its own | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
  *
  * Nothing is filled in for a gap: a reading the host did not report is left out, never drawn as a
  * zero, and a model the host has not named yet is left out too rather than drawn as `no model` — the
@@ -39,13 +39,7 @@ import {
   type Part,
 } from "@agents/status/footer.ts";
 import { folderName, formatCost, sanitizeLabel, splitPath } from "@agents/status/format.ts";
-import {
-  branchPart,
-  checksSpan,
-  parseStatus,
-  type Checks,
-  type PrRef,
-} from "@agents/status/git.ts";
+import { branchPart, parseStatus, type Checks, type PrRef } from "@agents/status/git.ts";
 import { modelAlias } from "@agents/status/model-names.ts";
 import {
   NEUTRAL_PLAN,
@@ -183,16 +177,12 @@ export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLA
     // The folder's real name, not the cleaned one a row shows: a branch spelled like the folder it
     // is checked out in is the folder's word, whatever the row had to leave out of it.
     git: (mode) => {
+      // The mark presses on its own only when it has somewhere to go.
+      const hit = checksAddress(host.checks, host.pr) !== undefined ? HIT_CHECKS : undefined;
       const part = host.cwd
-        ? branchPart(git, host.pr ?? null, mode, folderName(host.cwd), host.checks)
+        ? branchPart(git, host.pr ?? null, mode, folderName(host.cwd), host.checks, hit)
         : null;
-      if (!part) return null;
-      // The mark is the block's last span; it presses on its own only when it has somewhere to go.
-      const mark = checksSpan(host.checks) && checksAddress(host.checks, host.pr) !== undefined;
-      const spans = mark
-        ? part.spans?.map((s, i, all) => (i === all.length - 1 ? { ...s, hit: HIT_CHECKS } : s))
-        : part.spans;
-      return { ...part, ...(spans ? { spans } : {}), action: HIT_GIT };
+      return part ? { ...part, action: HIT_GIT } : null;
     },
   };
 }

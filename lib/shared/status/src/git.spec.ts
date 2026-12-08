@@ -186,11 +186,25 @@ describe("the pull request's checks, as `gh pr checks` prints them", () => {
     expect(text({ total: 3, done: 1, failed: 0 })).toBe(" feature/frame-extract ⇡2⇣1 1/3");
     expect(text({ total: 3, done: 3, failed: 0 })).toBe(" feature/frame-extract ⇡2⇣1 ✓");
     expect(text({ total: 3, done: 3, failed: 2 })).toBe(" feature/frame-extract ⇡2⇣1 ✗2");
+    // A failure among the running checks shows at once: the cross and the count, then the progress.
+    expect(text({ total: 3, done: 2, failed: 1 })).toBe(" feature/frame-extract ⇡2⇣1 ✗1 2/3");
     // No checks, or none yet: no mark.
     expect(text({ total: 0, done: 0, failed: 0 })).toBe(" feature/frame-extract ⇡2⇣1");
     expect(text(null)).toBe(" feature/frame-extract ⇡2⇣1");
     const roles = branchPart(state, null, "glyph", "cwd", { total: 2, done: 2, failed: 1 })?.spans;
     expect(roles?.at(-1)).toEqual({ text: " ✗1", role: "error" });
+    const running = branchPart(
+      state,
+      null,
+      "glyph",
+      "cwd",
+      { total: 3, done: 2, failed: 1 },
+      "checks",
+    );
+    expect(running?.spans?.slice(-2)).toEqual([
+      { text: " ✗1", role: "error", hit: "checks" },
+      { text: " 2/3", role: "warning", hit: "checks" },
+    ]);
   });
 });
 

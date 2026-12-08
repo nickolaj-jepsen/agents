@@ -23,6 +23,7 @@ import {
   detached,
   dirty,
   GH_CHECKS,
+  GH_CHECKS_FAILING,
   GH_NONE,
   GIT_ENV,
   LEGACY_CONFIG_ENV,
@@ -193,6 +194,28 @@ const releaseChecks: Step = {
  */
 const both = { ...start, plugins: ["chrome", "footer"] };
 
+/** Waits until the opener has been run `times` times with the failed check's own page. */
+const openedFailing = (times: number): Step => ({
+  run: async (session) => {
+    const want = "xdg-open https://github.com/acme/orders-api/actions/runs/1/job/lint";
+    let lines: string[] = [];
+    for (let i = 0; i < 100; i++) {
+      try {
+        lines = readFileSync(join(session.runDir, "launched.log"), "utf8")
+          .split("\n")
+          .filter(Boolean);
+      } catch {
+        lines = [];
+      }
+      if (lines.length === times && lines.every((l) => l === want)) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error(
+      `the opener was not run ${times} times with the failed check: ${lines.join(" | ")}`,
+    );
+  },
+});
+
 /** The pull request's checks, with `gh` and the opener as stand-ins: the same table Claude's reads. */
 const withChecks = { ...both, bin: { ...machine.bin, gh: GH_CHECKS }, hide: machine.hide };
 
@@ -330,6 +353,28 @@ export default scenarios({
       setup: pushed,
       start: withChecks,
       steps: [...name, { wait: /1\/3/ }],
+    },
+    checksFailing: {
+      about:
+        "a failed check among running ones: the mark leads with the cross and the failed count, then done over total",
+      setup: pushed,
+      start: { ...withChecks, bin: { ...machine.bin, gh: GH_CHECKS_FAILING } },
+      steps: [...name, { wait: /✗1 2\/3/ }],
+    },
+    checksFailingOpen: {
+      about:
+        "a click on either part of the failing mark, the done over total or the cross, opens the first failing check",
+      test: "steps",
+      setup: pushed,
+      start: { ...withChecks, bin: { ...machine.bin, gh: GH_CHECKS_FAILING } },
+      steps: [
+        ...name,
+        { wait: /✗1 2\/3/ },
+        { click: "2/3" },
+        openedFailing(1),
+        { click: "✗1" },
+        openedFailing(2),
+      ],
     },
     checksPassed: {
       about: "the same checks once all of them passed: the mark turns to a check mark",

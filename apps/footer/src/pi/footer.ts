@@ -43,19 +43,24 @@ type ActiveModel = NonNullable<ExtensionContext["model"]>;
  */
 const withChecksRegion = (regions: Region[], spans: readonly Span[]): Region[] => {
   let x = 0;
+  let start = -1;
+  let end = -1;
   for (const span of spans) {
     const width = cellWidth(span.text);
+    // The mark may be several spans side by side: one control from its first cell to its last.
     if (span.hit === HIT_CHECKS) {
-      const block = regions.find((r) => r.action === "git" && r.x0 <= x && r.x1 > x);
-      if (!block) return regions;
-      return [
-        ...regions.map((r) => (r === block ? { ...r, x1: x } : r)),
-        { x0: x, x1: Math.min(block.x1, x + width), id: HIT_CHECKS, action: HIT_CHECKS },
-      ].sort((a, b) => a.x0 - b.x0);
+      if (start < 0) start = x;
+      end = x + width;
     }
     x += width;
   }
-  return regions;
+  if (start < 0) return regions;
+  const block = regions.find((r) => r.action === "git" && r.x0 <= start && r.x1 > start);
+  if (!block) return regions;
+  return [
+    ...regions.map((r) => (r === block ? { ...r, x1: start } : r)),
+    { x0: start, x1: Math.min(block.x1, end), id: HIT_CHECKS, action: HIT_CHECKS },
+  ].sort((a, b) => a.x0 - b.x0);
 };
 
 /** pi's colour for a thinking level, as its editor border paints it; the text is left uncoloured on error. */

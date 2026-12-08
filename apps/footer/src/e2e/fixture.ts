@@ -261,3 +261,14 @@ export const reverting = (ctx: SetupContext) => {
     // Reverting the older change over the newer one stops with REVERT_HEAD.
   }
 };
+
+/**
+ * `gh pr checks --watch` for a pull request with a failed check among running ones: lint failed,
+ * test passed, build still runs, and the watch holds there.
+ */
+export const GH_CHECKS_FAILING = `#!/bin/sh
+${PR_VIEW}
+[ "$1 $2 $3" = "pr checks --watch" ] || { echo "no pull requests found for branch" >&2; exit 1; }
+printf '${[checkLine("build", "pending"), checkLine("lint", "fail"), checkLine("test", "pass")].join("\\n")}\\n'
+sleep 600
+`;

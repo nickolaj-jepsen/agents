@@ -6,7 +6,15 @@ import { scenarios } from "@agents/drive/lib/scenario.ts";
 import type { Session, SetupContext } from "@agents/drive/lib/session.ts";
 import { setupContext } from "@agents/drive/lib/setup.ts";
 import { checkout, clickRow, dirty, longBranch } from "./claude-fixture.ts";
-import { checkLine, GH_CHECKS, GH_NONE, machine, PR_VIEW, withRemote } from "./fixture.ts";
+import {
+  checkLine,
+  GH_CHECKS,
+  GH_CHECKS_FAILING,
+  GH_NONE,
+  machine,
+  PR_VIEW,
+  withRemote,
+} from "./fixture.ts";
 
 /**
  * The engine's hint line and the footer's row under it, with the prompt above them: everything
@@ -127,6 +135,13 @@ export default scenarios({
       setup: checkout,
       start: { bin: { ...machine.bin, gh: GH_CHECKS } },
       steps: [{ wait: MODEL }, { wait: /footer-row \S+ 1\/3/ }],
+    },
+    checksFailing: {
+      about:
+        "a failed check among running ones: the mark leads with the cross and the failed count, then done over total",
+      setup: checkout,
+      start: { bin: { ...machine.bin, gh: GH_CHECKS_FAILING } },
+      steps: [{ wait: MODEL }, { wait: /footer-row \S+ ✗1 2\/3/ }],
     },
     checksPassed: {
       about: "the same checks once all of them passed: the mark turns to a check mark",

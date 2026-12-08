@@ -133,14 +133,18 @@ export const parseChecks = (text: string): Checks => {
 };
 
 /**
- * The checks' mark: done over total while any runs, a check mark once all passed, a cross and the
- * count once all finished with failures. Nothing for a pull request with no checks.
+ * The checks' mark, as the spans it is drawn in: done over total while any runs, led by a cross and
+ * the failed count when one has already failed; a check mark once all passed; a cross and the count
+ * once all finished with failures. Nothing for a pull request with no checks.
  */
-export const checksSpan = (checks: Checks | null | undefined): Span | undefined => {
-  if (!checks || checks.total === 0) return undefined;
-  if (checks.done < checks.total) return after(`${checks.done}/${checks.total}`, "warning");
-  if (checks.failed > 0) return after(`✗${checks.failed}`, "error");
-  return after("✓", "success");
+export const checksSpans = (checks: Checks | null | undefined): Span[] => {
+  if (!checks || checks.total === 0) return [];
+  if (checks.done < checks.total) {
+    const count = after(`${checks.done}/${checks.total}`, "warning");
+    return checks.failed > 0 ? [after(`✗${checks.failed}`, "error"), count] : [count];
+  }
+  if (checks.failed > 0) return [after(`✗${checks.failed}`, "error")];
+  return [after("✓", "success")];
 };
 
 export type GitState = {
@@ -245,6 +249,8 @@ export const branchPart = (
   folder: string,
   /** The pull request's checks, drawn as a mark at the block's end; absent, no mark. */
   checks?: Checks | null,
+  /** Set on every span of the checks' mark, when the mark has somewhere to go. */
+  checksHit?: string,
 ): Part | null => {
   if (mode === "none" || !state) return null;
 
@@ -287,8 +293,8 @@ export const branchPart = (
         "dim",
       ),
     );
-  const mark = checksSpan(checks);
-  if (mark) spans.push(mark);
+  for (const mark of checksSpans(checks))
+    spans.push(checksHit ? { ...mark, hit: checksHit } : mark);
 
   return { id: "branch", text: spans.map((s) => s.text).join(""), spans };
 };

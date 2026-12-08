@@ -221,13 +221,9 @@ export const createGit = (footer: FooterState) => {
 
   return {
     view: (mode: BranchMode): Part | null => {
-      const part = branchPart(gitState, currentPr, mode, basename(activeCwd), watch.checks);
-      // The mark is the block's last span; it is a control of its own once there is an address.
-      if (!part?.spans || !watch.checks || !checksAddress(watch.checks, currentPr)) return part;
-      const spans = part.spans.map((s, i, all) =>
-        i === all.length - 1 ? { ...s, hit: HIT_CHECKS } : s,
-      );
-      return { ...part, spans };
+      // The mark is a control of its own once there is an address.
+      const hit = watch.checks && checksAddress(watch.checks, currentPr) ? HIT_CHECKS : undefined;
+      return branchPart(gitState, currentPr, mode, basename(activeCwd), watch.checks, hit);
     },
     /**
      * Opens what the mark points at with the platform's opener, detached, the address one argument

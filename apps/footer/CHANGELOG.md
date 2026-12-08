@@ -7,6 +7,7 @@
 - Claude Code: with `gh` installed and a pull request on the branch, the branch block ends with the pull request's checks: done over total while they run, `✓` once all passed, `✗` and the count once any failed. Without `gh` or a pull request nothing is drawn.
 - Claude Code: the branch shows its pull request's glyph, as pi's footer does. The checks are read again after a push, a branch switch or a `gh pr` command, and a click on them opens the first failing check, else the pull request's checks page; only an `https://` address is ever opened.
 - pi: the branch block ends with the same checks mark, from one `gh pr checks --watch` a session that is restarted as in Claude Code and ended with the session; a click on it opens the first failing check, else the pull request's checks page. Without `gh` or a pull request nothing is drawn.
+- The checks' mark shows a failure while others still run: `✗1 2/3` (the failed count, then done over total) instead of `2/3` alone, in Claude Code and in pi; a click on either part opens the first failing check.
 
 ## [0.0.2] - 2026-12-01
 
