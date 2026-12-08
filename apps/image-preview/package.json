@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/image-preview",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Previews local PNG and JPEG images in the Claude Code and pi terminal transcripts.",
   "keywords": [
     "pi-package"
