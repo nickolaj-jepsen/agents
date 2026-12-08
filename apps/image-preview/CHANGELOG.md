@@ -4,6 +4,8 @@
 
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - On Claude's terminal, click or press a preview to open its original in your system viewer.
+- On Claude's terminal, `/images` opens a pane with a card for each picture the session drew (the newest 12), scrolling, one press from its original.
+- On Claude's terminal, Enter or a click on a card in `/images` shows that picture full, with **Open original**; Escape returns to the sheet.
 
 ## [0.3.0] - 2026-12-01
 

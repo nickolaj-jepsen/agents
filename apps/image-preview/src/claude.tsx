@@ -15,6 +15,8 @@ import { loadLocal, jpegToPng, remember, type PreviewCache } from "./claude/loca
 import { opening, pressable } from "./claude/open";
 import { registerReplies } from "./claude/replies";
 import { registerMedia } from "./claude/media";
+import { createSheet, registerSheet } from "./claude/sheet";
+import { SHEET_PICTURES } from "./lib/sheet";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
 import type { ImageGalleryTerminal, ImageItem } from "@agents/kit-image/contract.ts";
 import { blank } from "@agents/kit-core/lines.ts";
@@ -88,6 +90,7 @@ async function fromRead(
 export const register: Register = (on) => {
   const readPaths = new Map<string, string>();
   const localCache = new Map() as PreviewCache;
+  const sheet = createSheet();
   const readJpegCache = new Map() as PreviewCache;
 
   // A resumed session redraws tool calls without executing them again. ToolResult has no input.
@@ -121,13 +124,21 @@ export const register: Register = (on) => {
     if (e.surface !== "terminal" || e.props.isExpanded) return next(e);
     let first: Preview | null = null;
     let count = 0;
+    let tries = 0;
     for (const [index, call] of e.props.calls.entries()) {
       if (call.tool !== "Read" || call.isRunning || call.isErrored || call.isInterrupted) continue;
       const key = call.tool_use_id ?? `${e.requestId}:${index}`;
       const path = readPaths.get(key) ?? (await pathFor($, inputPath(call.input)));
-      if (!first) {
-        first = await fromRead($, call.output, path, key, readJpegCache);
-        if (first) count++;
+      // The sheet keeps the newest few, so a group's pictures past them are only counted.
+      // Attempts are bounded, not successes: a picture that will not convert still costs a try.
+      if (tries < SHEET_PICTURES) {
+        tries++;
+        const preview = await fromRead($, call.output, path, key, readJpegCache);
+        if (preview) {
+          first ??= preview;
+          sheet.add([preview]);
+          count++;
+        }
       } else if (
         readOriginal(call.output, path, key) ||
         readPreview(call.output, path, key) ||
@@ -157,6 +168,7 @@ export const register: Register = (on) => {
     if (e.props.tool === "Read") {
       const key = e.props.tool_use_id;
       const image = await fromRead($, e.props.output, readPaths.get(key), key, readJpegCache);
+      if (image) sheet.add([image]);
       return image ? gallery($, els, [image], fullSize(e.viewport)) : next(e);
     }
     if (e.props.tool !== "SendUserFile") return next(e);
@@ -167,6 +179,7 @@ export const register: Register = (on) => {
       if (preview)
         images.push({ ...preview, key: `${index}:${preview.key}`, linkLabel: ORIGINAL_LABEL });
     }
+    sheet.add(images);
     return images.length
       ? stack(
           els,
@@ -180,6 +193,7 @@ export const register: Register = (on) => {
       : native;
   });
 
-  registerReplies(on, localCache, fullSize);
-  registerMedia(on, fullSize);
+  registerReplies(on, localCache, fullSize, sheet);
+  registerMedia(on, fullSize, sheet);
+  registerSheet(on, sheet);
 };

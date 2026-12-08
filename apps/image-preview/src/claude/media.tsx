@@ -26,6 +26,7 @@ import {
   pngSize,
 } from "../lib/images";
 import { jpegToPng, remember } from "./local";
+import type { Sheet } from "./sheet";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
 import type { ImageItem } from "@agents/kit-image/contract.ts";
 import { blank } from "@agents/kit-core/lines.ts";
@@ -139,7 +140,7 @@ async function mediaPicture(
  * `layout` is the box one picture is fitted in, as the mod's other previews take it, so a picture
  * is as large as the viewport allows and several of them simply make the row taller.
  */
-export function registerMedia(on: On, layout: Layout) {
+export function registerMedia(on: On, layout: Layout, sheet: Sheet) {
   /** The payloads of each row's paste, by that row's uuid, newest last. */
   const pasted = new Map<string, Picture[]>();
   /** The PNG each JPEG payload converted to, so a redraw converts it no more. */
@@ -178,6 +179,7 @@ export function registerMedia(on: On, layout: Layout) {
     const pictures = drawn.flatMap((picture) => (picture ? [picture] : []));
     const native = await next(e);
     if (pictures.length === 0) return native;
+    sheet.add(pictures);
     const els = $.ui.resolve(e);
     return stack(
       els,
@@ -209,6 +211,7 @@ export function registerMedia(on: On, layout: Layout) {
       await Promise.all(shown.map((picture) => mediaPicture($, converted, picture)))
     ).flatMap((picture) => (picture ? [picture] : []));
     if (pictures.length === 0) return native;
+    sheet.add(pictures);
     const els = $.ui.resolve(e);
     const box = layout(e.viewport);
     const lines = [blank(), ...imageGallery({ images: pictures, ...box })];

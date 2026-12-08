@@ -604,9 +604,15 @@ importers:
       '@agents/drive':
         specifier: workspace:*
         version: link:../../lib/tools/drive
+      '@agents/kit-buttons':
+        specifier: workspace:*
+        version: link:../../lib/kits/buttons
       '@agents/kit-core':
         specifier: workspace:*
         version: link:../../lib/kits/core
+      '@agents/kit-frame':
+        specifier: workspace:*
+        version: link:../../lib/kits/frame
       '@agents/kit-image':
         specifier: workspace:*
         version: link:../../lib/kits/image

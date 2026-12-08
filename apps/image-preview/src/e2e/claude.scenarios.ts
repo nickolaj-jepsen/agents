@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { picture } from "./picture.ts";
 import type { Turn } from "@agents/drive/lib/harness.ts";
-import { scenarios, type Scenario } from "@agents/drive/lib/scenario.ts";
-import { gridLines } from "@agents/drive/lib/screen.ts";
+import { scenarios, slashCommand, type Scenario } from "@agents/drive/lib/scenario.ts";
+import { gridLines, region } from "@agents/drive/lib/screen.ts";
 
 /** A 1x1 WebP: a raster Claude reads but the terminal cannot draw, so it offers its original. */
 const WEBP = "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=";
@@ -72,6 +72,13 @@ const rows = (screen: string, text: string) =>
 
 /** An opener that writes the one argument it was given, as it arrived, to `opened.log`. */
 const OPENER = `#!/bin/sh\nprintf 'argc=%s arg=%s\\n' "$#" "$1" >> "$(dirname "$0")/../opened.log"\nexit 0\n`;
+
+/** `/images`, once the menu offers it, then a space so the typed command is what runs. */
+const openSheet = [
+  slashCommand("images", "Show the pictures of this session"),
+  { type: " " },
+  { press: "Enter" },
+];
 
 const turns: Turn[] = [
   { toolCall: { name: "Read", arguments: { file_path: READ_WIDE } } },
@@ -214,6 +221,171 @@ export default scenarios({
           },
         },
       ],
+    },
+    sheet: {
+      about: "/images: one card for each of the session's two pictures, each with its original",
+      setup,
+      region: region.any(region.sidebar, region.box(), region.full),
+      start: {
+        hermetic: true,
+        plugins: ["image-preview"],
+        args: ["--settings", '{"showTurnDuration":false}'],
+        env: { TERM: "xterm-ghostty", TERM_PROGRAM: "ghostty" },
+        turns: [
+          { toolCall: { name: "Read", arguments: { file_path: READ_WIDE } } },
+          { toolCall: { name: "Read", arguments: { file_path: READ_SQUARE } } },
+          { text: "both read" },
+        ],
+      },
+      steps: [
+        { type: "read both" },
+        { press: "Enter" },
+        { wait: "both read", timeout: 30_000 },
+        ...openSheet,
+        { wait: "2 of 2" },
+        {
+          run: async (s) => {
+            const screen = await s.text();
+            for (const name of ["[image] picture#1-日本語.png", "[image] extra.png"])
+              if (rows(screen, name) < 1)
+                throw new Error(`The sheet has no card for ${name}\n${screen}`);
+            if (rows(screen, "Open original") < 3)
+              throw new Error(`Each card should offer its original\n${screen}`);
+          },
+        },
+      ],
+      extreme: true,
+    },
+    sheetSeat: {
+      about:
+        "/images: Enter on a card seats that picture full with Open original, which opens its original; Escape returns to the sheet and the next one closes the pane",
+      setup,
+      region: region.any(region.sidebar, region.box(), region.full),
+      start: {
+        hermetic: true,
+        plugins: ["image-preview"],
+        args: ["--settings", '{"showTurnDuration":false}'],
+        env: { TERM: "xterm-ghostty", TERM_PROGRAM: "ghostty" },
+        bin: { "xdg-open": OPENER },
+        turns: [
+          { toolCall: { name: "Read", arguments: { file_path: READ_WIDE } } },
+          { toolCall: { name: "Read", arguments: { file_path: READ_SQUARE } } },
+          { text: "both read" },
+        ],
+      },
+      steps: [
+        { type: "read both" },
+        { press: "Enter" },
+        { wait: "both read", timeout: 30_000 },
+        ...openSheet,
+        { wait: "2 of 2" },
+        // The first card holds the focus when the sheet opens.
+        { press: "Enter" },
+        { wait: "Escape returns to the sheet" },
+        {
+          run: async (s) => {
+            const screen = await s.text();
+            if (!screen.includes("Images · 1 of 2") || screen.includes("2 of 2"))
+              throw new Error(`Expected the first picture alone, seated\n${screen}`);
+            // The transcript's own link above, and the seated picture's.
+            if (rows(screen, "Open original") !== 2)
+              throw new Error(`Expected Open original on the seated picture\n${screen}`);
+          },
+        },
+        { press: "Escape" },
+        { wait: "Images · 2", timeout: 15_000 },
+        {
+          run: async (s) => {
+            const screen = await s.text();
+            if (screen.includes("Escape returns to the sheet"))
+              throw new Error(`Escape left the seated picture up\n${screen}`);
+            if (!screen.includes("2 of 2"))
+              throw new Error(`The sheet did not come back\n${screen}`);
+          },
+        },
+        { press: "Escape" },
+        {
+          run: async (s) => {
+            const deadline = Date.now() + 5000;
+            for (;;) {
+              if (!(await s.text()).includes("2 of 2")) return;
+              if (Date.now() > deadline) throw new Error("A second Escape left the pane open");
+              await new Promise((r) => setTimeout(r, 100));
+            }
+          },
+        },
+        // Again, and this time Open original: the opener's stand-in logs the picture's path.
+        ...openSheet,
+        { wait: "2 of 2" },
+        { press: "Enter" },
+        { wait: "Escape returns to the sheet" },
+        { press: "Enter" },
+        {
+          run: async (s) => {
+            const file = join(s.runDir, "opened.log");
+            const deadline = Date.now() + 5000;
+            for (;;) {
+              const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+              if (/^argc=1 arg=\/.*\.png$/m.test(text)) return;
+              if (Date.now() > deadline)
+                throw new Error(`opened.log has no line for the original; it holds:\n${text}`);
+              await new Promise((r) => setTimeout(r, 100));
+            }
+          },
+        },
+      ],
+    },
+    sheetClose: {
+      about: "Escape closes the images pane",
+      from: "sheet",
+      test: "steps",
+      steps: [
+        { press: "Escape" },
+        {
+          run: async (s) => {
+            const deadline = Date.now() + 5000;
+            for (;;) {
+              if (!(await s.text()).includes("2 of 2")) return;
+              if (Date.now() > deadline) throw new Error("Escape left the images pane open");
+              await new Promise((r) => setTimeout(r, 100));
+            }
+          },
+        },
+      ],
+    },
+    sheetCloseSeated: {
+      about: "Close on a seated picture closes the pane, where Escape only steps back to the sheet",
+      from: "sheet",
+      test: "steps",
+      steps: [
+        { press: "Enter" },
+        { wait: "Escape returns to the sheet" },
+        { click: "Close ×" },
+        {
+          run: async (s) => {
+            const deadline = Date.now() + 5000;
+            for (;;) {
+              const screen = await s.text();
+              if (!screen.includes("Escape returns to the sheet") && !screen.includes("2 of 2"))
+                return;
+              if (Date.now() > deadline) throw new Error("Close left the images pane up");
+              await new Promise((r) => setTimeout(r, 100));
+            }
+          },
+        },
+      ],
+    },
+    sheetEmpty: {
+      about: "/images in a session with no pictures says so, in the empty words",
+      region: region.any(region.sidebar, region.box(), region.full),
+      start: {
+        hermetic: true,
+        plugins: ["image-preview"],
+        args: ["--settings", '{"showTurnDuration":false}'],
+        env: { TERM: "xterm-ghostty", TERM_PROGRAM: "ghostty" },
+        turns: [],
+      },
+      steps: [...openSheet, { wait: "No pictures yet" }],
     },
   },
 });

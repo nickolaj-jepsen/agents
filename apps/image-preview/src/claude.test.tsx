@@ -1,3 +1,4 @@
+import "./claude/sheet.test";
 import "./claude/open.test";
 import "./claude/replies.test";
 import "./claude/media.test";

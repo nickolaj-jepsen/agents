@@ -10,7 +10,9 @@
   "devDependencies": {
     "@agents/build": "workspace:*",
     "@agents/drive": "workspace:*",
+    "@agents/kit-buttons": "workspace:*",
     "@agents/kit-core": "workspace:*",
+    "@agents/kit-frame": "workspace:*",
     "@agents/kit-image": "workspace:*",
     "@agents/kit-notice": "workspace:*",
     "@agents/launch": "workspace:*",

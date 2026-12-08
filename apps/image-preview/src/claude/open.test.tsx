@@ -161,3 +161,46 @@ test("a press on a symlinked picture opens the resolved path", async ($, on) => 
   expect(opened).toEqual([[...DETACH, "xdg-open", "/real/target.png"]]);
   await ui.unmount();
 });
+
+test("a folded group of many pictures that will not convert starts a bounded number of conversions", async ($, on) => {
+  let conversions = 0;
+  on("session.cwd", () => ({ value: "/project" }));
+  on("session.surfaces", () => ({ value: ["terminal"] }));
+  on("process.run", (_, e) => {
+    const argv = (e as unknown as { argv: string[] }).argv;
+    if (argv[0] === "sh") conversions++;
+    return {
+      value: {
+        exitCode: 1,
+        stdout: "",
+        stderr: "",
+        isStdoutTruncated: false,
+        isStderrTruncated: false,
+      },
+    };
+  });
+  on("ui.render", ($, e) => $.ui.resolve(e).Box({ children: [] }));
+  const calls = Array.from({ length: 40 }, (_, i) => ({
+    tool_use_id: `r${i}`,
+    tool: "Read",
+    // No path: a JPEG that will not convert then has nothing to show, so it is a failed try.
+    input: {},
+    isRunning: false,
+    isErrored: false,
+    isInterrupted: false,
+    // A distinct JPEG each, so no conversion can be shared.
+    output: {
+      type: "image",
+      file: { type: "image/jpeg", base64: `/9j/4A${"A".repeat(i + 1)}==`, originalSize: 10 },
+    },
+  }));
+  const ui = await $.ui.mount({
+    plugin: "image-preview",
+    component: "ToolGroup",
+    surface: "terminal",
+    viewport: { columns: 120, rows: 45 },
+    props: { calls, isActive: false, isExpanded: false },
+  });
+  expect(conversions).toBe(12);
+  await ui.unmount();
+});

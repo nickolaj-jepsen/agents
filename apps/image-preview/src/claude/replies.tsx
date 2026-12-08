@@ -11,6 +11,7 @@
 import type { On } from "claude-code";
 import { imageFormat, localAbsolute, safeLocalPath, type ImageFormat } from "../lib/images";
 import { opening, pressable } from "./open";
+import type { Sheet } from "./sheet";
 import { loadLocal, type PreviewCache } from "./local";
 import { imageLinks } from "../lib/links";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
@@ -55,6 +56,7 @@ export function registerReplies(
   on: On,
   cache: PreviewCache,
   layout: (viewport?: { columns: number; rows: number }) => { columns: number; rows: number },
+  sheet: Sheet,
 ) {
   const replies = new Map<string, Reply>();
   on("turn.complete", async ($, e, next) => {
@@ -93,6 +95,7 @@ export function registerReplies(
     const images: ImageItem[] = pictures.flatMap((image) => (image ? [image] : []));
     const left = Math.max(0, reply.links.length - reply.shown);
     if (images.length === 0 && left === 0) return next(e);
+    sheet.add(images);
     const els: Els = $.ui.resolve(e);
     const box = layout(e.viewport);
     // One picture has the row's whole box; a pair, or more, gives each this share of the viewport

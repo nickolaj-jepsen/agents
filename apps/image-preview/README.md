@@ -32,6 +32,11 @@ itself; the plugin doesn't add a second copy of those previews.
 - **A picture you paste, or one a tool returns.** Claude's terminal also previews PNG and JPEG bytes
   pasted into a prompt or returned in tool results, such as MCP screenshots.
 
+- **`/images`.** Opens a pane with one card for each picture the session drew, the oldest first.
+  Tab or the arrows move between cards; Enter or a click shows that picture full in the pane, with
+  **Open original**, and Escape returns to the sheet. A second Escape closes the pane. The sheet keeps the newest 12 pictures, and no more than 8 MiB of inline
+  picture bytes between them; the oldest fall out first. Pi has no sheet.
+
 Select **Open original** beneath a local picture to open the source file, not a resized preview.
 It's a terminal file link: use your terminal's link gesture, often Ctrl-click or Cmd-click. If file
 links aren't supported or you're connected over SSH, the full path is there to copy.
