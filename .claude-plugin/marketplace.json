@@ -19,33 +19,6 @@
       }
     },
     {
-      "name": "footer",
-      "source": {
-        "source": "git-subdir",
-        "url": "nickolaj-jepsen/agents",
-        "path": "footer",
-        "ref": "dist"
-      }
-    },
-    {
-      "name": "spellfix",
-      "source": {
-        "source": "git-subdir",
-        "url": "nickolaj-jepsen/agents",
-        "path": "spellfix",
-        "ref": "dist"
-      }
-    },
-    {
-      "name": "linear-issue",
-      "source": {
-        "source": "git-subdir",
-        "url": "nickolaj-jepsen/agents",
-        "path": "linear-issue",
-        "ref": "dist"
-      }
-    },
-    {
       "name": "answer",
       "source": {
         "source": "git-subdir",
@@ -64,11 +37,47 @@
       }
     },
     {
+      "name": "footer",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "footer",
+        "ref": "dist"
+      }
+    },
+    {
       "name": "image-preview",
       "source": {
         "source": "git-subdir",
         "url": "nickolaj-jepsen/agents",
         "path": "image-preview",
+        "ref": "dist"
+      }
+    },
+    {
+      "name": "linear-issue",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "linear-issue",
+        "ref": "dist"
+      }
+    },
+    {
+      "name": "spellfix",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "spellfix",
+        "ref": "dist"
+      }
+    },
+    {
+      "name": "worktree",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "worktree",
         "ref": "dist"
       }
     },
@@ -132,15 +141,6 @@
         "source": "git-subdir",
         "url": "nickolaj-jepsen/agents",
         "path": "bundles/utilities",
-        "ref": "dist"
-      }
-    },
-    {
-      "name": "worktree",
-      "source": {
-        "source": "git-subdir",
-        "url": "nickolaj-jepsen/agents",
-        "path": "worktree",
         "ref": "dist"
       }
     }

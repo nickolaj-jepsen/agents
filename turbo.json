@@ -261,10 +261,15 @@
       "command": ["node", "lib/tools/build/readme.ts"],
       "cache": false
     },
-    // Writes products.json, the discovery index nix reads, from the apps' package.json and the
-    // skills' SKILL.md; the build tool's spec fails when it is stale.
+    // Writes products.json, the discovery index nix reads, from the apps' package.json, the skills'
+    // SKILL.md and the bundles' folders, then .claude-plugin/marketplace.json; the build tool's specs
+    // fail when either is stale.
     "//#products": {
-      "command": ["node", "lib/tools/build/products.ts"],
+      "command": [
+        "sh",
+        "-c",
+        "node lib/tools/build/products.ts && node lib/tools/build/marketplace.ts"
+      ],
       "cache": false
     },
     // `pnpm turbo run build`: every package's build, those files, the media and the site built from
