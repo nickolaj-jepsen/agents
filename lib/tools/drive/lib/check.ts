@@ -103,7 +103,11 @@ async function read(session: Session, r: Resolved, size: Size, expected?: string
 
 type Wait = Extract<Step, { wait: unknown }>;
 
-/** The `wait`s a scenario ends on: what its steps say its last screen shows. */
+/**
+ * The `wait`s a scenario ends on: what its steps say its last screen shows. They are read from the
+ * scenario's own steps when it has any: a child that only waits has left the screen its parent's
+ * last `wait` was for.
+ */
 export function endWaits(steps: Step[]): Wait[] {
   const out: Wait[] = [];
   for (let i = steps.length - 1; i >= 0; i--) {
@@ -142,7 +146,7 @@ export async function narrowFault(
       return wrong.startsWith(title) ? wrong : `${title}: ${wrong}`;
     await new Promise((done) => setTimeout(done, STEADY.poll));
   }
-  for (const step of endWaits(r.steps)) {
+  for (const step of endWaits(r.ownSteps.length > 0 ? r.ownSteps : r.steps)) {
     try {
       await session.wait(step.wait, { gone: step.gone, timeout: NARROW_WAIT });
     } catch (err) {

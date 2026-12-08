@@ -164,6 +164,33 @@ it("fails a screen whose rule stops short at the narrow size, and no update acce
   expect(waited).toEqual(["Title"]);
 });
 
+it("asks the narrow size for a child's own waits, not the one its parent ended on", async () => {
+  setOptions({ png: false, update: true });
+  const family: ScenarioSet = {
+    ...set,
+    scenarios: {
+      working: { steps: [{ wait: "Working" }] },
+      done: { from: "working", steps: [{ wait: "Done" }] },
+      same: { from: "working" },
+    },
+  };
+  const waited: unknown[] = [];
+  const held = () =>
+    session("the wide screen", undefined, {
+      cells: async () => [[...""].map((char) => ({ char }))] as never,
+      wait: async (pattern) => void waited.push(pattern),
+    });
+
+  // The child waited for the screen to leave what its parent ended on.
+  await capture(held(), resolveScenario(family, "done"));
+  expect(waited).toEqual(["Done"]);
+
+  // A child with no steps of its own ends where its parent did.
+  waited.length = 0;
+  await capture(held(), resolveScenario(family, "same"));
+  expect(waited).toEqual(["Working"]);
+});
+
 it("tests a flow by its steps: nothing to commit, and it has to end on what it checks", async () => {
   const flows: ScenarioSet = {
     ...set,
