@@ -6,6 +6,8 @@
 - The Claude Code notes say how a pane seated `full` takes its keys, which raise no `ui.key` there, and when the engine grants the full seat.
 - The Claude Code notes say how a row of the band keeps the engine's ring on a seat that draws nothing, so an Enter read together with a Tab is not lost.
 - The layout reference names two more colour roles, `plan` and `edits`: Claude's colours for those permission modes, worn by nothing else.
+- The layout reference says a card row on Claude's terminal draws no `❯`, its focus an inverse bar, and that a scrolling body there takes the engine's own count row.
+- The Claude Code notes say how a letter scrolls a body the engine scrolls, and that such a body keeps its place when its text is swapped.
 
 ## [0.2.0] - 2026-12-01
 
