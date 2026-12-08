@@ -61,7 +61,8 @@ export default scenarios({
       steps: [
         ...CARD_ASK,
         { wait: /Q3 +Who holds the spare key/ },
-        { wait: /2 +Is the slab still sound/ },
+        // The third card: 24 rows end before it.
+        { wait: /2 +Is the slab still sound/, narrow: false },
       ],
     },
     "cards-hover": {

@@ -150,7 +150,8 @@ export default scenarios({
     long: {
       about: "a long context line round the word",
       start: { turns: [reply, haiku(FIX_TEH)] },
-      steps: [...draft(LONG), ...open],
+      // The keys' row: with the draft's five lines under it, 24 rows leave the band `↓ 2 more`.
+      steps: [...draft(LONG), { press: "Ctrl+q" }, { wait: /fix all/, narrow: false }],
     },
     beside: {
       about:

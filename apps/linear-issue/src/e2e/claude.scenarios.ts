@@ -64,7 +64,8 @@ export default scenarios({
     priority: {
       about: "p: the priorities open under their row, the one set under the pointer",
       from: "draft",
-      steps: [paneKeys, { press: "p" }, { wait: "No priority" }],
+      // The last of the five: at 24 rows the list ends on `↓ 2 more` before it.
+      steps: [paneKeys, { press: "p" }, { wait: "No priority", narrow: false }],
     },
     labels: {
       about: "l, then b: the labels open under their row, a second one ticked",
@@ -74,14 +75,14 @@ export default scenarios({
     title: {
       about: "e: the title in the engine's own field, in the row it stood in",
       from: "draft",
-      // The field's own hint shows once the ring is on it.
-      steps: [{ press: "e" }, { wait: "Save" }, { wait: "shift+⏎" }],
+      // The field's own hint shows once the ring is on it, and not at 70 columns.
+      steps: [{ press: "e" }, { wait: "Save" }, { wait: "shift+⏎", narrow: false }],
     },
     body: {
       about: "x: the description as the Markdown it is filed as, in the engine's own field",
       from: "draft",
-      // The field's own hint shows once the ring is on it.
-      steps: [{ press: "x" }, { wait: "Save" }, { wait: "shift+⏎" }],
+      // The field's own hint shows once the ring is on it, and not at 70 columns.
+      steps: [{ press: "x" }, { wait: "Save" }, { wait: "shift+⏎", narrow: false }],
     },
     titleCancel: {
       about: "e, a word typed, then esc: the field closes and the title is the one it had",

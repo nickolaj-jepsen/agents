@@ -84,7 +84,8 @@ export default scenarios({
     clicked: {
       about: "a click on the second row puts the keyboard there; the focused suggestion follows",
       from: "queue",
-      steps: [{ click: "The legacy card" }, { wait: "stale · seen" }],
+      // The clicked suggestion's evidence, by its age: the first one's is 9 days old.
+      steps: [{ click: "The legacy card" }, { wait: "Evidence ── 40 days ago" }],
     },
     set: {
       about:
@@ -119,7 +120,14 @@ export default scenarios({
         "a on two rows, then Enter: the sidebar closes and the editor holds one drafted prompt, unsent",
       from: "queue",
       region: region.full,
-      steps: [{ press: "a" }, { press: "a" }, { press: "Enter" }, { wait: "For each one" }],
+      steps: [
+        { press: "a" },
+        { press: "a" },
+        { press: "Enter" },
+        // The prompt's own words: at 24 rows the editor has scrolled past them.
+        { wait: "For each one", narrow: false },
+        { wait: "The apply prompt is in the editor" },
+      ],
     },
     dismissed: {
       about: "d, then a click on the main action: the sidebar closes and the footer count drops",
@@ -140,7 +148,8 @@ export default scenarios({
     readerNext: {
       about: "n in the reader: the second, migrated piece of evidence",
       from: "reader",
-      steps: [{ press: "n" }, { wait: "Evidence 2 of 2" }],
+      // At 70 columns the rule says `2/2`.
+      steps: [{ press: "n" }, { wait: /Evidence 2 of 2|Evidence 2\/2/ }],
     },
     readerClicked: {
       about: "a click on the focused suggestion opens the reader; a click on Back leaves it",

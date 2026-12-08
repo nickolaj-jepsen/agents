@@ -1215,7 +1215,8 @@ export default scenarios({
           FIXTURE_MODEL: JSON.stringify({ name: "Replay (fixture), long name" }),
         },
       },
-      steps: [...name, { wait: "Replay (fixture), long name" }, { sleep: 500 }],
+      // The configured short name at 70 columns.
+      steps: [...name, { wait: /Replay \(fixture\), long name|RPL/ }, { sleep: 500 }],
     },
     "configured-legacy": {
       about:

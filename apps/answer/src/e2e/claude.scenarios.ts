@@ -523,7 +523,13 @@ export default scenarios({
       about: "a turn ending without a round leaves nothing to answer",
       start: turn("none"),
       region: region.rows(/Done\. What changed/, /Tests pass/),
-      steps: [...ask, { wait: "Tests pass" }, ...answer, { wait: "Nothing to answer" }],
+      // A toast: it is gone by the narrow size.
+      steps: [
+        ...ask,
+        { wait: "Tests pass" },
+        ...answer,
+        { wait: "Nothing to answer", narrow: false },
+      ],
     },
     picks: {
       about: "a numbered pick list is cards too, answered with the mouse",
