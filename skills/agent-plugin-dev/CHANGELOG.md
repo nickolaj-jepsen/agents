@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 - The Claude Code focus notes keep the ring on nothing and take a site's keys through `ui.key`, punctuation marks included, instead of parking the ring on a button that draws nothing.
 - The Claude Code notes say how a pane seated `full` takes its keys, which raise no `ui.key` there, and when the engine grants the full seat.
 - The Claude Code notes say how a row of the band keeps the engine's ring on a seat that draws nothing, so an Enter read together with a Tab is not lost.
