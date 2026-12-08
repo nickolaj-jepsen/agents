@@ -1,9 +1,9 @@
 /**
- * The `vcs.isolate`, `vcs.list` and `vcs.release` hooks against a `wt` and a `git` the test answers for: the copy `wt new`
+ * The `vcs.isolate`, `vcs.list`, `vcs.status` and `vcs.release` hooks against a `wt` and a `git` the test answers for: the copy `wt new`
  * printed, the same copy asked for twice, and Claude's own worktree (`next(e)`) wherever `wt`
  * cannot make one. The session that sits in the copy is the `isolate` scenario's.
  */
-import type { On, VcsIsolateInput, VcsReleaseInput } from "claude-code";
+import type { On, VcsIsolateInput, VcsReleaseInput, VcsStatusInput } from "claude-code";
 import { expect, test } from "claude-code/testing";
 
 const FROM = "/repo";
@@ -192,6 +192,10 @@ const listing = (...repos: { main: string; worktrees: ReturnType<typeof row>[] }
 
 type Mode = {
   list?: string | "missing" | "fails";
+  /** What a `wt list` that printed its rows exits with: 1 when it could not inspect one of them. */
+  listExit?: number;
+  /** What `git status --porcelain -z` prints in the copy, or git failing there; left out, nothing. */
+  status?: string | "fails";
   close?: "fails";
   there?: boolean;
   /** Paths that lead through a link: spelled key, lands at value. */
@@ -219,6 +223,8 @@ function copies(on: On, first: Mode = {}) {
     return OWN_RELEASE;
   });
   on("vcs.list", () => [{ path: "/own", vcs: "git" }]);
+  const OWN_STATUS = { unknown: "claude's own" };
+  on("vcs.status", () => OWN_STATUS);
   on("fs.stat", (_$, e) => ({
     value: {
       kind: "dir",
@@ -245,11 +251,15 @@ function copies(on: On, first: Mode = {}) {
       return exited(0, (mode.holders ?? []).map((r) => `${r}\n`).join(""));
     if (program === "git" && verb === "update-ref")
       return mode.deleteFails ? exited(1, "", "error: cannot lock ref") : exited(0);
+    if (program === "git" && verb === "status")
+      return mode.status === "fails"
+        ? exited(128, "", "fatal: bad object HEAD")
+        : exited(0, mode.status ?? "");
     if (program === "git") return exited(2);
     if (mode.list === "missing") return { deny: "spawn wt ENOENT" };
     if (verb === "list") {
       if (mode.list === "fails") return exited(1, "", "wt: not inside a git repository");
-      return exited(0, mode.list ?? listing({ main: MAIN, worktrees: [] }));
+      return exited(mode.listExit ?? 0, mode.list ?? listing({ main: MAIN, worktrees: [] }));
     }
     if (verb === "drop") return exited(0, "", "dropped");
     if (verb === "close") return mode.close ? exited(1, "", "mid-rebase") : exited(0, "", "closed");
@@ -267,8 +277,14 @@ function copies(on: On, first: Mode = {}) {
         (r.argv[0] === "wt" && ["drop", "close"].includes(r.argv[1]!)) ||
         (r.argv[0] === "git" && ["update-ref", "branch"].includes(r.argv[1]!)),
     );
-  return { runs, mutations, handed, OWN_RELEASE, use, mode: () => mode };
+  return { runs, mutations, handed, OWN_RELEASE, OWN_STATUS, use, mode: () => mode };
 }
+
+const holds = (name: string): VcsStatusInput => ({
+  path: `${ROOT}/${name.replaceAll("/", "-")}`,
+  name,
+  vcs: "git",
+});
 
 const release = (name: string, isDiscard: boolean): VcsReleaseInput => ({
   path: `${ROOT}/${name.replaceAll("/", "-")}`,
@@ -278,7 +294,7 @@ const release = (name: string, isDiscard: boolean): VcsReleaseInput => ({
   reason: "the session ended",
 });
 
-test("`vcs.list` answers the open copies `wt list` shows, by branch", async ($, on) => {
+test("`vcs.list` is Claude's own list, with the open copies `wt list` shows added by branch", async ($, on) => {
   const w = copies(on, {
     list: listing({
       main: MAIN,
@@ -286,13 +302,25 @@ test("`vcs.list` answers the open copies `wt list` shows, by branch", async ($, 
         row("feat/login"),
         row("old", { open: false, path: null }),
         row("b", { path: null }),
+        // Already on Claude's list: not listed twice.
+        row("own", { path: "/own" }),
       ],
     }),
   });
+  // Claude's rows stay: the primary checkout and a detached worktree have no row in `wt list`.
   expect(await $.vcs.list({ path: FROM })).toEqual([
+    { path: "/own", vcs: "git" },
     { path: `${ROOT}/feat-login`, vcs: "git", branch: "feat/login" },
   ]);
   expect(w.runs).toEqual([{ argv: ["wt", "list", "--json"], cwd: FROM }]);
+});
+
+test("`vcs.list` reads the rows of a `wt list` that exits 1 over one it could not inspect", async ($, on) => {
+  copies(on, { list: listing({ main: MAIN, worktrees: [row("feat")] }), listExit: 1 });
+  expect(await $.vcs.list({ path: FROM })).toEqual([
+    { path: "/own", vcs: "git" },
+    { path: `${ROOT}/feat`, vcs: "git", branch: "feat" },
+  ]);
 });
 
 test("`vcs.list` without `wt` is Claude's own list", async ($, on) => {
@@ -317,6 +345,26 @@ test("release, a copy with nothing to lose: `wt close` on its folder, discard or
       expect(w.mutations()).toEqual([{ argv: ["wt", "close", "--", `${ROOT}/feat`], cwd: MAIN }]);
     }
   }
+});
+
+test("release, a `wt list` that exits 1 over another repository still finds the copy", async ($, on) => {
+  // One `.wt-repo` naming a deleted repository: its row has no `main`, the listing is whole, exit 1.
+  const stale = { name: "gone", main: null, defaultBranch: null, error: "no longer exists" };
+  const list = JSON.stringify({
+    version: 4,
+    repos: [
+      { ...stale, worktrees: [] },
+      { main: MAIN, worktrees: [row("feat")] },
+    ],
+  });
+  const w = copies(on, { list, listExit: 1 });
+  expect(await $.vcs.release(release("feat", false))).toEqual({ isReleased: true });
+  expect(w.mutations()).toEqual([{ argv: ["wt", "close", "--", `${ROOT}/feat`], cwd: MAIN }]);
+  expect(w.handed).toEqual([]);
+  // A value it could not read in the copy's own row is still never safe to close.
+  w.use({ list: listing({ main: MAIN, worktrees: [row("feat", { dirty: null })] }), listExit: 1 });
+  expect(await $.vcs.release(release("feat", false))).toHaveProperty("kept");
+  expect(w.mutations()).toEqual([]);
 });
 
 test("release, a discard of a copy with changes: `wt close`, with the way back", async ($, on) => {
@@ -572,4 +620,113 @@ test("release, a copy already gone forgets its start", async ($, on) => {
   copies(on, { list: listing({ main: MAIN, worktrees: [] }) });
   expect(await $.vcs.release(release("feat", false))).toEqual({ isReleased: true });
   expect([...kept.keys()]).toEqual([]);
+});
+
+// vcs.status: what a copy `wt` made holds. Without an answer the engine reads it as unknown and keeps it.
+
+test("status, a copy with nothing to lose reads clean, from its own row of `wt list`", async ($, on) => {
+  const w = copies(on);
+  for (const over of [
+    { ahead: 0, landed: false },
+    { ahead: 3, landed: true },
+  ]) {
+    w.use({ list: listing({ main: MAIN, worktrees: [row("feat/login", over)] }) });
+    expect(await $.vcs.status(holds("feat/login"))).toEqual({ changes: [], unpublished: 0 });
+    expect(w.runs).toEqual([
+      { argv: ["wt", "list", "--json", "."], cwd: `${ROOT}/feat-login` },
+      {
+        argv: ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
+        cwd: `${ROOT}/feat-login`,
+      },
+    ]);
+  }
+});
+
+test("status, what is uncommitted is listed as git has it: a rename is a delete and an add", async ($, on) => {
+  const status = [
+    " M src/a.ts",
+    "A  src/new.ts",
+    " D src/gone.ts",
+    "?? notes.md",
+    "UU src/both.ts",
+    "AA src/twice.ts",
+    "R  src/to.ts",
+    "src/from.ts",
+    "C  src/copy.ts",
+    "src/a.ts",
+    "",
+  ].join("\0");
+  copies(on, { list: listing({ main: MAIN, worktrees: [row("feat", { dirty: true })] }), status });
+  expect(await $.vcs.status(holds("feat"))).toEqual({
+    changes: [
+      { path: "src/a.ts", state: "modified" },
+      { path: "src/new.ts", state: "added" },
+      { path: "src/gone.ts", state: "deleted" },
+      { path: "notes.md", state: "untracked" },
+      { path: "src/both.ts", state: "conflict" },
+      { path: "src/twice.ts", state: "conflict" },
+      { path: "src/from.ts", state: "deleted" },
+      { path: "src/to.ts", state: "added" },
+      { path: "src/copy.ts", state: "added" },
+    ],
+    unpublished: 0,
+  });
+});
+
+test("status, commits outside the default branch and a wip commit are what a removal would lose", async ($, on) => {
+  const w = copies(on);
+  for (const [over, unpublished] of [
+    [{ ahead: 2, landed: false }, 2],
+    [{ ahead: 2, landed: false, wip: true }, 2],
+    [{ ahead: 0, landed: false, wip: true }, 1],
+    [{ ahead: 3, landed: true, wip: true }, 1],
+  ] as const) {
+    w.use({ list: listing({ main: MAIN, worktrees: [row("feat", over)] }) });
+    expect(await $.vcs.status(holds("feat"))).toEqual({ changes: [], unpublished });
+  }
+});
+
+test("status, a copy `wt` or git could not read is unknown, which keeps it", async ($, on) => {
+  const w = copies(on);
+  for (const over of [{ dirty: null }, { wip: null }, { ahead: null, landed: null }]) {
+    w.use({ list: listing({ main: MAIN, worktrees: [row("feat", over)] }), listExit: 1 });
+    expect(await $.vcs.status(holds("feat"))).toEqual({ unknown: "wt could not read feat" });
+  }
+  w.use({ list: listing({ main: MAIN, worktrees: [row("feat")] }), status: "fails" });
+  expect(await $.vcs.status(holds("feat"))).toEqual({ unknown: "git could not read feat" });
+  // `wt` read it as changed and git lists nothing: neither reading is taken for clean.
+  w.use({ list: listing({ main: MAIN, worktrees: [row("feat", { dirty: true })] }) });
+  expect(await $.vcs.status(holds("feat"))).toHaveProperty("unknown");
+});
+
+test("status, a clean copy still at the feature branch's commit it started from holds nothing", async ($, on) => {
+  remember(on, startAt("feat"));
+  const w = copies(on, { list: fromFeature("feat"), tip: START, holders: held("feat") });
+  expect(await $.vcs.status(holds("feat"))).toEqual({ changes: [], unpublished: 0 });
+  // Its branch moved, or no other branch holds the start: `wt`'s count stands, as at a release.
+  w.use({ list: fromFeature("feat"), tip: MOVED, holders: held("feat") });
+  expect(await $.vcs.status(holds("feat"))).toEqual({ changes: [], unpublished: 2 });
+  w.use({ list: fromFeature("feat"), tip: START, holders: ["refs/heads/feat"] });
+  expect(await $.vcs.status(holds("feat"))).toEqual({ changes: [], unpublished: 2 });
+  expect(w.mutations()).toEqual([]);
+});
+
+test("status, a folder that is no copy of `wt`'s is Claude's to answer for", async ($, on) => {
+  const w = copies(on, { list: "missing" });
+  expect(await $.vcs.status(holds("feat"))).toEqual(w.OWN_STATUS);
+  // No row on the branch at the path, the primary checkout, and a `wt` outside a repository.
+  w.use({ list: listing({ main: MAIN, worktrees: [row("feat", { path: "/wt/b/feat" })] }) });
+  expect(await $.vcs.status(holds("feat"))).toEqual(w.OWN_STATUS);
+  w.use({ list: listing({ main: MAIN, worktrees: [row("main", { path: MAIN })] }) });
+  expect(await $.vcs.status({ ...holds("main"), path: MAIN })).toEqual(w.OWN_STATUS);
+  w.use({ list: "fails" });
+  expect(await $.vcs.status(holds("feat"))).toEqual(w.OWN_STATUS);
+});
+
+test("status, with no name, a name `wt` could read as an option, or another system: Claude's own, and `wt` is not asked", async ($, on) => {
+  const w = copies(on, { list: listing({ main: MAIN, worktrees: [row("feat")] }) });
+  expect(await $.vcs.status({ path: `${ROOT}/feat`, vcs: "git" })).toEqual(w.OWN_STATUS);
+  expect(await $.vcs.status(holds("-h"))).toEqual(w.OWN_STATUS);
+  expect(await $.vcs.status({ ...holds("feat"), vcs: "jj" })).toEqual(w.OWN_STATUS);
+  expect(w.runs).toEqual([]);
 });

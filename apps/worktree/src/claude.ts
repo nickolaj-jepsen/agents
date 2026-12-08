@@ -5,8 +5,20 @@
  * not with this plugin: where it is missing, fails, or the folder is no git repository, the hook
  * hands the ask to Claude's own behaviour (`next(e)`), which makes a Git worktree as it would
  * without this plugin.
+ *
+ * A copy this plugin answered is its own to the end: Claude reads no version control there, so
+ * `vcs.status` says what the copy holds (without it every copy reads as unknown and is kept) and
+ * `vcs.release` closes it with `wt close`.
  */
-import type { EngineInterface, Register, VcsIsolateInput, VcsReleaseInput } from "claude-code";
+import type {
+  EngineInterface,
+  Register,
+  VcsChange,
+  VcsIsolateInput,
+  VcsReleaseInput,
+  VcsStatusInput,
+  VcsStatusResult,
+} from "claude-code";
 
 /** How long `wt new` may take: it may fetch origin and copy `.worktreeinclude` paths. */
 const WT_TIMEOUT = 120_000;
@@ -167,7 +179,11 @@ type Row = {
 };
 type Repo = { main: string; worktrees: Row[] };
 
-/** The repositories `wt list --json` printed, or undefined for output that is not that. */
+/**
+ * The repositories `wt list --json` printed, or undefined for output that is not that. A
+ * repository `wt` could not find (a `.wt-repo` naming one that was deleted) has no `main` and is
+ * left out.
+ */
 function parseList(stdout: string): Repo[] | undefined {
   try {
     const repos = (JSON.parse(stdout) as { repos?: unknown }).repos;
@@ -176,6 +192,24 @@ function parseList(stdout: string): Repo[] | undefined {
       (r): r is Repo =>
         typeof r?.main === "string" && Array.isArray(r.worktrees) && r.worktrees.every(Boolean),
     );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What `wt list --json` printed, whatever it exited with: it prints every row it could read and
+ * then exits 1 when anything could not be inspected, which one stale repository under the root is
+ * enough for. A value it could not read is null in its row, and null is never read as safe to
+ * close. Undefined where `wt` is missing or printed no list (outside a repository).
+ */
+async function wtList($: EngineInterface, flags: string[], cwd?: string) {
+  try {
+    const ran = await $.process.run(["wt", "list", "--json", ...flags], {
+      ...(cwd ? { cwd } : {}),
+      timeoutMs: WT_TIMEOUT,
+    });
+    return parseList(ran.stdout);
   } catch {
     return undefined;
   }
@@ -213,8 +247,7 @@ async function findCopy($: EngineInterface, repos: Repo[], name: string, path: s
 
 async function release($: EngineInterface, e: VcsReleaseInput) {
   // Every repository under the root, from wherever Claude is: the copy's own folder may be gone.
-  const listed = await run($, ["wt", "list", "--json", "--all"]);
-  const repos = listed.ok ? parseList(listed.stdout) : undefined;
+  const repos = await wtList($, ["--all"]);
   if (!repos) return undefined;
   const folder = await resolved($, e.path);
   const found = await findCopy($, repos, e.name, e.path);
@@ -275,6 +308,70 @@ async function releaseRow(
     : { kept: `wt could not close ${e.name}: ${closed.stderr.trim() || "it failed"}` };
 }
 
+/**
+ * `git status --porcelain -z` as the engine's changes. A record is `XY path`, and a rename or a
+ * copy is followed by the name it came from: a rename is that name deleted and the new one added.
+ */
+function parseChanges(stdout: string): VcsChange[] {
+  const changes: VcsChange[] = [];
+  const records = stdout.split("\0");
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i]!;
+    if (record.length < 4) continue;
+    const x = record[0]!;
+    const y = record[1]!;
+    const path = record.slice(3);
+    const moved = x === "R" || y === "R";
+    const from = moved || x === "C" || y === "C" ? records[++i] : undefined;
+    if (x === "?") changes.push({ path, state: "untracked" });
+    else if (x === "U" || y === "U" || (x === y && (x === "A" || x === "D")))
+      changes.push({ path, state: "conflict" });
+    else if (from !== undefined) {
+      if (moved && from) changes.push({ path: from, state: "deleted" });
+      changes.push({ path, state: "added" });
+    } else if (x === "D" || y === "D") changes.push({ path, state: "deleted" });
+    else if (x === "A") changes.push({ path, state: "added" });
+    else changes.push({ path, state: "modified" });
+  }
+  return changes;
+}
+
+/**
+ * What a copy `wt` made holds, or undefined where the folder is not one (Claude's own worktree,
+ * a copy of another repository's `wt`): the uncommitted changes as git lists them, and the commits
+ * `wt` counts outside the default branch. It reads as holding nothing exactly where `release`
+ * closes it without a discard, so a copy that read clean is not then kept: nothing ahead or all
+ * of it landed, or still at the commit of the feature branch it started from. Anything `wt` or git
+ * could not read is unknown, which keeps the copy.
+ */
+async function status(
+  $: EngineInterface,
+  e: VcsStatusInput & { name: string },
+): Promise<VcsStatusResult | undefined> {
+  const repos = await wtList($, ["."], e.path);
+  const found = repos && (await findCopy($, repos, e.name, e.path));
+  if (!found) return undefined;
+  const { repo, row } = found;
+  const read = await run(
+    $,
+    ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
+    row.path,
+  );
+  if (!read.ok) return { unknown: `git could not read ${e.name}` };
+  const changes = parseChanges(read.stdout);
+  if (row.dirty === null || row.wip === null || (row.ahead === null && row.landed !== true))
+    return { unknown: `wt could not read ${e.name}` };
+  if (holdsNothing(row)) return { changes, unpublished: 0 };
+  const start = await startOf($, await resolved($, e.path), e.name);
+  if (await holdsOnlyItsStart($, repo.main, row, start)) return { changes, unpublished: 0 };
+  // A wip commit is a commit `wt close` made of uncommitted work: one at least, whatever is counted.
+  const ahead = row.landed === true ? 0 : (row.ahead ?? 0);
+  const unpublished = Math.max(ahead, row.wip ? 1 : 0);
+  // `wt` read the copy as changed and git lists nothing: it moved between the two readings.
+  if (changes.length === 0 && unpublished === 0) return { unknown: `${e.name} is changing` };
+  return { changes, unpublished };
+}
+
 export const register: Register = (on) => {
   on("vcs.isolate", async ($, e, next) => {
     if (!isPlainName(e.name)) return next(e);
@@ -296,15 +393,28 @@ export const register: Register = (on) => {
     return { path, vcs: "git", branch: e.name };
   });
 
+  // Claude's own list first: it holds the primary checkout and the worktrees with no branch, which
+  // `wt list` has no row for, and EnterWorktree refuses a path that is not listed. `wt`'s open
+  // copies are added where that list lacks them.
   on("vcs.list", async ($, e, next) => {
-    const listed = await run($, ["wt", "list", "--json"], e.path);
-    const repos = listed.ok ? parseList(listed.stdout) : undefined;
-    if (!repos) return next(e);
-    return repos.flatMap((repo) =>
+    const theirs = await next(e);
+    const repos = await wtList($, [], e.path);
+    if (!repos) return theirs;
+    const listed = new Set(theirs.map((copy) => copy.path));
+    const ours = repos.flatMap((repo) =>
       repo.worktrees.flatMap((r) =>
-        r.open && r.path && r.branch ? [{ path: r.path, vcs: "git", branch: r.branch }] : [],
+        r.open && r.path && r.branch && !listed.has(r.path)
+          ? [{ path: r.path, vcs: "git", branch: r.branch }]
+          : [],
       ),
     );
+    return [...theirs, ...ours];
+  });
+
+  on("vcs.status", async ($, e, next) => {
+    const { name } = e;
+    if (e.vcs !== "git" || !name || !isPlainName(name)) return next(e);
+    return (await status($, { ...e, name })) ?? next(e);
   });
 
   on("vcs.release", async ($, e, next) => {
