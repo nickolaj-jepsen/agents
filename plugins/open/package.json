@@ -18,6 +18,7 @@
     "@agents/kit-notice": "workspace:*",
     "@agents/kit-sheet": "workspace:*",
     "@agents/launch": "workspace:*",
+    "@agents/testkit": "workspace:*",
     "@earendil-works/pi-ai": "catalog:",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@earendil-works/pi-tui": "catalog:",

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { scenarios, slashCommand, type Step } from "@agents/drive/lib/scenario.ts";
 import { region } from "@agents/drive/lib/screen.ts";
-import type { Session } from "@agents/drive/lib/session.ts";
+import type { Session } from "@agents/testkit/session.ts";
 
 /** What a terminal would have put in the environment: the token of the specification's examples. */
 const TOKEN = "dummy-token-replace-me";

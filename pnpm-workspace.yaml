@@ -5,6 +5,7 @@ packages:
   - packages/ui/catalog
   - packages/ui/components/*
   - packages/runtime/*
+  - packages/testkit
   - tools/*
 allowBuilds:
   "@google/genai": false

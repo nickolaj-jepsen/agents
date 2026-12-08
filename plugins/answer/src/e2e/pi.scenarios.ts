@@ -1,5 +1,5 @@
-import { region, type Region } from "@agents/drive/lib/screen.ts";
-import { scenarios, type Scenario, type Step } from "@agents/drive/lib/scenario.ts";
+import { region, type Region } from "@agents/testkit/screen.ts";
+import { scenarios, type Scenario, type Step } from "@agents/testkit/scenario.ts";
 import { fixtureScenarios, message, says } from "./fixture.ts";
 
 const cards = (fixture: string, ...args: string[]): Scenario["start"] => ({

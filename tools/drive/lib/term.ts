@@ -13,6 +13,24 @@ import { promisify } from "node:util";
 import { TuiTest } from "@microsoft/tui-test";
 import { FONT_FAMILIES, fakeFontHome, realHome } from "./fonts.ts";
 import type { Pattern } from "./screen.ts";
+import type {
+  Cell,
+  Color,
+  Grid,
+  ImageOptions,
+  RecordOptions,
+  Term,
+} from "@agents/testkit/session.ts";
+
+export {
+  sleep,
+  type Cell,
+  type Color,
+  type Grid,
+  type ImageOptions,
+  type RecordOptions,
+  type Term,
+} from "@agents/testkit/session.ts";
 import { fetchedBin } from "./tui-test-release.ts";
 
 const run = promisify(execFile);
@@ -34,30 +52,6 @@ const profileColors = (): Record<string, string> => {
   }
   return out;
 };
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-export type Color = "default" | number | string;
-
-export type Cell = {
-  /** The grapheme; " " when blank, "" for the second column of a wide character. */
-  char: string;
-  fg: Color;
-  bg: Color;
-  bold: boolean;
-  dim: boolean;
-  italic: boolean;
-  inverse: boolean;
-  strike: boolean;
-  invisible: boolean;
-  blink: boolean;
-  underline_style: string;
-};
-export type Grid = Cell[][];
-
-/** How a screenshot or recording is drawn: the scale of the image and its canvas colour. */
-export type ImageOptions = { zoom?: number; background?: string };
-export type RecordOptions = ImageOptions & { fps?: number; idleTimeLimit?: number };
-
 export type LaunchSpec = {
   program: string;
   args: string[];
@@ -70,26 +64,6 @@ export type LaunchSpec = {
   /** What says the agent took input, in place of the harness's own signal. */
   ready?: Pattern;
 };
-
-export interface Term {
-  size(): Promise<{ cols: number; rows: number }>;
-  /** The visible screen, one string per row, trailing blanks trimmed by the engine. */
-  text(): Promise<string>;
-  grid(): Promise<Grid>;
-  type(text: string): Promise<void>;
-  /** Raw bytes to the program, no key translation. */
-  write(data: string): Promise<void>;
-  press(...keys: string[]): Promise<void>;
-  click(x: number, y: number, clicks?: number): Promise<void>;
-  move(x: number, y: number): Promise<void>;
-  resize(cols: number, rows: number): Promise<void>;
-  /** A full-colour PNG of the whole terminal. */
-  screenshot(path: string, opts?: ImageOptions): Promise<void>;
-  /** Records the terminal to a video (the extension picks the format: `.mp4`) until `stopRecording`. */
-  startRecording(path: string, opts?: RecordOptions): Promise<void>;
-  stopRecording(): Promise<void>;
-  close(): Promise<void>;
-}
 
 /** The child runs through `env -u`, so a session started from inside another agent isn't told so. */
 const wrap = (spec: LaunchSpec) =>

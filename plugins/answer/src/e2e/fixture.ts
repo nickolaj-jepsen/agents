@@ -1,7 +1,7 @@
 /** The assistant messages the answer scenarios replay, one file each under `fixtures/`. */
 import { readdirSync, readFileSync } from "node:fs";
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import type { Scenario } from "@agents/drive/lib/scenario.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import type { Scenario } from "@agents/testkit/scenario.ts";
 import { offer, title } from "../lib/forms.ts";
 
 /** The text of `fixtures/<name>.md`. */

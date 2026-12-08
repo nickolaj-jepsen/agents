@@ -32,19 +32,25 @@ import {
   type Term,
 } from "./term.ts";
 
+import {
+  NARROW,
+  SIZE,
+  type Session as ScenarioSession,
+  type Size,
+  type StepOptions,
+  type Target,
+} from "@agents/testkit/session.ts";
+
 export type { SetupContext };
+export {
+  EXTREME_SIZES,
+  NARROW,
+  SIZE,
+  type Size,
+  type StepOptions,
+  type Target,
+} from "@agents/testkit/session.ts";
 
-export type Size = readonly [cols: number, rows: number];
-
-/** The size a screen's snapshot is committed at. */
-export const SIZE: Size = [160, 45];
-/**
- * The size every such screen is played at too, with no snapshot: its region must be on screen, its
- * rules and frame edges must hold (`narrow.ts`) and the `wait`s it ends on must still pass.
- */
-export const NARROW: Size = [70, 24];
-/** An extreme-text state is committed at the narrowest and the widest instead. */
-export const EXTREME_SIZES: Size[] = [NARROW, [240, 60]];
 /** What `sweep` photographs: the sizes a screen has to hold at. */
 export const SWEEP_SIZES: Size[] = [NARROW, [112, 32], SIZE, [240, 60]];
 
@@ -83,8 +89,6 @@ function runBase(): string {
 /** How the screen is judged still: it must hold for `quiet` ms, looked at every `poll` ms. */
 export const SETTLE = { quiet: 500, poll: 50 };
 
-export type Target = Pattern | { text: Pattern; nth?: number };
-
 const target = (t: Target) =>
   typeof t === "object" && !(t instanceof RegExp) ? t : { text: t, nth: 0 };
 
@@ -93,11 +97,6 @@ const HICCUP = /fullscreen[^\n]*(did not|didn.t)[^\n]*finish|classic renderer/i;
 
 /** How many sessions were started. */
 export const startStats = { starts: 0 };
-
-export type StepOptions = {
-  /** `false` leaves the wait for the screen to be still to whatever comes next (a `wait` step). */
-  settle?: boolean;
-};
 
 export type OpenOptions = {
   harness: HarnessName;
@@ -130,7 +129,7 @@ const launchTerm = (launch: Launch): Promise<Term> =>
     ? LibTerm.launch(launch.spec, launch.name)
     : DaemonTerm.launch(launch.spec, launch.name, launch.path);
 
-export class Session {
+export class Session implements ScenarioSession {
   /** The terminal the agent runs in; a `relaunch` gives it a new one. */
   term: Term;
   /** How the agent was started, for `relaunch`. */

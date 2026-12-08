@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@agents/kit-core": "workspace:*",
+    "@agents/testkit": "workspace:*",
     "chokidar": "catalog:",
     "commander": "catalog:"
   },

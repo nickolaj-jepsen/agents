@@ -11,6 +11,7 @@ import { settleCapture, type Capture } from "./check.ts";
 import { options } from "./options.ts";
 import { mediaStage, poolSize, realStage, runAll, type Stage } from "./runner.ts";
 import type { Resolved, Scenario, ScenarioSet } from "./scenario.ts";
+import type { Session as StepSession } from "@agents/testkit/session.ts";
 import type { Session } from "./session.ts";
 
 it("keeps the text gate fast and selects the daemon when pictures are requested", () => {
@@ -61,7 +62,7 @@ function sessions() {
       close: async () => undefined,
     } as unknown as Session;
   };
-  const captureOf = (session: Session) => session as unknown as Fake;
+  const captureOf = (session: Session | StepSession) => session as unknown as Fake;
   // The pool may start a fresh chain beside the shared one, so find the head's session by name.
   const shared = () => opened.find((s) => s.scenario === "head")!.id;
   return { opened, reach, captureOf, shared };
@@ -79,7 +80,7 @@ it("keeps a shared step failure and runs the untouched scenario fresh", async ()
   const { opened, reach, captureOf, shared } = sessions();
   let attempts = 0;
   const failsShared = {
-    run: async (session: Session) => {
+    run: async (session: StepSession) => {
       attempts++;
       if (captureOf(session).id === shared()) throw new Error("state leaked in the shared session");
     },
@@ -168,7 +169,7 @@ it("sends the scenarios after a broken reset to fresh sessions", async () => {
   const { opened, reach, captureOf, shared } = sessions();
   let resets = 0;
   const resetFails = {
-    run: async (session: Session) => {
+    run: async (session: StepSession) => {
       resets++;
       if (captureOf(session).id === shared()) throw new Error("the reset broke");
     },

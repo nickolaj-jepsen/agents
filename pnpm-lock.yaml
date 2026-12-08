@@ -420,6 +420,15 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/testkit:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+
   packages/ui/catalog:
     devDependencies:
       '@agents/build':
@@ -781,6 +790,9 @@ importers:
       '@agents/kit-prose':
         specifier: workspace:*
         version: link:../../packages/ui/components/prose
+      '@agents/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@earendil-works/pi-agent-core':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -877,6 +889,9 @@ importers:
       '@agents/status':
         specifier: workspace:*
         version: link:../../packages/runtime/status
+      '@agents/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -1066,6 +1081,9 @@ importers:
       '@agents/status':
         specifier: workspace:*
         version: link:../../packages/runtime/status
+      '@agents/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
@@ -1282,6 +1300,9 @@ importers:
       '@agents/launch':
         specifier: workspace:*
         version: link:../../packages/runtime/launch
+      '@agents/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1315,6 +1336,9 @@ importers:
       '@agents/kit-core':
         specifier: workspace:*
         version: link:../../packages/ui/core
+      '@agents/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -1507,6 +1531,9 @@ importers:
       '@agents/kit-core':
         specifier: workspace:*
         version: link:../../packages/ui/core
+      '@agents/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       chokidar:
         specifier: 'catalog:'
         version: 6.0.0

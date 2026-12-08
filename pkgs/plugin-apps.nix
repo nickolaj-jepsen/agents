@@ -20,8 +20,9 @@
 }: let
   inherit (lib) fileset;
 
-  # What the apps themselves never need: the e2e driver, and the catalogue it records.
-  devOnly = ["@agents/drive" "@agents/kit-catalog"];
+  # What the apps themselves never need: the e2e driver, the scenario API their scenarios import,
+  # and the catalogue the driver records.
+  devOnly = ["@agents/drive" "@agents/testkit" "@agents/kit-catalog"];
 
   # The discovery index, written by tools/build/products.ts: which apps are plugins (and what
   # halves they have, and whether they are unreleased) and which are commands. A package.json that
@@ -32,7 +33,7 @@
   workspaceDirs = lib.concatMap (parent:
     map (name: "${parent}/${name}") (
       lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir (root + "/${parent}")))
-    )) ["apps" "plugins" "packages/ui" "packages/ui/components" "packages/runtime" "tools"];
+    )) ["apps" "plugins" "packages" "packages/ui" "packages/ui/components" "packages/runtime" "tools"];
   manifest = dir: lib.importJSON (root + "/${dir}/package.json");
   workspace = lib.listToAttrs (map (dir: {
     inherit (manifest dir) name;

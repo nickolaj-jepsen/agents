@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { assetPath } from "@agents/drive/lib/harness.ts";
 import { region } from "@agents/drive/lib/screen.ts";
 import { logged, scenarios, type Step } from "@agents/drive/lib/scenario.ts";
-import type { Session } from "@agents/drive/lib/session.ts";
+import type { Session } from "@agents/testkit/session.ts";
 import {
   BRANCH,
   BROKEN,

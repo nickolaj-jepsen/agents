@@ -14,8 +14,8 @@ import {
   rmSync,
   symlinkSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { realHome } from "@agents/testkit/setup.ts";
 
 export const FONT_FAMILIES =
   "Hack Nerd Font Mono,DejaVu Sans Mono,DejaVu Sans,Noto Sans CJK JP,Unifont,Unifont Upper";
@@ -31,7 +31,7 @@ const WANTED = [
 ];
 
 // The test worker's HOME is for rasterization only; spawned agents still need their real home.
-export const realHome = process.env.DRIVE_TEST_REAL_HOME ?? homedir();
+export { realHome };
 
 const cacheRoot = () =>
   join(process.env.XDG_CACHE_HOME ?? join(realHome, ".cache"), "agent-tools-e2e");
