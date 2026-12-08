@@ -803,6 +803,30 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  apps/program-resume:
+    devDependencies:
+      '@agents/build':
+        specifier: workspace:*
+        version: link:../../lib/tools/build
+      '@agents/drive':
+        specifier: workspace:*
+        version: link:../../lib/tools/drive
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../lib/kits/core
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.7(typescript@7.1.0-dev.20261127.1)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   apps/questions:
     devDependencies:
       '@agents/build':

@@ -1,0 +1,24 @@
+{
+  "name": "@nickolaj-jepsen/program-resume",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Tells the terminal how to bring a Claude Code session back after a restart (OSC 7577).",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "devDependencies": {
+    "@agents/build": "workspace:*",
+    "@agents/drive": "workspace:*",
+    "@agents/kit-core": "workspace:*",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "claude": {
+    "name": "program-resume",
+    "author": {
+      "name": "Nickolaj Jepsen"
+    },
+    "types": "./src/claude/types.d.ts"
+  }
+}
