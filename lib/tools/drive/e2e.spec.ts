@@ -63,6 +63,8 @@ for (const set of sets) {
           return wrong ? [{ c, wrong }] : [];
         });
         const first = failed[0];
+        // A fault has no screens to compare: both are empty, and would pass as equal.
+        if (first?.c.fault) throw new Error(first.wrong);
         if (first) expect(first.c.actual, first.wrong).toBe(first.c.expected ?? "(no snapshot)");
       });
     }
