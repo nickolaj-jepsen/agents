@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Claude Code: a worktree Claude makes (`claude --worktree <name>`, EnterWorktree, a subagent's `isolation: "worktree"`) is made by `wt new`, so it sits with your other worktrees on a branch of the same name. Without `wt`, or outside a git repository, Claude makes its own as before.
+
 ## [0.3.1] - 2026-12-01
 
 - Licensed under GPL-3.0-or-later. It stated no licence before.

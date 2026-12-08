@@ -134,6 +134,15 @@
         "path": "bundles/utilities",
         "ref": "dist"
       }
+    },
+    {
+      "name": "worktree",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "worktree",
+        "ref": "dist"
+      }
     }
   ]
 }
