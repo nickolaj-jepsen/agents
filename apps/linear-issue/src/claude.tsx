@@ -135,12 +135,18 @@ async function hidePane($: EngineInterface) {
  * counts as unasked and stays hidden below 144 columns.
  */
 async function start($: EngineInterface, kind: "insight" | "note", seed: string) {
+  // The pane is asked for first and the draft made while it opens. A key's hook has 50 ms to
+  // ask: past that the engine lets the key go on, opens the pane as unasked and denies the
+  // hook's calls to Linear, and a draft has several calls of its own to make before it.
+  const opening = openPane($);
+  // A failure here is the draft's to report; the pane's is read below.
+  opening.catch(() => undefined);
   const started = await drafter(host($), teams).start({ kind, text: seed });
   if (started) {
     const last = (await $.store.get("last").catch(() => undefined)) as Last | undefined;
     await update($, view, () => startView(last?.open));
   }
-  await openPane($);
+  await opening;
   if (!started) $.ui.toast("Reopened your Linear draft; Discard it to start another");
 }
 
