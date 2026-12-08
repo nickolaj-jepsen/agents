@@ -100,7 +100,13 @@ function fixtureOn(bin?: string) {
       hooks["vcs.isolate"]!($, { name, from, for: "session", base }, next) as Promise<{
         path: string;
       }>,
-    list: () => hooks["vcs.list"]!($, { path: repo }, next) as Promise<{ path: string }[]>,
+    // Claude's own list beneath the hook: the primary checkout, which `wt list` has no row for.
+    list: () =>
+      hooks["vcs.list"]!($, { path: repo }, () => [{ path: repo, vcs: "git" }]) as Promise<
+        { path: string }[]
+      >,
+    status: (name: string, path: string) =>
+      hooks["vcs.status"]!($, { path, name, vcs: "git" }, next) as Promise<Record<string, unknown>>,
     release: (name: string, path: string, isDiscard: boolean) =>
       hooks["vcs.release"]!(
         { ...$ },
@@ -122,11 +128,15 @@ describe.each([
     const f = fixture();
     const made = await f.isolate("feat/x");
     expect(existsSync(made.path)).toBe(true);
-    expect((await f.list()).map((c) => c.path)).toEqual([made.path]);
+    expect((await f.list()).map((c) => c.path)).toEqual([f.repo, made.path]);
+    // A fresh copy reads clean, which is what lets the engine ask for its release.
+    expect(await f.status("feat/x", made.path)).toEqual({ changes: [], unpublished: 0 });
     expect(await f.release("feat/x", made.path, false)).toEqual({ isReleased: true });
     expect(existsSync(made.path)).toBe(false);
     expect(f.branches()).toEqual(["main"]);
-    expect(await f.list()).toEqual([]);
+    expect((await f.list()).map((c) => c.path)).toEqual([f.repo]);
+    // Gone, it is no copy of `wt`'s to answer for.
+    expect(await f.status("feat/x", made.path)).toBe(f.NEXT);
     // A copy already gone is released again without an error.
     expect(await f.release("feat/x", made.path, false)).toEqual({ isReleased: true });
   });
@@ -137,6 +147,10 @@ describe.each([
       const f = fixture();
       const made = await f.isolate("work");
       writeFileSync(join(made.path, "new.txt"), "unsaved\n");
+      expect(await f.status("work", made.path)).toEqual({
+        changes: [{ path: "new.txt", state: "untracked" }],
+        unpublished: 0,
+      });
       expect(await f.release("work", made.path, false)).toHaveProperty("kept");
       expect(existsSync(join(made.path, "new.txt"))).toBe(true);
       expect(await f.release("work", made.path, true)).toMatchObject({
@@ -157,6 +171,7 @@ describe.each([
     writeFileSync(join(made.path, "b"), "b\n");
     f.sh(made.path, "git", "add", "b");
     f.sh(made.path, "git", "commit", "-q", "-m", "unlanded");
+    expect(await f.status("ahead", made.path)).toEqual({ changes: [], unpublished: 1 });
     expect(await f.release("ahead", made.path, false)).toHaveProperty("kept");
     expect(existsSync(made.path)).toBe(true);
     expect(await f.release("ahead", made.path, true)).toHaveProperty("isReleased", true);
@@ -179,6 +194,8 @@ describe.each([
       const { feature, tip } = onFeature(f);
       const made = await f.isolate("sub", feature, "head");
       expect(f.sh(made.path, "git", "rev-parse", "HEAD").trim()).toBe(tip);
+      // `wt` counts the feature branch's commit as the copy's own; the copy holds nothing.
+      expect(await f.status("sub", made.path)).toEqual({ changes: [], unpublished: 0 });
       expect(await f.release("sub", made.path, false)).toEqual({ isReleased: true });
       expect(existsSync(made.path)).toBe(false);
       expect(f.branches()).toEqual(["feature", "main"]);
@@ -196,6 +213,8 @@ describe.each([
     f.sh(made.path, "git", "add", "s");
     f.sh(made.path, "git", "commit", "-q", "-m", "own");
     f.sh(made.path, "git", "reset", "-q", "--hard", tip);
+    // Not clean where a release would keep it: the reflog is the commit's only way back.
+    expect(await f.status("sub", made.path)).toEqual({ changes: [], unpublished: 1 });
     expect(await f.release("sub", made.path, false)).toHaveProperty("kept");
     expect(existsSync(made.path)).toBe(true);
     expect(f.branches()).toContain("sub");
