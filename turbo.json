@@ -36,7 +36,10 @@
     // so a package task names its tool by path (`./node_modules/.bin/tsc`), run from the package.
     // A package's build is a task of its own: an app's or the catalogue's bundle in `dist/` (see
     // tools/build/build.ts), which `test:claude`, the e2e scenarios and the recordings load. What
-    // it imports reaches it through `^topo`: the kit packages, and the build tool itself.
+    // it imports reaches it through `^topo`: the kit packages, the shared runtime, the build tool
+    // itself, and the scenario API its scenarios import (@agents/testkit, which imports no driver).
+    // The driver is no package's dependency, so no edit to it reruns a build: the tasks that run
+    // it (`types`, `e2e`, `media`, `media:vscode`) name `@agents/drive#topo` themselves.
     "build": {
       "dependsOn": ["^topo"],
       "inputs": [
@@ -60,7 +63,7 @@
     // sessions can't rewrite them during a type check. The build, harness and pinned Claude
     // version reach this task as hashes.
     "types": {
-      "dependsOn": ["^topo", "build"],
+      "dependsOn": ["^topo", "build", "@agents/drive#topo"],
       "inputs": ["package.json"],
       "outputs": [".claude-types/**"]
     },
@@ -92,12 +95,12 @@
       "dependsOn": ["build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/build/claude-plugin-test.sh"]
     },
-    // Screen tests, `drive test <package>`: the package's scenarios and snapshots, its build and the
-    // kit packages and harness it imports. The flags of `drive test` are the command's, never the
+    // Screen tests, `drive test <package>`: the package's scenarios and snapshots, its build, the
+    // kit packages and testkit it imports, and the driver that plays them (`@agents/drive#topo`). The flags of `drive test` are the command's, never the
     // environment's, but for `DRIVE_JOBS`: it sizes the session pools and is no part of the key,
     // since the sessions at once change how long a run takes and not what it reads.
     "e2e": {
-      "dependsOn": ["^topo", "build"],
+      "dependsOn": ["^topo", "build", "@agents/drive#topo"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!README.md",
@@ -143,11 +146,18 @@
     // package that has some owns its `media` task (the terminal's demo, stills and crops) and each app
     // with VS Code pictures `media:vscode`, writing `apps/site/media/<package>/` and nothing else
     // (a kit package's: `apps/site/media/kit/<name>/`), which its `outputs` say. A recording is keyed
-    // on its scenarios, the build it plays and the packages that reach it, and not on what only tests
-    // and the other recorder read. The site's own `media` is all of them (apps/site/turbo.json).
+    // on its scenarios, the build it plays, the packages that reach it and the driver that records
+    // it (`@agents/drive#topo`, the recorder among it), and not on what only tests and the other
+    // recorder read. The site's own `media` is all of them (apps/site/turbo.json).
     // CAST_*, E2E_VSCODE_* and FONTCONFIG_FILE are the environment's own, not passed through.
     "media": {
-      "dependsOn": ["^topo", "build", "@agents/drive#media-env", "@agents/drive#tui-test"],
+      "dependsOn": [
+        "^topo",
+        "build",
+        "@agents/drive#topo",
+        "@agents/drive#media-env",
+        "@agents/drive#tui-test"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!README.md",
@@ -179,7 +189,7 @@
     // The VS Code pictures need a Linux compositor, and fail anywhere else: a skip that succeeded
     // with no pictures would be cached as the task's result, and restored on Linux.
     "media:vscode": {
-      "dependsOn": ["^topo", "build", "@agents/drive#media-env"],
+      "dependsOn": ["^topo", "build", "@agents/drive#topo", "@agents/drive#media-env"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!README.md",
