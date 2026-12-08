@@ -73,8 +73,8 @@
   },
   "docfix": {
     "kind": "plugin",
-    "version": "0.0.3",
-    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "version": "0.0.4",
+    "source": "bc9356b7b14be552553b2781fb1ac6d09bf43fb2",
     "date": "2026-12-08"
   },
   "docs": {

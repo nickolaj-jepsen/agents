@@ -4556,24 +4556,38 @@ async function isPaneUp($) {
 async function isPaneFocused($) {
 	return (await $.ui.panes().catch(() => [])).some((p) => p.id === PANE && p.isFocused);
 }
-async function openPane($) {
+/**
+* Opens the pane on the queue read anew. The pane is asked for first, at the room the queue as it
+* was last read wants (`known`), and the queue is read while it opens: a key's hook has 50 ms to
+* ask, and past that the engine lets the key go on and opens the pane as unasked, which below 144
+* columns is not drawn. Reading the queue runs git and reads every suggestion's file.
+*/
+async function openPane($, known) {
+	const before = known ?? await read($, queue);
+	const opening = $.ui.open(openArgs(before));
+	opening.catch(() => void 0);
 	await say($, "");
-	const { open: list, dismissed } = await refresh($);
 	await update($, choices, () => ({}));
-	await update($, view, () => ({
-		focus: list[0]?.id ?? null,
+	await update($, view, (v) => ({
+		focus: before[0]?.id ?? null,
 		reader: null,
 		scroll: {
 			list: 0,
 			detail: 0
 		},
 		confirming: false,
-		dismissed
+		dismissed: v.dismissed
 	}));
 	await update($, keys, () => false);
 	await update($, expanded, () => []);
 	await update($, showAll, () => false);
-	const opened = await $.ui.open(openArgs(list));
+	const { open: list, dismissed } = await refresh($);
+	await update($, view, (v) => ({
+		...v,
+		focus: list.some((s) => s.id === v.focus) ? v.focus : list[0]?.id ?? null,
+		dismissed
+	}));
+	const opened = await opening;
 	if (opened.isPlaced) {
 		await hold($, await isPaneFocused($));
 		holdOnceFocused($);
@@ -4587,8 +4601,9 @@ async function openPane($) {
 * and the chord is one key from the pane's own `d`.
 */
 async function showPane($) {
-	if (await isPaneUp($)) await reclaim($);
-	else await openPane($);
+	const [isUp, list] = await Promise.all([isPaneUp($), read($, queue)]);
+	if (isUp) await reclaim($);
+	else await openPane($, list);
 }
 /**
 * Carries out what the rows are set to, as the pane closes: dismisses the dismissed ones and
