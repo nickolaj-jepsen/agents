@@ -6,6 +6,7 @@ import { stories, storyId } from "./stories.ts";
 const theme = {
   fg: (_c: string, t: string) => t,
   bold: (t: string) => t,
+  inverse: (t: string) => t,
   underline: (t: string) => t,
 } as unknown as Theme;
 

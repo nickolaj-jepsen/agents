@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { textOf } from "@agents/kit-core/lines.ts";
-import type { List, ListGroup } from "./contract.ts";
+import { spansWidth, textOf, type Line } from "@agents/kit-core/lines.ts";
+import type { List, ListGroup, ListRow } from "./contract.ts";
 import {
   cutLeft,
   list,
@@ -381,7 +381,7 @@ describe("a window", () => {
 });
 
 describe("card rows", () => {
-  const rows = (card?: boolean): List => ({
+  const rows = (card?: boolean, state: Partial<ListRow> = {}): List => ({
     lines: 2,
     rail: false,
     groups: [
@@ -393,6 +393,7 @@ describe("card rows", () => {
             hit: "row:0",
             markHit: "mark:0",
             ...(card ? { card } : {}),
+            ...state,
           },
         ],
       },
@@ -413,5 +414,38 @@ describe("card rows", () => {
     expect(lines[0]?.hit).toBeUndefined();
     expect(lines[0]?.spans.some((s) => s.hit === "mark:0")).toBe(true);
     expect(lines[0]?.spans.some((s) => s.hit === "row:0")).toBe(true);
+  });
+
+  const inverse = (x: Line) => x.spans.filter((sp) => sp.inverse).length;
+
+  test("a focused card is one inverse bar over every line, the row's width, with no pointer", () => {
+    const lines = list({ ...rows(true, { focused: true, aside: "3×" }), aside: 3 }, 30).slice(1);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.spans.some((sp) => sp.text.includes("3×"))).toBe(true);
+    for (const x of lines) {
+      expect(x.spans.every((sp) => sp.inverse && !sp.role)).toBe(true);
+      expect(spansWidth(x.spans)).toBe(30);
+      expect(x.spans.some((sp) => sp.text.includes("❯"))).toBe(false);
+      expect(x.hit).toBe("row:0");
+    }
+  });
+
+  test("an unfocused card, and one the kit's hover or a disabled state covers, has no inverse span", () => {
+    for (const state of [{}, { focused: true, hovered: true }, { focused: true, disabled: true }])
+      for (const x of list(rows(true, state), 30).slice(1)) expect(inverse(x)).toBe(0);
+  });
+
+  test("only the focused card of several is inverse", () => {
+    const l = rows(true);
+    const [g] = l.groups;
+    const more = (focused: boolean): ListRow => ({
+      text: "next",
+      hit: "row:1",
+      card: true,
+      focused,
+    });
+    const two: List = { ...l, groups: [{ ...g!, rows: [...g!.rows, more(true)] }] };
+    const lines = list(two, 30).slice(1);
+    expect(lines.map(inverse).map(Boolean)).toEqual([false, false, true]);
   });
 });

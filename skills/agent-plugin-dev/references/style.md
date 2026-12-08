@@ -6,7 +6,7 @@ Draw with a kit component before making anything by hand. [`AGENTS.md`](../../..
 
 These hold on both clients. A kit component already follows them; they matter when you add a state or a component.
 
-- **Focus** is a neutral `❯` and a bold label. The accent is not a focus colour.
+- **Focus** is a neutral `❯` and a bold label. The accent is not a focus colour. A card row on Claude's terminal (`ListRow.card`) draws no `❯`: the list kit draws the focused card inverse, as one bar, and the engine's ring stays off the rows.
 - **Chosen** is the accent and a filled mark (`●`, `■`). Nothing else takes the accent, so a chosen answer is still readable with the keyboard elsewhere.
 - **Hover** shows on the label, never by moving the focus pointer. pi bolds the label; Claude Code puts the row on a soft fill.
 - **Close** sits in the frame's top-right corner. A form that would lose answers asks there, in place, before it closes. So does any other button that throws work away, such as Discard, while the buttons under it stand quiet.

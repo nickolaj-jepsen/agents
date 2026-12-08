@@ -49,8 +49,9 @@ export type ListRow = {
   hit?: string;
   /**
    * The row is one card control, all its lines under its `hit`: on Claude's terminal one Button
-   * holding the lines, which the engine marks for focus and hover. The row draws no pointer
-   * column mark (pi keeps the bold label), and its mark is no control of its own (`markHit` is
+   * holding the lines, which the engine marks for hover. The row draws no pointer column mark:
+   * with `focused` (and not `hovered`, nor `disabled`) its lines are one inverse bar the row's
+   * width, and the engine's ring stays off it. Its mark is no control of its own (`markHit` is
    * not drawn). Ignored without a `hit`, on a disabled row and on a graphical surface. @default false
    */
   card?: boolean;

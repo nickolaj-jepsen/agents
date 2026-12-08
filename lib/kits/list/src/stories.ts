@@ -255,7 +255,7 @@ export const listStories: Story<List, TerminalExt, GuiExt>[] = [
     component: "grouped-list",
     state: "card",
     about:
-      "A row of two lines as one card control, its mark no control apart: the engine marks the focus of the card the keyboard is on; the rows under it are today's, in two Buttons each",
+      "A row of two lines as one card control, its mark no control apart: the card the keyboard is on is one inverse bar, the engine's ring off it; the rows under it are today's, in two Buttons each",
     settings: "list({groups: [{rows: [{card: true, hit}]}], lines: 2})",
     model: model({ groups: CARDS, aside: 3, lines: 2, rail: false, space: true }),
   },

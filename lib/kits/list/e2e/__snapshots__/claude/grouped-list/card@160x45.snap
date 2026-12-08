@@ -12,18 +12,19 @@ Today
     under way
 --- styles
 1x5
-.x2 2 . 3x62 .x2 2x3
-.x4 3x14
+2x4 3x62 2x5
+2x4 3x14 2x53
 .x2 4 . 4x59
 .x4 4x9
 -
-2x5
-.x2 2 .x65 2x3
+5x5
+.x2 5 .x65 5x3
 -
 .x2 4 . 4x59
 .x4 4x9
 --- legend
 1 fg=#d77757
-2 fg=#999999
-3 bold
+2 inverse
+3 bold inverse
 4 fg=#d77757 bold
+5 fg=#999999

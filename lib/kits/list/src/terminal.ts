@@ -214,12 +214,26 @@ function itemRows(r: ListRow, g: ListGroup, l: List, width: number, rows = textR
   // A card is one control over all its lines: the mark is no control apart from the text.
   if (r.card && hit) {
     const blankLead = [span(" ".repeat(POINTER)), ...lead.slice(pointer.length)];
+    // The keyboard's card is one inverse bar the row's width: the engine's ring stays off it.
+    const isBar = r.focused && !r.hovered;
+    const bar = (spans: Span[]): Span[] => {
+      if (!isBar) return spans;
+      const pad = Math.max(0, room - spansWidth(spans));
+      // One colour end to end: a dim or accent role inverted would be a bar of several shades.
+      return [...spans, ...(pad ? [span(" ".repeat(pad))] : [])].map((sp) => ({
+        ...sp,
+        role: undefined,
+        inverse: true,
+      }));
+    };
     return texts.map((text, i) =>
       behind(l, state, {
         ...line(
-          i
-            ? [span(" ".repeat(spansWidth(lead))), ...text]
-            : [...blankLead, ...spread(text, right, room - spansWidth(lead))],
+          bar(
+            i
+              ? [span(" ".repeat(spansWidth(lead))), ...text]
+              : [...blankLead, ...spread(text, right, room - spansWidth(lead))],
+          ),
           hit,
         ),
         card: true,

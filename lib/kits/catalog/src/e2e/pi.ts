@@ -16,6 +16,7 @@ const catalog = fileURLToPath(new URL("../../dist", import.meta.url));
 const plain = {
   fg: (_c: string, t: string) => t,
   bold: (t: string) => t,
+  inverse: (t: string) => t,
   underline: (t: string) => t,
 } as never;
 

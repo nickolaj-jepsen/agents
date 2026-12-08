@@ -95,9 +95,9 @@ export type Line = {
   hit?: string;
   slot?: Slot;
   /**
-   * A line of a card: one control with its neighbours of the same `hit`, drawn with no pointer
-   * of the kit's, as Claude's engine marks the focus of the Button they become. A painter that
-   * knows no card draws the line as it is.
+   * A line of a card: one control with its neighbours of the same `hit`, the Button they become
+   * on Claude's terminal. It is drawn with no pointer of the kit's: the list kit draws the card
+   * the keyboard is on inverse. A painter that knows no card draws the line as it is.
    */
   card?: true;
 };

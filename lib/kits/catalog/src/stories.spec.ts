@@ -8,6 +8,7 @@ import { kitStories } from "./registry.ts";
 const plain = {
   fg: (_c: string, t: string) => t,
   bold: (t: string) => t,
+  inverse: (t: string) => t,
   italic: (t: string) => t,
   underline: (t: string) => t,
 } as never;
