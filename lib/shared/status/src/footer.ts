@@ -239,7 +239,8 @@ export const layoutFooter = (
         ...s,
         role: lit && s.role === "dim" ? "text" : s.role,
         bold: lit ? true : s.bold,
-        hit: layout.git.action ? layout.git.id : s.hit,
+        // A span that is its own control (the checks' mark) keeps it; the rest press the block.
+        hit: s.hit ?? (layout.git.action ? layout.git.id : undefined),
       });
     if (layout.git.action)
       regions.push({

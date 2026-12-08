@@ -4,6 +4,8 @@
 
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - Claude Code: the row leads with a configured profile badge, then the permission mode in the glyph and colour of Claude's own line (`⏸ plan`, `⏵⏵ accept edits`, `⏵⏵ auto`, `⏵⏵ don't ask`, `⏵⏵ bypass`), and says nothing in the default mode. It is not a control: no mods API sets the mode, so shift+tab still changes it; and it warns `cache cold` once the prompt cache has expired, so the next message is known to cost a full prompt.
+- Claude Code: with `gh` installed and a pull request on the branch, the branch block ends with the pull request's checks: done over total while they run, `✓` once all passed, `✗` and the count once any failed. Without `gh` or a pull request nothing is drawn.
+- Claude Code: the branch shows its pull request's glyph, as pi's footer does. The checks are read again after a push, a branch switch or a `gh pr` command, and a click on them opens the first failing check, else the pull request's checks page; only an `https://` address is ever opened.
 
 ## [0.0.2] - 2026-12-01
 

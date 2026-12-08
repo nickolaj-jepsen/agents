@@ -1,9 +1,10 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gridLines } from "@agents/drive/lib/screen.ts";
 import type { Region } from "@agents/drive/lib/screen.ts";
 import { scenarios } from "@agents/drive/lib/scenario.ts";
 import type { Session, SetupContext } from "@agents/drive/lib/session.ts";
+import { setupContext } from "@agents/drive/lib/setup.ts";
 import { checkout, clickRow, dirty, longBranch } from "./claude-fixture.ts";
 import { machine, withRemote } from "./fixture.ts";
 
@@ -20,6 +21,66 @@ const footRows: Region = (grid) => ({
 
 /** The whole screen, where a picker or a pane the row opened is the point. */
 const whole: Region = (grid) => ({ x: 0, y: 0, w: grid[0]?.length ?? 0, h: grid.length });
+
+/**
+ * `gh` with no pull request for the branch, as the real one answers: what every scenario that is
+ * not about checks finds on its PATH, so the row's watch never reaches GitHub and draws no mark.
+ */
+const GH_NONE = '#!/bin/sh\necho "no pull requests found for branch" >&2\nexit 1\n';
+
+/** One `gh pr checks` line: `name<TAB>state<TAB>duration<TAB>url`. */
+const checkLine = (name: string, state: string) =>
+  `${name}\\t${state}\\t12s\\thttps://github.com/acme/orders-api/actions/runs/1/job/${name}`;
+
+/** `gh pr view --json url,number,state,isDraft` for an open pull request: the row's glyph. */
+const PR_VIEW = `[ "$1 $2" = "pr view" ] && { echo '{"url":"https://github.com/acme/orders-api/pull/7","number":7,"state":"OPEN","isDraft":false}'; exit 0; }`;
+
+/**
+ * `gh pr checks --watch` for a pull request whose checks are running: it prints the table with one
+ * of three done, then holds until the scenario writes `release` in the run folder, prints the
+ * table with all three passed and ends, as the real watch ends once nothing is pending.
+ */
+const GH_CHECKS = `#!/bin/sh
+${PR_VIEW}
+[ "$1 $2 $3" = "pr checks --watch" ] || { echo "no pull requests found for branch" >&2; exit 1; }
+printf '${[checkLine("build", "pending"), checkLine("lint", "pass"), checkLine("test", "pending")].join("\\n")}\\n'
+while [ ! -e "$(dirname "$0")/../release" ]; do sleep 0.1; done
+printf '${[checkLine("build", "pass"), checkLine("lint", "pass"), checkLine("test", "pass")].join("\\n")}\\n'
+`;
+
+/**
+ * `gh pr checks --watch` that knows whether another of itself is running: it holds a lock with its
+ * pid while it runs, and one started while that pid lives prints a failing check named
+ * `duplicate-watch` and ends. The first run prints two passed checks, the next two pending ones;
+ * each holds until it is closed, as a watch holds while its interval runs.
+ */
+const GH_WATCH_ONCE = `#!/bin/sh
+${PR_VIEW}
+[ "$1 $2 $3" = "pr checks --watch" ] || { echo "no pull requests found for branch" >&2; exit 1; }
+dir="$(dirname "$0")/.."
+if [ -e "$dir/gh-watch.lock" ] && kill -0 "$(cat "$dir/gh-watch.lock")" 2>/dev/null; then
+  printf 'duplicate-watch\tfail\t0s\thttps://github.com/acme/orders-api/actions/runs/0\n'
+  exit 1
+fi
+echo $$ > "$dir/gh-watch.lock"
+runs=$(( $(cat "$dir/gh-watch.runs" 2>/dev/null || echo 0) + 1 ))
+echo "$runs" > "$dir/gh-watch.runs"
+if [ "$runs" = 1 ]; then
+  printf '${[checkLine("build", "pass"), checkLine("lint", "pass")].join("\n")}\n'
+else
+  printf '${[checkLine("build", "pending"), checkLine("lint", "pending")].join("\n")}\n'
+fi
+while :; do sleep 0.1; done
+`;
+
+/** A checkout whose branch is pushed to a remote of its own in the run folder. */
+const pushed = (ctx: SetupContext) => {
+  checkout(ctx);
+  const remote = join(ctx.runDir, "remote.git");
+  ctx.git("init", "-q", "--bare", remote);
+  ctx.git("remote", "add", "origin", remote);
+  ctx.git("push", "-q", "-u", "origin", "footer-row");
+};
 
 /** The model's word in the row; the same at every width, since it is the last thing to give way. */
 const MODEL = "claude-sonnet-5-5";
@@ -61,7 +122,13 @@ export default scenarios({
   harness: "claude",
   // Hermetic: its own config, this mod and the canonical `open` plugin, and no model turn but the
   // ones a scenario names. The apps `open` lists are stand-ins, so its menu is the same everywhere.
-  start: { hermetic: true, plugins: ["footer", "open"], turns: [], ...machine },
+  start: {
+    hermetic: true,
+    plugins: ["footer", "open"],
+    turns: [],
+    ...machine,
+    bin: { ...machine.bin, gh: GH_NONE },
+  },
   region: footRows,
   // The word the engine picks for a turn's duration line is its own, and changes from run to run;
   // the mask runs to the row's end, which the screen trims, so its length leaves nothing behind.
@@ -79,6 +146,77 @@ export default scenarios({
       setup: checkout,
       steps: [{ wait: MODEL }],
       extreme: true,
+    },
+    checks: {
+      about:
+        "a pull request whose checks are running: the branch block ends with how many are done of how many",
+      setup: checkout,
+      start: { bin: { ...machine.bin, gh: GH_CHECKS } },
+      steps: [{ wait: MODEL }, { wait: /footer-row \S+ 1\/3/ }],
+    },
+    checksPassed: {
+      about: "the same checks once all of them passed: the mark turns to a check mark",
+      from: "checks",
+      steps: [
+        {
+          run: async (session) => {
+            writeFileSync(join(session.runDir, "release"), "");
+          },
+        },
+        { wait: /footer-row \S+ ✓/, timeout: 15_000 },
+      ],
+    },
+    checksPush: {
+      about:
+        "a commit pushed while the checks had passed: the held watch is closed before a new one starts, and the mark is back to running",
+      setup: pushed,
+      start: { bin: { ...machine.bin, gh: GH_WATCH_ONCE } },
+      steps: [
+        { wait: MODEL },
+        { wait: /footer-row \S+ ✓/ },
+        {
+          run: async (session) => {
+            const git = setupContext(session.runDir, session.cwd).git;
+            writeFileSync(join(session.cwd, "README.md"), "# footer-row\n\npushed\n");
+            git("commit", "-q", "-am", "push again");
+            git("push", "-q");
+          },
+        },
+        { wait: /footer-row \S+ 0\/2/, timeout: 15_000 },
+        // Another poll or two: a second watch started beside the first would say so by now.
+        { sleep: 4500 },
+      ],
+    },
+    checksOpen: {
+      about:
+        "a click on the passed mark opens the pull request's checks page with the platform's opener, one argument",
+      test: "steps",
+      setup: checkout,
+      start: { bin: { ...machine.bin, gh: GH_CHECKS } },
+      steps: [
+        { wait: /footer-row \S+ 1\/3/ },
+        { run: async (session) => writeFileSync(join(session.runDir, "release"), "") },
+        { wait: /footer-row \S+ ✓/, timeout: 15_000 },
+        clickRow("✓"),
+        {
+          run: async (session) => {
+            const want = "xdg-open https://github.com/acme/orders-api/pull/7/checks\n";
+            let log = "";
+            for (let i = 0; i < 40 && log !== want; i++) {
+              log = (() => {
+                try {
+                  return readFileSync(join(session.runDir, "launched.log"), "utf8");
+                } catch {
+                  return "";
+                }
+              })();
+              if (log !== want) await new Promise((r) => setTimeout(r, 50));
+            }
+            if (log !== want)
+              throw new Error(`the opener was not run with the checks page: ${log}`);
+          },
+        },
+      ],
     },
     dirty: {
       about: "a checkout with an uncommitted change: the branch's dirty mark",

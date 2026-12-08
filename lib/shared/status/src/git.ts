@@ -63,6 +63,32 @@ export type PrKind = "open" | "draft" | "merged" | "closed";
 export type PrRef = { url: string; number: number; state: PrKind };
 
 /**
+ * `gh pr view --json url,number,state,isDraft` as the branch's pull request; `undefined` for output
+ * that is not that document.
+ */
+export const parsePrView = (stdout: string): PrRef | undefined => {
+  try {
+    const data = JSON.parse(stdout) as {
+      url?: unknown;
+      number?: unknown;
+      state?: unknown;
+      isDraft?: unknown;
+    };
+    if (typeof data.url !== "string" || typeof data.number !== "number") return undefined;
+    const state: PrKind = data.isDraft
+      ? "draft"
+      : data.state === "MERGED"
+        ? "merged"
+        : data.state === "CLOSED"
+          ? "closed"
+          : "open";
+    return { url: data.url, number: data.number, state };
+  } catch {
+    return undefined;
+  }
+};
+
+/**
  * The branch's pull request checks, counted: how many there are, how many have finished, and how
  * many of those failed. `url` is the first failing check's address as `gh` printed it, cleaned of
  * controls; whether it may be opened is the caller's to decide.
@@ -110,7 +136,7 @@ export const parseChecks = (text: string): Checks => {
  * The checks' mark: done over total while any runs, a check mark once all passed, a cross and the
  * count once all finished with failures. Nothing for a pull request with no checks.
  */
-const checksSpan = (checks: Checks | null | undefined): Span | undefined => {
+export const checksSpan = (checks: Checks | null | undefined): Span | undefined => {
   if (!checks || checks.total === 0) return undefined;
   if (checks.done < checks.total) return after(`${checks.done}/${checks.total}`, "warning");
   if (checks.failed > 0) return after(`✗${checks.failed}`, "error");

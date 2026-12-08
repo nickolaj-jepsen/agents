@@ -6,6 +6,7 @@
  * The site is `PromptHint`, which the engine draws on the terminal and the desktop app; the VS Code
  * extension draws no such site, so there is nothing there to check.
  */
+import { DETACH } from "@agents/launch/apps.ts";
 import type { On } from "claude-code";
 import { expect, mock, test } from "claude-code/testing";
 
@@ -21,11 +22,12 @@ const HINT = {
   props: { isDraft: false, isWorking: false, hint: "? for shortcuts" },
 } as const;
 
-const gitStatus = [
-  "# branch.oid 1111111111111111111111111111111111111111",
-  "# branch.head feature/footer-row",
-  "",
-].join("\n");
+/** `git status --porcelain=v2 --branch` on `branch`. */
+const statusOn = (branch: string) =>
+  ["# branch.oid 1111111111111111111111111111111111111111", `# branch.head ${branch}`, ""].join(
+    "\n",
+  );
+const gitStatus = statusOn("feature/footer-row");
 
 /** A session's figures, as `$.session.usage()` answers them: measured, or before the first reply. */
 const USAGE = {
@@ -43,29 +45,49 @@ const USAGE = {
 function world(
   on: On,
   usage: unknown = USAGE,
-  opts: { ownCwd?: boolean; ownModel?: boolean; env?: Record<string, string> } = {},
+  opts: {
+    ownCwd?: boolean;
+    ownModel?: boolean;
+    ownWatch?: boolean;
+    env?: Record<string, string>;
+    /** What `gh pr view` prints for the branch; absent, it has no pull request. */
+    prView?: string;
+  } = {},
 ) {
   const commands: string[] = [];
+  /** Every program the mod ran, but git: `gh pr view` and the opener. */
+  const runs: (readonly string[])[] = [];
+  const git = { status: gitStatus };
   const clock = mock.clock(on);
   mock.env(on, { HOME, ...opts.env });
   if (!opts.ownCwd) on("session.cwd", () => ({ value: CWD }));
   if (!opts.ownModel) on("session.model", () => ({ value: MODEL }));
   on("session.usage", () => ({ value: usage }));
-  on("process.run", () => ({
-    value: {
-      exitCode: 0,
-      stdout: gitStatus,
-      stderr: "",
-      isStdoutTruncated: false,
-      isStderrTruncated: false,
-    },
-  }));
+  on("process.run", (_$, e) => {
+    if (e.argv[0] !== "git") runs.push(e.argv);
+    const none = e.argv[0] === "gh" && opts.prView === undefined;
+    return {
+      value: {
+        exitCode: none ? 1 : 0,
+        stdout: e.argv[0] === "git" ? git.status : e.argv[0] === "gh" ? (opts.prView ?? "") : "",
+        stderr: none ? "no pull requests found for branch\n" : "",
+        isStdoutTruncated: false,
+        isStderrTruncated: false,
+      },
+    };
+  });
   on("command.run", (_$, e) => {
     commands.push(e.command);
     return { value: undefined };
   });
+  // The branch has no pull request: `gh pr checks --watch` says so and ends, as the real one does.
+  if (!opts.ownWatch) {
+    const noPr = [{ stream: "stderr" as const, text: "no pull requests found for branch\n" }];
+    on("process.open", () => ({ value: { pid: 1 } }));
+    on("process.read", () => ({ value: noPr.shift() ?? { exit: { code: 1, signal: null } } }));
+  }
   on("session.start", () => ({ cwd: CWD }));
-  return { commands, clock };
+  return { commands, clock, runs, git };
 }
 
 test("the row says the model, the effort and the checkout on the terminal", async ($, on) => {
@@ -553,4 +575,290 @@ test("a badge the machine wrote as a long, unsafe word stays one bounded row", a
     expect(await ui.find({ type: "Text", text: MODEL })).toBeDefined();
     await ui.unmount();
   }
+});
+
+/**
+ * One held child's output, handed over by the test a piece at a time: each read waits for the test
+ * to give it a piece, and the test waits for the mod to ask again, so what a piece changed has been
+ * read and drawn by then, with no timer.
+ */
+function paced() {
+  const asks: { give: (piece: unknown) => void; fail: (error: Error) => void }[] = [];
+  let wake = () => {};
+  const asked = async () => {
+    while (asks.length === 0) await new Promise<void>((resolve) => (wake = resolve));
+  };
+  return {
+    read: () =>
+      new Promise<unknown>((give, fail) => {
+        asks.push({ give, fail });
+        wake();
+      }),
+    /** Waits for the mod to ask for a piece, and hands it this one. */
+    give: async (piece: unknown) => {
+      await asked();
+      asks.shift()!.give(piece);
+    },
+    /** Resolves once the mod asks for its next piece: everything before it was read. */
+    asked,
+    /** Ends the read that waits, as the engine ends a closed token. */
+    end: () => asks.shift()?.fail(new Error("the token is closed")),
+  };
+}
+
+/**
+ * The held `gh pr checks --watch` children the mod opens, in order, each paced; `calls` has the
+ * opens and closes in the order asked. `refuse` is a machine without `gh`; `closeEnds` has a close
+ * end the waiting read as the engine does, where without it a piece can still come late.
+ */
+function heldChildren(on: On, opts: { refuse?: boolean; closeEnds?: boolean } = {}) {
+  const calls: string[] = [];
+  const children: ReturnType<typeof paced>[] = [];
+  const byToken = new Map<string, ReturnType<typeof paced>>();
+  const closed: ReturnType<typeof paced>[] = [];
+  const childOf = (token: unknown) => {
+    const key = JSON.stringify(token);
+    if (!byToken.has(key)) byToken.set(key, children[byToken.size]!);
+    return byToken.get(key)!;
+  };
+  on("process.open", (_$, e) => {
+    calls.push(`open ${e.argv.join(" ")}`);
+    if (opts.refuse) return { deny: "spawn gh ENOENT" };
+    children.push(paced());
+    return { value: { pid: 4000 + children.length } };
+  });
+  on("process.read", async (_$, e) => ({ value: (await childOf(e.token).read()) as never }));
+  on("process.close", (_$, e) => {
+    calls.push("close");
+    closed.push(childOf(e.token));
+    if (opts.closeEnds) childOf(e.token).end();
+    return { value: undefined };
+  });
+  return { calls, children, closed };
+}
+
+const OPEN = "open gh pr checks --watch";
+const table = (...lines: string[]) => ({ stream: "stdout", text: `${lines.join("\n")}\n` });
+
+test("the branch's checks are drawn as they finish, from one held `gh pr checks --watch`", async ($, on) => {
+  const { calls, children } = heldChildren(on);
+  const { clock } = world(on, USAGE, { ownWatch: true });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  const mount = () =>
+    $.ui.mount({ ...HINT, surface: "terminal", viewport: { columns: 160, rows: 45 } });
+
+  let ui = await mount();
+  expect(await ui.find({ type: "Text", text: /1\/2|✓/ })).toBeUndefined();
+  await ui.unmount();
+
+  const watch = children[0]!;
+  await watch.give(
+    table("build\tpending\t0\thttps://x.invalid/1", "lint\tpass\t1s\thttps://x.invalid/2"),
+  );
+  await watch.asked();
+  ui = await mount();
+  expect(await ui.find({ type: "Text", text: / 1\/2$/ })).toBeDefined();
+  await ui.unmount();
+
+  await watch.give(
+    table("build\tpass\t9s\thttps://x.invalid/1", "lint\tpass\t1s\thttps://x.invalid/2"),
+  );
+  await watch.asked();
+  ui = await mount();
+  expect(await ui.find({ type: "Text", text: / ✓$/ })).toBeDefined();
+  await ui.unmount();
+  await watch.give({ exit: { code: 0, signal: null } });
+  // One watch a branch: the clock's polls after it ended do not start a second, and the child that
+  // ended is closed once.
+  await clock.advance(4000);
+  expect(calls).toEqual([OPEN, "close"]);
+});
+
+test("a press on a failed mark opens that check's address, with the opener and no shell", async ($, on) => {
+  const { children } = heldChildren(on);
+  const { runs, commands } = world(on, USAGE, { ownWatch: true });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  await children[0]!.give(
+    table(
+      "build\tfail\t9s\thttps://x.invalid/run/9",
+      "lint\tfail\t1s\thttps://x.invalid/run/2",
+      "test\tpass\t1s\thttps://x.invalid/run/3",
+    ),
+  );
+  await children[0]!.asked();
+
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: / ✗2$/ })).toBeDefined();
+  await ui.press({ key: "checks" });
+  expect(runs.at(-1)).toEqual([...DETACH, "xdg-open", "https://x.invalid/run/9"]);
+  // The rest of the block is still the branch's own control.
+  await ui.press({ key: "branch" });
+  expect(commands).toEqual(["git"]);
+  await ui.unmount();
+});
+
+test("with a pull request the row shows its glyph, and a press on a passing mark opens its checks page", async ($, on) => {
+  const { children } = heldChildren(on);
+  const { runs } = world(on, USAGE, {
+    ownWatch: true,
+    prView: JSON.stringify({
+      url: "https://github.com/acme/orders-api/pull/7",
+      number: 7,
+      state: "OPEN",
+    }),
+  });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  await children[0]!.give(table("build\tpass\t9s\thttps://x.invalid/run/1"));
+  await children[0]!.asked();
+
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: // })).toBeDefined();
+  await ui.press({ key: "checks" });
+  expect(runs.at(-1)).toEqual([
+    ...DETACH,
+    "xdg-open",
+    "https://github.com/acme/orders-api/pull/7/checks",
+  ]);
+  await ui.unmount();
+});
+
+for (const [what, url] of [
+  ["not https", "http://x.invalid/run/9"],
+  ["holding a bidi override", "https://x.invalid/‮exe.gnp"],
+  ["holding a zero-width space", "https://x.invalid/​run"],
+] as const)
+  test(`a failing check's address ${what} is never opened`, async ($, on) => {
+    const { children } = heldChildren(on);
+    const { runs } = world(on, USAGE, { ownWatch: true });
+    await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+    await children[0]!.give(table(`build\tfail\t9s\t${url}`));
+    await children[0]!.asked();
+
+    const ui = await $.ui.mount({
+      ...HINT,
+      surface: "terminal",
+      viewport: { columns: 160, rows: 45 },
+    });
+    expect(await ui.find({ type: "Text", text: / ✗1$/ })).toBeDefined();
+    // The mark is no control of its own: there is nothing it may open.
+    await ui.press({ key: "checks" }).catch(() => undefined);
+    expect(runs.filter((argv) => argv[0] !== "gh")).toEqual([]);
+    await ui.unmount();
+  });
+
+test("without gh the row is unchanged, says no error, and the watch is not asked for again", async ($, on) => {
+  const { calls } = heldChildren(on, { refuse: true });
+  const { clock } = world(on, USAGE, { ownWatch: true });
+  const toasts: unknown[] = [];
+  on("ui.toast", (_$, e) => {
+    toasts.push(e);
+    return { value: undefined };
+  });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  const before = (await ui.find({ type: "Text", text: /footer-row/ }))?.text;
+  await clock.advance(10_000);
+  const after = (await ui.find({ type: "Text", text: /footer-row/ }))?.text;
+  expect(before).toBeDefined();
+  expect(after).toBe(before);
+  expect(after).not.toMatch(/✗|✓|\d\/\d/);
+  expect(toasts).toEqual([]);
+  expect(calls).toEqual([OPEN]);
+  await ui.unmount();
+});
+
+test("a read that fails while the child lives closes its token, draws nothing, and the next branch starts one child", async ($, on) => {
+  const { calls, children, closed } = heldChildren(on);
+  const { clock, git } = world(on, USAGE, { ownWatch: true });
+  const toasts: unknown[] = [];
+  on("ui.toast", (_$, e) => {
+    toasts.push(e);
+    return { value: undefined };
+  });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  const first = children[0]!;
+  await first.asked();
+  first.end();
+  await clock.advance(2000);
+  expect(calls).toEqual([OPEN, "close"]);
+  expect(closed).toEqual([first]);
+
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  const row = (await ui.find({ type: "Text", text: /footer-row/ }))?.text;
+  expect(row).toBeDefined();
+  expect(row).not.toMatch(/✗|✓|\d\/\d/);
+  expect(toasts).toEqual([]);
+  await ui.unmount();
+
+  git.status = statusOn("feature/other");
+  await clock.advance(2000);
+  expect(calls).toEqual([OPEN, "close", OPEN]);
+  expect(children).toHaveLength(2);
+});
+
+test("a branch switch closes the held child first, and its late piece does not overwrite the new branch's checks", async ($, on) => {
+  const { calls, children } = heldChildren(on);
+  const { clock, git } = world(on, USAGE, { ownWatch: true });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  const mount = () =>
+    $.ui.mount({ ...HINT, surface: "terminal", viewport: { columns: 160, rows: 45 } });
+  const old = children[0]!;
+  await old.give(
+    table("build\tpending\t0\thttps://x.invalid/1", "lint\tpass\t1s\thttps://x.invalid/2"),
+  );
+  await old.asked();
+
+  git.status = statusOn("feature/other");
+  await clock.advance(2000);
+  expect(calls).toEqual([OPEN, "close", OPEN]);
+  // The old branch's mark went with it.
+  let ui = await mount();
+  expect(await ui.find({ type: "Text", text: /1\/2/ })).toBeUndefined();
+  await ui.unmount();
+
+  const fresh = children[1]!;
+  await fresh.give(
+    table("deploy\tpending\t0\thttps://x.invalid/3", "smoke\tpending\t0\thttps://x.invalid/4"),
+  );
+  await fresh.asked();
+  // The closed child's last words, arriving after the new watch has drawn: the frame asked for
+  // next comes after them.
+  await old.give(
+    table("build\tfail\t9s\thttps://x.invalid/1", "lint\tpass\t1s\thttps://x.invalid/2"),
+  );
+  ui = await mount();
+  expect(await ui.find({ type: "Text", text: / 0\/2$/ })).toBeDefined();
+  expect(await ui.find({ type: "Text", text: /✗/ })).toBeUndefined();
+  await ui.unmount();
+});
+
+test("a watch closed for a new branch is not logged as gh refusing", async ($, on) => {
+  const { calls } = heldChildren(on, { closeEnds: true });
+  const { clock, git } = world(on, USAGE, { ownWatch: true });
+  const logged: string[] = [];
+  on("ui.log", (_$, e) => {
+    logged.push(e.text);
+    return { value: undefined };
+  });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  git.status = statusOn("feature/other");
+  await clock.advance(2000);
+  expect(calls).toEqual([OPEN, "close", OPEN]);
+  expect(logged.filter((line) => line.includes("refused"))).toEqual([]);
 });

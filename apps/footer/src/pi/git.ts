@@ -12,18 +12,19 @@ import { basename } from "node:path";
 import {
   branchPart,
   detectOperation,
+  parsePrView,
   parseStatus,
   type GitFiles,
   type GitState,
-  type PrKind,
   type PrRef,
 } from "@agents/status/git.ts";
 import type { BranchMode, Part } from "@agents/status/footer.ts";
 import type { FooterState } from "./state.ts";
 
+// Commands that can change which pull request a branch carries, or its state: the checks watch's too.
+export { PR_COMMAND } from "../lib/ci.ts";
+
 const PR_TIMEOUT_MS = 5000;
-// Commands that can change which pull request a branch carries, or its state.
-export const PR_COMMAND = /\bgit\s+push\b|\bgh\s+pr\s+(create|merge|close|reopen|edit|ready)\b/;
 // Pi emits events only for its own work, so a peer session, a subagent in this checkout or an
 // external formatter changes the tree silently. `git status` costs milliseconds on a normal repo,
 // and the busy guard keeps a slow one from stacking.
@@ -86,24 +87,7 @@ export const createGit = (footer: FooterState) => {
             resolve(none ? null : undefined);
             return;
           }
-          try {
-            const data = JSON.parse(stdout) as {
-              url: string;
-              number: number;
-              state: string;
-              isDraft?: boolean;
-            };
-            const state: PrKind = data.isDraft
-              ? "draft"
-              : data.state === "MERGED"
-                ? "merged"
-                : data.state === "CLOSED"
-                  ? "closed"
-                  : "open";
-            resolve({ url: data.url, number: data.number, state });
-          } catch {
-            resolve(undefined);
-          }
+          resolve(parsePrView(stdout));
         },
       );
     });

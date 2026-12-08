@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cellWidth } from "@agents/kit-core/lines.ts";
-import { branchPart, detectOperation, parseChecks, parseStatus } from "./git.ts";
+import { branchPart, detectOperation, parseChecks, parsePrView, parseStatus } from "./git.ts";
 
 const CLEAN = `# branch.oid 1a2b3c4d5e6f7a8b
 # branch.head feature/frame-extract
@@ -191,5 +191,25 @@ describe("the pull request's checks, as `gh pr checks` prints them", () => {
     expect(text(null)).toBe(" feature/frame-extract ⇡2⇣1");
     const roles = branchPart(state, null, "glyph", "cwd", { total: 2, done: 2, failed: 1 })?.spans;
     expect(roles?.at(-1)).toEqual({ text: " ✗1", role: "error" });
+  });
+});
+
+describe("parsePrView", () => {
+  it("reads gh pr view's document as the pull request, a draft before its state", () => {
+    const view = (over: object) =>
+      JSON.stringify({ url: "https://github.com/a/b/pull/7", number: 7, state: "OPEN", ...over });
+    expect(parsePrView(view({}))).toEqual({
+      url: "https://github.com/a/b/pull/7",
+      number: 7,
+      state: "open",
+    });
+    expect(parsePrView(view({ isDraft: true }))?.state).toBe("draft");
+    expect(parsePrView(view({ state: "MERGED" }))?.state).toBe("merged");
+    expect(parsePrView(view({ state: "CLOSED" }))?.state).toBe("closed");
+  });
+
+  it("answers nothing for what is not that document", () => {
+    for (const text of ["", "no pull requests found", "{}", '{"url": 7, "number": 7}'])
+      expect(parsePrView(text)).toBeUndefined();
   });
 });

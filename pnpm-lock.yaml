@@ -559,6 +559,9 @@ importers:
       '@agents/kit-core':
         specifier: workspace:*
         version: link:../../lib/kits/core
+      '@agents/launch':
+        specifier: workspace:*
+        version: link:../../lib/shared/launch
       '@agents/status':
         specifier: workspace:*
         version: link:../../lib/shared/status

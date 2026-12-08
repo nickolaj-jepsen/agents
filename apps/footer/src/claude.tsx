@@ -10,9 +10,9 @@
  * `/open`, the branch `/git`.
  *
  * What a mod is told is less than pi is told (`lib/row.ts` lists what is missing and why), so the
- * provider label, the speed and pull request the pi footer draws have no part here: nothing is
- * invented to fill the row. Where pi leads with its provider the row leads with the machine's profile
- * badge and then the permission mode (unless `default`) in the glyph and colour of the engine's own
+ * provider label and the speed the pi footer draws have no part here: nothing is invented to fill
+ * the row. The pull request's glyph and its checks' mark are read with `gh`, off the frame. Where
+ * pi leads with its provider the row leads with the machine's profile badge and then the permission mode (unless `default`) in the glyph and colour of the engine's own
  * line above (`⏸ plan`, `⏵⏵ auto`). The mode is no control: a mod reads it, and no mods API sets it.
  * The prompt cache's word is `cache cold` once it has expired, where pi says `cache N%`. Fast mode is one of those gaps, and a
  * deliberate one: no mods API reports whether a session is in it, so the row never says it.
@@ -30,12 +30,23 @@
  * and the timer and turns after that — and whoever fills it in redraws the row, since a hook after
  * the first frame has drawn would otherwise say nothing on screen until the next turn.
  */
-import type { EngineInterface, Register } from "claude-code";
+import type { Child, EngineInterface, Register } from "claude-code";
+import { opener } from "@agents/launch/apps.ts";
 import { paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
+import { parseChecks, parsePrView, parseStatus } from "@agents/status/git.ts";
 import { NEUTRAL_PLAN, readPlanConfig, type PlanConfig } from "@agents/status/plan.ts";
+import {
+  checksAddress,
+  PR_COMMAND,
+  stepWatch,
+  WATCH_IDLE,
+  type WatchEvent,
+  type WatchState,
+} from "./lib/ci.ts";
 import { PLAN_MAX_BYTES, planWindows } from "./lib/plan.ts";
 import {
   footerRow,
+  HIT_CHECKS,
   HIT_EFFORT,
   HIT_GIT,
   HIT_MODEL,
@@ -55,6 +66,12 @@ const POLL_MS = 2000;
  * often (a keystroke in the prompt is one), and none of them may become a request of its own.
  */
 const RETRY_MS = 1000;
+
+/**
+ * How much of the watch's output is kept, in characters: `--watch` prints the whole table again on
+ * each interval, so the newest tables say everything and the oldest can go.
+ */
+const WATCH_KEEP = 64 * 1024;
 
 /** The command each control runs, by the part id the layout carries: pi's own map, Claude's names. */
 const COMMAND_OF: Record<string, string> = {
@@ -79,6 +96,17 @@ let loading: Promise<void> | undefined;
  * undefined until the first ask, which is never throttled.
  */
 let askedAt: number | undefined;
+/**
+ * The session's one `gh pr checks --watch`: the watch's state (`lib/ci.ts`) and the token of the
+ * child held for it, kept here so a later hook can close it. A reload starts from `WATCH_IDLE`, and
+ * the engine has ended the old child with the old module.
+ */
+let watch: { state: WatchState; token?: Child } = { state: WATCH_IDLE };
+/** The watch's events, one at a time, so a child is closed before the next one is started. */
+let watchQueue: Promise<void> = Promise.resolve();
+/** Bumped per pull request lookup, so only the latest one's answer is kept. */
+let prLookup = 0;
+
 /** The readings the host has refused, so one failure is one line in the debug log, not a stream. */
 const refused = new Set<string>();
 
@@ -178,6 +206,163 @@ async function loadGit($: EngineInterface): Promise<void> {
 }
 
 /**
+ * The checkout as the watch reads it: its branch, and the commit its upstream holds once nothing is
+ * ahead of it, which is what a push changes.
+ */
+function gitReading(): { branch: string | null; pushed: string | null } {
+  if (host.gitOutput === undefined) return { branch: null, pushed: null };
+  const state = parseStatus(host.gitOutput);
+  return {
+    branch: state.detached ? null : state.branch,
+    pushed: state.upstream && state.ahead === 0 && state.oid ? state.oid : null,
+  };
+}
+
+/**
+ * Hands the watch one event, after those before it: from a hook or the clock tick, never from a
+ * frame. What `stepWatch` answers is done in its order — the held child closed first, the old
+ * branch's mark and pull request forgotten, the pull request looked up, a child started.
+ */
+function feedWatch($: EngineInterface, event: WatchEvent): Promise<void> {
+  watchQueue = watchQueue
+    .then(() => applyWatch($, event))
+    .catch((error: unknown) => {
+      $.ui.log(`footer: checks watch: ${String(error)}`, { to: "debug" });
+    });
+  return watchQueue;
+}
+
+async function applyWatch($: EngineInterface, event: WatchEvent): Promise<void> {
+  if (!host.cwd) return;
+  const step = stepWatch(watch.state, event);
+  const held = watch.token;
+  watch = {
+    state: step.state,
+    ...(held && step.state.running && !step.start ? { token: held } : {}),
+  };
+  if (step.close && held) await $.process.close({ token: held }).catch(() => undefined);
+  const before = JSON.stringify(host);
+  if (step.clear) host = withoutChecks(host);
+  // A new branch's pull request is not the old one's; a command's lookup keeps the glyph meanwhile.
+  if (step.view && event.kind === "git") host = withoutPr(host);
+  if (step.view) void lookupPr($);
+  if (step.start) await startChild($, step.state.generation, host.cwd);
+  if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+}
+
+/** The snapshot without one of its readings: absent, not undefined, so a comparison sees no change. */
+const without = (snapshot: HostSnapshot, key: "checks" | "pr"): HostSnapshot => {
+  const rest = { ...snapshot };
+  delete rest[key];
+  return rest;
+};
+const withoutChecks = (snapshot: HostSnapshot) => without(snapshot, "checks");
+const withoutPr = (snapshot: HostSnapshot) => without(snapshot, "pr");
+
+/**
+ * The branch's pull request, for its glyph and for the checks page a press opens: one `gh pr view`
+ * per branch, and one after each `gh pr` command. No `gh`, no pull request or a failing `gh` is no
+ * glyph and no error.
+ */
+async function lookupPr($: EngineInterface): Promise<void> {
+  const lookup = ++prLookup;
+  const ran = await $.process
+    .run(["gh", "pr", "view", "--json", "url,number,state,isDraft"], { timeoutMs: 5000 })
+    .catch(() => undefined);
+  if (lookup !== prLookup) return;
+  const pr = ran && ran.exitCode === 0 ? parsePrView(ran.stdout) : undefined;
+  if (JSON.stringify(pr) === JSON.stringify(host.pr)) return;
+  host = pr ? { ...host, pr } : withoutPr(host);
+  await $.ui.invalidate("ui.render");
+}
+
+/** Opens the watch's child for `generation`; one that cannot start is the watch failing (D7). */
+async function startChild($: EngineInterface, generation: number, cwd: string): Promise<void> {
+  try {
+    const { token } = await $.process.open({ argv: ["gh", "pr", "checks", "--watch"], cwd });
+    watch = { ...watch, token };
+    void readWatch($, token, generation);
+  } catch (error) {
+    $.ui.log(`footer: gh pr checks refused: ${String(error)}`, { to: "debug" });
+    watch = { state: stepWatch(watch.state, { kind: "failed", generation }).state };
+  }
+}
+
+/**
+ * One child's life: each piece of its output joined to what came before, and the row redrawn when
+ * the counts change. A piece that arrives after the watch moved on — the child was closed for a new
+ * branch or a push — is dropped, and so is the end a close brings: neither is this watch's. Without
+ * a pull request, or when `gh` fails, it prints no check and the row draws no mark.
+ */
+async function readWatch($: EngineInterface, token: Child, generation: number): Promise<void> {
+  const current = () => watch.state.generation === generation;
+  let text = "";
+  let printed = false;
+  try {
+    for (;;) {
+      const piece = await $.process.read({ token });
+      if (!current()) return;
+      if ("exit" in piece) {
+        void feedWatch($, { kind: printed ? "exited" : "failed", generation });
+        return;
+      }
+      if (piece.stream !== "stdout" || !("text" in piece)) continue;
+      text += piece.text;
+      if (text.length > WATCH_KEEP) {
+        const cut = text.indexOf("\n", text.length - WATCH_KEEP);
+        text = cut < 0 ? "" : text.slice(cut + 1);
+      }
+      // A piece is not a line: only what ends in a newline is read, so a check cut in two is not
+      // counted with half its address.
+      const checks = parseChecks(text.slice(0, text.lastIndexOf("\n") + 1));
+      if (checks.total === 0) continue;
+      printed = true;
+      if (JSON.stringify(checks) === JSON.stringify(host.checks)) continue;
+      host = { ...host, checks };
+      await $.ui.invalidate("ui.render");
+    }
+  } catch (error) {
+    // A read the close cut short is the watch moving on, not `gh` refusing.
+    if (!current()) return;
+    $.ui.log(`footer: gh pr checks refused: ${String(error)}`, { to: "debug" });
+    void feedWatch($, { kind: "failed", generation });
+  }
+}
+
+let platformAsked: Promise<string> | undefined;
+
+/** `darwin` or `linux`, asked of the host once: a mod has no `process` of its own. A failed ask is asked again. */
+function platformOf($: EngineInterface): Promise<string> {
+  const asked = $.process
+    .run(["uname", "-s"], { timeoutMs: 2000 })
+    .then((r): string => (r.stdout.trim() === "Darwin" ? "darwin" : "linux"));
+  platformAsked ??= asked;
+  asked.catch(() => {
+    if (platformAsked === asked) platformAsked = undefined;
+  });
+  return platformAsked;
+}
+
+/**
+ * Opens what the checks' mark points at — the first failing check, else the pull request's checks
+ * page — with the one detached opener `@agents/launch` builds, so the mod never waits on a browser
+ * and no second program runs after one fails. The address is one argument and no shell is used.
+ * Only an address `checksAddress` passes (`https:`, plain printable ASCII) is ever handed over.
+ */
+function openChecks($: EngineInterface): void {
+  const url = checksAddress(host.checks, host.pr);
+  if (!url) return;
+  void (async () => {
+    try {
+      const argv = opener(url, await platformOf($));
+      if (argv) await $.process.run(argv, { timeoutMs: 5000 });
+    } catch (error) {
+      $.ui.log(`footer: could not open ${url}: ${String(error)}`, { to: "debug" });
+    }
+  })();
+}
+
+/**
  * What the row is drawn from, asked for once and shared: a session's first frame comes before
  * `session.start` has read anything (probed on 2.1.335, see the header), so the drawing asks too, and waits
  * for the answer it asked for — a few mods API calls, which the engine does not count against a
@@ -224,6 +409,7 @@ async function refresh($: EngineInterface): Promise<void> {
     loadGit($),
     loadMode($),
   ]);
+  await feedWatch($, { kind: "git", ...gitReading() });
 }
 
 /**
@@ -266,6 +452,10 @@ async function forgetConversation($: EngineInterface): Promise<void> {
     cwd: host.cwd,
     home: host.home,
     gitOutput: host.gitOutput,
+    // The checks and the pull request are the branch's, not the conversation's: the watch runs on
+    // across a `/clear`.
+    ...(host.checks ? { checks: host.checks } : {}),
+    ...(host.pr ? { pr: host.pr } : {}),
     ...(host.mode === undefined ? {} : { mode: host.mode }),
     ...(host.limits ? { limits: host.limits } : {}),
   };
@@ -281,6 +471,7 @@ async function forgetConversation($: EngineInterface): Promise<void> {
  * draft across both a picker and a pane (measured), so nothing is saved or put back around it.
  */
 function runCanonical($: EngineInterface, hit: string): void {
+  if (hit === HIT_CHECKS) return openChecks($);
   const command = COMMAND_OF[hit];
   if (!command) return;
   void $.command.run({ command }).catch((error: unknown) => {
@@ -300,6 +491,7 @@ export const register: Register = (on) => {
     await loadPlan($);
     await ensureHost($, { seed: e.cwd, force: true });
     await Promise.all([loadReadings($), loadGit($), loadMode($)]);
+    await feedWatch($, { kind: "git", ...gitReading() });
     // The row the engine has already drawn may be the one from before this hook ran: ask for it
     // again, so the model and the checkout reach the screen now and not at the next turn.
     await $.ui.invalidate("ui.render");
@@ -334,6 +526,17 @@ export const register: Register = (on) => {
     ready = true;
     await loadReadings($);
     await $.ui.invalidate("ui.render");
+    return result;
+  });
+
+  // A push or a `gh pr` command the agent ran can make new checks, or a pull request where there
+  // was none: the watch starts again from the checkout as the command left it.
+  on("tool.call", { tool: "Bash" }, async ($, e, next) => {
+    const result = await next(e);
+    if (typeof e.command === "string" && PR_COMMAND.test(e.command)) {
+      await loadGit($);
+      await feedWatch($, { kind: "command", ...gitReading() });
+    }
     return result;
   });
 

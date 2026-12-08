@@ -12,6 +12,7 @@
     "@agents/build": "workspace:*",
     "@agents/drive": "workspace:*",
     "@agents/kit-core": "workspace:*",
+    "@agents/launch": "workspace:*",
     "@agents/status": "workspace:*",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@earendil-works/pi-tui": "catalog:",
