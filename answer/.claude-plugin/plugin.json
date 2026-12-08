@@ -5,6 +5,9 @@
   },
   "types": "./types.d.ts",
   "description": "Turns the questions a turn ends on into cards you answer, annotate and send back.",
-  "version": "0.3.0",
-  "license": "GPL-3.0-or-later"
+  "version": "0.4.0",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
 }

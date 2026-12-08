@@ -483,34 +483,38 @@ const surfaces = {
 		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
 		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified(),
-		progress: unverified(),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no image or vector component"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
 		drawing: "terminal",
-		keyFocus: fact("ring", "a parked ring plus a `ui.focus` hook put the kit's pointer on the row", README),
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
 		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
 		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
 		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
 		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
 		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
 		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
 		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
@@ -518,19 +522,21 @@ const surfaces = {
 		drawing: "gui",
 		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
 		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
 		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
 		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
 		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
 		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.vscode (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	desktop: {
@@ -540,16 +546,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.desktop (`Image` is the terminal's alone)"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	mobile: {
@@ -559,16 +567,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
 		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.mobile (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
@@ -583,7 +593,9 @@ const ROLE = {
 	error: "error",
 	code: "mdCode",
 	link: "mdLink",
-	border: "borderMuted"
+	border: "borderMuted",
+	plan: "syntaxType",
+	edits: "syntaxKeyword"
 };
 /** One span in the theme: a span with no role keeps the terminal's own colour. */
 function paintSpan(theme, s) {
@@ -680,6 +692,7 @@ function imageGallery(gallery) {
 	for (const image of images) {
 		const rows = image.source ? [{
 			spans: [span(image.alt, { role: "dim" })],
+			...image.press === void 0 ? {} : { hit: image.press },
 			slot: {
 				kind: "image",
 				source: image.source,
@@ -697,7 +710,10 @@ function imageGallery(gallery) {
 const MAX_INLINE_BYTES = 2097152;
 /** The words on the link that opens a file the terminal cannot draw. */
 const ORIGINAL_LABEL = "Open original";
-const imageAlt = (path) => `[image] ${path?.split("/").pop() || "image"}`;
+const imageAlt = (path) => {
+	const name = path?.split("/").pop();
+	return `[image] ${name && !HIDDEN_CHARS.test(name) ? name : "image"}`;
+};
 /**
 * A Preview of a local file alone, for one the terminal cannot draw: its name, and a link to open
 * the original. Only a safe local path: anything else is left to the host.
@@ -722,13 +738,15 @@ const imageFormat = (path) => EXTENSIONS.get(/\.([a-z0-9]+)$/i.exec(path)?.[1]?.
 const drawnFormat = (format) => format === "png" || format === "jpeg";
 /** Join without resolving symlinks or turning a network path into a local path. */
 const localAbsolute = (cwd, path) => (path.startsWith("/") ? path : `${cwd.replace(/\/+$/, "")}/${path}`).replace(/(?:\/\.)+(?=\/)/g, "");
+/** Controls (C0, DEL, C1), line and paragraph separators and bidi controls: never drawn or opened. */
+const HIDDEN_CHARS = /[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
 const UNSAFE_CHARS = /[\x00-\x1f\x7f\\]/;
 const UNSAFE_ROOT = /^\/(?:\.?\/)*(?:dev|proc|sys)(?:\/|$)/;
 /**
 * An absolute local path a link may point at: no network host, device, kernel file, escape or
 * control character.
 */
-const safeLocalPath = (path) => path.startsWith("/") && !path.startsWith("//") && !UNSAFE_CHARS.test(path) && !UNSAFE_ROOT.test(path) && !path.split("/").includes("..");
+const safeLocalPath = (path) => path.startsWith("/") && !path.startsWith("//") && !UNSAFE_CHARS.test(path) && !HIDDEN_CHARS.test(path) && !UNSAFE_ROOT.test(path) && !path.split("/").includes("..");
 
 // src/lib/links.ts
 const imageExtension = /\.(png|jpe?g|webp|gif)$/i;

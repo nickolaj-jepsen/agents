@@ -9,7 +9,7 @@ Run `/linear [what to file]` and you get a draft issue to review: a title, a des
 team, status, priority, labels and project it would be filed with. Leave the note out to draft from
 the recent conversation. Nothing reaches Linear until you press `Enter` on the draft.
 
-In Claude Code you can also draft from a **You should know** card: open **Learn more**, then choose
+In Claude Code `ctrl+x l` at the prompt drafts from the recent conversation, as `/linear` with no note does. You can also draft from a **You should know** card: open **Learn more**, then choose
 **Linear issue** (usually `3` in the terminal).
 
 ## Use

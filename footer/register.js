@@ -1,3 +1,5 @@
+import { n as opener } from "./apps-DP80__M4.js";
+
 // ../../lib/kits/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
@@ -397,34 +399,38 @@ const surfaces = {
 		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
 		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified(),
-		progress: unverified(),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no image or vector component"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
 		drawing: "terminal",
-		keyFocus: fact("ring", "a parked ring plus a `ui.focus` hook put the kit's pointer on the row", README),
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
 		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
 		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
 		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
 		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
 		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
 		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
 		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
@@ -432,19 +438,21 @@ const surfaces = {
 		drawing: "gui",
 		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
 		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
 		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
 		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
 		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
 		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.vscode (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	desktop: {
@@ -454,16 +462,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.desktop (`Image` is the terminal's alone)"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	mobile: {
@@ -473,19 +483,25 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
 		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.mobile (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
+
+// ../../lib/kits/core/src/paint/keys.ts
+/** The work of the keys taken so far, one after the other, in the order they came. */
+let taken = Promise.resolve();
 
 // ../../lib/kits/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
@@ -498,7 +514,9 @@ const COLOR = {
 	error: "error",
 	code: "permission",
 	link: void 0,
-	border: void 0
+	border: void 0,
+	plan: "planMode",
+	edits: "autoAccept"
 };
 const isDim = (role) => role === "dim" || role === "border";
 /**
@@ -535,9 +553,9 @@ const runsOf = (spans) => {
 	}
 	return out;
 };
-function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus } = {}) {
+function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus, addresses } = {}) {
 	const press = pressed ?? ctx?.press;
-	const { Box, Text, Button, Markdown, Image, Link } = k;
+	const { Box, Text, Button, Markdown, Image, Link, Progress } = k;
 	const run = (s, key, isControl) => /* @__PURE__ */ h(Text, {
 		key,
 		color: s.role ? COLOR[s.role] : void 0,
@@ -552,7 +570,7 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 			dimColor: false
 		} : void 0
 	}, s.text);
-	const seen = /* @__PURE__ */ new Map();
+	const seen = addresses ?? /* @__PURE__ */ new Map();
 	const address = (hit) => {
 		const n = seen.get(hit) ?? 0;
 		seen.set(hit, n + 1);
@@ -595,13 +613,26 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 		}
 		if (first?.slot?.kind === "image") {
 			const { source, columns, rows, alt } = first.slot;
-			return Image ? /* @__PURE__ */ h(Image, {
-				key: `image${at}`,
+			if (!Image) return block(g.lines, at);
+			const picture = (key) => /* @__PURE__ */ h(Image, {
+				key,
 				source,
 				columns,
 				rows,
 				alt
-			}) : block(g.lines, at);
+			});
+			return first.hit !== void 0 && press ? control(first.hit, alt, picture(`picture${at}`)) : picture(`image${at}`);
+		}
+		if (first?.slot?.kind === "spinner" && Progress) {
+			let indent = -2;
+			for (const s of first.spans) {
+				if (s.text.trim() !== "") break;
+				indent += cellWidth(s.text);
+			}
+			return /* @__PURE__ */ h(Box, {
+				key: `spinner${at}`,
+				paddingLeft: indent > 0 ? indent : void 0
+			}, /* @__PURE__ */ h(Progress, { label: first.slot.label }));
 		}
 		if (first?.slot?.kind === "link") {
 			const { href } = first.slot;
@@ -717,6 +748,195 @@ const splitPath = (cwd, home) => {
 	return {
 		parent: `/${parts.slice(0, -1).join("/")}${parts.length > 1 ? "/" : ""}`,
 		name: parts[parts.length - 1] ?? ""
+	};
+};
+
+// ../../lib/shared/status/src/git.ts
+/**
+* `gh pr view --json url,number,state,isDraft` as the branch's pull request; `undefined` for output
+* that is not that document.
+*/
+const parsePrView = (stdout) => {
+	try {
+		const data = JSON.parse(stdout);
+		if (typeof data.url !== "string" || typeof data.number !== "number") return void 0;
+		const state = data.isDraft ? "draft" : data.state === "MERGED" ? "merged" : data.state === "CLOSED" ? "closed" : "open";
+		return {
+			url: data.url,
+			number: data.number,
+			state
+		};
+	} catch {
+		return;
+	}
+};
+/** The states `gh pr checks` prints in its second column, and what each counts as. */
+const CHECK_STATES = {
+	pending: "pending",
+	pass: "passed",
+	skipping: "passed",
+	fail: "failed",
+	cancel: "failed"
+};
+/**
+* `gh pr checks` output, `--watch` or not, as counts. Each line is `name<TAB>state<TAB>duration
+* <TAB>url`. A piped `gh` prints a job's bare name, so two workflows with a job of the same name
+* (or one workflow's `push` and `pull_request` runs) are two lines with one name: a check is known
+* by its name and its address together, and neither line hides the other.
+*
+* `--watch` prints the whole table again on every interval, with nothing between the last two
+* tables, so a check seen a second time is where the next table starts. What is counted is the
+* last whole table with the lines of the one being printed laid over it: the latest state of each
+* check, and a check that left the table (a job run again has a new address) is gone a table
+* later. A line that is not a check (an unknown state, no tab, a line cut short) is skipped. Names
+* and addresses are written by whoever opened the pull request, so what is kept of them has every
+* terminal sequence and control removed.
+*/
+const parseChecks = (text) => {
+	let whole = /* @__PURE__ */ new Map();
+	let table = /* @__PURE__ */ new Map();
+	for (const line of text.split("\n")) {
+		const fields = line.replace(/\r$/, "").split("	");
+		if (fields.length < 2) continue;
+		const state = CHECK_STATES[fields[1].trim()];
+		const name = sanitizeLabel(fields[0]);
+		if (!state || !name) continue;
+		const url = sanitizeLabel(fields[3] ?? "").replace(/\s/g, "");
+		const key = `${name}\t${url}`;
+		if (table.has(key)) {
+			whole = table;
+			table = /* @__PURE__ */ new Map();
+		}
+		table.set(key, {
+			state,
+			url
+		});
+	}
+	const all = [...new Map([...whole, ...table]).values()];
+	const failing = all.find((check) => check.state === "failed" && check.url);
+	return {
+		total: all.length,
+		done: all.filter((check) => check.state !== "pending").length,
+		failed: all.filter((check) => check.state === "failed").length,
+		...failing ? { url: failing.url } : {}
+	};
+};
+/**
+* The checks' mark, as the spans it is drawn in: done over total while any runs, led by a cross and
+* the failed count when one has already failed; a check mark once all passed; a cross and the count
+* once all finished with failures. Nothing for a pull request with no checks.
+*/
+const checksSpans = (checks) => {
+	if (!checks || checks.total === 0) return [];
+	if (checks.done < checks.total) {
+		const count = after(`${checks.done}/${checks.total}`, "warning");
+		return checks.failed > 0 ? [after(`✗${checks.failed}`, "error"), count] : [count];
+	}
+	if (checks.failed > 0) return [after(`✗${checks.failed}`, "error")];
+	return [after("✓", "success")];
+};
+const BRANCH_GLYPH = "";
+const DETACHED_GLYPH = "";
+const PR_GLYPHS = {
+	open: "",
+	draft: "",
+	merged: "",
+	closed: ""
+};
+/**
+* `git status --porcelain=v2 --branch` as the footer's state. `operation` is what the repository is
+* in the middle of, which only the filesystem under `.git` says.
+*/
+const parseStatus = (output, operation) => {
+	let branch = null;
+	let detached = false;
+	let oid = "";
+	let upstream = false;
+	let compared = false;
+	let ahead = 0;
+	let behind = 0;
+	let staged = 0;
+	let unstaged = 0;
+	let untracked = 0;
+	let conflicts = 0;
+	for (const line of output.split("\n")) if (line.startsWith("# branch.head ")) {
+		const head = line.slice(14);
+		if (head === "(detached)") detached = true;
+		else branch = head;
+	} else if (line.startsWith("# branch.oid ")) oid = line.slice(13);
+	else if (line.startsWith("# branch.upstream ")) upstream = true;
+	else if (line.startsWith("# branch.ab ")) {
+		const match = /\+(\d+) -(\d+)/.exec(line);
+		if (match) {
+			compared = true;
+			ahead = Number(match[1]);
+			behind = Number(match[2]);
+		}
+	} else if (line.startsWith("? ")) untracked++;
+	else if (line.startsWith("u ")) conflicts++;
+	else if (line.startsWith("1 ") || line.startsWith("2 ")) {
+		const xy = line.slice(2, 4);
+		if (xy[0] !== ".") staged++;
+		if (xy[1] !== ".") unstaged++;
+	}
+	return {
+		branch,
+		detached,
+		oid,
+		upstream,
+		compared,
+		staged,
+		unstaged,
+		untracked,
+		conflicts,
+		ahead,
+		behind,
+		operation
+	};
+};
+/**
+* The commit the branch's upstream holds, or null: the branch's own once git counted nothing ahead
+* of an upstream that is there. A push is what changes it. An upstream that is gone counts nothing,
+* which is not nothing ahead: every commit made there would read as pushed.
+*/
+const pushedCommit = (state) => state.upstream && state.compared && state.ahead === 0 && state.oid ? state.oid : null;
+/** A span that follows another on the same block: a space parts the two. */
+const after = (text, role, attached = false) => ({
+	text: `${attached ? "" : " "}${text}`,
+	role
+});
+/**
+* The branch block: its glyph, the name when it says something the folder does not, the dirty
+* mark attached to it, and the parts that only sometimes exist. `null` when there is no branch to
+* show, which is a directory that is not a repository yet.
+*/
+const branchPart = (state, pr, mode, folder, checks, checksHit) => {
+	if (mode === "none" || !state) return null;
+	const raw = state.detached ? state.oid.slice(0, 7) : state.branch ?? "";
+	const name = sanitizeLabel(raw);
+	const glyph = state.detached ? DETACHED_GLYPH : BRANCH_GLYPH;
+	const stateRole = state.operation ? "accent" : state.unstaged > 0 || state.conflicts > 0 ? "error" : state.staged > 0 ? "warning" : "success";
+	const dirtyRole = state.unstaged > 0 ? "error" : state.staged > 0 ? "warning" : void 0;
+	const prRole = !pr ? void 0 : pr.state === "draft" ? "dim" : pr.state === "merged" ? "success" : pr.state === "closed" ? "error" : "accent";
+	const spans = [{
+		text: glyph,
+		role: stateRole
+	}];
+	if (mode === "full" && name && raw !== folder) spans.push(after(name, "dim"));
+	if (dirtyRole) spans.push(after("*", dirtyRole, true));
+	if (pr) spans.push(after(PR_GLYPHS[pr.state], prRole ?? "dim"));
+	if (state.operation) spans.push(after(state.operation, "accent"));
+	if (state.untracked > 0) spans.push(after("?", "warning"));
+	if (state.conflicts > 0) spans.push(after(`~${state.conflicts}`, "error"));
+	if (state.ahead > 0 || state.behind > 0) spans.push(after(`${state.ahead > 0 ? `⇡${state.ahead}` : ""}${state.behind > 0 ? `⇣${state.behind}` : ""}`, "dim"));
+	for (const mark of checksSpans(checks)) spans.push(checksHit ? {
+		...mark,
+		hit: checksHit
+	} : mark);
+	return {
+		id: "branch",
+		text: spans.map((s) => s.text).join(""),
+		spans
 	};
 };
 
@@ -882,6 +1102,144 @@ const planParts = (config, readings = {}) => {
 		statuses: fast ? [fast] : [],
 		alarms: limitAlarms(readings.limits, config)
 	};
+};
+
+// src/lib/ci.ts
+/**
+* The checks watch's life, as one pure step: from what the watch knows and what just happened, the
+* next state and what to do with the held `gh pr checks --watch` child. Both footers drive it — the
+* Claude mod from its clock tick and hooks, pi's from its own — so neither decides on its own when a
+* child is started, closed or left alone.
+*
+* `--watch` exits once nothing is pending, so new checks after a push need a new child; a branch
+* switch makes the old child's answers another branch's; a `gh pr` command can make a pull request
+* where there was none. A `gh` that fails at once (no pull request, signed out, offline) is not
+* started again until one of those happens: the poll's own readings of the same branch never start a
+* child, so a failing `gh` is never a loop.
+*
+* One failure is worth asking about again: right after a push or a `gh pr` command GitHub has not
+* yet attached the new commit's checks, and `gh` exits with `no checks reported`. A watch started
+* for either is started again after `RETRY_DELAYS`, a few times and no more.
+*/
+/**
+* How long after a failure a watch that a push or a command started is tried again, in
+* milliseconds: one entry a try. GitHub attaches a pushed commit's checks within seconds, a slow
+* workflow within the minute.
+*/
+const RETRY_DELAYS = [
+	5e3,
+	15e3,
+	3e4
+];
+/** The state before the first reading: a reload starts here too, since a mod's module state is gone. */
+const WATCH_IDLE = {
+	pushed: null,
+	generation: 0,
+	running: false,
+	retries: 0
+};
+/** Commands that can change which pull request a branch carries, its state or its checks. */
+const PR_COMMAND = /\bgit\s+push\b|\bgh\s+pr\s+(create|merge|close|reopen|edit|ready)\b/;
+const still = (state) => ({
+	state,
+	close: false,
+	clear: false,
+	view: false,
+	start: false
+});
+/**
+* Ends what is held and, on a branch, starts again. The generation moves either way, so whatever
+* the closed child still says is known to be another watch's. `retries` is how often a child that
+* fails is started again: none for a branch that was only switched to, where a failing `gh` most
+* often means no pull request.
+*/
+const restart = (state, view, retries = 0) => {
+	const generation = state.generation + 1;
+	const start = Boolean(state.branch);
+	return {
+		state: {
+			...state,
+			generation,
+			running: start,
+			retries: start ? retries : 0
+		},
+		close: state.running,
+		clear: true,
+		view,
+		start
+	};
+};
+/** One event's step. */
+const stepWatch = (state, event) => {
+	switch (event.kind) {
+		case "git": {
+			const next = {
+				...state,
+				branch: event.branch,
+				pushed: event.pushed
+			};
+			if (state.branch === void 0 || state.branch !== event.branch) return restart(next, true);
+			if (event.pushed !== null && event.pushed !== state.pushed) return restart(next, false, RETRY_DELAYS.length);
+			return still(next);
+		}
+		case "command": return restart(event.branch === void 0 ? state : {
+			...state,
+			branch: event.branch,
+			pushed: event.pushed ?? null
+		}, true, RETRY_DELAYS.length);
+		case "exited": return event.generation === state.generation ? {
+			...still({
+				...state,
+				running: false
+			}),
+			close: true
+		} : still(state);
+		case "failed": {
+			if (event.generation !== state.generation) return still(state);
+			const retries = Math.max(0, state.retries - 1);
+			const retryMs = state.retries > 0 ? RETRY_DELAYS.at(-state.retries) : void 0;
+			return {
+				...still({
+					...state,
+					running: false,
+					retries
+				}),
+				close: true,
+				clear: true,
+				...retryMs === void 0 ? {} : { retryMs }
+			};
+		}
+		case "retry":
+			if (event.generation !== state.generation || state.running || !state.branch) return still(state);
+			return {
+				...still({
+					...state,
+					generation: state.generation + 1,
+					running: true
+				}),
+				start: true
+			};
+	}
+};
+/**
+* The address a press on the checks' mark opens: the first failing check's, else the pull
+* request's checks page, and only one that is safe to hand an opener — `https:`, parsed by `URL`,
+* plain printable ASCII. A check's name and address are written by whoever opened the pull request,
+* and `parseChecks` keeps what a terminal cannot act on but a reader can be fooled by (a bidi
+* override, a zero-width character), so anything outside printable ASCII is refused here.
+*/
+const checksAddress = (checks, pr) => {
+	if (checks && checks.failed > 0 && checks.url) return safeAddress(checks.url);
+	return pr ? safeAddress(`${pr.url.replace(/\/+$/, "")}/checks`) : void 0;
+};
+/** `url` when it may be opened: printable ASCII, parsed by `URL`, on `https:`. */
+const safeAddress = (url) => {
+	if (!/^[\x21-\x7e]+$/.test(url)) return void 0;
+	try {
+		return new URL(url).protocol === "https:" ? url : void 0;
+	} catch {
+		return;
+	}
 };
 
 // src/lib/plan.ts
@@ -1138,7 +1496,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 			...s,
 			role: lit && s.role === "dim" ? "text" : s.role,
 			bold: lit ? true : s.bold,
-			hit: layout.git.action ? layout.git.id : s.hit
+			hit: s.hit ?? (layout.git.action ? layout.git.id : void 0)
 		});
 		if (layout.git.action) regions.push({
 			x0: start,
@@ -1151,99 +1509,6 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 	return {
 		spans,
 		regions: splitOverlaps(regions)
-	};
-};
-
-// ../../lib/shared/status/src/git.ts
-const BRANCH_GLYPH = "";
-const DETACHED_GLYPH = "";
-const PR_GLYPHS = {
-	open: "",
-	draft: "",
-	merged: "",
-	closed: ""
-};
-/**
-* `git status --porcelain=v2 --branch` as the footer's state. `operation` is what the repository is
-* in the middle of, which only the filesystem under `.git` says.
-*/
-const parseStatus = (output, operation) => {
-	let branch = null;
-	let detached = false;
-	let oid = "";
-	let upstream = false;
-	let ahead = 0;
-	let behind = 0;
-	let staged = 0;
-	let unstaged = 0;
-	let untracked = 0;
-	let conflicts = 0;
-	for (const line of output.split("\n")) if (line.startsWith("# branch.head ")) {
-		const head = line.slice(14);
-		if (head === "(detached)") detached = true;
-		else branch = head;
-	} else if (line.startsWith("# branch.oid ")) oid = line.slice(13);
-	else if (line.startsWith("# branch.upstream ")) upstream = true;
-	else if (line.startsWith("# branch.ab ")) {
-		const match = /\+(\d+) -(\d+)/.exec(line);
-		if (match) {
-			ahead = Number(match[1]);
-			behind = Number(match[2]);
-		}
-	} else if (line.startsWith("? ")) untracked++;
-	else if (line.startsWith("u ")) conflicts++;
-	else if (line.startsWith("1 ") || line.startsWith("2 ")) {
-		const xy = line.slice(2, 4);
-		if (xy[0] !== ".") staged++;
-		if (xy[1] !== ".") unstaged++;
-	}
-	return {
-		branch,
-		detached,
-		oid,
-		upstream,
-		staged,
-		unstaged,
-		untracked,
-		conflicts,
-		ahead,
-		behind,
-		operation
-	};
-};
-/** A span that follows another on the same block: a space parts the two. */
-const after = (text, role, attached = false) => ({
-	text: `${attached ? "" : " "}${text}`,
-	role
-});
-/**
-* The branch block: its glyph, the name when it says something the folder does not, the dirty
-* mark attached to it, and the parts that only sometimes exist. `null` when there is no branch to
-* show, which is a directory that is not a repository yet.
-*/
-const branchPart = (state, pr, mode, folder) => {
-	if (mode === "none" || !state) return null;
-	const raw = state.detached ? state.oid.slice(0, 7) : state.branch ?? "";
-	const name = sanitizeLabel(raw);
-	const glyph = state.detached ? DETACHED_GLYPH : BRANCH_GLYPH;
-	const stateRole = state.operation ? "accent" : state.unstaged > 0 || state.conflicts > 0 ? "error" : state.staged > 0 ? "warning" : "success";
-	const dirtyRole = state.unstaged > 0 ? "error" : state.staged > 0 ? "warning" : void 0;
-	const prRole = !pr ? void 0 : pr.state === "draft" ? "dim" : pr.state === "merged" ? "success" : pr.state === "closed" ? "error" : "accent";
-	const spans = [{
-		text: glyph,
-		role: stateRole
-	}];
-	if (mode === "full" && name && raw !== folder) spans.push(after(name, "dim"));
-	if (dirtyRole) spans.push(after("*", dirtyRole, true));
-	if (pr) spans.push(after(PR_GLYPHS[pr.state], prRole ?? "dim"));
-	if (state.operation) spans.push(after(state.operation, "accent"));
-	if (state.untracked > 0) spans.push(after("?", "warning"));
-	if (state.conflicts > 0) spans.push(after(`~${state.conflicts}`, "error"));
-	if (state.ahead > 0 || state.behind > 0) spans.push(after(`${state.ahead > 0 ? `⇡${state.ahead}` : ""}${state.behind > 0 ? `⇣${state.behind}` : ""}`, "dim"));
-	return {
-		id: "branch",
-		text: spans.map((s) => s.text).join(""),
-		spans
 	};
 };
 
@@ -1308,6 +1573,65 @@ const effortPart = (level, style = {}) => {
 	};
 };
 
+// ../../lib/shared/status/src/words.ts
+/** A hit rate under these is worth a word, and under the second an alarm. */
+const CACHE_WARN_PCT = 90;
+const CACHE_ERROR_PCT = 50;
+/** `cache cold` or `cache N%`, only when the cache is no longer holding; otherwise nothing. */
+const cacheWord = (reading) => {
+	if (reading.isCold) return {
+		id: "cache",
+		text: "cache cold",
+		role: "warning"
+	};
+	const hit = reading.hitPercent;
+	if (hit === void 0 || !Number.isFinite(hit) || hit >= 90) return void 0;
+	return {
+		id: "cache",
+		text: `cache ${Math.round(hit)}%`,
+		role: hit < 50 ? "error" : "warning"
+	};
+};
+/** Claude's glyph for a mode that lets the model go on without asking: one cell each. */
+const RUN_GLYPH = "⏵⏵";
+/** Claude's glyph for plan mode, where nothing is changed: one cell. */
+const PAUSE_GLYPH = "⏸";
+/**
+* The words for the permission modes that are not the default, as settings spell the mode: the
+* glyph and the colour Claude's own line gives each.
+*/
+const MODE_WORDS = {
+	plan: {
+		text: `${"⏸"} plan`,
+		role: "plan"
+	},
+	acceptEdits: {
+		text: `${RUN_GLYPH} accept edits`,
+		role: "edits"
+	},
+	auto: {
+		text: `${RUN_GLYPH} auto`,
+		role: "warning"
+	},
+	dontAsk: {
+		text: `${RUN_GLYPH} don't ask`,
+		role: "warning"
+	},
+	bypassPermissions: {
+		text: `${RUN_GLYPH} bypass`,
+		role: "error"
+	}
+};
+/** The permission mode's word, absent in the default mode and in one this does not know. */
+const modeWord = (mode) => {
+	const word = mode === void 0 ? void 0 : MODE_WORDS[mode];
+	return word ? {
+		id: "mode",
+		text: word.text,
+		role: word.role
+	} : void 0;
+};
+
 // src/lib/row.ts
 /**
 * The row this mod draws where Claude puts its hint under the prompt: pi's footer, part for part,
@@ -1317,17 +1641,18 @@ const effortPart = (level, style = {}) => {
 *
 * | pi | here | from |
 * | --- | --- | --- |
-* | provider | the machine's profile badge, when one is configured | `$CLAUDE_FOOTER_CONFIG` |
+* | provider | the machine's profile badge, when one is configured, then the permission mode in Claude's glyph and colour unless it is `default` | `$CLAUDE_FOOTER_CONFIG`, `$.state` (`engine`, `mode`) |
 * | model (bold, dim) | the same, and nothing when the host has not said yet | `$.session.model()`, and `turn.step`'s `e.model` |
 * | effort chip (`⚡ medium`) | the same | `turn.step`'s `e.effort`; no other API reports it |
 * | extension statuses | absent | a mod cannot read another's status line |
-* | cache alarm | the plan's rate-limit windows, when a machine configures a threshold | `$.session.usage().rateLimits`, `session.measure`'s |
+* | cache alarm | `cache cold` when the prompt cache has expired, and the plan's rate-limit windows, when a machine configures a threshold | `$.session.usage().promptCache` and `.rateLimits`, `session.measure`'s |
 * | context (`42% / 200k`) | the same | `$.session.usage().context` |
 * | cost | the same, once something is spent | `$.session.usage().cost`, an estimate |
 * | speed | absent | no reading is exposed |
 * | path, dimmed to its last segment | the same | `$.session.cwd()` and `$HOME` |
 * | branch, its glyph and dirty mark | the same | `git status --porcelain=v2 --branch` |
-* | pull-request glyph | absent | no PR reading is exposed to a mod |
+* | pull-request glyph | the same | one `gh pr view` per branch, and after a `gh pr` command |
+* | absent | the pull request's checks at the end of the branch block: done over total (led by `✗` and the failed count once one failed), then `✓`, or `✗` and the count, a control of its own | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
 *
 * Nothing is filled in for a gap: a reading the host did not report is left out, never drawn as a
 * zero, and a model the host has not named yet is left out too rather than drawn as `no model` — the
@@ -1350,6 +1675,8 @@ const HIT_MODEL = "model";
 const HIT_EFFORT = "effort";
 const HIT_OPEN = "path";
 const HIT_GIT = "branch";
+/** The checks' mark, a control of its own inside the branch block when it has an address to open. */
+const HIT_CHECKS = "checks";
 /**
 * The parts, in pi's order: what is answering on the left, then the readings, the checkout and its
 * branch on the right. The model keeps pi's own emphasis — bold, in the neutral role — and the
@@ -1370,6 +1697,25 @@ function footerParts(host, config = NEUTRAL_PLAN) {
 	});
 	const context = contextPart(host.context?.percent, host.context?.window ?? 0);
 	const plan = planParts(config, { limits: host.limits });
+	const cache = cacheWord({ isCold: host.cacheCold });
+	const mode = modeWord(host.mode);
+	const provider = mode && plan.profile ? {
+		id: "mode",
+		text: `${plan.profile.text} ${mode.text}`,
+		short: mode.text,
+		role: mode.role,
+		spans: [
+			{
+				text: plan.profile.text,
+				role: plan.profile.role
+			},
+			{ text: " " },
+			{
+				text: mode.text,
+				role: mode.role
+			}
+		]
+	} : mode ?? plan.profile;
 	const path = folder ? {
 		id: "path",
 		text: folder.parent + folder.name,
@@ -1385,7 +1731,7 @@ function footerParts(host, config = NEUTRAL_PLAN) {
 		action: HIT_OPEN
 	} : void 0;
 	return {
-		...plan.profile ? { provider: plan.profile } : {},
+		...provider ? { provider } : {},
 		...name ? { model: {
 			id: "model",
 			text: name,
@@ -1396,7 +1742,7 @@ function footerParts(host, config = NEUTRAL_PLAN) {
 		} } : {},
 		...effort ? { effort } : {},
 		...plan.statuses.length > 0 ? { statuses: plan.statuses } : {},
-		...plan.alarms.length > 0 ? { alarms: plan.alarms } : {},
+		...cache || plan.alarms.length > 0 ? { alarms: [...cache ? [cache] : [], ...plan.alarms] } : {},
 		...context ? { readings: [context] } : {},
 		...host.costUsd !== void 0 && host.costUsd > 0 ? { cost: {
 			id: "cost",
@@ -1404,7 +1750,8 @@ function footerParts(host, config = NEUTRAL_PLAN) {
 		} } : {},
 		...path ? { path } : {},
 		git: (mode) => {
-			const part = host.cwd ? branchPart(git, null, mode, folderName(host.cwd)) : null;
+			const hit = checksAddress(host.checks, host.pr) !== void 0 ? HIT_CHECKS : void 0;
+			const part = host.cwd ? branchPart(git, host.pr ?? null, mode, folderName(host.cwd), host.checks, hit) : null;
 			return part ? {
 				...part,
 				action: HIT_GIT
@@ -1416,7 +1763,10 @@ function footerParts(host, config = NEUTRAL_PLAN) {
 const footerRow = (host, width, config = NEUTRAL_PLAN) => layoutFooter(Math.max(1, width), footerParts(host, config), void 0, 0);
 
 // src/claude.tsx
-/** Cells the engine keeps at each end of the prompt's rows: measured, two a side. */
+/**
+* Cells the engine keeps at each end of the prompt's rows: two a side. On 2.1.335 the `footer row`
+* snapshots start the row at column 2 and end it at width - 2 (a 70-column screen's row is 68 wide).
+*/
 const INDENT = 4;
 /** How often the row's own readings are read again, in milliseconds: a branch moves without a turn. */
 const POLL_MS = 2e3;
@@ -1425,6 +1775,11 @@ const POLL_MS = 2e3;
 * often (a keystroke in the prompt is one), and none of them may become a request of its own.
 */
 const RETRY_MS = 1e3;
+/**
+* How much of the watch's output is kept, in characters: `--watch` prints the whole table again on
+* each interval, so the newest tables say everything and the oldest can go.
+*/
+const WATCH_KEEP = 65536;
 /** The command each control runs, by the part id the layout carries: pi's own map, Claude's names. */
 const COMMAND_OF = {
 	[HIT_MODEL]: "model",
@@ -1450,6 +1805,18 @@ let loading;
 * undefined until the first ask, which is never throttled.
 */
 let askedAt;
+/**
+* The session's one `gh pr checks --watch`: the watch's state (`lib/ci.ts`) and the token of the
+* child held for it, kept here so a later hook can close it. A reload starts from `WATCH_IDLE`, and
+* the engine has ended the old child with the old module.
+*/
+let watch = { state: WATCH_IDLE };
+/** The watch's events, one at a time, so a child is closed before the next one is started. */
+let watchQueue = Promise.resolve();
+/** The wait before a failed watch is tried again, when one is pending (`WatchStep.retryMs`). */
+let retryTimer;
+/** Bumped per pull request lookup, so only the latest one's answer is kept. */
+let prLookup = 0;
 /** The readings the host has refused, so one failure is one line in the debug log, not a stream. */
 const refused = /* @__PURE__ */ new Set();
 /** One reading, and whether the host answered: a refusal keeps what was known and is not a value. */
@@ -1480,6 +1847,13 @@ const contextOf = (context) => {
 		window: context.window
 	};
 };
+/** The engine's permission mode: the literals are what `claude plugin validate` lists. */
+const ENGINE_MODE = {
+	plugin: "engine",
+	key: "mode"
+};
+/** Whether the prompt cache has lapsed; undefined (not false) before the first response. */
+const cacheCold = (cache) => cache === void 0 ? void 0 : !cache.isWarm;
 /**
 * The model, the checkout and the person's home: what the row needs before it says anything it
 * would have to take back. `seed` is the session's own directory, which the `session.start` event
@@ -1517,7 +1891,16 @@ async function loadReadings($) {
 		...host,
 		context,
 		...value.cost ? { costUsd: value.cost.usd } : {},
-		limits
+		limits,
+		cacheCold: cacheCold(value.promptCache)
+	};
+}
+/** The permission mode, which the engine owns and a mod only reads. */
+async function loadMode($) {
+	const read = await ask($, "state(engine.mode)", () => $.state.get(ENGINE_MODE), void 0);
+	if (read.read && typeof read.value?.value === "string") host = {
+		...host,
+		mode: read.value.value
 	};
 }
 /** The checkout's git state, as pi's footer polls it: branch, dirty mark, operation. */
@@ -1535,8 +1918,200 @@ async function loadGit($) {
 	};
 }
 /**
+* The checkout as the watch reads it: its branch, and the commit its upstream holds once nothing is
+* ahead of it, which is what a push changes.
+*/
+function gitReading() {
+	if (host.gitOutput === void 0) return {
+		branch: null,
+		pushed: null
+	};
+	const state = parseStatus(host.gitOutput);
+	return {
+		branch: state.detached ? null : state.branch,
+		pushed: pushedCommit(state)
+	};
+}
+/**
+* Hands the watch one event, after those before it: from a hook or the clock tick, never from a
+* frame. What `stepWatch` answers is done in its order — the held child closed first, the old
+* branch's mark and pull request forgotten, the pull request looked up, a child started, and the
+* wait set for another try of one that failed.
+*/
+function feedWatch($, event) {
+	watchQueue = watchQueue.then(() => applyWatch($, event)).catch((error) => {
+		$.ui.log(`footer: checks watch: ${String(error)}`, { to: "debug" });
+	});
+	return watchQueue;
+}
+async function applyWatch($, event) {
+	if (!host.cwd) return;
+	const step = stepWatch(watch.state, event);
+	const held = watch.token;
+	watch = {
+		state: step.state,
+		...held && step.state.running && !step.start ? { token: held } : {}
+	};
+	if (step.close && held) await $.process.close({ token: held }).catch(() => void 0);
+	if (step.close || step.start) {
+		retryTimer?.cancel();
+		retryTimer = void 0;
+	}
+	const before = JSON.stringify(host);
+	if (step.clear) host = withoutChecks(host);
+	if (step.view && event.kind === "git") host = withoutPr(host);
+	if (step.view) lookupPr($);
+	if (step.start) await startChild($, step.state.generation, host.cwd);
+	if (step.retryMs !== void 0) {
+		const generation = step.state.generation;
+		retryTimer = $.clock.after(step.retryMs, () => {
+			retryTimer = void 0;
+			feedWatch($, {
+				kind: "retry",
+				generation
+			});
+		});
+	}
+	if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+}
+/** The snapshot without one of its readings: absent, not undefined, so a comparison sees no change. */
+const without = (snapshot, key) => {
+	const rest = { ...snapshot };
+	delete rest[key];
+	return rest;
+};
+const withoutChecks = (snapshot) => without(snapshot, "checks");
+const withoutPr = (snapshot) => without(snapshot, "pr");
+/**
+* The branch's pull request, for its glyph and for the checks page a press opens: one `gh pr view`
+* per branch, and one after each `gh pr` command. No `gh`, no pull request or a failing `gh` is no
+* glyph and no error.
+*/
+async function lookupPr($) {
+	const lookup = ++prLookup;
+	const ran = await $.process.run([
+		"gh",
+		"pr",
+		"view",
+		"--json",
+		"url,number,state,isDraft"
+	], { timeoutMs: 5e3 }).catch(() => void 0);
+	if (lookup !== prLookup) return;
+	const pr = ran && ran.exitCode === 0 ? parsePrView(ran.stdout) : void 0;
+	if (JSON.stringify(pr) === JSON.stringify(host.pr)) return;
+	host = pr ? {
+		...host,
+		pr
+	} : withoutPr(host);
+	await $.ui.invalidate("ui.render");
+}
+/**
+* Opens the watch's child for `generation`; one that cannot start is the watch failing (D7), and
+* not one GitHub was too slow for: no try follows.
+*/
+async function startChild($, generation, cwd) {
+	try {
+		const { token } = await $.process.open({
+			argv: [
+				"gh",
+				"pr",
+				"checks",
+				"--watch"
+			],
+			cwd
+		});
+		watch = {
+			...watch,
+			token
+		};
+		readWatch($, token, generation);
+	} catch (error) {
+		$.ui.log(`footer: gh pr checks refused: ${String(error)}`, { to: "debug" });
+		if (watch.state.generation === generation) watch = { state: {
+			...watch.state,
+			running: false,
+			retries: 0
+		} };
+	}
+}
+/**
+* One child's life: each piece of its output joined to what came before, and the row redrawn when
+* the counts change. A piece that arrives after the watch moved on — the child was closed for a new
+* branch or a push — is dropped, and so is the end a close brings: neither is this watch's. Without
+* a pull request, or when `gh` fails, it prints no check and the row draws no mark.
+*/
+async function readWatch($, token, generation) {
+	const current = () => watch.state.generation === generation;
+	let text = "";
+	let printed = false;
+	try {
+		for (;;) {
+			const piece = await $.process.read({ token });
+			if (!current()) return;
+			if ("exit" in piece) {
+				feedWatch($, {
+					kind: printed ? "exited" : "failed",
+					generation
+				});
+				return;
+			}
+			if (piece.stream !== "stdout" || !("text" in piece)) continue;
+			text += piece.text;
+			if (text.length > WATCH_KEEP) {
+				const cut = text.indexOf("\n", text.length - WATCH_KEEP);
+				text = cut < 0 ? "" : text.slice(cut + 1);
+			}
+			const checks = parseChecks(text.slice(0, text.lastIndexOf("\n") + 1));
+			if (checks.total === 0) continue;
+			printed = true;
+			if (JSON.stringify(checks) === JSON.stringify(host.checks)) continue;
+			host = {
+				...host,
+				checks
+			};
+			await $.ui.invalidate("ui.render");
+		}
+	} catch (error) {
+		if (!current()) return;
+		$.ui.log(`footer: gh pr checks refused: ${String(error)}`, { to: "debug" });
+		feedWatch($, {
+			kind: "failed",
+			generation
+		});
+	}
+}
+let platformAsked;
+/** `darwin` or `linux`, asked of the host once: a mod has no `process` of its own. A failed ask is asked again. */
+function platformOf($) {
+	if (platformAsked) return platformAsked;
+	const asked = $.process.run(["uname", "-s"], { timeoutMs: 2e3 }).then((r) => r.stdout.trim() === "Darwin" ? "darwin" : "linux");
+	platformAsked = asked;
+	asked.catch(() => {
+		if (platformAsked === asked) platformAsked = void 0;
+	});
+	return asked;
+}
+/**
+* Opens what the checks' mark points at — the first failing check, else the pull request's checks
+* page — with the one detached opener `@agents/launch` builds, so the mod never waits on a browser
+* and no second program runs after one fails. The address is one argument and no shell is used.
+* Only an address `checksAddress` passes (`https:`, plain printable ASCII) is ever handed over.
+*/
+function openChecks($) {
+	const url = checksAddress(host.checks, host.pr);
+	if (!url) return;
+	(async () => {
+		try {
+			const argv = opener(url, await platformOf($));
+			if (argv) await $.process.run(argv, { timeoutMs: 5e3 });
+		} catch (error) {
+			$.ui.log(`footer: could not open ${url}: ${String(error)}`, { to: "debug" });
+		}
+	})();
+}
+/**
 * What the row is drawn from, asked for once and shared: a session's first frame comes before
-* `session.start` has read anything (measured on both versions), so the drawing asks too, and waits
+* `session.start` has read anything (probed on 2.1.335, see the header), so the drawing asks too, and waits
 * for the answer it asked for — a few mods API calls, which the engine does not count against a
 * hook's time. Every frame after the first draws from what is kept.
 *
@@ -1573,8 +2148,13 @@ async function refresh($) {
 	await Promise.all([
 		missing ? loadEssentials($) : void 0,
 		loadReadings($),
-		loadGit($)
+		loadGit($),
+		loadMode($)
 	]);
+	await feedWatch($, {
+		kind: "git",
+		...gitReading()
+	});
 }
 /**
 * The machine's own words, from the file `$CLAUDE_FOOTER_CONFIG` names: the document Claude's
@@ -1607,6 +2187,9 @@ async function forgetConversation($) {
 		cwd: host.cwd,
 		home: host.home,
 		gitOutput: host.gitOutput,
+		...host.checks ? { checks: host.checks } : {},
+		...host.pr ? { pr: host.pr } : {},
+		...host.mode === void 0 ? {} : { mode: host.mode },
 		...host.limits ? { limits: host.limits } : {}
 	};
 	ready = false;
@@ -1620,6 +2203,7 @@ async function forgetConversation($) {
 * draft across both a picker and a pane (measured), so nothing is saved or put back around it.
 */
 function runCanonical($, hit) {
+	if (hit === "checks") return openChecks($);
 	const command = COMMAND_OF[hit];
 	if (!command) return;
 	$.command.run({ command }).catch((error) => {
@@ -1637,10 +2221,19 @@ const register = (on) => {
 			seed: e.cwd,
 			force: true
 		});
-		await Promise.all([loadReadings($), loadGit($)]);
+		await Promise.all([
+			loadReadings($),
+			loadGit($),
+			loadMode($)
+		]);
+		await feedWatch($, {
+			kind: "git",
+			...gitReading()
+		});
 		await $.ui.invalidate("ui.render");
 		timer?.cancel();
-		timer = $.clock.every(POLL_MS, () => redrawIfChanged($, () => refresh($)));
+		const every = Number(await $.env.get("CLAUDE_FOOTER_POLL_MS").catch(() => void 0));
+		timer = $.clock.every(every > 0 ? every : POLL_MS, () => redrawIfChanged($, () => refresh($)));
 		return next(e);
 	});
 	on("turn.start", async ($, e, next) => {
@@ -1662,6 +2255,17 @@ const register = (on) => {
 		await $.ui.invalidate("ui.render");
 		return result;
 	});
+	on("tool.call", { tool: "Bash" }, async ($, e, next) => {
+		const result = await next(e);
+		if (typeof e.command === "string" && PR_COMMAND.test(e.command)) {
+			await loadGit($);
+			await feedWatch($, {
+				kind: "command",
+				...gitReading()
+			});
+		}
+		return result;
+	});
 	on("turn.complete", async ($, e, next) => {
 		await Promise.all([loadReadings($), loadGit($)]);
 		await $.ui.invalidate("ui.render");
@@ -1673,10 +2277,26 @@ const register = (on) => {
 			...host,
 			context: contextOf(e.context),
 			...e.cost ? { costUsd: e.cost.usd } : {},
-			limits: planWindows(e.rateLimits)
+			limits: planWindows(e.rateLimits),
+			cacheCold: cacheCold(e.promptCache)
 		};
 		if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
 		return next(e);
+	});
+	on("state.set", {
+		plugin: "engine",
+		key: "mode"
+	}, async ($, e, next) => {
+		const changed = typeof e.value === "string" && e.value !== host.mode;
+		if (typeof e.value === "string") host = {
+			...host,
+			mode: e.value
+		};
+		const written = await next(e);
+		if (changed) try {
+			await $.ui.invalidate("ui.render");
+		} catch {}
+		return written;
 	});
 	on("config.set", async ($, e, next) => {
 		const written = await next(e);

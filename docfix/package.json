@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/docfix",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Lets agents file doc suggestions instead of editing docs outside their change, for you to review.",
   "license": "GPL-3.0-or-later",
   "keywords": [

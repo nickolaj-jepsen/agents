@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { contentText } from "@earendil-works/pi-ai";
 import { createMcpExtension, getAgentDir, getMarkdownTheme, getSelectListTheme } from "@earendil-works/pi-coding-agent";
 import { Editor, Input, Key, Markdown, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { contentText } from "@earendil-works/pi-ai";
 
 // ../../lib/kits/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
@@ -368,6 +368,8 @@ const slotLine = (slot) => ({
 	spans: [],
 	slot
 });
+/** A line's characters, without its styles. */
+const textOf$1 = (l) => l.spans.map((s) => s.text).join("");
 /** Cells a code point takes: 0 for marks and joiners, 2 for East Asian wide and emoji. */
 const cellsOf$1 = (c) => {
 	if (c < 32 || c >= 127 && c < 160) return 0;
@@ -719,34 +721,38 @@ const surfaces = {
 		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
 		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified(),
-		progress: unverified(),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no image or vector component"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
 		drawing: "terminal",
-		keyFocus: fact("ring", "a parked ring plus a `ui.focus` hook put the kit's pointer on the row", README),
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
 		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
 		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
 		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
 		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
 		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
 		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
 		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
@@ -754,19 +760,21 @@ const surfaces = {
 		drawing: "gui",
 		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
 		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
 		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
 		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
 		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
 		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.vscode (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	desktop: {
@@ -776,16 +784,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.desktop (`Image` is the terminal's alone)"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	mobile: {
@@ -795,16 +805,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
 		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.mobile (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
@@ -820,7 +832,9 @@ const ROLE = {
 	error: "error",
 	code: "mdCode",
 	link: "mdLink",
-	border: "borderMuted"
+	border: "borderMuted",
+	plan: "syntaxType",
+	edits: "syntaxKeyword"
 };
 /** One span in the theme: a span with no role keeps the terminal's own colour. */
 function paintSpan(theme, s) {
@@ -873,11 +887,27 @@ function markdownLines(theme, text, width, style, max = 1e400) {
 	return lines.map((row) => `${row}\x1b[0m`);
 }
 const slotRows = (theme, slot) => markdownLines(theme, slot.text, slot.width, slot.isDim ? { color: (text) => theme.fg("dim", text) } : void 0, slot.max).map((row) => " ".repeat(slot.indent) + row);
+/** The marks a moving state takes in turn, and how long each stays. */
+const SPINNER_MARKS = [
+	"⠋",
+	"⠙",
+	"⠹",
+	"⠸",
+	"⠼",
+	"⠴",
+	"⠦",
+	"⠧",
+	"⠇",
+	"⠏"
+];
+const SPINNER_MS = 100;
+/** The frame of the moving mark at `now`: the extension redraws every `SPINNER_MS` to change it. */
+const spinnerFrame = (now) => Math.floor(now / 100);
 /**
 * @param width pi's own measure has the last word: a line it counts wider is cut, since pi
 * refuses a render with one that does not fit.
 */
-function paintLines(theme, lines, width, { fill = false } = {}) {
+function paintLines(theme, lines, width, { fill = false, frame } = {}) {
 	const out = {
 		lines: [],
 		fields: [],
@@ -916,7 +946,25 @@ function paintLines(theme, lines, width, { fill = false } = {}) {
 		const cells = [];
 		let at = 0;
 		let text = "";
-		for (const s of l.spans) {
+		let spans = l.spans;
+		if (l.slot?.kind === "spinner" && frame !== void 0) {
+			const { label } = l.slot;
+			const at = spans.findIndex((s) => s.text.trim() !== "" && label.startsWith(s.text));
+			const lead = spans[at - 1];
+			if (at > 0 && lead && lead.text.length >= 2 && lead.text.trim() === "") spans = [
+				...spans.slice(0, at - 1),
+				{
+					...lead,
+					text: lead.text.slice(2)
+				},
+				{
+					text: `${SPINNER_MARKS[Math.abs(frame) % SPINNER_MARKS.length]} `,
+					role: "accent"
+				},
+				...spans.slice(at)
+			];
+		}
+		for (const s of spans) {
 			const end = at + visibleWidth(s.text);
 			const last = cells[cells.length - 1];
 			if (s.hit !== void 0) {
@@ -1066,6 +1114,27 @@ const blankForm = (draftId, seed) => ({
 	isCheckingDuplicates: false,
 	settledAt: 0
 });
+/**
+* One controller per open draft, shared by every `drafter` of the session (a client makes a new
+* one for each verb): Discard aborts the draft's model calls through it.
+*/
+const aborts = /* @__PURE__ */ new Map();
+/** The signal of draft `draftId`, made when first asked for. */
+function signalOf(draftId) {
+	let c = aborts.get(draftId);
+	if (!c) aborts.set(draftId, c = new AbortController());
+	return c.signal;
+}
+/**
+* Discard: cuts the model calls of draft `draftId`, the draft and the duplicate check, so
+* nothing is paid for once it is thrown away. A result that still arrives finds no draft of
+* its own and is dropped.
+*/
+function cutDraft(draftId) {
+	const cut = aborts.get(draftId) ?? new AbortController();
+	cut.abort();
+	aborts.set(draftId, cut);
+}
 /** The draft's own verbs, bound to one client's `Host`. */
 function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 	const patch = (change) => host.update((cur) => cur && {
@@ -1155,9 +1224,11 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 			const terms = (draft.search ?? []).filter((t) => t.trim() !== "").slice(0, 3);
 			const candidates = await searchOpen(terms.length > 0 ? terms : [draft.title]);
 			if (candidates.length === 0) return await settle(null);
+			if ((await host.read())?.draftId !== draftId) return;
 			const reply = await host.complete({
 				system: DUPLICATE_SYSTEM,
 				maxTokens: 1e3,
+				signal: signalOf(draftId),
 				prompt: [`<draft>\n${draft.title}\n\n${draft.description}\n</draft>`, `<candidates>\n${candidates.map((i) => {
 					const about = oneLine(i.description ?? "").slice(0, CANDIDATE_CHARS);
 					return `${i.id} [${i.team}] ${i.title}${about && `\n  ${about}`}`;
@@ -1191,6 +1262,7 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 		};
 		try {
 			const b = brief(seed, await host.origin());
+			if (!await mine()) return;
 			await patch({ source: b.source });
 			const teams = (await call("get_user", { query: "me" })).teams.map((t) => ({
 				value: t.key,
@@ -1205,6 +1277,7 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 			const reply = await host.complete({
 				system: SYSTEM,
 				maxTokens: 4e3,
+				signal: signalOf(draftId),
 				prompt: [
 					b.text,
 					`<defaults>\nteam: ${fallback}\npriority: ${usual}\n</defaults>`,
@@ -1310,8 +1383,7 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 						body: f.duplicate.comment
 					});
 					const url = /https:\/\/linear\.app\/[^"'\s)]+/.exec(JSON.stringify(r))?.[0] ?? "";
-					const last = await host.last().catch(() => void 0);
-					if (last) await host.remember({
+					await host.remember((last) => last && {
 						...last,
 						open
 					}).catch(() => void 0);
@@ -1334,11 +1406,11 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 				const text = JSON.stringify(r);
 				const key = r.identifier ?? r.id ?? /\b[A-Z][A-Z0-9]+-\d+\b/.exec(text)?.[0] ?? "";
 				const url = r.url ?? /https:\/\/linear\.app\/[^"'\s)]+/.exec(text)?.[0] ?? "";
-				await host.remember({
+				await host.remember(() => ({
 					team: f.team,
 					priority: f.priority,
 					open
-				}).catch(() => void 0);
+				})).catch(() => void 0);
 				return {
 					key,
 					title: f.title,
@@ -1583,6 +1655,56 @@ function draftChip(form, width, o) {
 	}], width);
 }
 
+// src/pi/motion.ts
+/** The timer that moves the draft's pending mark in pi: it runs while the draft is being written. */
+/** A timer that calls `redraw` every `SPINNER_MS` while `sync(true)` was the last word. */
+function motion(redraw) {
+	let timer;
+	return {
+		sync(isMoving) {
+			if (isMoving && !timer) {
+				timer = setInterval(redraw, 100);
+				timer.unref?.();
+			} else if (!isMoving && timer) {
+				clearInterval(timer);
+				timer = void 0;
+			}
+		},
+		get isRunning() {
+			return timer !== void 0;
+		}
+	};
+}
+
+// src/pi/complete.ts
+/** The shared drafting's model call, asked of pi's selected model. */
+/** `Host.complete` on pi: `signal` is handed to the stream, which then ends `aborted`. */
+async function piComplete(ctx, { system, prompt, maxTokens, signal }) {
+	const model = ctx.model;
+	if (!model) return { error: "no model is selected" };
+	try {
+		const reply = await ctx.modelRegistry.streamSimple(model, {
+			systemPrompt: system,
+			messages: [{
+				role: "user",
+				content: [{
+					type: "text",
+					text: prompt
+				}],
+				timestamp: Date.now()
+			}]
+		}, {
+			maxTokens,
+			signal,
+			sessionId: ctx.sessionManager.getSessionId()
+		}).result();
+		if (reply.stopReason === "error" || reply.stopReason === "aborted") return { error: reply.errorMessage ?? reply.stopReason };
+		return { text: contentText(reply.content) };
+	} catch (error) {
+		return { error: errorText(error) };
+	}
+}
+
 // ../../lib/kits/fields/src/contract.ts
 /** The fields' contract: what a record holds, one named value each, and how each is edited. No host imports. */
 const fieldsFields = modelFields()([
@@ -1684,6 +1806,49 @@ const frameFields = modelFields()([
 	"head",
 	"actions"
 ]);
+
+// ../../lib/kits/notice/src/terminal.ts
+/** The notice and the empty state as styled lines: the one drawing both terminals paint. */
+/** The cells a moving state keeps for its mark, ahead of its words. */
+const MARK_CELLS = "  ";
+/**
+* One line telling the person what just happened, in the role of its status, cut to the room
+* with `…`. A terminal has no icon: the words take the status's colour, and a span with no role
+* takes it too.
+*/
+function notice({ text, width, status = "warning", isWrapped = false, isMoving = false }) {
+	const role = status === "pending" ? "dim" : status;
+	if (isMoving && status === "pending") {
+		const [row] = notice({
+			text,
+			width: Math.max(1, width - 2),
+			status,
+			isWrapped: false
+		});
+		return row ? [{
+			...row,
+			spans: [{ text: MARK_CELLS }, ...row.spans],
+			slot: {
+				kind: "spinner",
+				label: textOf$1(row)
+			}
+		}] : [];
+	}
+	if (typeof text !== "string") {
+		const styled = text.map((s) => ({
+			...s,
+			role: s.role ?? role
+		}));
+		return isWrapped ? wrapSpans(styled, width).map((row) => line(row)) : [line(truncateSpans(styled, width))];
+	}
+	return (isWrapped ? clamp(text, width) : clamp(text, width, {
+		min: 1,
+		max: 1
+	})).map((row) => line([{
+		text: row,
+		role
+	}]));
+}
 
 // ../../lib/kits/prose/src/terminal.ts
 /**
@@ -2300,6 +2465,7 @@ function review(f, view, room) {
 		},
 		hovered: room.hover === HIT.up ? "up" : room.hover === HIT.down ? "down" : void 0
 	});
+	const isScrolled = Boolean(room.scrolls) && !open && !isTyping && textRows >= 2 && text.length > textRows;
 	if (isTyping) {
 		const lead = [
 			span(MARGIN),
@@ -2319,6 +2485,33 @@ function review(f, view, room) {
 		];
 	}
 	const at = open ? head.map((l) => l.hit).lastIndexOf(fieldHit(open)) + 1 : head.length;
+	if (isScrolled) {
+		const before = [
+			...head.slice(0, at),
+			...list,
+			...head.slice(at),
+			...layout.isTight ? [] : [blank()]
+		];
+		const shown = setAll(text);
+		return {
+			body: [
+				...before,
+				...shown,
+				...layout.isTight ? [] : [blank()]
+			],
+			notice: hasNotice ? noticeOf(f, room) : void 0,
+			footer,
+			window: {
+				top: 0,
+				max: 0,
+				page: 1
+			},
+			scroll: {
+				from: before.length,
+				to: before.length + shown.length
+			}
+		};
+	}
 	return {
 		body: [...pad([
 			...head.slice(0, at),
@@ -2504,7 +2697,12 @@ function withSeed(lines, f, room, footerRows) {
 	];
 }
 function drafting(f, view, room) {
-	const step = (label, state) => set(line([state === "done" ? span(`${tokens.glyph.done} `, { role: "success" }) : span(state === "now" ? `${tokens.glyph.bullet} ` : "  ", {
+	const step = (label, state) => state === "now" && room.moves ? set(notice({
+		text: truncate(label, innerOf(room) - 2),
+		width: innerOf(room),
+		status: "pending",
+		isMoving: true
+	})[0]) : set(line([state === "done" ? span(`${tokens.glyph.done} `, { role: "success" }) : span(state === "now" ? `${tokens.glyph.bullet} ` : "  ", {
 		role: "text",
 		bold: true
 	}), span(truncate(label, innerOf(room) - 2), state === "now" ? {
@@ -3178,14 +3376,17 @@ function sheet(s) {
 			};
 		}
 		const spans = truncateSpans(l?.hit === void 0 ? l?.spans ?? [] : hitSpans(l.spans, l.hit), room);
-		return line([
-			edge(EDGE.side),
-			inset,
-			...spans,
-			...padding(spans, room),
-			inset,
-			edge(EDGE.side)
-		]);
+		return {
+			...line([
+				edge(EDGE.side),
+				inset,
+				...spans,
+				...padding(spans, room),
+				inset,
+				edge(EDGE.side)
+			]),
+			...l?.slot?.kind === "spinner" ? { slot: l.slot } : {}
+		};
 	};
 	const top = frameTop({
 		...s,
@@ -3318,7 +3519,8 @@ var DraftSheet = class {
 			hasAllKeys: true,
 			fieldRows: 1,
 			newline: NEWLINE,
-			hover: this.hover
+			hover: this.hover,
+			moves: true
 		});
 		this.drawn = drawn;
 		const lines = sheet({
@@ -3333,7 +3535,10 @@ var DraftSheet = class {
 			footer: drawn.footer,
 			foot
 		});
-		const painted = paintLines(this.theme, lines, width, { fill: true });
+		const painted = paintLines(this.theme, lines, width, {
+			fill: true,
+			frame: spinnerFrame(Date.now())
+		});
 		this.field = void 0;
 		for (const field of painted.fields) {
 			const set = (row, text) => {
@@ -3481,7 +3686,11 @@ function linearIssue(pi) {
 	/** The line's Discard was pressed once, and the timer that forgets it. */
 	let isArmed = false;
 	let disarm;
-	const redraw = () => chip?.tui.requestRender();
+	const spin = motion(() => chip?.tui.requestRender());
+	const redraw = () => {
+		spin.sync(form?.phase === "drafting");
+		chip?.tui.requestRender();
+	};
 	const arm = (armed) => {
 		clearTimeout(disarm);
 		disarm = armed ? setTimeout(() => arm(false), DISCARD_ARM_MS) : void 0;
@@ -3489,6 +3698,7 @@ function linearIssue(pi) {
 		redraw();
 	};
 	const discard = () => {
+		if (form) cutDraft(form.draftId);
 		form = null;
 		view = startView(view.opens);
 		arm(false);
@@ -3554,33 +3764,12 @@ function linearIssue(pi) {
 	const hostFor = (ctx) => ({
 		now: () => Date.now(),
 		linear: (tool, args) => linear.call(ctx, tool, args),
-		async complete({ system, prompt, maxTokens }) {
-			const model = ctx.model;
-			if (!model) return { error: "no model is selected" };
-			try {
-				const reply = await ctx.modelRegistry.streamSimple(model, {
-					systemPrompt: system,
-					messages: [{
-						role: "user",
-						content: [{
-							type: "text",
-							text: prompt
-						}],
-						timestamp: Date.now()
-					}]
-				}, {
-					maxTokens,
-					sessionId: ctx.sessionManager.getSessionId()
-				}).result();
-				if (reply.stopReason === "error" || reply.stopReason === "aborted") return { error: reply.errorMessage ?? reply.stopReason };
-				return { text: contentText(reply.content) };
-			} catch (error) {
-				return { error: errorText(error) };
-			}
-		},
+		complete: (ask) => piComplete(ctx, ask),
 		origin: () => origin(ctx),
 		last: async () => readLast(),
-		async remember(last) {
+		async remember(change) {
+			const last = change(readLast());
+			if (!last) return;
 			const file = lastFile();
 			if (!existsSync(dirname(file))) mkdirSync(dirname(file), { recursive: true });
 			writeFileSync(file, `${JSON.stringify(last)}\n`);

@@ -109,6 +109,12 @@ export type TranscriptRound = {
   sent?: true;
 };
 
+/**
+ * What a round's message draws from, kept with the round to answer so that a resume can draw
+ * its cards again: the entry less where the cards were seated, which does not come back.
+ */
+export type KeptRound = Omit<TranscriptRound, "anchors" | "frozen" | "sent">;
+
 export type RoundEditor = {
   from: number;
   surface: "terminal" | "desktop" | "vscode" | "mobile";
@@ -141,16 +147,22 @@ export type Current = {
   filled: string | null;
   /** The answers placed in the prompt, which may differ from the latest picks. */
   filledRound?: Held;
+  /** The message the round is in, by id, where it is drawn in the transcript. */
   transcript?: string;
+  /** That message's entry, which a resume puts back (`transcript` is not kept). */
+  round?: KeptRound;
   writer?: RoundEditor;
 };
+
+/** A round a send set aside, with the message it is drawn in. */
+export type AsideRound = Held & { transcript?: string; round?: KeptRound };
 
 declare module "claude-code" {
   interface PluginState {
     answer: {
       current: Shaped<Current | null>;
       /** The round a send set aside, which `/answer` brings back. */
-      aside: Shaped<(Held & { transcript?: string }) | null>;
+      aside: Shaped<AsideRound | null>;
       transcript: Shaped<Record<string, TranscriptRound>>;
     };
   }

@@ -25,6 +25,9 @@
   },
   "types": "./types.d.ts",
   "description": "Picks fixes for misspelled words in the prompt draft with hunspell and Haiku.",
-  "version": "0.2.1",
-  "license": "GPL-3.0-or-later"
+  "version": "0.3.0",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
 }

@@ -1,6 +1,15 @@
+import { t as DETACH } from "./apps-DP80__M4.js";
 import { expect, mock, test } from "claude-code/testing";
 
 // src/claude.test.tsx
+/**
+* The row's drawing and its controls, mounted the way the engine mounts them: no real session, no
+* Claude menu, and no git. Each control presses the canonical command and nothing else, and the
+* row says the same thing on the desktop app as on the terminal.
+*
+* The site is `PromptHint`, which the engine draws on the terminal and the desktop app; the VS Code
+* extension draws no such site, so there is nothing there to check.
+*/
 const CWD = "/work/orders-api";
 const HOME = "/home/reader";
 const MODEL = "claude-sonnet-5-5";
@@ -15,11 +24,13 @@ const HINT = {
 		hint: "? for shortcuts"
 	}
 };
-const gitStatus = [
+/** `git status --porcelain=v2 --branch` on `branch`. */
+const statusOn = (branch) => [
 	"# branch.oid 1111111111111111111111111111111111111111",
-	"# branch.head feature/footer-row",
+	`# branch.head ${branch}`,
 	""
 ].join("\n");
+const gitStatus = statusOn("feature/footer-row");
 /** A session's figures, as `$.session.usage()` answers them: measured, or before the first reply. */
 const USAGE = {
 	startedAt: 0,
@@ -38,6 +49,9 @@ const USAGE = {
 */
 function world(on, usage = USAGE, opts = {}) {
 	const commands = [];
+	/** Every program the mod ran, but git: `gh pr view` and the opener. */
+	const runs = [];
+	const git = { status: gitStatus };
 	const clock = mock.clock(on);
 	mock.env(on, {
 		HOME,
@@ -46,21 +60,38 @@ function world(on, usage = USAGE, opts = {}) {
 	if (!opts.ownCwd) on("session.cwd", () => ({ value: CWD }));
 	if (!opts.ownModel) on("session.model", () => ({ value: MODEL }));
 	on("session.usage", () => ({ value: usage }));
-	on("process.run", () => ({ value: {
-		exitCode: 0,
-		stdout: gitStatus,
-		stderr: "",
-		isStdoutTruncated: false,
-		isStderrTruncated: false
-	} }));
+	on("process.run", (_$, e) => {
+		if (e.argv[0] !== "git") runs.push(e.argv);
+		const none = e.argv[0] === "gh" && opts.prView === void 0;
+		return { value: {
+			exitCode: none ? 1 : 0,
+			stdout: e.argv[0] === "git" ? git.status : e.argv[0] === "gh" ? opts.prView ?? "" : "",
+			stderr: none ? "no pull requests found for branch\n" : "",
+			isStdoutTruncated: false,
+			isStderrTruncated: false
+		} };
+	});
 	on("command.run", (_$, e) => {
 		commands.push(e.command);
 		return { value: void 0 };
 	});
+	if (!opts.ownWatch) {
+		const noPr = [{
+			stream: "stderr",
+			text: "no pull requests found for branch\n"
+		}];
+		on("process.open", () => ({ value: { pid: 1 } }));
+		on("process.read", () => ({ value: noPr.shift() ?? { exit: {
+			code: 1,
+			signal: null
+		} } }));
+	}
 	on("session.start", () => ({ cwd: CWD }));
 	return {
 		commands,
-		clock
+		clock,
+		runs,
+		git
 	};
 }
 test("the row says the model, the effort and the checkout on the terminal", async ($, on) => {
@@ -335,6 +366,77 @@ test("the row holds its words at 70 columns, and the desktop app draws it too", 
 		})).toBeDefined();
 		await ui.unmount();
 	}
+});
+test("a plan-mode session leads its row with `⏸ plan` in plan mode's colour, and an expired prompt cache says `cache cold`", async ($, on) => {
+	world(on, {
+		...USAGE,
+		promptCache: {
+			isWarm: false,
+			expiresAt: 1
+		}
+	});
+	on("state.get", () => ({ value: {
+		value: "plan",
+		version: 1
+	} }));
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	const mode = (await ui.findAll({
+		type: "Text",
+		text: "⏸ plan"
+	})).find((t) => t.text === "⏸ plan");
+	expect(mode?.props).toMatchObject({ color: "planMode" });
+	expect(await ui.find({
+		type: "Text",
+		text: "cache cold"
+	})).toBeDefined();
+	await ui.unmount();
+});
+test("a default-mode session with a warm cache says neither word", async ($, on) => {
+	world(on, {
+		...USAGE,
+		promptCache: {
+			isWarm: true,
+			expiresAt: 1e6
+		}
+	});
+	on("state.get", () => ({ value: {
+		value: "default",
+		version: 1
+	} }));
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: MODEL
+	})).toBeDefined();
+	expect(await ui.find({
+		type: "Text",
+		text: /cache cold|plan|default/
+	})).toBeUndefined();
+	await ui.unmount();
 });
 test("without a reading the row leaves the context and the cost out rather than zeroing them", async ($, on) => {
 	world(on, {
@@ -776,4 +878,481 @@ test("a badge the machine wrote as a long, unsafe word stays one bounded row", a
 		})).toBeDefined();
 		await ui.unmount();
 	}
+});
+/**
+* One held child's output, handed over by the test a piece at a time: each read waits for the test
+* to give it a piece, and the test waits for the mod to ask again, so what a piece changed has been
+* read and drawn by then, with no timer.
+*/
+function paced() {
+	const asks = [];
+	let wake = () => {};
+	const asked = async () => {
+		while (asks.length === 0) await new Promise((resolve) => wake = resolve);
+	};
+	return {
+		read: () => new Promise((give, fail) => {
+			asks.push({
+				give,
+				fail
+			});
+			wake();
+		}),
+		/** Waits for the mod to ask for a piece, and hands it this one. */
+		give: async (piece) => {
+			await asked();
+			asks.shift().give(piece);
+		},
+		/** Resolves once the mod asks for its next piece: everything before it was read. */
+		asked,
+		/** Ends the read that waits, as the engine ends a closed token. */
+		end: () => asks.shift()?.fail(/* @__PURE__ */ new Error("the token is closed"))
+	};
+}
+/**
+* The held `gh pr checks --watch` children the mod opens, in order, each paced; `calls` has the
+* opens and closes in the order asked. `refuse` is a machine without `gh`; `closeEnds` has a close
+* end the waiting read as the engine does, where without it a piece can still come late.
+*/
+function heldChildren(on, opts = {}) {
+	const calls = [];
+	const children = [];
+	const byToken = /* @__PURE__ */ new Map();
+	const closed = [];
+	const childOf = (token) => {
+		const key = JSON.stringify(token);
+		if (!byToken.has(key)) byToken.set(key, children[byToken.size]);
+		return byToken.get(key);
+	};
+	on("process.open", (_$, e) => {
+		calls.push(`open ${e.argv.join(" ")}`);
+		if (opts.refuse) return { deny: "spawn gh ENOENT" };
+		children.push(paced());
+		return { value: { pid: 4e3 + children.length } };
+	});
+	on("process.read", async (_$, e) => ({ value: await childOf(e.token).read() }));
+	on("process.close", (_$, e) => {
+		calls.push("close");
+		closed.push(childOf(e.token));
+		if (opts.closeEnds) childOf(e.token).end();
+		return { value: void 0 };
+	});
+	return {
+		calls,
+		children,
+		closed
+	};
+}
+const OPEN = "open gh pr checks --watch";
+const table = (...lines) => ({
+	stream: "stdout",
+	text: `${lines.join("\n")}\n`
+});
+test("the branch's checks are drawn as they finish, from one held `gh pr checks --watch`", async ($, on) => {
+	const { calls, children } = heldChildren(on);
+	const { clock } = world(on, USAGE, { ownWatch: true });
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const mount = () => $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	let ui = await mount();
+	expect(await ui.find({
+		type: "Text",
+		text: /1\/2|✓/
+	})).toBeUndefined();
+	await ui.unmount();
+	const watch = children[0];
+	await watch.give(table("build	pending	0	https://x.invalid/1", "lint	pass	1s	https://x.invalid/2"));
+	await watch.asked();
+	ui = await mount();
+	expect(await ui.find({
+		type: "Text",
+		text: / 1\/2$/
+	})).toBeDefined();
+	await ui.unmount();
+	await watch.give(table("build	pass	9s	https://x.invalid/1", "lint	pass	1s	https://x.invalid/2"));
+	await watch.asked();
+	ui = await mount();
+	expect(await ui.find({
+		type: "Text",
+		text: / ✓$/
+	})).toBeDefined();
+	await ui.unmount();
+	await watch.give({ exit: {
+		code: 0,
+		signal: null
+	} });
+	await clock.advance(4e3);
+	expect(calls).toEqual([OPEN, "close"]);
+});
+test("a press on a failed mark opens that check's address, with the opener and no shell", async ($, on) => {
+	const { children } = heldChildren(on);
+	const { runs, commands } = world(on, USAGE, { ownWatch: true });
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	await children[0].give(table("build	fail	9s	https://x.invalid/run/9", "lint	fail	1s	https://x.invalid/run/2", "test	pass	1s	https://x.invalid/run/3"));
+	await children[0].asked();
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: / ✗2$/
+	})).toBeDefined();
+	await ui.press({ key: "checks" });
+	expect(runs.at(-1)).toEqual([
+		...DETACH,
+		"xdg-open",
+		"https://x.invalid/run/9"
+	]);
+	await ui.press({ key: "branch" });
+	expect(commands).toEqual(["git"]);
+	await ui.unmount();
+});
+test("with a pull request the row shows its glyph, and a press on a passing mark opens its checks page", async ($, on) => {
+	const { children } = heldChildren(on);
+	const { runs } = world(on, USAGE, {
+		ownWatch: true,
+		prView: JSON.stringify({
+			url: "https://github.com/acme/orders-api/pull/7",
+			number: 7,
+			state: "OPEN"
+		})
+	});
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	await children[0].give(table("build	pass	9s	https://x.invalid/run/1"));
+	await children[0].asked();
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: //
+	})).toBeDefined();
+	await ui.press({ key: "checks" });
+	expect(runs.at(-1)).toEqual([
+		...DETACH,
+		"xdg-open",
+		"https://github.com/acme/orders-api/pull/7/checks"
+	]);
+	await ui.unmount();
+});
+for (const [what, url] of [
+	["not https", "http://x.invalid/run/9"],
+	["holding a bidi override", "https://x.invalid/‮exe.gnp"],
+	["holding a zero-width space", "https://x.invalid/​run"]
+]) test(`a failing check's address ${what} is never opened`, async ($, on) => {
+	const { children } = heldChildren(on);
+	const { runs } = world(on, USAGE, { ownWatch: true });
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	await children[0].give(table(`build\tfail\t9s\t${url}`));
+	await children[0].asked();
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: / ✗1$/
+	})).toBeDefined();
+	await ui.press({ key: "checks" }).catch(() => void 0);
+	expect(runs.filter((argv) => argv[0] !== "gh")).toEqual([]);
+	await ui.unmount();
+});
+test("without gh the row is unchanged, says no error, and the watch is not asked for again", async ($, on) => {
+	const { calls } = heldChildren(on, { refuse: true });
+	const { clock } = world(on, USAGE, { ownWatch: true });
+	const toasts = [];
+	on("ui.toast", (_$, e) => {
+		toasts.push(e);
+		return { value: void 0 };
+	});
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	const before = (await ui.find({
+		type: "Text",
+		text: /footer-row/
+	}))?.text;
+	await clock.advance(1e4);
+	const after = (await ui.find({
+		type: "Text",
+		text: /footer-row/
+	}))?.text;
+	expect(before).toBeDefined();
+	expect(after).toBe(before);
+	expect(after).not.toMatch(/✗|✓|\d\/\d/);
+	expect(toasts).toEqual([]);
+	expect(calls).toEqual([OPEN]);
+	await ui.unmount();
+});
+test("a read that fails while the child lives closes its token, draws nothing, and the next branch starts one child", async ($, on) => {
+	const { calls, children, closed } = heldChildren(on);
+	const { clock, git } = world(on, USAGE, { ownWatch: true });
+	const toasts = [];
+	on("ui.toast", (_$, e) => {
+		toasts.push(e);
+		return { value: void 0 };
+	});
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const first = children[0];
+	await first.asked();
+	first.end();
+	await clock.advance(2e3);
+	expect(calls).toEqual([OPEN, "close"]);
+	expect(closed).toEqual([first]);
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	const row = (await ui.find({
+		type: "Text",
+		text: /footer-row/
+	}))?.text;
+	expect(row).toBeDefined();
+	expect(row).not.toMatch(/✗|✓|\d\/\d/);
+	expect(toasts).toEqual([]);
+	await ui.unmount();
+	git.status = statusOn("feature/other");
+	await clock.advance(2e3);
+	expect(calls).toEqual([
+		OPEN,
+		"close",
+		OPEN
+	]);
+	expect(children).toHaveLength(2);
+});
+test("a branch switch closes the held child first, and its late piece does not overwrite the new branch's checks", async ($, on) => {
+	const { calls, children } = heldChildren(on);
+	const { clock, git } = world(on, USAGE, { ownWatch: true });
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const mount = () => $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	const old = children[0];
+	await old.give(table("build	pending	0	https://x.invalid/1", "lint	pass	1s	https://x.invalid/2"));
+	await old.asked();
+	git.status = statusOn("feature/other");
+	await clock.advance(2e3);
+	expect(calls).toEqual([
+		OPEN,
+		"close",
+		OPEN
+	]);
+	let ui = await mount();
+	expect(await ui.find({
+		type: "Text",
+		text: /1\/2/
+	})).toBeUndefined();
+	await ui.unmount();
+	const fresh = children[1];
+	await fresh.give(table("deploy	pending	0	https://x.invalid/3", "smoke	pending	0	https://x.invalid/4"));
+	await fresh.asked();
+	await old.give(table("build	fail	9s	https://x.invalid/1", "lint	pass	1s	https://x.invalid/2"));
+	ui = await mount();
+	expect(await ui.find({
+		type: "Text",
+		text: / 0\/2$/
+	})).toBeDefined();
+	expect(await ui.find({
+		type: "Text",
+		text: /✗/
+	})).toBeUndefined();
+	await ui.unmount();
+});
+test("a watch closed for a new branch is not logged as gh refusing", async ($, on) => {
+	const { calls } = heldChildren(on, { closeEnds: true });
+	const { clock, git } = world(on, USAGE, { ownWatch: true });
+	const logged = [];
+	on("ui.log", (_$, e) => {
+		logged.push(e.text);
+		return { value: void 0 };
+	});
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	git.status = statusOn("feature/other");
+	await clock.advance(2e3);
+	expect(calls).toEqual([
+		OPEN,
+		"close",
+		OPEN
+	]);
+	expect(logged.filter((line) => line.includes("refused"))).toEqual([]);
+});
+/** `git status --porcelain=v2 --branch` with an upstream: `ab` is git's count against it, absent once it is gone. */
+const statusAt = (oid, ab = "+0 -0") => [
+	`# branch.oid ${oid.repeat(40)}`,
+	"# branch.head feature/footer-row",
+	"# branch.upstream origin/feature/footer-row",
+	...ab === null ? [] : [`# branch.ab ${ab}`],
+	""
+].join("\n");
+const NO_CHECKS = {
+	stream: "stderr",
+	text: "no checks reported on the 'feature/footer-row' branch\n"
+};
+const ENDED = (code) => ({ exit: {
+	code,
+	signal: null
+} });
+test("a watch that finds no checks right after a push is started again, a few times and no more", async ($, on) => {
+	const { calls, children } = heldChildren(on);
+	const { clock, git } = world(on, USAGE, { ownWatch: true });
+	git.status = statusAt("1");
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	await children[0].give(table("build	pass	9s	https://x.invalid/1"));
+	await children[0].give(ENDED(0));
+	await clock.advance(2e3);
+	expect(calls).toEqual([OPEN, "close"]);
+	git.status = statusAt("2");
+	await clock.advance(2e3);
+	expect(calls.filter((call) => call === OPEN)).toHaveLength(2);
+	await children[1].give(NO_CHECKS);
+	await children[1].give(ENDED(1));
+	await clock.advance(4e3);
+	expect(calls.filter((call) => call === OPEN)).toHaveLength(2);
+	await clock.advance(2e3);
+	expect(calls.filter((call) => call === OPEN)).toHaveLength(3);
+	await children[2].give(table("build	pending	0	https://x.invalid/2"));
+	await children[2].asked();
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: / 0\/1$/
+	})).toBeDefined();
+	await ui.unmount();
+});
+test("a watch that keeps finding no checks after a push gives up after its tries", async ($, on) => {
+	const { calls, children } = heldChildren(on);
+	const { clock, git } = world(on, USAGE, { ownWatch: true });
+	git.status = statusAt("1");
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	await children[0].give(ENDED(1));
+	git.status = statusAt("2");
+	await clock.advance(2e3);
+	for (let child = 1; child < 12; child++) {
+		if (!children[child]) break;
+		await children[child].give(ENDED(1));
+		await clock.advance(4e4);
+	}
+	expect(calls.filter((call) => call === OPEN)).toHaveLength(5);
+});
+test("a commit on a branch whose upstream is gone is not read as a push", async ($, on) => {
+	const { calls, children } = heldChildren(on);
+	const { clock, git } = world(on, USAGE, { ownWatch: true });
+	git.status = statusAt("1", null);
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	await children[0].give(table("build	pass	9s	https://x.invalid/1"));
+	await children[0].give(ENDED(0));
+	for (const oid of ["2", "3"]) {
+		git.status = statusAt(oid, null);
+		await clock.advance(2e3);
+	}
+	expect(calls).toEqual([OPEN, "close"]);
+});
+test("the host is asked which system it is once, however often the mark is pressed", async ($, on) => {
+	const { children } = heldChildren(on);
+	const { runs } = world(on, USAGE, { ownWatch: true });
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	await children[0].give(table("build	fail	9s	https://x.invalid/run/9"));
+	await children[0].asked();
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	for (let press = 0; press < 3; press++) await ui.press({ key: "checks" });
+	expect(runs.filter((argv) => argv[0] === "uname")).toHaveLength(1);
+	expect(runs.filter((argv) => argv.includes("xdg-open"))).toHaveLength(3);
+	await ui.unmount();
 });

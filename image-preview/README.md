@@ -32,9 +32,21 @@ itself; the plugin doesn't add a second copy of those previews.
 - **A picture you paste, or one a tool returns.** Claude's terminal also previews PNG and JPEG bytes
   pasted into a prompt or returned in tool results, such as MCP screenshots.
 
+- **`/images`, or `ctrl+x i`.** Opens a pane with one card for each picture the session drew, the oldest first.
+  Tab or the arrows move between cards; Enter or a click shows that picture full in the pane, with
+  **Open original**, and Escape returns to the sheet. A second Escape closes the pane. The sheet keeps the newest 12 pictures, and no more than 8 MiB of inline
+  picture bytes between them; the oldest fall out first. Pi has no sheet.
+
 Select **Open original** beneath a local picture to open the source file, not a resized preview.
 It's a terminal file link: use your terminal's link gesture, often Ctrl-click or Cmd-click. If file
 links aren't supported or you're connected over SSH, the full path is there to copy.
+
+## In Claude Desktop
+
+A file Claude reads, or sends you with `SendUserFile`, is drawn from its PNG bytes, up to 2 MiB of
+pictures together in one result; past that, or for a file that is not a PNG, you get the picture's
+name. There is no **Open original** and no `/images`, and links in replies and pasted pictures are
+not drawn there yet. This has not been looked at in Desktop by the owner.
 
 ## Configure
 
@@ -42,7 +54,7 @@ If images don't appear in tmux, enable `allow-passthrough` and `focus-events`.
 
 ## Limits
 
-- The plugin draws in terminal transcripts, not graphical Claude clients.
+- The plugin draws in terminal transcripts and, for Read and SendUserFile, in Claude Desktop; VS Code and the mobile apps show a picture's name only.
 - GIF and WebP files get a link and no inline picture, as do JPEGs that can't be converted.
 - A gallery of linked files keeps their paths, not copies: scrolling back shows the files as they
   are now.

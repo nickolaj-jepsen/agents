@@ -1,9 +1,9 @@
 {
   "agent-plugin-dev": {
     "kind": "skill",
-    "version": "0.2.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.3.0",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "agent-setup": {
     "kind": "skill",
@@ -13,9 +13,9 @@
   },
   "answer": {
     "kind": "plugin",
-    "version": "0.3.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.4.0",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "bg": {
     "kind": "plugin",
@@ -73,9 +73,9 @@
   },
   "docfix": {
     "kind": "plugin",
-    "version": "0.0.2",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.0.3",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "docs": {
     "kind": "bundle",
@@ -109,9 +109,9 @@
   },
   "footer": {
     "kind": "plugin",
-    "version": "0.0.2",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.0.3",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "grill-me": {
     "kind": "skill",
@@ -127,9 +127,9 @@
   },
   "harnesses": {
     "kind": "bundle",
-    "version": "1192c027c326",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "ad19bf279251",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "ideate": {
     "kind": "skill",
@@ -139,9 +139,9 @@
   },
   "image-preview": {
     "kind": "plugin",
-    "version": "0.3.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.4.0",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "improve-codebase-architecture": {
     "kind": "skill",
@@ -157,9 +157,9 @@
   },
   "linear-issue": {
     "kind": "plugin",
-    "version": "0.2.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.3.0",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "mermaid": {
     "kind": "skill",
@@ -169,9 +169,9 @@
   },
   "meta": {
     "kind": "bundle",
-    "version": "a7cc02e230e8",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "77a19498a386",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "mine": {
     "kind": "skill",
@@ -247,9 +247,9 @@
   },
   "spellfix": {
     "kind": "plugin",
-    "version": "0.2.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.3.0",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "tour": {
     "kind": "skill",
@@ -277,9 +277,9 @@
   },
   "worktree": {
     "kind": "plugin",
-    "version": "0.3.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.4.0",
+    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
+    "date": "2026-12-08"
   },
   "writing-for-agents": {
     "kind": "skill",

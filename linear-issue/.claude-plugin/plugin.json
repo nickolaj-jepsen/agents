@@ -5,6 +5,9 @@
   },
   "types": "./types.d.ts",
   "description": "Drafts a Linear issue from a thought or the conversation, for you to approve before it is filed.",
-  "version": "0.2.1",
-  "license": "GPL-3.0-or-later"
+  "version": "0.3.0",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
 }

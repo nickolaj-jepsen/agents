@@ -23,7 +23,7 @@ options takes several: its marks are squares, each click or letter adds an optio
 and **Take A, C** takes the recommended ones. A pick list's rows are lettered by place, with
 **Something else** last.
 
-To use the keys below, give the cards the keyboard first: in Claude Code press `Ctrl+x Tab` or bind
+To use the keys below, give the cards the keyboard first: in Claude Code press `Ctrl+x Tab` or `Ctrl+x q` (what `/answer` does), or bind
 `Alt+a`; in pi press `Alt+a` or run `/answer`.
 
 | Key                        | Action                                                           |

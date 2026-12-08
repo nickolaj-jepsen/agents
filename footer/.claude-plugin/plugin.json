@@ -4,6 +4,9 @@
     "name": "Nickolaj Jepsen"
   },
   "description": "Draws the line under the prompt: the model, the checkout and its branch, each one a control.",
-  "version": "0.0.2",
-  "license": "GPL-3.0-or-later"
+  "version": "0.0.3",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
 }

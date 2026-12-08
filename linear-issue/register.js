@@ -111,6 +111,27 @@ const blankForm = (draftId, seed) => ({
 	isCheckingDuplicates: false,
 	settledAt: 0
 });
+/**
+* One controller per open draft, shared by every `drafter` of the session (a client makes a new
+* one for each verb): Discard aborts the draft's model calls through it.
+*/
+const aborts = /* @__PURE__ */ new Map();
+/** The signal of draft `draftId`, made when first asked for. */
+function signalOf(draftId) {
+	let c = aborts.get(draftId);
+	if (!c) aborts.set(draftId, c = new AbortController());
+	return c.signal;
+}
+/**
+* Discard: cuts the model calls of draft `draftId`, the draft and the duplicate check, so
+* nothing is paid for once it is thrown away. A result that still arrives finds no draft of
+* its own and is dropped.
+*/
+function cutDraft(draftId) {
+	const cut = aborts.get(draftId) ?? new AbortController();
+	cut.abort();
+	aborts.set(draftId, cut);
+}
 /** The draft's own verbs, bound to one client's `Host`. */
 function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 	const patch = (change) => host.update((cur) => cur && {
@@ -200,9 +221,11 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 			const terms = (draft.search ?? []).filter((t) => t.trim() !== "").slice(0, 3);
 			const candidates = await searchOpen(terms.length > 0 ? terms : [draft.title]);
 			if (candidates.length === 0) return await settle(null);
+			if ((await host.read())?.draftId !== draftId) return;
 			const reply = await host.complete({
 				system: DUPLICATE_SYSTEM,
 				maxTokens: 1e3,
+				signal: signalOf(draftId),
 				prompt: [`<draft>\n${draft.title}\n\n${draft.description}\n</draft>`, `<candidates>\n${candidates.map((i) => {
 					const about = oneLine$1(i.description ?? "").slice(0, CANDIDATE_CHARS);
 					return `${i.id} [${i.team}] ${i.title}${about && `\n  ${about}`}`;
@@ -236,6 +259,7 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 		};
 		try {
 			const b = brief(seed, await host.origin());
+			if (!await mine()) return;
 			await patch({ source: b.source });
 			const teams = (await call("get_user", { query: "me" })).teams.map((t) => ({
 				value: t.key,
@@ -250,6 +274,7 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 			const reply = await host.complete({
 				system: SYSTEM,
 				maxTokens: 4e3,
+				signal: signalOf(draftId),
 				prompt: [
 					b.text,
 					`<defaults>\nteam: ${fallback}\npriority: ${usual}\n</defaults>`,
@@ -355,8 +380,7 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 						body: f.duplicate.comment
 					});
 					const url = /https:\/\/linear\.app\/[^"'\s)]+/.exec(JSON.stringify(r))?.[0] ?? "";
-					const last = await host.last().catch(() => void 0);
-					if (last) await host.remember({
+					await host.remember((last) => last && {
 						...last,
 						open
 					}).catch(() => void 0);
@@ -379,11 +403,11 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 				const text = JSON.stringify(r);
 				const key = r.identifier ?? r.id ?? /\b[A-Z][A-Z0-9]+-\d+\b/.exec(text)?.[0] ?? "";
 				const url = r.url ?? /https:\/\/linear\.app\/[^"'\s)]+/.exec(text)?.[0] ?? "";
-				await host.remember({
+				await host.remember(() => ({
 					team: f.team,
 					priority: f.priority,
 					open
-				}).catch(() => void 0);
+				})).catch(() => void 0);
 				return {
 					key,
 					title: f.title,
@@ -931,34 +955,38 @@ const surfaces = {
 		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
 		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified(),
-		progress: unverified(),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no image or vector component"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
 		drawing: "terminal",
-		keyFocus: fact("ring", "a parked ring plus a `ui.focus` hook put the kit's pointer on the row", README),
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
 		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
 		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
 		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
 		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
 		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
 		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
 		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
@@ -966,19 +994,21 @@ const surfaces = {
 		drawing: "gui",
 		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
 		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
 		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
 		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
 		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
 		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.vscode (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	desktop: {
@@ -988,16 +1018,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.desktop (`Image` is the terminal's alone)"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	mobile: {
@@ -1007,16 +1039,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
 		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.mobile (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
@@ -1401,6 +1435,49 @@ const frameFields = modelFields()([
 	"head",
 	"actions"
 ]);
+
+// ../../lib/kits/notice/src/terminal.ts
+/** The notice and the empty state as styled lines: the one drawing both terminals paint. */
+/** The cells a moving state keeps for its mark, ahead of its words. */
+const MARK_CELLS = "  ";
+/**
+* One line telling the person what just happened, in the role of its status, cut to the room
+* with `…`. A terminal has no icon: the words take the status's colour, and a span with no role
+* takes it too.
+*/
+function notice$2({ text, width, status = "warning", isWrapped = false, isMoving = false }) {
+	const role = status === "pending" ? "dim" : status;
+	if (isMoving && status === "pending") {
+		const [row] = notice$2({
+			text,
+			width: Math.max(1, width - 2),
+			status,
+			isWrapped: false
+		});
+		return row ? [{
+			...row,
+			spans: [{ text: MARK_CELLS }, ...row.spans],
+			slot: {
+				kind: "spinner",
+				label: textOf(row)
+			}
+		}] : [];
+	}
+	if (typeof text !== "string") {
+		const styled = text.map((s) => ({
+			...s,
+			role: s.role ?? role
+		}));
+		return isWrapped ? wrapSpans(styled, width).map((row) => line(row)) : [line(truncateSpans(styled, width))];
+	}
+	return (isWrapped ? clamp(text, width) : clamp(text, width, {
+		min: 1,
+		max: 1
+	})).map((row) => line([{
+		text: row,
+		role
+	}]));
+}
 
 // ../../lib/kits/prose/src/terminal.ts
 /**
@@ -2017,6 +2094,7 @@ function review(f, view, room) {
 		},
 		hovered: room.hover === HIT$1.up ? "up" : room.hover === HIT$1.down ? "down" : void 0
 	});
+	const isScrolled = Boolean(room.scrolls) && !open && !isTyping && textRows >= 2 && text.length > textRows;
 	if (isTyping) {
 		const lead = [
 			span(MARGIN),
@@ -2036,6 +2114,33 @@ function review(f, view, room) {
 		];
 	}
 	const at = open ? head.map((l) => l.hit).lastIndexOf(fieldHit(open)) + 1 : head.length;
+	if (isScrolled) {
+		const before = [
+			...head.slice(0, at),
+			...list,
+			...head.slice(at),
+			...layout.isTight ? [] : [blank()]
+		];
+		const shown = setAll(text);
+		return {
+			body: [
+				...before,
+				...shown,
+				...layout.isTight ? [] : [blank()]
+			],
+			notice: hasNotice ? noticeOf(f, room) : void 0,
+			footer,
+			window: {
+				top: 0,
+				max: 0,
+				page: 1
+			},
+			scroll: {
+				from: before.length,
+				to: before.length + shown.length
+			}
+		};
+	}
 	return {
 		body: [...pad([
 			...head.slice(0, at),
@@ -2221,7 +2326,12 @@ function withSeed(lines, f, room, footerRows) {
 	];
 }
 function drafting(f, view, room) {
-	const step = (label, state) => set(line([state === "done" ? span(`${tokens.glyph.done} `, { role: "success" }) : span(state === "now" ? `${tokens.glyph.bullet} ` : "  ", {
+	const step = (label, state) => state === "now" && room.moves ? set(notice$2({
+		text: truncate(label, innerOf(room) - 2),
+		width: innerOf(room),
+		status: "pending",
+		isMoving: true
+	})[0]) : set(line([state === "done" ? span(`${tokens.glyph.done} `, { role: "success" }) : span(state === "now" ? `${tokens.glyph.bullet} ` : "  ", {
 		role: "text",
 		bold: true
 	}), span(truncate(label, innerOf(room) - 2), state === "now" ? {
@@ -2591,8 +2701,6 @@ function openPick(f, view, id) {
 		effects: []
 	};
 }
-/** Whether `hit` is one of the screen's own controls: what a client's focus hook asks. */
-const isControl = (hit) => hit === HIT$1.title || hit === HIT$1.duplicate || hit.startsWith("scroll:") || hit.startsWith("act:") || hit.startsWith("field:") || hit.startsWith("frame:") || choiceOf(hit) >= 0;
 
 // ../../lib/kits/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
@@ -2611,6 +2719,8 @@ const roleProps = (role) => {
 			mono: true
 		};
 		case "link": return { underline: true };
+		case "plan": return { color: "planMode" };
+		case "edits": return { color: "autoAccept" };
 	}
 };
 /**
@@ -3691,6 +3801,142 @@ function guiBand(base, p) {
 	})));
 }
 
+// ../../lib/kits/core/src/chords.ts
+/**
+* The two-key chords of Claude Code's terminal, one per mod, as `ui.key` spells them: the
+* whole chord in one `key` (`ctrl+x n`). The engine raises one only when nothing of the
+* person's binds it. No host imports, so a spec reads the table as it is.
+*/
+/** The key every chord starts with. */
+const CHORD_PREFIX = "ctrl+x";
+/**
+* Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
+* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
+* The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+*/
+const CHORDS = {
+	answer: "q",
+	docfix: "d",
+	linear: "l",
+	notes: "n",
+	open: "o",
+	git: "g",
+	images: "i"
+};
+/**
+* The `key` a `ui.key` hook is handed when the person presses `name`'s chord. Give it to the
+* hook as its matcher (`on("ui.key", { key: chordKey("notes") }, ...)`): a hook with no `key`
+* hears every key typed at the prompt, and each waits for its answer.
+*/
+const chordKey = (name) => `${CHORD_PREFIX} ${CHORDS[name]}`;
+
+// ../../lib/kits/core/src/paint/keys.ts
+const LETTER = /^[a-z]$/;
+const DIGIT = /^[0-9]$/;
+const MARK = /^[!-/:-@[-`{-~]$/;
+/** Whether `key` can be bound in a site: one lowercase letter, a digit or an ASCII mark. */
+const isBindable = (key) => LETTER.test(key) || DIGIT.test(key) || MARK.test(key);
+/**
+* The step `e` is in a site that keeps its own focus, or none. Tab and the arrows step: Left
+* and Right as Up and Down, since passed on in a pane Left opens the agents view. Escape, Space,
+* a modified key and the rest are no step: Escape closes a pane or leaves the band.
+*/
+function ringStep(e) {
+	if (e.ctrl || e.meta) return void 0;
+	switch (e.key) {
+		case "tab": return { by: e.shift ? -1 : 1 };
+		case "up":
+		case "left": return e.shift ? void 0 : { by: -1 };
+		case "down":
+		case "right": return e.shift ? void 0 : { by: 1 };
+		case "return": return e.shift ? void 0 : { enter: true };
+		default: return;
+	}
+}
+/** Each site's ring by the elements it was drawn with last. */
+const sites = /* @__PURE__ */ new WeakMap();
+/** The work of the keys taken so far, one after the other, in the order they came. */
+let taken = Promise.resolve();
+const queue = (work) => {
+	taken = taken.then(work).catch(() => void 0);
+};
+/**
+* Runs `work` behind the keys taken so far and settles once it has: what the rest of a band
+* row's seat does with the ring's `enter`, so an Enter read with a Tab acts where that step ends.
+*/
+const afterKeys = (work) => {
+	queue(work);
+	return taken;
+};
+/**
+* Records what a site's ring does, for `ringKey`: `ring` calls it as it draws. Answers the keys
+* a Button can carry (`isBindable`), the only ones `ringKey` presses.
+* @param k The elements the ring is drawn with.
+*/
+function bindRing(k, enter, keys = []) {
+	const bound = keys.filter(({ key }) => isBindable(key));
+	sites.set(k, {
+		enter,
+		keys: bound
+	});
+	return bound;
+}
+/** The key the site binds that `e` presses: a mark may come with Shift (`?`), a letter not. */
+const boundOf = (e, keys) => e.shift && !MARK.test(e.key) ? void 0 : keys.find(({ key }) => key === e.key);
+/**
+* For a mod's `ui.key` hook on a site it drew `ring` in: whether the key is the site's. When
+* it is, its work (`move`, the ring's `enter`, or a bound key's `press`) is queued behind the
+* keys before it and this answers at once, so the hook takes the key (`{}`) within the
+* engine's 50 ms. Otherwise the hook passes it on (`next(e)`): a key at the prompt, Escape,
+* Space, a modified key, the rest.
+* @param k The elements the site's ring was drawn with last; none answers no.
+* @param move A step of the kit's focus: -1 back, 1 on.
+*/
+function ringKey(e, k, move) {
+	const site = k && e.component !== "Prompt" ? sites.get(k) : void 0;
+	if (!site || e.ctrl || e.meta) return false;
+	const step = ringStep(e);
+	const work = step ? "by" in step ? () => move(step.by) : site.enter : boundOf(e, site.keys)?.press;
+	if (!work) return false;
+	queue(work);
+	return true;
+}
+/** The address of a button that carries one key and draws nothing. */
+const keyAddress = (key) => `kit-key-${key}`;
+/**
+* The buttons that draw nothing which a pane seated `full` keeps its ring on, where no `ui.key`
+* is raised and the engine moves its own ring: it rests on `rest` (`autoFocus`, Enter presses
+* it), and a step lands on `up` or `down` beside it, which `ringLanding` reads as a step of the
+* kit's focus while the ring stays at rest. A band row keeps `rest` and `down`, for the keys
+* read at once that raise no `ui.key` there either: on nothing, an Enter among them presses
+* nothing.
+*/
+const SEAT = {
+	up: "kit-seat-up",
+	rest: "kit-seat-rest",
+	down: "kit-seat-down"
+};
+/**
+* For a mod's `ui.focus` hook on a site whose ring rests on nothing, which keeps the ring off the
+* site's rows (`{}`): whether the ring's landing on `element` was a step, and if so queues
+* `move` behind the keys `ringKey` took. `ui.key` is not raised for keys read at once (a burst of
+* arrows, one held down), so the engine moves the ring for those itself: from nothing, Down and
+* Tab land on the site's first Button, which is the ring's first key when `ring` is drawn
+* first in the site, and Shift+Tab on the engine's own stop, which names no element. Up lands on
+* the site's last Button, which is not told apart from a click on it. Seen on Claude Code 2.1.334.
+* In a pane seated `full` the ring rests on `SEAT.rest`, and a landing on `SEAT.up` or
+* `SEAT.down` is a step whether or not the site was held. A band row asks only while it holds
+* the keys: any other landing on one of its own gives it them (`seated`).
+* @param isHeld Whether the site held the keys before: a landing that gives it them is a take.
+* @param move A step of the kit's focus: -1 back, 1 on.
+*/
+function ringLanding(element, isHeld, move) {
+	const by = element === SEAT.up ? -1 : element === SEAT.down ? 1 : !isHeld ? void 0 : element === void 0 ? -1 : element.startsWith(keyAddress("")) ? 1 : void 0;
+	if (!by) return false;
+	queue(() => move(by));
+	return true;
+}
+
 // ../../lib/kits/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
@@ -3702,7 +3948,9 @@ const COLOR = {
 	error: "error",
 	code: "permission",
 	link: void 0,
-	border: void 0
+	border: void 0,
+	plan: "planMode",
+	edits: "autoAccept"
 };
 const isDim = (role) => role === "dim" || role === "border";
 /**
@@ -3739,9 +3987,9 @@ const runsOf = (spans) => {
 	}
 	return out;
 };
-function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus } = {}) {
+function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus, addresses } = {}) {
 	const press = pressed ?? ctx?.press;
-	const { Box, Text, Button, Markdown, Image, Link } = k;
+	const { Box, Text, Button, Markdown, Image, Link, Progress } = k;
 	const run = (s, key, isControl) => /* @__PURE__ */ h(Text, {
 		key,
 		color: s.role ? COLOR[s.role] : void 0,
@@ -3756,7 +4004,7 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 			dimColor: false
 		} : void 0
 	}, s.text);
-	const seen = /* @__PURE__ */ new Map();
+	const seen = addresses ?? /* @__PURE__ */ new Map();
 	const address = (hit) => {
 		const n = seen.get(hit) ?? 0;
 		seen.set(hit, n + 1);
@@ -3799,13 +4047,26 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 		}
 		if (first?.slot?.kind === "image") {
 			const { source, columns, rows, alt } = first.slot;
-			return Image ? /* @__PURE__ */ h(Image, {
-				key: `image${at}`,
+			if (!Image) return block(g.lines, at);
+			const picture = (key) => /* @__PURE__ */ h(Image, {
+				key,
 				source,
 				columns,
 				rows,
 				alt
-			}) : block(g.lines, at);
+			});
+			return first.hit !== void 0 && press ? control(first.hit, alt, picture(`picture${at}`)) : picture(`image${at}`);
+		}
+		if (first?.slot?.kind === "spinner" && Progress) {
+			let indent = -2;
+			for (const s of first.spans) {
+				if (s.text.trim() !== "") break;
+				indent += cellWidth(s.text);
+			}
+			return /* @__PURE__ */ h(Box, {
+				key: `spinner${at}`,
+				paddingLeft: indent > 0 ? indent : void 0
+			}, /* @__PURE__ */ h(Progress, { label: first.slot.label }));
 		}
 		if (first?.slot?.kind === "link") {
 			const { href } = first.slot;
@@ -3836,59 +4097,97 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 		}, parts.map((part, p) => part.hit === void 0 ? /* @__PURE__ */ h(Text, { key: `gap${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, false))) : control(part.hit, wordsOf(part.spans), /* @__PURE__ */ h(Text, { key: `part${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, true))))));
 	}));
 }
-/** Where the engine's focus ring is kept, and the stops either side that an arrow reaches. */
-const RING = {
-	up: "kit-ring-up",
-	park: "kit-ring",
-	down: "kit-ring-down"
-};
-/** The address of a button that carries one key and draws nothing. */
-const keyAddress = (key) => `kit-key-${key}`;
 /**
-* The keyboard's half of a site where the kit draws its own focus: nothing here is drawn. Put
-* it first in the site: the engine keeps its ring by a button's place among the site's buttons,
-* so one drawn after rows that come and go ends up on a row. The
-* engine's ring rests on the middle button, so Enter acts on what the kit drew focus on; the
-* two round it are where an arrow or Tab would take the ring, which the mod's `ui.focus` hook
-* turns into a move (see `ringMove`). The rest carry the keys the site binds: a plain Button
-* that shows its own hotkey prints it before its label, so the visible rows cannot carry them.
-* @param enter What Enter does: the action of the focused control.
-* @param keys One lowercase letter or digit each.
+* A pane's lines with a middle the engine scrolls: `head` and `foot` stay put and `body` is a
+* Box with `overflowY="scroll"`, under which the engine draws its own one count row. One scrolling
+* box a tree and no fixed height around it, so call it for the whole pane, and only where
+* `can(ctx, "scrollBody")`: give the body all its lines, and cut no window of its own. A control
+* has one address space for the whole pane, so a `hit` used again in any of the parts is numbered
+* (`#1`) as it would be inside one `paintLines` call.
 */
-function ring(k, enter, keys = []) {
+function scrollPane(k, parts, o = {}) {
+	const { Box } = k;
+	const { head = [], body, foot = [] } = parts;
+	const opts = {
+		...o,
+		addresses: o.addresses ?? /* @__PURE__ */ new Map()
+	};
+	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, head.length ? paintLines(k, head, opts) : null, /* @__PURE__ */ h(Box, {
+		key: "scroll-body",
+		overflowY: "scroll",
+		flexDirection: "column"
+	}, paintLines(k, body, opts)), foot.length ? paintLines(k, foot, opts) : null);
+}
+/**
+* The keyboard's half of a terminal site where the kit draws its own focus: nothing here is
+* drawn. The engine's ring stays on nothing, so it inverts no row, and the mod's `ui.key` hook
+* on the site hands each key to `ringKey` with the elements this was drawn with: Tab and the
+* arrows move the kit's focus, Enter runs `enter` and a bound key its `press`. The bound keys
+* are also Buttons that draw nothing, which the engine presses for a key no `ui.key` hook hears
+* (one read with others): a plain Button that shows its own hotkey prints it before its label,
+* so the visible rows cannot carry them. Put it first in the site, so a key read with others
+* lands the ring on one of its own (see `ringLanding`). A pane seated `full` raises no
+* `ui.key`: its keys are the engine's own, so there the ring also draws the seat's buttons
+* (`SEAT`): the engine's ring rests on one that runs `enter`, and a step lands beside it. A
+* band row draws the seat's rest and `down` first, and keeps the engine's ring at rest while it
+* holds the keys (`seated`): an Enter read with other keys presses it, and the Tab or Down
+* before it lands on `down`.
+* @param enter What Enter does: the action of the focused control.
+* @param keys One lowercase letter, digit or ASCII punctuation mark (`/`, `?`) each, as
+* `isBindable` in `keys.ts` says; any other is left out.
+* @param o `isFull`: the pane is seated `full` (`e.props.placement`). `isBand`: the site is a
+* row of the band above the prompt.
+*/
+function ring(k, enter, keys = [], o = {}) {
+	const bound = bindRing(k, enter, keys);
 	const { Box, Button } = k;
 	return /* @__PURE__ */ h(Box, {
 		width: 0,
 		height: 0,
 		overflow: "hidden"
-	}, /* @__PURE__ */ h(Button, {
-		key: RING.up,
+	}, o.isBand ? [/* @__PURE__ */ h(Button, {
+		key: SEAT.rest,
 		plain: true,
-		label: "previous",
-		onPress: () => void 0
+		label: "enter",
+		onPress: () => afterKeys(enter)
 	}), /* @__PURE__ */ h(Button, {
-		key: RING.park,
+		key: SEAT.down,
 		plain: true,
-		autoFocus: true,
-		label: "act",
-		onPress: enter
-	}), /* @__PURE__ */ h(Button, {
-		key: RING.down,
-		plain: true,
-		label: "next",
+		label: "down",
 		onPress: () => void 0
-	}), keys.map(({ key, press }) => /* @__PURE__ */ h(Button, {
+	})] : null, bound.map(({ key, press }) => /* @__PURE__ */ h(Button, {
 		key: keyAddress(key),
 		plain: true,
 		hotkey: key,
 		label: key,
 		onPress: press
-	})));
+	})), o.isFull ? [
+		/* @__PURE__ */ h(Button, {
+			key: SEAT.up,
+			plain: true,
+			label: "up",
+			onPress: () => void 0
+		}),
+		/* @__PURE__ */ h(Button, {
+			key: SEAT.rest,
+			plain: true,
+			autoFocus: true,
+			label: "enter",
+			onPress: enter
+		}),
+		/* @__PURE__ */ h(Button, {
+			key: SEAT.down,
+			plain: true,
+			label: "down",
+			onPress: () => void 0
+		})
+	] : null);
 }
 /**
 * Keys alone, on buttons that draw nothing, for a site that keeps no focus of its own: a row
 * above the prompt, whose digits the engine presses from an empty prompt.
-* @param keys One lowercase letter or digit each.
+* @param keys One lowercase letter, digit or ASCII punctuation mark (`/`, `?`) each, as
+* `isBindable` in `keys.ts` says.
 */
 function hotkeys(k, keys) {
 	const { Box, Button } = k;
@@ -3908,21 +4207,6 @@ function hotkeys(k, keys) {
 function stack(k, ...parts) {
 	const { Box } = k;
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
-}
-/**
-* What the ring trying to move onto `element` means for the kit's own focus, for a mod's
-* `ui.focus` hook: a step up or down, a control the person clicked, or nothing (the ring was
-* headed for the parked button, or for something that is not the kit's). Whenever this answers,
-* the hook applies it to its state and lands the ring back: `next({ ...e, element: RING.park })`.
-* @param isControl Whether `element` is one of the site's own controls: a painted `hit`.
-*/
-function ringMove(element, isControl) {
-	if (!element || element === RING.park) return void 0;
-	if (element === RING.up) return { by: -1 };
-	if (element === RING.down) return { by: 1 };
-	if (element.startsWith(keyAddress(""))) return { by: 0 };
-	const hit = element.replace(/#\d+$/, "");
-	return isControl(hit) ? { hit } : void 0;
 }
 /**
 * One line saying how to move the keyboard between the prompt and the site that draws this,
@@ -3986,44 +4270,72 @@ const paneOptions = (extra) => ({
 });
 
 // src/claude/linear.ts
-const LINEAR_TOOL = /^mcp__(.*linear.*)__([^_].*)$/i;
 const SERVER_WAIT_S = 10;
-const LINEAR_SEEN_MS = 6e4;
-const LINEAR_MISSING_MS = 5e3;
-let linearSeen;
-/** True when an MCP server named like Linear has a tool here, its auth stub included. */
-async function hasLinear($) {
-	const now = await $.clock.now();
-	const ttl = linearSeen?.isSeen ? LINEAR_SEEN_MS : LINEAR_MISSING_MS;
-	if (linearSeen && now - linearSeen.at < ttl) return linearSeen.isSeen;
-	linearSeen = {
-		at: now,
-		isSeen: (await $.tool.list().catch(() => [])).some((t) => /^mcp__.*linear.*__/i.test(t.name))
-	};
-	return linearSeen.isSeen;
+const WRITE_TRIES = 5;
+const servers = {
+	plugin: "engine",
+	key: "servers"
+};
+/** The session's MCP servers named like Linear, as the engine records them. */
+async function linearServers($) {
+	const { value } = await $.state.get(servers);
+	return (value ?? []).filter((s) => /linear/i.test(s.name));
 }
-/** The first connected Linear server that can write issues, in tool-name spelling. */
-async function linearServer($) {
+/** True when an MCP server named like Linear is here, one still waiting for sign-in included. */
+async function hasLinear($) {
+	return (await linearServers($)).some((s) => s.state === "connected" || s.state === "needs-auth");
+}
+/**
+* What `$.mcp.call` says when the server cannot take this call yet or at all: its client is not
+* up though the state lists it as connected, it has no such tool (a signed-out server lists only
+* `authenticate`, a docs server has no `save_issue`), or the engine finds no connected tool of the
+* name. The call never reached a tool, so another server may be asked.
+*/
+const CANNOT = /no connected (server|MCP tool)|unknown tool|no such tool|tool \S+ (was )?not (found|exist)|tool not found/i;
+/**
+* Writes `last` as `change` makes it from what the store holds, only while nobody else wrote in
+* between: another session filing at the same time makes this one read again and retry.
+*/
+async function rememberLast($, change) {
+	for (let attempt = 0; attempt < WRITE_TRIES; attempt++) {
+		const held = await $.store.get("last", { isVersioned: true });
+		const next = change(held.value);
+		if (!next) return;
+		if ((await $.store.set("last", next, { ifVersion: held.version })).isSet) return;
+	}
+	throw new Error("linear-issue: the last filed team stayed busy");
+}
+/**
+* Calls a Linear tool and parses its JSON answer; throws with the server's text on an error. The
+* state lists no tools, so the connected Linear-named servers are tried in order until one has the
+* tool, each at once. When none has it yet (a server's tools come a moment after it connects, a
+* person may be signing in) it asks again once a second, and then says `NO_LINEAR`. A call that
+* reached a tool and failed throws its words at once and is never sent to another server: a
+* `save_issue` would file twice.
+*/
+async function call($, tool, args) {
 	for (let attempt = 0; attempt < SERVER_WAIT_S; attempt++) {
-		for (const { name } of await $.tool.list()) {
-			const m = LINEAR_TOOL.exec(name);
-			if (m?.[2] === "save_issue") return m[1];
+		const connected = (await linearServers($)).filter((s) => s.state === "connected");
+		for (const { name } of connected) {
+			let result;
+			try {
+				result = await $.mcp.call(name, tool, args);
+			} catch (error) {
+				const said = error instanceof Error ? error.message : String(error);
+				if (CANNOT.test(said)) continue;
+				throw error;
+			}
+			const text = result.content.map((c) => "text" in c ? c.text : "").join("\n");
+			if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
+			try {
+				return JSON.parse(text);
+			} catch {
+				return text;
+			}
 		}
 		await $.clock.sleep(1e3);
 	}
-}
-/** Calls a Linear tool and parses its JSON answer; throws with the server's text on an error. */
-async function call($, tool, args) {
-	const server = await linearServer($);
-	if (!server) throw new Error(NO_LINEAR);
-	const result = await $.mcp.call(server, tool, args);
-	const text = result.content.map((c) => "text" in c ? c.text : "").join("\n");
-	if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
-	try {
-		return JSON.parse(text);
-	} catch {
-		return text;
-	}
+	throw new Error(NO_LINEAR);
 }
 async function gitBranch($, cwd) {
 	try {
@@ -4043,13 +4355,13 @@ function hostFor($, draft) {
 	return {
 		now: () => $.clock.now(),
 		linear: (tool, args) => call($, tool, args),
-		async complete({ system, prompt, maxTokens }) {
+		async complete({ system, prompt, maxTokens, signal }) {
 			const reply = await $.model.complete({
 				model: "sonnet",
 				system,
 				maxTokens,
 				prompt
-			});
+			}, { signal });
 			return reply.isAnswered ? { text: reply.text } : { error: reply.reason };
 		},
 		async origin() {
@@ -4072,7 +4384,7 @@ function hostFor($, draft) {
 			};
 		},
 		last: async () => await $.store.get("last").catch(() => void 0),
-		remember: (last) => $.store.set("last", last),
+		remember: (change) => rememberLast($, change),
 		...draft,
 		log: (message) => $.ui.log(message, { to: "debug" })
 	};
@@ -4220,13 +4532,16 @@ function terminalPane(k, p) {
 		isActive: p.held,
 		hasAllKeys: false,
 		fieldRows: 2,
-		isFieldFlush: true
+		isFieldFlush: true,
+		scrolls: can(ctxOf("claude-terminal", {}), "scrollBody"),
+		moves: can(ctxOf("claude-terminal", {}), "spinner")
 	});
 	const head = sheetHead({
 		width: p.width - CARD_INSET.length,
 		title: TITLE,
 		close: drawn.close
 	});
+	const lead = hasHead ? 2 : 0;
 	const lines = [
 		...hasHead ? [{
 			...head,
@@ -4257,7 +4572,14 @@ function terminalPane(k, p) {
 		tree: stack(k, ring(k, () => p.send({ enter: true }, drawn), keysOf(p.form, p.view).map((key) => ({
 			key,
 			press: () => p.send({ key }, drawn)
-		}))), paintLines(k, lines, {
+		}))), drawn.scroll ? scrollPane(k, {
+			head: lines.slice(0, lead + drawn.scroll.from),
+			body: lines.slice(lead + drawn.scroll.from, lead + drawn.scroll.to),
+			foot: lines.slice(lead + drawn.scroll.to)
+		}, {
+			width: p.width,
+			press: g.press
+		}) : paintLines(k, lines, {
 			width: p.width,
 			press: g.press,
 			input: !hit ? void 0 : typing === "body" ? stack(k, rule(), /* @__PURE__ */ h(Input, {
@@ -4437,10 +4759,6 @@ const filed = atom({
 	plugin: "linear-issue",
 	key: "filed"
 }, []);
-const isPaneOpen = atom({
-	plugin: "linear-issue",
-	key: "isPaneOpen"
-}, false);
 const isDiscardArmed = atom({
 	plugin: "linear-issue",
 	key: "isDiscardArmed"
@@ -4464,12 +4782,16 @@ const teams = /* @__PURE__ */ new Map();
 let isSending = false;
 let lastDrawn;
 let typedBody;
-let isRingInBody = false;
+let isRingInField = false;
+/** The elements the pane's ring was drawn with last, for its keys. */
+let paneEls;
 /** One toast per Claude Code version, when the expanded card no longer has the anchor. */
 async function warnDrift($) {
 	const { version } = await $.session.version();
-	if (await $.store.get("warnedVersion").catch(() => void 0) === version) return;
-	await $.store.set("warnedVersion", version);
+	const held = await $.store.get("warnedVersion", { isVersioned: true }).catch(() => void 0);
+	if (!held || held.value === version) return;
+	const { isSet } = await $.store.set("warnedVersion", version, { ifVersion: held.version });
+	if (!isSet) return;
 	$.ui.toast(`linear-issue: the You should know card no longer has "${ANCHOR}", so its Linear button is hidden; update apps/linear-issue`);
 }
 /** What the shared drafting asks of a client, with the draft this file keeps. */
@@ -4489,6 +4811,10 @@ const patchForm = ($, patch) => update($, form, (cur) => cur && {
 async function hold($, held) {
 	if (await read($, keys) !== held) await update($, keys, () => held);
 }
+/** Whether the pane is drawn, as the engine records it: the chip steps aside for it. */
+async function isPaneUp($) {
+	return (await $.ui.panes().catch(() => [])).some((p) => p.id === PANE && p.isPlaced);
+}
 async function openPane($) {
 	const opened = await $.ui.open(paneOptions({
 		id: PANE,
@@ -4497,13 +4823,11 @@ async function openPane($) {
 		closeOnEscape: true,
 		rows: 30
 	}));
-	await update($, isPaneOpen, () => true);
 	await hold($, opened.isPlaced);
 	if (!opened.isPlaced) $.ui.toast(`The Linear draft pane can't show yet: ${opened.reason}`);
 }
 /** Closes the pane and leaves the draft for the chip. A mod's own close skips its `ui.close` hook. */
 async function hidePane($) {
-	await update($, isPaneOpen, () => false);
 	await hold($, false);
 	await $.ui.close({ id: PANE });
 }
@@ -4513,6 +4837,8 @@ async function hidePane($) {
 * counts as unasked and stays hidden below 144 columns.
 */
 async function start($, kind, seed) {
+	const opening = openPane($);
+	opening.catch(() => void 0);
 	const started = await drafter(host($), teams).start({
 		kind,
 		text: seed
@@ -4521,10 +4847,18 @@ async function start($, kind, seed) {
 		const last = await $.store.get("last").catch(() => void 0);
 		await update($, view, () => startView(last?.open));
 	}
-	await openPane($);
+	await opening;
 	if (!started) $.ui.toast("Reopened your Linear draft; Discard it to start another");
 }
+/** What `/linear` and its chord do: start a draft from `note` and open the pane. */
+async function runLinear($, note) {
+	if (!await hasLinear($)) return { text: "No Linear MCP server is configured in this session." };
+	await start($, "note", note);
+	return { text: "Drafting a Linear issue in the draft pane." };
+}
 async function discard($) {
+	const open = await read($, form);
+	if (open) cutDraft(open.draftId);
 	await update($, isDiscardArmed, () => false);
 	await update($, isDuplicateOpen, () => false);
 	await update($, editing, () => CLOSED_EDITING);
@@ -4576,12 +4910,26 @@ async function send($, given, drawn = lastDrawn) {
 	const typing = typingOf(acted.view);
 	if (typing !== typingOf(v)) {
 		typedBody = void 0;
-		isRingInBody = typing === "body";
-		await $.ui.focus({
-			requestId: PANE,
-			key: typing ? fieldKey(f, typing) : RING.park
-		}).catch(() => void 0);
+		isRingInField = false;
+		if (typing) await focusField($, typing);
 	}
+}
+/** Puts the engine's ring on the open text field. */
+async function focusField($, typing) {
+	if (!("deny" in await $.ui.focus({
+		requestId: PANE,
+		key: fieldKey(await read($, form), typing)
+	}).catch(() => ({ deny: "gone" })))) isRingInField = true;
+}
+/**
+* Tab or an arrow on the screen: a step of its keyboard's row. While a field is open but the
+* ring is off it (a click took it), one goes back into the description, and leaves the title
+* for the draft as it stood.
+*/
+async function step($, by) {
+	const typing = typingOf(await read($, view));
+	if (typing === "body") return focusField($, typing);
+	return send($, typing ? { escape: true } : { move: by });
 }
 const register = (on) => {
 	on("session.start", async ($, e, next) => {
@@ -4593,14 +4941,15 @@ const register = (on) => {
 		}).catch((error) => $.ui.log(`linear-issue: /linear not registered: ${String(error)}`, { to: "debug" }));
 		return next(e);
 	});
-	on("command.run", { command: "linear" }, async ($, e) => {
-		if (!await hasLinear($)) return { text: "No Linear MCP server is configured in this session." };
-		await start($, "note", e.args.trim());
-		return { text: "Drafting a Linear issue in the draft pane." };
-	});
+	on("command.run", { command: "linear" }, ($, e) => runLinear($, e.args.trim()));
+	on("ui.key", { key: chordKey("linear") }, async ($) => {
+		const { text } = await runLinear($, "");
+		if (text.startsWith("No Linear")) $.ui.toast(text);
+		return {};
+	}).catch((_$, e, next) => next(e));
 	on("ui.close", { id: PANE }, async ($, e, next) => {
-		await update($, isPaneOpen, () => false);
 		await hold($, false);
+		isRingInField = false;
 		await update($, view, (v) => v.isConfirming || typingOf(v) ? {
 			...v,
 			isConfirming: false,
@@ -4610,24 +4959,32 @@ const register = (on) => {
 		return next(e);
 	});
 	on("ui.focus", { requestId: PANE }, async ($, e, next) => {
-		const move = ringMove(e.element, isControl);
 		const typing = typingOf(await read($, view));
-		const field = typing === "body" ? fieldKey(await read($, form), "body") : void 0;
-		const target = () => {
-			if (!field || !move) return move ? RING.park : void 0;
-			const isBelow = "hit" in move && move.hit.startsWith("act:");
-			return (isRingInBody ? isBelow : "by" in move && move.by !== 0) ? field : RING.park;
-		};
-		const element = target();
-		if (field) isRingInBody = (element ?? e.element) === field;
-		if (move && "by" in move && move.by && !field) await send($, typing ? { escape: true } : { move: move.by });
-		const moved = await next(element ? {
-			...e,
-			element
-		} : e);
-		if (!moved.deny) await hold($, true);
-		return moved;
-	});
+		const field = typing ? fieldKey(await read($, form), typing) : void 0;
+		const isHeld = await read($, keys);
+		await hold($, true);
+		if (field && e.element === field) {
+			isRingInField = true;
+			return next(e);
+		}
+		if (field && isRingInField) return {};
+		ringLanding(e.element, isHeld, (by) => step($, by));
+		return {};
+	}).catch((_$, e, next) => next(e));
+	on("ui.key", {
+		component: "Pane",
+		requestId: PANE
+	}, async ($, e, next) => {
+		if (isRingInField) {
+			if (e.key !== "escape" || e.shift || e.ctrl || e.meta) return next(e);
+			isRingInField = false;
+			send($, { escape: true });
+			return {};
+		}
+		if (!ringKey(e, paneEls, (by) => step($, by))) return next(e);
+		hold($, true);
+		return {};
+	}).catch((_$, e, next) => next(e));
 	on("prompt.edit", async ($, e, next) => {
 		await hold($, false);
 		return next(e);
@@ -4695,6 +5052,7 @@ const register = (on) => {
 		});
 		return forSurface(e, {
 			tui: () => {
+				paneEls = els;
 				const pane = terminalPane(els, {
 					form: f,
 					view: v,
@@ -4716,7 +5074,7 @@ const register = (on) => {
 		if (e.props.hasSurvey) return next(e);
 		const els = $.ui.resolve(e);
 		const issues = await read($, filed);
-		const draft = await read($, isPaneOpen) ? null : await read($, form);
+		const draft = await isPaneUp($) ? null : await read($, form);
 		const isArmed = await read($, isDiscardArmed);
 		if (issues.length === 0 && !draft) return next(e);
 		const handlers = {

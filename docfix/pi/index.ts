@@ -1133,34 +1133,38 @@ const surfaces = {
 		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
 		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified(),
-		progress: unverified(),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no image or vector component"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
 		drawing: "terminal",
-		keyFocus: fact("ring", "a parked ring plus a `ui.focus` hook put the kit's pointer on the row", README),
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
 		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
 		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
 		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
 		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
 		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
 		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
 		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
@@ -1168,19 +1172,21 @@ const surfaces = {
 		drawing: "gui",
 		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
 		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
 		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
 		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
 		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
 		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.vscode (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	desktop: {
@@ -1190,16 +1196,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.desktop (`Image` is the terminal's alone)"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	mobile: {
@@ -1209,16 +1217,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
 		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.mobile (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
@@ -1234,7 +1244,9 @@ const ROLE = {
 	error: "error",
 	code: "mdCode",
 	link: "mdLink",
-	border: "borderMuted"
+	border: "borderMuted",
+	plan: "syntaxType",
+	edits: "syntaxKeyword"
 };
 /** One span in the theme: a span with no role keeps the terminal's own colour. */
 function paintSpan(theme, s) {
@@ -1287,11 +1299,24 @@ function markdownLines(theme, text, width, style, max = 1e400) {
 	return lines.map((row) => `${row}\x1b[0m`);
 }
 const slotRows = (theme, slot) => markdownLines(theme, slot.text, slot.width, slot.isDim ? { color: (text) => theme.fg("dim", text) } : void 0, slot.max).map((row) => " ".repeat(slot.indent) + row);
+/** The marks a moving state takes in turn, and how long each stays. */
+const SPINNER_MARKS = [
+	"⠋",
+	"⠙",
+	"⠹",
+	"⠸",
+	"⠼",
+	"⠴",
+	"⠦",
+	"⠧",
+	"⠇",
+	"⠏"
+];
 /**
 * @param width pi's own measure has the last word: a line it counts wider is cut, since pi
 * refuses a render with one that does not fit.
 */
-function paintLines(theme, lines, width, { fill = false } = {}) {
+function paintLines(theme, lines, width, { fill = false, frame } = {}) {
 	const out = {
 		lines: [],
 		fields: [],
@@ -1330,7 +1355,25 @@ function paintLines(theme, lines, width, { fill = false } = {}) {
 		const cells = [];
 		let at = 0;
 		let text = "";
-		for (const s of l.spans) {
+		let spans = l.spans;
+		if (l.slot?.kind === "spinner" && frame !== void 0) {
+			const { label } = l.slot;
+			const at = spans.findIndex((s) => s.text.trim() !== "" && label.startsWith(s.text));
+			const lead = spans[at - 1];
+			if (at > 0 && lead && lead.text.length >= 2 && lead.text.trim() === "") spans = [
+				...spans.slice(0, at - 1),
+				{
+					...lead,
+					text: lead.text.slice(2)
+				},
+				{
+					text: `${SPINNER_MARKS[Math.abs(frame) % SPINNER_MARKS.length]} `,
+					role: "accent"
+				},
+				...spans.slice(at)
+			];
+		}
+		for (const s of spans) {
 			const end = at + visibleWidth(s.text);
 			const last = cells[cells.length - 1];
 			if (s.hit !== void 0) {
@@ -1699,8 +1742,12 @@ function frameTop(f) {
 		tail: 1
 	});
 }
-/** An inline form between two rules: a caption and Close in the top one, the body set in. */
-function captionFrame(f) {
+/**
+* `captionFrame` cut where a scrolling body goes: the top rule and its blank row, the body, and
+* the notice, the buttons and the bottom rule. Where `can(ctx, "scrollBody")`, paint the three
+* with `scrollPane` and the engine scrolls the middle; `captionFrame` is the same rows in one.
+*/
+function captionFrameParts(f) {
 	const { width } = f;
 	const inner = Math.max(0, width - 2 * captionFrameLayout.x);
 	const pad = span(" ".repeat(captionFrameLayout.x));
@@ -1708,13 +1755,23 @@ function captionFrame(f) {
 		...l,
 		spans: [pad, ...truncateSpans(l.spans, inner)]
 	} : blank();
+	return {
+		head: [frameTop(f), blank()],
+		body: f.body.map(row),
+		foot: [
+			row(f.notice),
+			row(f.footer),
+			line([ruleSpan(width)])
+		]
+	};
+}
+/** An inline form between two rules: a caption and Close in the top one, the body set in. */
+function captionFrame(f) {
+	const { head, body, foot } = captionFrameParts(f);
 	return [
-		frameTop(f),
-		blank(),
-		...f.body.map(row),
-		row(f.notice),
-		row(f.footer),
-		line([ruleSpan(width)])
+		...head,
+		...body,
+		...foot
 	];
 }
 
@@ -2118,6 +2175,23 @@ function itemRows(r, g, l, width, rows = textRows(l)) {
 		active: g.active,
 		answered: g.done
 	};
+	if (r.card && hit) {
+		const blankLead = [span(" ".repeat(POINTER)), ...lead.slice(pointer.length)];
+		const isBar = r.focused && !r.hovered;
+		const bar = (spans) => {
+			if (!isBar) return spans;
+			const pad = Math.max(0, room - spansWidth(spans));
+			return [...spans, ...pad ? [span(" ".repeat(pad))] : []].map((sp) => ({
+				...sp,
+				role: void 0,
+				inverse: true
+			}));
+		};
+		return texts.map((text, i) => behind(l, state, {
+			...line(bar(i ? [span(" ".repeat(spansWidth(lead))), ...text] : [...blankLead, ...spread(text, right, room - spansWidth(lead))]), hit),
+			card: true
+		}));
+	}
 	return texts.map((text, i) => {
 		if (i > 0) {
 			const hang = span(" ".repeat(spansWidth(lead)));
@@ -2359,7 +2433,7 @@ function layout(s, o) {
 		zone: 0,
 		...widths
 	};
-	const natural = listRows(listOf(s, { mode }), widths.innerWidth);
+	const natural = listRows(listOf(s, { mode }, o.isCards), widths.innerWidth);
 	const needs = (evidence) => Math.max(0, ...s.queue.map((q) => zoneNeed(q, mode, widths, evidence)));
 	const reserve = Math.max(1, Math.min(needs(), body - 1 - Math.min(3, natural)));
 	const rows = Math.max(1, Math.min(natural, body - 1 - reserve));
@@ -2372,7 +2446,7 @@ function layout(s, o) {
 	};
 }
 /** The queue as the kit's list, in the `list` rows the layout gives it: whole without. */
-function listOf(s, l) {
+function listOf(s, l, isCards = false) {
 	const at = focused(s);
 	return {
 		groups: byTarget(s.queue).map(([target, rows]) => {
@@ -2394,7 +2468,7 @@ function listOf(s, l) {
 					focused: q.id === at?.id,
 					hovered: s.hover === rowHit(q.id) || s.hover === markHit(q.id),
 					hit: rowHit(q.id),
-					markHit: markHit(q.id)
+					...isCards ? { card: true } : { markHit: markHit(q.id) }
 				}))
 			};
 		}),
@@ -2663,7 +2737,7 @@ function drawScreen(s, o) {
 		body = padTo([inset(readerHead(s, q, o, l.innerWidth)), ...rows], l.body);
 		zones = { detail: [at + 1, at + l.body] };
 	} else {
-		const rows = list(listOf(s, l), l.innerWidth).map((row) => inset(row));
+		const rows = list(listOf(s, l, o.isCards), l.innerWidth).map((row) => inset(row));
 		const under = l.mode === "tiny" ? [] : [rule, ...focusedZone(s, o, l, l.zone)];
 		body = [...padTo(rows, l.body - under.length), ...under];
 		zones = { list: [at, at + l.list] };
@@ -2703,7 +2777,7 @@ const follow = (s, o) => ({
 	...s,
 	scroll: {
 		...s.scroll,
-		list: listFollow(listOf(s, layout(s, o)), o.width - 2 * X)
+		list: listFollow(listOf(s, layout(s, o), o.isCards), o.width - 2 * X)
 	}
 });
 /** The next row after `id` still left alone, round to the top; `undefined` when none is. */
@@ -2725,7 +2799,7 @@ const stepped = (choice) => choice === void 0 ? "apply" : choice === "apply" ? "
 function scrollZone(s, o, zone, by) {
 	const l = layout(s, o);
 	if (zone === "list") {
-		const max = listTopMax(listOf(s, l), l.innerWidth);
+		const max = listTopMax(listOf(s, l, o.isCards), l.innerWidth);
 		const next = Math.max(0, Math.min(max, s.scroll.list + by));
 		return {
 			...s,

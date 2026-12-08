@@ -5,6 +5,9 @@
   },
   "types": "./types.d.ts",
   "description": "Lets agents file doc suggestions instead of editing docs outside their change, for you to review.",
-  "version": "0.0.2",
-  "license": "GPL-3.0-or-later"
+  "version": "0.0.3",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
 }

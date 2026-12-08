@@ -67,13 +67,22 @@ const PANE = {
 	}
 };
 /** An engine with a repo at ROOT tracking AGENTS.md, its files in a Map. */
-function engine(on) {
+function engine(on, refuse) {
 	const files = /* @__PURE__ */ new Map();
 	const fills = [];
 	const toasts = [];
+	const tools = /* @__PURE__ */ new Map();
+	const versions = /* @__PURE__ */ new Map();
+	let tick = 0;
+	const world = { race: void 0 };
 	const draft = { text: "" };
 	on("session.start", (_$, e) => ({ cwd: e.cwd }));
-	on("tool.register", (_$, e) => ({ value: { tool: `mcp__docfix__${e.name}` } }));
+	let registers = 0;
+	on("tool.register", (_$, e) => {
+		if (++registers === refuse?.register) throw new Error("session not bound");
+		tools.set(e.name, JSON.stringify(e));
+		return { value: { tool: `mcp__docfix__${e.name}` } };
+	});
 	on("command.register", (_$, e) => ({ value: { command: e.name } }));
 	on("session.cwd", () => ({ value: ROOT }));
 	on("session.id", () => ({ value: "s1" }));
@@ -87,9 +96,43 @@ function engine(on) {
 		isLink: false
 	})) }));
 	on("fs.read", (_$, e) => ({ value: files.get(e.path) ?? "" }));
+	on("fs.stat", (_$, e) => {
+		if (!files.has(e.path)) throw new Error("ENOENT");
+		return { value: {
+			kind: "file",
+			size: 0,
+			mtimeMs: 0,
+			isLink: false,
+			version: versions.get(e.path)
+		} };
+	});
 	on("fs.write", (_$, e) => {
+		world.race?.();
+		const now = versions.get(e.path) ?? 0;
+		if (e.ifVersion !== void 0 && e.ifVersion !== now) return { value: {
+			isSet: false,
+			version: now
+		} };
 		files.set(e.path, e.text);
-		return { value: void 0 };
+		versions.set(e.path, ++tick);
+		return { value: e.ifVersion === void 0 ? void 0 : {
+			isSet: true,
+			version: tick
+		} };
+	});
+	on("fs.remove", (_$, e) => {
+		world.race?.();
+		const now = versions.get(e.path) ?? 0;
+		if (e.ifVersion !== void 0 && e.ifVersion !== now) return { value: {
+			isDeleted: false,
+			version: now
+		} };
+		files.delete(e.path);
+		versions.delete(e.path);
+		return { value: e.ifVersion === void 0 ? void 0 : {
+			isDeleted: true,
+			version: 0
+		} };
 	});
 	on("process.run", (_$, e) => {
 		const [cmd, ...args] = e.argv;
@@ -107,7 +150,6 @@ function engine(on) {
 			isStdoutTruncated: false,
 			isStderrTruncated: false
 		} };
-		if (cmd === "rm") files.delete(args.at(-1) ?? "");
 		return { value: {
 			exitCode: 0,
 			stdout: "",
@@ -116,8 +158,22 @@ function engine(on) {
 			isStderrTruncated: false
 		} };
 	});
-	on("ui.open", () => ({ value: { isPlaced: true } }));
-	on("ui.close", () => ({ value: void 0 }));
+	const up = /* @__PURE__ */ new Set();
+	on("ui.open", (_$, e) => {
+		up.add(e.id);
+		return { value: { isPlaced: true } };
+	});
+	on("ui.close", (_$, e) => {
+		up.delete(e.id);
+		return { value: void 0 };
+	});
+	on("ui.panes", () => ({ value: [...up].map((id) => ({
+		id,
+		title: id,
+		isShown: true,
+		isFocused: true,
+		isPlaced: true
+	})) }));
 	on("ui.focus", () => ({}));
 	on("ui.toast", (_$, e) => {
 		toasts.push(e.text);
@@ -134,11 +190,19 @@ function engine(on) {
 		});
 		return { isFilled: true };
 	});
+	/** Another session writes `path`: its file changes and stands at a new version. */
+	const elsewhere = (path, text) => {
+		files.set(path, text);
+		versions.set(path, ++tick);
+	};
 	return {
 		files,
 		fills,
 		toasts,
-		draft
+		tools,
+		draft,
+		world,
+		elsewhere
 	};
 }
 const SUGGEST = {
@@ -246,23 +310,24 @@ const shows = async (ui, text) => await ui.find({
 	type: "Text",
 	text
 }) !== void 0;
-/** The keyboard's row: its pointer and mark are a control of their own, `mark:<id>`. */
-const pointerOn = async (ui, id) => /❯/.test((await ui.find({
-	type: "Button",
-	key: `mark:${id}`
-}))?.text ?? "");
+const inverseIn = (n) => typeof n !== "object" || n === null ? 0 : (n.props?.inverse ? 1 : 0) + (n.children ?? []).reduce((sum, c) => sum + inverseIn(c), 0);
+/**
+* The row buttons that draw the kit's focus bar: in the terminal each suggestion's row is one
+* card Button with no pointer and no mark of its own, the keyboard's row inverse.
+*/
+const marked = async (ui) => (await ui.findAll({ type: "Button" })).filter((b) => String(b.key).startsWith("row:") && inverseIn(b) > 0).map((b) => String(b.key));
 test("the terminal pane is the shared screen: the caption, the doc, its rows and the footer", async ($, on) => {
 	const { world, ui } = await twoOpen($, on);
 	expect(await bandCount($)).toBeUndefined();
 	expect(await shows(ui, /suggestions ── 2 left/)).toBe(true);
-	expect(await pointerOn(ui, ID)).toBe(true);
+	expect(await marked(ui)).toEqual([`row:${ID}`]);
+	expect(await shows(ui, /❯/)).toBe(false);
 	expect(await shows(ui, /missing · today/)).toBe(true);
 	expect(await shows(ui, /^Evidence$/)).toBe(true);
 	expect(await shows(ui, /^─{60,}$/)).toBe(true);
 	const keys = (await ui.findAll({ type: "Button" })).map((b) => String(b.key));
 	for (const key of [
 		`row:${ID}`,
-		`mark:${ID}`,
 		`row:${SECOND}`,
 		"doc:AGENTS.md",
 		"all:apply:AGENTS.md",
@@ -273,11 +338,11 @@ test("the terminal pane is the shared screen: the caption, the doc, its rows and
 		"apply",
 		"dismiss",
 		"frame:close",
-		"kit-ring",
 		"kit-key-a",
 		"kit-key-d",
 		"kit-key-e"
 	]) expect(keys).toContain(key);
+	expect(keys.filter((key) => key.startsWith("mark:"))).toEqual([]);
 	expect(world.fills).toHaveLength(0);
 	await ui.unmount();
 });
@@ -285,19 +350,21 @@ test("Apply sets the keyboard's row and moves on; the main action is Draft promp
 	const { world, ui } = await twoOpen($, on);
 	await ui.press({ key: "apply" });
 	expect(await shows(ui, /● 1 · 1 left/)).toBe(true);
-	expect(await pointerOn(ui, SECOND)).toBe(true);
+	expect(await marked(ui)).toEqual([`row:${SECOND}`]);
 	expect(await shows(ui, /^Draft prompt$/)).toBe(true);
 	await ui.press({ key: "kit-key-d" });
 	expect(await shows(ui, /suggestions ── ● 1 · – 1 ─/)).toBe(true);
 	expect(world.fills).toHaveLength(0);
 	await ui.unmount();
 });
-test("a click on a mark steps it, and Apply all sets the doc", async ($, on) => {
+test("a click on a row moves the keyboard there and Apply or Dismiss sets it; Apply all sets the doc", async ($, on) => {
 	const { ui } = await twoOpen($, on);
-	await ui.press({ key: `mark:${SECOND}` });
-	expect(await pointerOn(ui, SECOND)).toBe(true);
+	await ui.press({ key: `row:${SECOND}` });
+	await ui.press({ key: "apply" });
+	expect(await marked(ui)).toEqual([`row:${ID}`]);
 	expect(await shows(ui, /● 1 · 1 left/)).toBe(true);
-	await ui.press({ key: `mark:${SECOND}` });
+	await ui.press({ key: `row:${SECOND}` });
+	await ui.press({ key: "dismiss" });
 	expect(await shows(ui, /– 1 · 1 left/)).toBe(true);
 	await ui.press({ key: "all:apply:AGENTS.md" });
 	expect(await shows(ui, /suggestions ── ● 2 ─/)).toBe(true);
@@ -309,12 +376,21 @@ test("the main action dismisses and drafts the prompt, and closes", async ($, on
 	const { world, ui } = await twoOpen($, on);
 	await ui.press({ key: "apply" });
 	await ui.press({ key: "dismiss" });
-	await ui.press({ key: "kit-ring" });
+	await ui.press({ key: "main" });
 	expect(world.fills).toHaveLength(1);
 	expect(world.fills[0]?.text).toContain("Run pnpm install --force");
 	expect(world.fills[0]?.text).not.toContain("A second gap");
 	expect(world.files.get(`${DIR}/${SECOND}.md`)).toContain("status: dismissed");
 	expect(world.toasts.join(" ")).toContain("Dismissed 1.");
+	await ui.unmount();
+});
+test("`/docfix` or its chord while the pane is up keeps the rows that are set", async ($, on) => {
+	const { world, ui } = await twoOpen($, on);
+	await ui.press({ key: "apply" });
+	expect(await shows(ui, /● 1 · 1 left/)).toBe(true);
+	await $.command.run(COMMAND);
+	expect(await shows(ui, /● 1 · 1 left/)).toBe(true);
+	expect(world.fills).toHaveLength(0);
 	await ui.unmount();
 });
 test("Close asks before it throws the choices away; Keep keeps them, Discard drafts nothing", async ($, on) => {
@@ -334,7 +410,7 @@ test("Close asks before it throws the choices away; Keep keeps them, Discard dra
 	expect(world.files.get(`${DIR}/${ID}.md`)).toContain("status: open");
 	await ui.unmount();
 });
-test("the ring's moves are the screen's: an arrow moves the keyboard, a click puts it on a row", async ($, on) => {
+test("the ring's landing is the screen's: a click puts the keyboard on a row", async ($, on) => {
 	const { ui } = await twoOpen($, on);
 	const move = (element) => $.ui.focus({
 		component: "Pane",
@@ -342,12 +418,12 @@ test("the ring's moves are the screen's: an arrow moves the keyboard, a click pu
 		element,
 		origin: { kind: "person" }
 	});
-	await move("kit-ring-down");
-	expect(await pointerOn(ui, SECOND)).toBe(true);
+	await move(`row:${SECOND}`);
+	expect(await marked(ui)).toEqual([`row:${SECOND}`]);
 	await move(`row:${ID}`);
-	expect(await pointerOn(ui, ID)).toBe(true);
+	expect(await marked(ui)).toEqual([`row:${ID}`]);
 	await move("apply");
-	expect(await pointerOn(ui, ID)).toBe(true);
+	expect(await marked(ui)).toEqual([`row:${ID}`]);
 	await ui.unmount();
 });
 test("the reader: where it is and Back on its first row; Apply stays on its suggestion", async ($, on) => {
@@ -397,6 +473,55 @@ test("in a pane of six rows the rows carry their doc, and the queue is all there
 	expect(await shows(ui, /AGENTS\.md › Run pnpm install/)).toBe(true);
 	expect(await shows(ui, /^─{60,}$/)).toBe(false);
 	await ui.unmount();
+});
+test("session.start firing twice leaves one docfix tool listed and raises nothing", async ($, on) => {
+	const { tools } = engine(on);
+	await $.session.start({
+		cwd: ROOT,
+		surface: "terminal",
+		isInteractive: true
+	});
+	const first = tools.get("docfix");
+	await $.session.start({
+		cwd: ROOT,
+		surface: "terminal",
+		isInteractive: true
+	});
+	expect([...tools.keys()]).toEqual(["docfix"]);
+	expect(first).toBeDefined();
+	expect(tools.get("docfix")).toBe(first);
+});
+test("a tool.register the engine rejects before the session binds does not stop the session", async ($, on) => {
+	const { tools } = engine(on, { register: 2 });
+	const logs = [];
+	on("ui.log", (_$, e, next) => {
+		logs.push({
+			text: e.text,
+			to: e.to
+		});
+		return next(e);
+	});
+	await $.session.start({
+		cwd: ROOT,
+		surface: "terminal",
+		isInteractive: true
+	});
+	await $.session.start({
+		cwd: ROOT,
+		surface: "terminal",
+		isInteractive: true
+	});
+	const refused = logs.filter((l) => l.text.includes("docfix: tool not registered"));
+	expect(refused).toHaveLength(1);
+	expect(refused[0]?.to).toBe("debug");
+	await $.session.start({
+		cwd: ROOT,
+		surface: "terminal",
+		isInteractive: true
+	});
+	expect([...tools.keys()]).toEqual(["docfix"]);
+	const answer = await $.tool.call(SUGGEST);
+	expect(JSON.stringify(answer)).toContain("docfix");
 });
 test("the first read of a tracked doc in a session names the tool after it", async ($, on) => {
 	engine(on);
@@ -696,3 +821,52 @@ for (const surface of ["desktop", "vscode"]) {
 		await ui.unmount();
 	});
 }
+test("the tool carries a title, a search hint and a when-to-use line, and is not read-only", async ($, on) => {
+	const world = engine(on);
+	await $.session.start({
+		cwd: ROOT,
+		surface: "terminal",
+		isInteractive: true
+	});
+	const spec = JSON.parse(world.tools.get("docfix") ?? "{}");
+	expect(spec.title).toBe("Doc suggestion");
+	expect(spec.searchHint).toMatch(/doc/);
+	expect(spec.searchHint.length).toBeLessThanOrEqual(256);
+	expect(spec.whenToUse).toMatch(/doc/);
+	expect(spec.whenToUse.length).toBeLessThanOrEqual(400);
+	expect(spec.isReadOnly).toBeUndefined();
+});
+test("a stale writer is refused and does not overwrite what another session wrote", async ($, on) => {
+	const world = engine(on);
+	await $.session.start({
+		cwd: ROOT,
+		surface: "terminal",
+		isInteractive: true
+	});
+	await $.tool.call(SUGGEST);
+	const path = `${DIR}/${ID}.md`;
+	const theirs = (world.files.get(path) ?? "").replace("status: open", "status: dismissed");
+	world.world.race = () => {
+		world.world.race = void 0;
+		world.elsewhere(path, theirs);
+	};
+	const stale = await $.tool.call({
+		...SUGGEST,
+		action: "resolve",
+		id: ID
+	});
+	expect(stale.deny ?? stale.text).toContain("changed by another session");
+	expect(world.files.get(path)).toBe(theirs);
+});
+test("a pane whose file changed meanwhile keeps the other session's copy and says so", async ($, on) => {
+	const { world, ui } = await twoOpen($, on);
+	const path = `${DIR}/${SECOND}.md`;
+	const theirs = (world.files.get(path) ?? "").replace("A second gap", "Their wording");
+	world.elsewhere(path, theirs);
+	await ui.press({ key: `row:${SECOND}` });
+	await ui.press({ key: "dismiss" });
+	await ui.press({ key: "main" });
+	expect(world.files.get(path)).toBe(theirs);
+	expect(world.fills).toHaveLength(0);
+	await ui.unmount();
+});

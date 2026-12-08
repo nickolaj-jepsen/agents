@@ -83,8 +83,6 @@ declare module "claude-code" {
       hidden: Hidden;
       form: Form | null;
       filed: Filed[];
-      // Whether the draft pane is shown; a hidden draft gets a chip above the prompt.
-      isPaneOpen: boolean;
       // Where the terminal's screen is: its step, its scroll and the keyboard's row.
       view: View;
       // Whether the pane holds the keyboard, as far as the engine says.

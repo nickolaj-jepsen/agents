@@ -1,6 +1,6 @@
 {
   "name": "harnesses",
-  "version": "1192c027c326",
+  "version": "ad19bf279251",
   "description": "Starts the real program and drives it with keys, screenshots and logs.",
   "author": {
     "name": "Nickolaj Jepsen"

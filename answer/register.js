@@ -1520,34 +1520,38 @@ const surfaces = {
 		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
 		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified(),
-		progress: unverified(),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no image or vector component"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
 		drawing: "terminal",
-		keyFocus: fact("ring", "a parked ring plus a `ui.focus` hook put the kit's pointer on the row", README),
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
 		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
 		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
 		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
 		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
 		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
 		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
 		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
@@ -1555,19 +1559,21 @@ const surfaces = {
 		drawing: "gui",
 		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
 		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
 		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
 		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
 		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
 		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.vscode (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	desktop: {
@@ -1577,16 +1583,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.desktop (`Image` is the terminal's alone)"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	mobile: {
@@ -1596,16 +1604,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
 		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.mobile (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
@@ -1676,6 +1686,8 @@ const roleProps = (role) => {
 			mono: true
 		};
 		case "link": return { underline: true };
+		case "plan": return { color: "planMode" };
+		case "edits": return { color: "autoAccept" };
 	}
 };
 /**
@@ -2467,6 +2479,12 @@ function notice(g, n) {
 	}, v.mark ? meaning(g, v.mark) : null, /* @__PURE__ */ h(Box, { flexShrink: 1 }, said(g, v, v.rows === "cut" ? "truncate-end" : void 0)))));
 }
 
+// ../../lib/kits/core/src/paint/keys.ts
+/** The work of the keys taken so far, one after the other, in the order they came. */
+let taken = Promise.resolve();
+/** The address of a button that carries one key and draws nothing. */
+const keyAddress = (key) => `kit-key-${key}`;
+
 // ../../lib/kits/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
@@ -2478,7 +2496,9 @@ const COLOR = {
 	error: "error",
 	code: "permission",
 	link: void 0,
-	border: void 0
+	border: void 0,
+	plan: "planMode",
+	edits: "autoAccept"
 };
 const isDim = (role) => role === "dim" || role === "border";
 /**
@@ -2515,9 +2535,9 @@ const runsOf = (spans) => {
 	}
 	return out;
 };
-function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus } = {}) {
+function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus, addresses } = {}) {
 	const press = pressed ?? ctx?.press;
-	const { Box, Text, Button, Markdown, Image, Link } = k;
+	const { Box, Text, Button, Markdown, Image, Link, Progress } = k;
 	const run = (s, key, isControl) => /* @__PURE__ */ h(Text, {
 		key,
 		color: s.role ? COLOR[s.role] : void 0,
@@ -2532,7 +2552,7 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 			dimColor: false
 		} : void 0
 	}, s.text);
-	const seen = /* @__PURE__ */ new Map();
+	const seen = addresses ?? /* @__PURE__ */ new Map();
 	const address = (hit) => {
 		const n = seen.get(hit) ?? 0;
 		seen.set(hit, n + 1);
@@ -2575,13 +2595,26 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 		}
 		if (first?.slot?.kind === "image") {
 			const { source, columns, rows, alt } = first.slot;
-			return Image ? /* @__PURE__ */ h(Image, {
-				key: `image${at}`,
+			if (!Image) return block(g.lines, at);
+			const picture = (key) => /* @__PURE__ */ h(Image, {
+				key,
 				source,
 				columns,
 				rows,
 				alt
-			}) : block(g.lines, at);
+			});
+			return first.hit !== void 0 && press ? control(first.hit, alt, picture(`picture${at}`)) : picture(`image${at}`);
+		}
+		if (first?.slot?.kind === "spinner" && Progress) {
+			let indent = -2;
+			for (const s of first.spans) {
+				if (s.text.trim() !== "") break;
+				indent += cellWidth(s.text);
+			}
+			return /* @__PURE__ */ h(Box, {
+				key: `spinner${at}`,
+				paddingLeft: indent > 0 ? indent : void 0
+			}, /* @__PURE__ */ h(Progress, { label: first.slot.label }));
 		}
 		if (first?.slot?.kind === "link") {
 			const { href } = first.slot;
@@ -2630,12 +2663,11 @@ function quoted(k, body, o) {
 		paddingX: 1
 	}, body);
 }
-/** The address of a button that carries one key and draws nothing. */
-const keyAddress = (key) => `kit-key-${key}`;
 /**
 * Keys alone, on buttons that draw nothing, for a site that keeps no focus of its own: a row
 * above the prompt, whose digits the engine presses from an empty prompt.
-* @param keys One lowercase letter or digit each.
+* @param keys One lowercase letter, digit or ASCII punctuation mark (`/`, `?`) each, as
+* `isBindable` in `keys.ts` says.
 */
 function hotkeys(k, keys) {
 	const { Box, Button } = k;
@@ -2921,11 +2953,21 @@ const preamble = (els, columns, text) => paintLines(els, [markdown(text, 0, colu
 const ROUND_FOCUS = "round-current";
 const shortcuts = "abcdefghijklmnopqrstuvwxyz";
 /**
+* An upper estimate of the rows the whole round takes in the transcript at `columns`, wrapped as
+* the cards wrap, with room for the closing row and the spacers. It only has to be sure of a
+* round that fits: a round it counts too tall is left to the key hints.
+*/
+function roundRows(items, columns) {
+	const width = Math.max(1, columns - 10);
+	const wrapped = (text) => text.split("\n").reduce((rows, part) => rows + Math.max(1, Math.ceil(cellWidth(part) / width)), 0);
+	return items.reduce((rows, item) => rows + 6 + wrapped(item.title) + (item.body ? wrapped(item.body) + 1 : 0) + item.options.reduce((sum, o) => sum + wrapped(o.text) + (o.detail ? wrapped(o.detail) : 0), 0), 0) + 4;
+}
+/**
 * The guide above the prompt while the cards have the keys. The host sends unmatched printable
 * keys back to the prompt, so while the band has the keys every letter is bound, and every digit
 * so a row answers by its place on screen.
 */
-function controlBar(els, current, home, press) {
+function controlBar(els, current, home, press, jump) {
 	const { view } = current;
 	const item = view.item;
 	const letters = item?.entries.flatMap((entry, i) => entry.kind !== "write" && isKey(entryLetter(entry, i)) ? [entryLetter(entry, i)] : []).sort() ?? [];
@@ -2937,7 +2979,7 @@ function controlBar(els, current, home, press) {
 	/** The parts of one row, a cell apart. */
 	const row = (parts) => line(parts.flatMap((part, i) => i ? [span(" "), ...part] : part));
 	const painted = (parts) => stack(els, paintLines(els, [row(parts)], {
-		press: (name) => name === "round-current" ? home() : void 0,
+		press: (name) => name === "round-current" ? home() : name === "below" ? jump?.() : void 0,
 		autoFocus: ROUND_FOCUS
 	}), hotkeys(els, Array.from(`${shortcuts}${POSITIONS}`, (key) => ({
 		key,
@@ -2948,6 +2990,11 @@ function controlBar(els, current, home, press) {
 		bold: true,
 		hit: ROUND_FOCUS
 	})];
+	if (jump) return painted([here, [span("A question waits below", {
+		role: "accent",
+		bold: true,
+		hit: "below"
+	})]]);
 	if (!current.hasKeys) return painted([here, hint("alt+a", "for the keys")]);
 	if (view.isReview) return painted([
 		[span(position, {
@@ -3373,6 +3420,35 @@ function frameTop(g, f) {
 	return head(g, f, view(asModel(f), g.surface));
 }
 
+// ../../lib/kits/core/src/chords.ts
+/**
+* The two-key chords of Claude Code's terminal, one per mod, as `ui.key` spells them: the
+* whole chord in one `key` (`ctrl+x n`). The engine raises one only when nothing of the
+* person's binds it. No host imports, so a spec reads the table as it is.
+*/
+/** The key every chord starts with. */
+const CHORD_PREFIX = "ctrl+x";
+/**
+* Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
+* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
+* The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+*/
+const CHORDS = {
+	answer: "q",
+	docfix: "d",
+	linear: "l",
+	notes: "n",
+	open: "o",
+	git: "g",
+	images: "i"
+};
+/**
+* The `key` a `ui.key` hook is handed when the person presses `name`'s chord. Give it to the
+* hook as its matcher (`on("ui.key", { key: chordKey("notes") }, ...)`): a hook with no `key`
+* hears every key typed at the prompt, and each waits for its answer.
+*/
+const chordKey = (name) => `${CHORD_PREFIX} ${CHORDS[name]}`;
+
 // ../../lib/kits/core/src/paint/host.tsx
 /** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
 const isGui = (e) => e.surface !== "terminal";
@@ -3435,10 +3511,22 @@ const aside = atom({
 	plugin: "answer",
 	key: "aside"
 }, null, { shape: "aside-1" });
+/**
+* Every round drawn in the transcript, by message. Not kept with the conversation: it grows with
+* each round, and the round to answer carries its own entry (`round`), which a restore puts back.
+*/
 const transcript = atom({
 	plugin: "answer",
 	key: "transcript"
 }, {}, { shape: "transcript-1" });
+/**
+* Writes the round so that it comes back with the conversation: on a resume or a fork, to what
+* stood at a rewind, past a compaction. Every write says so, as one without it would stop the
+* value coming back; `claude plugin validate` reads the atom at the call, so each has its own.
+*/
+const keepCurrent = ($, change) => update($, current, change, { lasts: "transcript" });
+/** Writes the round set aside so that it comes back with the conversation, as `keepCurrent`. */
+const keepAside = ($, change) => update($, aside, change, { lasts: "transcript" });
 /** Origins that are the person speaking; a task's notification or a peer's message isn't. */
 const PERSON = /* @__PURE__ */ new Set([
 	"composer",
@@ -3471,13 +3559,14 @@ const over = (c, held) => {
 		filled: isSameForm ? c?.filled ?? null : null,
 		filledRound: isSameForm ? c?.filledRound : void 0,
 		transcript: isSameForm ? c?.transcript : void 0,
+		round: isSameForm ? c?.round : void 0,
 		writer: isSameItem ? c?.writer : void 0,
 		hasKeys: isSameForm ? c?.hasKeys ?? false : false,
 		pending: isSameItem ? c?.pending : void 0,
 		reviewFrom: isSameForm ? c?.reviewFrom : void 0
 	};
 };
-const edit = ($, fn) => update($, current, (c) => c ? fn(c) : c);
+const edit = ($, fn) => keepCurrent($, (c) => c ? fn(c) : c);
 /** Moves the focus ring; the keyboard is the person's to give, so a band without it is left be. */
 const focus = async ($, key) => band ? $.ui.focus({
 	requestId: band,
@@ -3496,7 +3585,7 @@ async function keysHeld($) {
 */
 async function pressElsewhere($, id) {
 	let wasWriting = false;
-	await update($, current, (was) => {
+	await keepCurrent($, (was) => {
 		if (was?.transcript !== id) return was;
 		const writer = was.writer?.surface === "terminal" ? was.writer : void 0;
 		wasWriting = Boolean(writer && was.editing);
@@ -3521,7 +3610,7 @@ const home = (view) => view.item ? answerKey(view.item.start) : "fill";
 async function step($, action) {
 	typed = null;
 	const shown = (await read$1($, current))?.view.id;
-	return (await update($, current, (was) => was ? {
+	return (await keepCurrent($, (was) => was ? {
 		...over(was, step$1(was.held, action, shown)),
 		editing: null
 	} : was))?.view ?? null;
@@ -3630,54 +3719,52 @@ async function close($) {
 	}));
 }
 /**
-* A user message the person didn't write: a slash command's record, another session's
-* message or a background task's news. The transcript's messages carry no origin, so
-* this goes by the wrapper each arrives in.
+* A round as it comes back with the conversation (a resume, a fork, a rewind): the fields that
+* belonged to the process that wrote it go, as no field, focus or fill of it is there any more.
 */
-const isNotPerson = (text) => /^\s*<(command-|local-command-|task-notification)/.test(text) || text.includes("<cross-session-message ");
+function restored(c) {
+	const { writer: _writer, pending: _pending, ...kept } = c;
+	return {
+		...kept,
+		editing: null,
+		hasKeys: false,
+		isOpen: false
+	};
+}
 /**
-* The round a resumed session came back to. `turn.complete` fired in the process before
-* this one, so the round is read from the transcript: the newest reply that holds one,
-* past any turn something other than the person started, as a live session keeps a round
-* through those. One the person has spoken after is left alone.
+* Puts a restored round's entry back among the transcript's rounds, so its message draws its
+* cards again. Placed rows do not come back with a resume, so the message holds them all.
 */
-async function recover($) {
-	if (await read$1($, current)) return;
-	const messages = await $.session.messages();
-	if (!Array.isArray(messages)) return;
-	for (const message of [...messages].reverse()) {
-		if (message.role === "assistant") {
-			const held = message.text ? offer(null, message.text) : null;
-			if (!held) continue;
-			const id = await captureRound($, held, message.text, formId(held.form), message, false);
-			await update($, current, (c) => c ?? {
-				...over(null, held),
-				transcript: id
-			});
-			return;
+async function reseat($, id, round) {
+	if (!id || !round) return;
+	await update($, transcript, (rounds) => ({
+		...rounds,
+		[id]: {
+			...rounds[id],
+			...round,
+			anchors: [id]
 		}
-		if (!message.toolResults?.length && !isNotPerson(message.text)) return;
-	}
+	}));
 }
 /**
 * `/answer`: on a terminal it brings the shown question's card into view; on a graphical surface
 * it opens the form, or folds it when it is already up. A round set aside comes back.
 */
-async function toggle($) {
+async function toggle($, settle = 60) {
 	let c = await read$1($, current);
 	if (c?.writer) return;
 	if (!c) {
 		const was = await read$1($, aside);
 		if (was) {
-			await update($, aside, () => null);
-			c = await update($, current, () => ({
-				...over(null, was),
-				transcript: was.transcript
+			const { transcript: id, round, ...held } = was;
+			await keepAside($, () => null);
+			c = await keepCurrent($, () => ({
+				...over(null, held),
+				transcript: id,
+				round
 			}));
 		}
 	}
-	if (!c) await recover($).catch((error) => complain($, error));
-	c ??= await read$1($, current);
 	if (!c) {
 		$.ui.toast("Nothing to answer: the last turn asked no questions.");
 		return;
@@ -3685,7 +3772,7 @@ async function toggle($) {
 	if (!(await $.session.surfaces().catch(() => [])).includes("terminal")) await (c.isOpen ? close($) : openForm($));
 	else if (!c.transcript) $.ui.toast("The round's message is not in the transcript to answer.");
 	else {
-		await $.clock.sleep(60);
+		if (settle) await $.clock.sleep(settle);
 		await revealRound($, c.transcript, c.view.step, "start").catch(() => void 0);
 	}
 }
@@ -3711,10 +3798,13 @@ async function fill($, text) {
 	}
 	return isFilled;
 }
+/** What the person did that sends the reply: the turn it starts is theirs (`isByPerson`). */
+const SENT_BY_PRESS = "Pressed Send on the answer card";
 /**
 * Sends the reply as the person's message, leaving what they had typed in the prompt. The
 * round is answered, so it is dropped as their own send would drop it; a submit the engine
-* refuses puts the round and the box back as they were.
+* refuses puts the round and the box back as they were. Called only from the person's press on
+* Send, whose act `consent` names.
 */
 async function send($, text) {
 	const c = await read$1($, current);
@@ -3722,20 +3812,21 @@ async function send($, text) {
 	const box = await $.prompt.read();
 	const draft = ownDraft(box.text, c.filled);
 	typed = null;
-	await update($, current, () => null);
+	await keepCurrent($, () => null);
 	await $.prompt.fill({
 		text: "",
 		mode: "replace"
 	}).catch(() => void 0);
 	if (!await $.prompt.submit({
 		text,
+		consent: SENT_BY_PRESS,
 		...c.transcript ? { asUser: true } : {}
 	}).then((result) => !("drop" in result), (error) => {
 		complain($, error);
 		return false;
 	})) {
-		await update($, current, () => c);
-		await update($, aside, () => null);
+		await keepCurrent($, () => c);
+		await keepAside($, () => null);
 		await $.prompt.fill({
 			text: box.text,
 			mode: "replace"
@@ -3749,39 +3840,43 @@ async function send($, text) {
 	}).catch(() => void 0);
 	return true;
 }
+/** The newest `last` rows, each with its `uuid`; none where the engine refuses the read. */
 async function recentMessages($, last) {
-	const range = {
-		as: void 0,
-		last
-	};
-	const messages = await $.session.messages(range).catch(() => $.session.messages());
-	return Array.isArray(messages) ? messages : [];
+	const messages = await $.session.messages({ last });
+	return "deny" in messages ? [] : messages;
 }
-async function captureRound($, held, answer, turnId, recovered, place = true) {
-	const message = recovered ?? (await recentMessages($, 24)).findLast((row) => row.role === "assistant" && row.text.trim() === answer.trim());
+/** Finds the message a turn's round is in and seats its cards; its id and entry. */
+async function captureRound($, held, answer, turnId) {
+	const message = (await recentMessages($, 24)).findLast((row) => row.role === "assistant" && row.text.trim() === answer.trim());
 	if (!message) return;
 	const id = message.uuid ?? turnId;
 	const starts = startLines(message.text);
 	if (starts.length !== held.form.items.length) return;
 	const preamble = message.text.replace(/\r\n?/g, "\n").split("\n").slice(0, starts[0]).join("\n").trimEnd();
 	const placed = [];
-	if (place && (await $.session.surfaces()).includes("terminal")) for (let index = 0; index <= starts.length; index++) {
+	if ((await $.session.surfaces()).includes("terminal")) for (let index = 0; index <= starts.length; index++) {
 		const row = await $.ui.place({ id: `round-${id}-${index}` });
 		if (!row.isPlaced) break;
 		placed.push(row.requestId);
 	}
 	const anchors = placed.length === starts.length + 1 ? placed : [id];
+	const round = {
+		source: message.text.trim(),
+		preamble,
+		epilogue: tailOf(message.text),
+		matchByText: !message.uuid
+	};
 	await update($, transcript, (rounds) => ({
 		...rounds,
 		[id]: {
-			source: message.text.trim(),
-			preamble,
-			epilogue: tailOf(message.text),
-			anchors,
-			matchByText: !message.uuid
+			...round,
+			anchors
 		}
 	}));
-	return id;
+	return {
+		id,
+		round
+	};
 }
 async function findRound($, surface, requestId, text) {
 	const rounds = await read$1($, transcript);
@@ -3827,8 +3922,16 @@ async function revealRound($, id, index, block = "nearest") {
 		block
 	});
 }
+/** The round's last row at the foot of the view: what a person scrolled up is sent back to. */
+async function revealRoundFoot($, id) {
+	const requestId = (await read$1($, transcript))[id]?.anchors.at(-1);
+	if (requestId) await $.ui.scroll({
+		to: { requestId },
+		block: "end"
+	});
+}
 async function changeRound($, id, index, action) {
-	return update($, current, (c) => {
+	return keepCurrent($, (c) => {
 		if (c?.transcript !== id || c.writer) return c;
 		const here = over(c, step$1(c.held, {
 			do: "go",
@@ -3852,7 +3955,7 @@ async function writeRound($, id, index, field, surface, from = index, isPress = 
 	if (surface === "terminal" && isPress) {
 		typed = null;
 		opened++;
-		await update($, current, (was) => {
+		await keepCurrent($, (was) => {
 			if (was?.transcript !== id || was.writer) return was;
 			return {
 				...over(was, step$1(was.held, {
@@ -3870,7 +3973,7 @@ async function writeRound($, id, index, field, surface, from = index, isPress = 
 		});
 		return;
 	}
-	const c = await update($, current, (was) => {
+	const c = await keepCurrent($, (was) => {
 		if (was?.transcript !== id || was.writer) return was;
 		typed = null;
 		opened++;
@@ -3896,7 +3999,7 @@ function savedField(c) {
 async function finishWriting($, id, text) {
 	const before = await read$1($, current);
 	const surface = before?.writer?.surface ?? (before?.pending ? "terminal" : void 0);
-	const c = await update($, current, (was) => {
+	const c = await keepCurrent($, (was) => {
 		if (was?.transcript !== id) return was;
 		const field = was.editing ?? was.pending?.field;
 		const from = was.writer?.from ?? was.pending?.from;
@@ -3999,7 +4102,7 @@ async function revealReview($, id, c) {
 	}).catch(() => void 0);
 }
 async function toggleReview($, id, surface = "terminal") {
-	const c = await update($, current, (was) => {
+	const c = await keepCurrent($, (was) => {
 		if (was?.transcript !== id || was.writer) return was;
 		if (was.view.isReview) return over(was, step$1(was.held, {
 			do: "go",
@@ -4327,24 +4430,48 @@ const register = (on) => {
 			description: "Answer the questions or pick list the last turn ended on, from a form",
 			immediate: true
 		}).catch((error) => complain($, `/answer not registered: ${String(error)}`));
-		const started = await next(e);
-		await recover($).catch((error) => complain($, error));
-		return started;
+		return next(e);
+	});
+	on("state.set", {
+		plugin: "answer",
+		key: "current"
+	}, async ($, e, next) => {
+		const was = e.value?.shape === current.shape ? e.value.value : null;
+		if (next.origin.plugin !== "engine" || !was) return next(e);
+		const set = await next({
+			...e,
+			value: {
+				...e.value,
+				value: restored(was)
+			}
+		});
+		await reseat($, was.transcript, was.round).catch((error) => complain($, error));
+		return set;
+	});
+	on("state.set", {
+		plugin: "answer",
+		key: "aside"
+	}, async ($, e, next) => {
+		const was = e.value?.shape === aside.shape ? e.value.value : null;
+		const set = await next(e);
+		if (next.origin.plugin === "engine" && was) await reseat($, was.transcript, was.round).catch((error) => complain($, error));
+		return set;
 	});
 	on("turn.complete", async ($, e, next) => {
 		if (e.agentId !== void 0 || e.reason !== "answer") return next(e);
 		const previous = await read$1($, current);
 		if (previous?.writer) return next(e);
 		const incoming = offer(null, e.answer);
-		const id = incoming ? await captureRound($, incoming, e.answer, e.turnId).catch((error) => complain($, error)) : void 0;
-		if (incoming && previous && previous.transcript !== id) await freezeRound($, previous);
-		await update($, current, (c) => {
+		const seated = incoming ? await captureRound($, incoming, e.answer, e.turnId).catch((error) => complain($, error)) : void 0;
+		if (incoming && previous && previous.transcript !== seated?.id) await freezeRound($, previous);
+		await keepCurrent($, (c) => {
 			const held = offer(c?.held ?? null, e.answer);
 			if (!held) return null;
 			const now = over(c, held);
-			return id ? {
+			return seated ? {
 				...now,
-				transcript: id
+				transcript: seated.id,
+				round: seated.round
 			} : now;
 		}).catch((error) => complain($, error));
 		return next(e);
@@ -4368,16 +4495,17 @@ const register = (on) => {
 		if (!text.trim()) return next(e);
 		if (c.transcript) await freezeRound($, c);
 		const own = isOwnReply(c, text);
-		if (own) await update($, current, () => null);
+		if (own) await keepCurrent($, () => null);
 		else {
 			if (hasWork(c.held)) {
-				await update($, aside, () => ({
+				await keepAside($, () => ({
 					...c.held,
-					transcript: c.transcript
+					transcript: c.transcript,
+					round: c.round
 				}));
 				$.ui.toast(asideNotice(c.view.answered));
 			}
-			await update($, current, () => null);
+			await keepCurrent($, () => null);
 		}
 		const sent = await next(e);
 		if (own && !("drop" in sent)) await freezeRound($, c, (c.filled && (text === c.filled || text.startsWith(`${c.filled}\n`)) ? c.filledRound : void 0) ?? c.held);
@@ -4387,6 +4515,10 @@ const register = (on) => {
 		await toggle($);
 		return {};
 	});
+	on("ui.key", { key: chordKey("answer") }, async ($) => {
+		await toggle($, 0);
+		return {};
+	}).catch((_$, e, next) => next(e));
 	on("ui.render", { component: "AssistantMessage" }, async ($, e, next) => {
 		const surface = e.surface;
 		if (surface !== "terminal" && (!Object.hasOwn(surfaces, surface) || surfaces[surface].drawing !== "gui" || !holds(surface, "input"))) return next(e);
@@ -4448,7 +4580,7 @@ const register = (on) => {
 				},
 				editing: c.pending.field
 			}, e.props.maxRows) ?? next(e);
-			return controlBar(els, c, () => c.view.isReview && c.hasKeys ? pressRoundKey($, id, "enter") : moveRound($, id, "terminal", (view) => view.step), (key) => pressRoundKey($, id, key));
+			return controlBar(els, c, () => c.view.isReview && c.hasKeys ? pressRoundKey($, id, "enter") : moveRound($, id, "terminal", (view) => view.step), (key) => pressRoundKey($, id, key), e.props.view?.isScrolledBack && e.viewport?.rows !== void 0 && roundRows(c.held.form.items, columns) <= e.viewport.rows - 7 ? () => revealRoundFoot($, id) : void 0);
 		}
 		if (c.transcript && !c.isOpen) return next(e);
 		const g = guiOf(els, e, (hit) => pressForm($, hit));

@@ -1,3 +1,246 @@
+// src/lib/images.ts
+const MAX_INLINE_BYTES = 2097152;
+const MAX_DIMENSION_READ_BYTES = 4194304;
+/** The words on the link that opens a file the terminal cannot draw. */
+const ORIGINAL_LABEL = "Open original";
+/** The media type Read reports for each format, and any other image type the host names. Never an
+* inherited key: `constructor` and `toString` are not a format. */
+const MIMES = /* @__PURE__ */ new Map([
+	["image/png", "png"],
+	["image/jpeg", "jpeg"],
+	["image/gif", "gif"],
+	["image/webp", "webp"]
+]);
+const IMAGE_MIME = /^image\/[a-z0-9.+-]+$/i;
+const mediaFormat = (type) => typeof type === "string" ? MIMES.get(type.toLowerCase()) ?? null : null;
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const SIGNATURE = [
+	137,
+	80,
+	78,
+	71,
+	13,
+	10,
+	26,
+	10
+];
+/** Decodes only enough of a PNG to validate its signature and read its IHDR dimensions. */
+const header = (base64) => {
+	const bytes = [];
+	let buffer = 0;
+	let bits = 0;
+	for (const char of base64.slice(0, 44)) {
+		const value = ALPHABET.indexOf(char);
+		if (value < 0) continue;
+		buffer = buffer << 6 | value;
+		bits += 6;
+		if (bits >= 8) {
+			bits -= 8;
+			bytes.push(buffer >> bits & 255);
+		}
+	}
+	return new Uint8Array(bytes);
+};
+const hasSignature = (bytes) => SIGNATURE.every((value, index) => bytes[index] === value);
+const size = (width, height) => typeof width === "number" && typeof height === "number" && Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0 ? {
+	width,
+	height
+} : null;
+/** Returns the dimensions in a PNG header, or null for another format or a malformed header. */
+const pngSize = (base64) => {
+	const bytes = header(base64);
+	if (bytes.length < 24 || !hasSignature(bytes)) return null;
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	if (view.getUint32(8) !== 13) return null;
+	if (String.fromCharCode(...bytes.slice(12, 16)) !== "IHDR") return null;
+	return size(view.getUint32(16), view.getUint32(20));
+};
+/** The decoded byte count of standard padded or unpadded base64, without allocating its bytes. */
+const base64ByteLength = (base64) => {
+	const clean = base64.replace(/\s/g, "");
+	const padding = clean.endsWith("==") ? 2 : clean.endsWith("=") ? 1 : 0;
+	return Math.max(0, Math.floor(clean.length * 3 / 4) - padding);
+};
+const imageAlt = (path) => {
+	const name = path?.split("/").pop();
+	return `[image] ${name && !HIDDEN_CHARS.test(name) ? name : "image"}`;
+};
+const isJpeg = (base64) => {
+	const bytes = header(base64);
+	return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+};
+const readJpeg = (output) => {
+	const read = output;
+	const file = read?.file;
+	return read?.type === "image" && file?.type === "image/jpeg" && typeof file.base64 === "string" && isJpeg(file.base64) ? file.base64 : null;
+};
+/**
+* Extracts a drawable PNG from a Read result. Large results use their absolute source path when
+* one is available, since Image's inline source is capped at 2 MiB.
+*/
+const readPreview = (output, path, key) => {
+	const read = output;
+	const file = read?.file;
+	if (read?.type !== "image" || file?.type !== "image/png" || typeof file.base64 !== "string") return null;
+	const bytes = header(file.base64);
+	if (!hasSignature(bytes)) return null;
+	const dimensions = file.dimensions;
+	const dimensionsSize = size(dimensions?.originalWidth, dimensions?.originalHeight) ?? size(dimensions?.displayWidth, dimensions?.displayHeight);
+	const imageSize = pngSize(file.base64) ?? dimensionsSize;
+	if (!imageSize) return null;
+	const local = path !== void 0 && safeLocalPath(path) ? path : null;
+	const source = base64ByteLength(file.base64) <= 2097152 ? { png: file.base64 } : local && typeof file.originalSize === "number" ? {
+		file: local,
+		format: "png",
+		generation: file.originalSize
+	} : null;
+	if (!source) return null;
+	return {
+		key: key ?? path ?? file.base64.slice(0, 44),
+		source,
+		size: imageSize,
+		alt: imageAlt(path ?? "image.png"),
+		...local ? { path: local } : {}
+	};
+};
+/**
+* A Preview of a local file alone, for one the terminal cannot draw: its name, and a link to open
+* the original. Only a safe local path: anything else is left to the host.
+*/
+const originalPreview = (path, key) => safeLocalPath(path) ? {
+	key: key ?? path,
+	size: null,
+	alt: imageAlt(path),
+	path,
+	linkLabel: ORIGINAL_LABEL
+} : null;
+/**
+* A Read the terminal cannot draw, as the name of its file and a link to open the original. Only a
+* Read the host called an image, of a safe local path: anything else is left to the host.
+*/
+const readOriginal = (output, path, key) => {
+	const read = output;
+	const type = read?.file?.type;
+	if (read?.type !== "image" || typeof type !== "string" || !IMAGE_MIME.test(type)) return null;
+	return path === void 0 ? null : originalPreview(path, key);
+};
+const EXTENSIONS = /* @__PURE__ */ new Map([
+	["png", "png"],
+	["jpg", "jpeg"],
+	["jpeg", "jpeg"],
+	["gif", "gif"],
+	["webp", "webp"]
+]);
+/** The image format a path names, drawn or opened, or null for a file we do not know. */
+const imageFormat = (path) => EXTENSIONS.get(/\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "") ?? null;
+/** Join without resolving symlinks or turning a network path into a local path. */
+const localAbsolute = (cwd, path) => (path.startsWith("/") ? path : `${cwd.replace(/\/+$/, "")}/${path}`).replace(/(?:\/\.)+(?=\/)/g, "");
+/** Controls (C0, DEL, C1), line and paragraph separators and bidi controls: never drawn or opened. */
+const HIDDEN_CHARS = /[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const UNSAFE_CHARS = /[\x00-\x1f\x7f\\]/;
+const UNSAFE_ROOT = /^\/(?:\.?\/)*(?:dev|proc|sys)(?:\/|$)/;
+/**
+* An absolute local path a link may point at: no network host, device, kernel file, escape or
+* control character.
+*/
+const safeLocalPath = (path) => path.startsWith("/") && !path.startsWith("//") && !UNSAFE_CHARS.test(path) && !HIDDEN_CHARS.test(path) && !UNSAFE_ROOT.test(path) && !path.split("/").includes("..");
+/** Select previews only; Claude still draws every attachment and the caption. */
+const attachmentImages = (output) => {
+	const send = output;
+	if (send?.display === "attach" || !Array.isArray(send?.attachments)) return [];
+	return send.attachments.flatMap((file) => {
+		if (!file || file.isImage !== true || typeof file.path !== "string" || !safeLocalPath(file.path) || file.pathValidated === false || file.upload_error || file.partial_error) return [];
+		const format = mediaFormat(file.media_type) ?? (file.media_type == null ? imageFormat(file.path) : null);
+		if (!format) return [];
+		let generation;
+		if (typeof file.file_uuid === "string" && file.file_uuid) {
+			let hash = 0x811c9dc5;
+			for (const char of file.file_uuid) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+			generation = hash >>> 0;
+		}
+		return [{
+			path: file.path,
+			format,
+			generation,
+			size: size(file.scaled?.original_width, file.scaled?.original_height)
+		}];
+	});
+};
+
+// ../../lib/shared/launch/src/apps.ts
+/**
+* Put before a command, starts it without waiting: its output is closed and, where `setsid` is
+* there (Linux, GNU or busybox), it gets a session of its own, so it outlives the call that
+* started it. A background child of a shell without job control leads no process group, so
+* `setsid` needs no `-f`, which busybox lacks.
+*/
+const DETACH = [
+	"sh",
+	"-c",
+	"exec >/dev/null 2>&1 </dev/null; if command -v setsid >/dev/null; then setsid \"$@\" & else \"$@\" & fi",
+	"sh"
+];
+/**
+* The argv that opens `target` with the platform's opener, detached: `xdg-open`, or `open` on
+* `darwin`. The target is one positional argument after the opener, never part of the `sh -c`
+* text, so a space, a quote or a `$( )` in it is only a character. `undefined` for a target that
+* starts with `-`, which an opener would read as an option.
+*/
+const opener = (target, platform = globalThis.process?.platform ?? "") => target.startsWith("-") ? void 0 : [
+	...DETACH,
+	platform === "darwin" ? "open" : "xdg-open",
+	target
+];
+
+// src/claude/open.ts
+/**
+* What the opener is given for a path, so it cannot be read as an option: an absolute path
+* already starts with `/`; a relative one is set under `./`, so a leading dash stays a name.
+*/
+const openTarget = (path) => path.startsWith("/") ? path : `./${path}`;
+let platform;
+/** `darwin` or `linux`, asked of the host once: a mod has no `process` of its own. */
+function platformOf($) {
+	return platform ??= $.process.run(["uname", "-s"], { timeoutMs: 2e3 }).then((r) => r.stdout.trim() === "Darwin" ? "darwin" : "linux").catch(() => "linux");
+}
+/**
+* Opens a picture's original with the platform's opener, detached, so a viewer the opener waits
+* on is not cut off and no second program runs after it. The path is one element of an argv,
+* never part of a shell line. It never throws.
+*/
+async function openOriginal($, path) {
+	try {
+		const stat = await $.fs.stat(path, { resolve: true });
+		const file = stat.realPath;
+		if (stat.kind !== "file" || !file || !safeLocalPath(file) || !imageFormat(file)) {
+			$.ui.log("image-preview: not opened, the path is no longer a picture file", { to: "debug" });
+			return;
+		}
+		const argv = opener(openTarget(file), await platformOf($));
+		if (!argv) return;
+		await $.process.run(argv, { timeoutMs: 5e3 });
+	} catch (error) {
+		$.ui.log(`image-preview: the opener did not start: ${String(error)}`, { to: "debug" });
+	}
+}
+/** The `hit` of the picture at `index`. */
+const hitOf = (index) => `open:${index}`;
+/** The images with each drawn picture that has an original made a control. */
+function pressable(images) {
+	return images.map((image, i) => image.source && image.path ? {
+		...image,
+		press: hitOf(i)
+	} : image);
+}
+/** What a press on one of `images`' pictures does: opens that picture's original. */
+function opening($, images) {
+	return (hit) => {
+		const image = images[Number(/^open:(\d+)$/.exec(hit)?.[1] ?? NaN)];
+		const path = image?.original ?? image?.path;
+		if (path) openOriginal($, path);
+	};
+}
+
 // ../../lib/kits/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
@@ -335,8 +578,6 @@ const meanings = {
 		alt: "Draft"
 	}
 };
-/** What a name draws as. */
-const meaningOf = (name) => meanings[name];
 
 // ../../lib/kits/core/src/lines.ts
 const span = (text, style = {}) => ({
@@ -347,6 +588,8 @@ const line = (spans, hit) => hit === void 0 ? { spans } : {
 	spans,
 	hit
 };
+/** An empty row. */
+const blank = () => ({ spans: [] });
 /** A line's characters, without its styles. */
 const textOf = (l) => l.spans.map((s) => s.text).join("");
 /** Cells a code point takes: 0 for marks and joiners, 2 for East Asian wide and emoji. */
@@ -534,8 +777,6 @@ function truncateSpans(spans, width) {
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
-/** Markdown's own characters in words that are only words. */
-const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
 
 // ../../lib/kits/core/src/surfaces.ts
 const fact = (value, note, source) => ({
@@ -562,34 +803,38 @@ const surfaces = {
 		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
 		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified(),
-		progress: unverified(),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no image or vector component"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
 		drawing: "terminal",
-		keyFocus: fact("ring", "a parked ring plus a `ui.focus` hook put the kit's pointer on the row", README),
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
 		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
 		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
 		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
 		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
 		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
 		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
 		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
@@ -597,19 +842,21 @@ const surfaces = {
 		drawing: "gui",
 		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
 		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
 		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
 		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
 		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
 		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.vscode (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	desktop: {
@@ -619,16 +866,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.desktop (`Image` is the terminal's alone)"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	mobile: {
@@ -638,16 +887,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
 		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.mobile (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
@@ -701,30 +952,9 @@ function can(ctx, need) {
 	return holds(ctx.surface, need);
 }
 
-// ../../lib/kits/notice/src/terminal.ts
-/** The notice and the empty state as styled lines: the one drawing both terminals paint. */
-/**
-* One line telling the person what just happened, in the role of its status, cut to the room
-* with `…`. A terminal has no icon: the words take the status's colour, and a span with no role
-* takes it too.
-*/
-function notice({ text, width, status = "warning", isWrapped = false }) {
-	const role = status === "pending" ? "dim" : status;
-	if (typeof text !== "string") {
-		const styled = text.map((s) => ({
-			...s,
-			role: s.role ?? role
-		}));
-		return isWrapped ? wrapSpans(styled, width).map((row) => line(row)) : [line(truncateSpans(styled, width))];
-	}
-	return (isWrapped ? clamp(text, width) : clamp(text, width, {
-		min: 1,
-		max: 1
-	})).map((row) => line([{
-		text: row,
-		role
-	}]));
-}
+// ../../lib/kits/core/src/paint/keys.ts
+/** The work of the keys taken so far, one after the other, in the order they came. */
+let taken = Promise.resolve();
 
 // ../../lib/kits/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
@@ -737,7 +967,9 @@ const COLOR = {
 	error: "error",
 	code: "permission",
 	link: void 0,
-	border: void 0
+	border: void 0,
+	plan: "planMode",
+	edits: "autoAccept"
 };
 const isDim = (role) => role === "dim" || role === "border";
 /**
@@ -774,9 +1006,9 @@ const runsOf = (spans) => {
 	}
 	return out;
 };
-function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus } = {}) {
+function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus, addresses } = {}) {
 	const press = pressed ?? ctx?.press;
-	const { Box, Text, Button, Markdown, Image, Link } = k;
+	const { Box, Text, Button, Markdown, Image, Link, Progress } = k;
 	const run = (s, key, isControl) => /* @__PURE__ */ h(Text, {
 		key,
 		color: s.role ? COLOR[s.role] : void 0,
@@ -791,7 +1023,7 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 			dimColor: false
 		} : void 0
 	}, s.text);
-	const seen = /* @__PURE__ */ new Map();
+	const seen = addresses ?? /* @__PURE__ */ new Map();
 	const address = (hit) => {
 		const n = seen.get(hit) ?? 0;
 		seen.set(hit, n + 1);
@@ -834,13 +1066,26 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 		}
 		if (first?.slot?.kind === "image") {
 			const { source, columns, rows, alt } = first.slot;
-			return Image ? /* @__PURE__ */ h(Image, {
-				key: `image${at}`,
+			if (!Image) return block(g.lines, at);
+			const picture = (key) => /* @__PURE__ */ h(Image, {
+				key,
 				source,
 				columns,
 				rows,
 				alt
-			}) : block(g.lines, at);
+			});
+			return first.hit !== void 0 && press ? control(first.hit, alt, picture(`picture${at}`)) : picture(`image${at}`);
+		}
+		if (first?.slot?.kind === "spinner" && Progress) {
+			let indent = -2;
+			for (const s of first.spans) {
+				if (s.text.trim() !== "") break;
+				indent += cellWidth(s.text);
+			}
+			return /* @__PURE__ */ h(Box, {
+				key: `spinner${at}`,
+				paddingLeft: indent > 0 ? indent : void 0
+			}, /* @__PURE__ */ h(Progress, { label: first.slot.label }));
 		}
 		if (first?.slot?.kind === "link") {
 			const { href } = first.slot;
@@ -871,94 +1116,84 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 		}, parts.map((part, p) => part.hit === void 0 ? /* @__PURE__ */ h(Text, { key: `gap${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, false))) : control(part.hit, wordsOf(part.spans), /* @__PURE__ */ h(Text, { key: `part${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, true))))));
 	}));
 }
-/** Where the engine's focus ring is kept, and the stops either side that an arrow reaches. */
-const RING = {
-	up: "kit-ring-up",
-	park: "kit-ring",
-	down: "kit-ring-down"
-};
-/** The address of a button that carries one key and draws nothing. */
-const keyAddress = (key) => `kit-key-${key}`;
 /**
-* The keyboard's half of a site where the kit draws its own focus: nothing here is drawn. Put
-* it first in the site: the engine keeps its ring by a button's place among the site's buttons,
-* so one drawn after rows that come and go ends up on a row. The
-* engine's ring rests on the middle button, so Enter acts on what the kit drew focus on; the
-* two round it are where an arrow or Tab would take the ring, which the mod's `ui.focus` hook
-* turns into a move (see `ringMove`). The rest carry the keys the site binds: a plain Button
-* that shows its own hotkey prints it before its label, so the visible rows cannot carry them.
-* @param enter What Enter does: the action of the focused control.
-* @param keys One lowercase letter or digit each.
+* A pane's lines with a middle the engine scrolls: `head` and `foot` stay put and `body` is a
+* Box with `overflowY="scroll"`, under which the engine draws its own one count row. One scrolling
+* box a tree and no fixed height around it, so call it for the whole pane, and only where
+* `can(ctx, "scrollBody")`: give the body all its lines, and cut no window of its own. A control
+* has one address space for the whole pane, so a `hit` used again in any of the parts is numbered
+* (`#1`) as it would be inside one `paintLines` call.
 */
-function ring(k, enter, keys = []) {
-	const { Box, Button } = k;
-	return /* @__PURE__ */ h(Box, {
-		width: 0,
-		height: 0,
-		overflow: "hidden"
-	}, /* @__PURE__ */ h(Button, {
-		key: RING.up,
-		plain: true,
-		label: "previous",
-		onPress: () => void 0
-	}), /* @__PURE__ */ h(Button, {
-		key: RING.park,
-		plain: true,
-		autoFocus: true,
-		label: "act",
-		onPress: enter
-	}), /* @__PURE__ */ h(Button, {
-		key: RING.down,
-		plain: true,
-		label: "next",
-		onPress: () => void 0
-	}), keys.map(({ key, press }) => /* @__PURE__ */ h(Button, {
-		key: keyAddress(key),
-		plain: true,
-		hotkey: key,
-		label: key,
-		onPress: press
-	})));
-}
-/**
-* A button that draws nothing and carries a keybinding's action, so the key a person bound to
-* `action` in `keybindings.json` presses `press`. The engine presses only a mounted Button, so
-* draw it whenever the key should work, wherever the site draws nothing else.
-* @param action The action the key is bound to.
-*/
-function actionKey(k, action, press) {
-	const { Box, Button } = k;
-	return /* @__PURE__ */ h(Box, {
-		width: 0,
-		height: 0,
-		overflow: "hidden"
-	}, /* @__PURE__ */ h(Button, {
-		key: "kit-action",
-		plain: true,
-		action,
-		label: "action",
-		onPress: press
-	}));
+function scrollPane(k, parts, o = {}) {
+	const { Box } = k;
+	const { head = [], body, foot = [] } = parts;
+	const opts = {
+		...o,
+		addresses: o.addresses ?? /* @__PURE__ */ new Map()
+	};
+	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, head.length ? paintLines(k, head, opts) : null, /* @__PURE__ */ h(Box, {
+		key: "scroll-body",
+		overflowY: "scroll",
+		flexDirection: "column"
+	}, paintLines(k, body, opts)), foot.length ? paintLines(k, foot, opts) : null);
 }
 /** Parts of one site under each other: painted lines, the ring, the hint for the keyboard. */
 function stack(k, ...parts) {
 	const { Box } = k;
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
 }
+
+// ../../lib/kits/notice/src/terminal.ts
+/** The notice and the empty state as styled lines: the one drawing both terminals paint. */
+/** The cells a moving state keeps for its mark, ahead of its words. */
+const MARK_CELLS = "  ";
 /**
-* What the ring trying to move onto `element` means for the kit's own focus, for a mod's
-* `ui.focus` hook: a step up or down, a control the person clicked, or nothing (the ring was
-* headed for the parked button, or for something that is not the kit's). Whenever this answers,
-* the hook applies it to its state and lands the ring back: `next({ ...e, element: RING.park })`.
-* @param isControl Whether `element` is one of the site's own controls: a painted `hit`.
+* One line telling the person what just happened, in the role of its status, cut to the room
+* with `…`. A terminal has no icon: the words take the status's colour, and a span with no role
+* takes it too.
 */
-function ringMove(element, isControl) {
-	if (!element || element === RING.park) return void 0;
-	if (element === RING.up) return { by: -1 };
-	if (element === RING.down) return { by: 1 };
-	if (element.startsWith(keyAddress(""))) return { by: 0 };
-	const hit = element.replace(/#\d+$/, "");
-	return isControl(hit) ? { hit } : void 0;
+function notice({ text, width, status = "warning", isWrapped = false, isMoving = false }) {
+	const role = status === "pending" ? "dim" : status;
+	if (isMoving && status === "pending") {
+		const [row] = notice({
+			text,
+			width: Math.max(1, width - 2),
+			status,
+			isWrapped: false
+		});
+		return row ? [{
+			...row,
+			spans: [{ text: MARK_CELLS }, ...row.spans],
+			slot: {
+				kind: "spinner",
+				label: textOf(row)
+			}
+		}] : [];
+	}
+	if (typeof text !== "string") {
+		const styled = text.map((s) => ({
+			...s,
+			role: s.role ?? role
+		}));
+		return isWrapped ? wrapSpans(styled, width).map((row) => line(row)) : [line(truncateSpans(styled, width))];
+	}
+	return (isWrapped ? clamp(text, width) : clamp(text, width, {
+		min: 1,
+		max: 1
+	})).map((row) => line([{
+		text: row,
+		role
+	}]));
+}
+/**
+* What a list says when there is nothing in it: dim words standing in for its rows, wrapped.
+* Say what is missing and, if it helps, what makes rows appear.
+*/
+function emptyState({ text, width }) {
+	return clamp(text, width).map((row) => line([{
+		text: row,
+		role: "dim"
+	}]));
 }
 
-export { textOf as _, ringMove as a, tokens as b, can as c, surfaces as d, cellWidth as f, spansWidth as g, span as h, ring as i, ctxOf as l, line as m, actionKey as n, stack as o, escapeMarkdown as p, paintLines as r, notice as s, RING as t, holds as u, truncateSpans as v, meaningOf as y };
+export { readJpeg as A, attachmentImages as C, isJpeg as D, imageFormat as E, readPreview as M, safeLocalPath as N, localAbsolute as O, ORIGINAL_LABEL as S, imageAlt as T, opening as _, stack as a, MAX_DIMENSION_READ_BYTES as b, blank as c, line as d, span as f, openTarget as g, tokens as h, scrollPane as i, readOriginal as j, pngSize as k, cellWidth as l, truncateSpans as m, notice as n, can as o, spansWidth as p, paintLines as r, ctxOf as s, emptyState as t, clamp as u, pressable as v, base64ByteLength as w, MAX_INLINE_BYTES as x, DETACH as y };

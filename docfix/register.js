@@ -10,6 +10,12 @@ const KINDS = [
 ];
 /** The store folder suggestions live in, under the checkout's `.agents/store`. */
 const STORE_DIR = "docfix";
+/** The transcript's name for the tool (at most 64 characters). */
+const TOOL_TITLE = "Doc suggestion";
+/** What ToolSearch matches: one line, at most 256 characters. */
+const TOOL_SEARCH_HINT = "suggest a fix for a wrong or missing repo doc, AGENTS.md, README, docs";
+/** When to reach for it: one line, at most 400 characters. */
+const TOOL_WHEN_TO_USE = "A doc the session read or followed turned out wrong, stale or missing a fact it needed, with proof seen in this session.";
 const TOOL_DESCRIPTION = [
 	"File a suggestion that a doc in this repo is wrong, instead of editing it.",
 	"Call it whenever this session has shown you that a git-tracked doc (AGENTS.md, CLAUDE.md, docs/**, a README) doesn't match reality, for example:",
@@ -984,34 +990,38 @@ const surfaces = {
 		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
 		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified(),
-		progress: unverified(),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no image or vector component"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
 		drawing: "terminal",
-		keyFocus: fact("ring", "a parked ring plus a `ui.focus` hook put the kit's pointer on the row", README),
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
 		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
 		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
 		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
 		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
 		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
 		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
 		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
@@ -1019,19 +1029,21 @@ const surfaces = {
 		drawing: "gui",
 		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
 		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
 		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
 		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
 		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
 		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.vscode (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	desktop: {
@@ -1041,16 +1053,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.desktop (`Image` is the terminal's alone)"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	mobile: {
@@ -1060,16 +1074,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
 		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.mobile (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
@@ -1484,8 +1500,12 @@ function frameTop$1(f) {
 		tail: 1
 	});
 }
-/** An inline form between two rules: a caption and Close in the top one, the body set in. */
-function captionFrame(f) {
+/**
+* `captionFrame` cut where a scrolling body goes: the top rule and its blank row, the body, and
+* the notice, the buttons and the bottom rule. Where `can(ctx, "scrollBody")`, paint the three
+* with `scrollPane` and the engine scrolls the middle; `captionFrame` is the same rows in one.
+*/
+function captionFrameParts(f) {
 	const { width } = f;
 	const inner = Math.max(0, width - 2 * captionFrameLayout.x);
 	const pad = span(" ".repeat(captionFrameLayout.x));
@@ -1493,13 +1513,23 @@ function captionFrame(f) {
 		...l,
 		spans: [pad, ...truncateSpans(l.spans, inner)]
 	} : blank();
+	return {
+		head: [frameTop$1(f), blank()],
+		body: f.body.map(row),
+		foot: [
+			row(f.notice),
+			row(f.footer),
+			line([ruleSpan(width)])
+		]
+	};
+}
+/** An inline form between two rules: a caption and Close in the top one, the body set in. */
+function captionFrame(f) {
+	const { head, body, foot } = captionFrameParts(f);
 	return [
-		frameTop$1(f),
-		blank(),
-		...f.body.map(row),
-		row(f.notice),
-		row(f.footer),
-		line([ruleSpan(width)])
+		...head,
+		...body,
+		...foot
 	];
 }
 
@@ -1763,7 +1793,7 @@ const LIST_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 /** Cells of the pointer column and the space after it. */
 const POINTER = cellWidth(tokens.glyph.pointer) + 1;
 /** Cells of a mark and the space after it. */
-const MARK = cellWidth(tokens.glyph.single.off) + 1;
+const MARK$1 = cellWidth(tokens.glyph.single.off) + 1;
 const allRows = (l) => (l.groups ?? []).flatMap((g) => g.rows);
 /** Cells the list's keys take, with the space after: the widest key, or none where no row has one. */
 const keyCells = (l) => {
@@ -1773,7 +1803,7 @@ const keyCells = (l) => {
 /** Cells the mark takes: none where every row says `none`, so a menu of keys starts at its keys. */
 const markCells = (l) => {
 	const rows = allRows(l);
-	return rows.length && rows.every((r) => r.mark === "none") ? 0 : MARK;
+	return rows.length && rows.every((r) => r.mark === "none") ? 0 : MARK$1;
 };
 /** Cells before a row's text: the pointer column, the key, the mark and their spaces. */
 const leadCells = (l) => POINTER + keyCells(l) + markCells(l);
@@ -1896,13 +1926,30 @@ function itemRows(r, g, l, width, rows = textRows(l)) {
 	const lead = [
 		...pointer,
 		...key,
-		...hasMark ? mark === "none" ? [span(" ".repeat(MARK))] : [glyph, span(" ")] : []
+		...hasMark ? mark === "none" ? [span(" ".repeat(MARK$1))] : [glyph, span(" ")] : []
 	];
 	const right = aside > 0 ? [span(truncate(r.aside ?? "", aside).padStart(aside), { role: r.aside ? "dim" : void 0 })] : [];
 	const state = {
 		active: g.active,
 		answered: g.done
 	};
+	if (r.card && hit) {
+		const blankLead = [span(" ".repeat(POINTER)), ...lead.slice(pointer.length)];
+		const isBar = r.focused && !r.hovered;
+		const bar = (spans) => {
+			if (!isBar) return spans;
+			const pad = Math.max(0, room - spansWidth(spans));
+			return [...spans, ...pad ? [span(" ".repeat(pad))] : []].map((sp) => ({
+				...sp,
+				role: void 0,
+				inverse: true
+			}));
+		};
+		return texts.map((text, i) => behind(l, state, {
+			...line(bar(i ? [span(" ".repeat(spansWidth(lead))), ...text] : [...blankLead, ...spread(text, right, room - spansWidth(lead))]), hit),
+			card: true
+		}));
+	}
 	return texts.map((text, i) => {
 		if (i > 0) {
 			const hang = span(" ".repeat(spansWidth(lead)));
@@ -2134,7 +2181,7 @@ function layout(s, o) {
 		zone: 0,
 		...widths
 	};
-	const natural = listRows(listOf(s, { mode }), widths.innerWidth);
+	const natural = listRows(listOf(s, { mode }, o.isCards), widths.innerWidth);
 	const needs = (evidence) => Math.max(0, ...s.queue.map((q) => zoneNeed(q, mode, widths, evidence)));
 	const reserve = Math.max(1, Math.min(needs(), body - 1 - Math.min(3, natural)));
 	const rows = Math.max(1, Math.min(natural, body - 1 - reserve));
@@ -2147,7 +2194,7 @@ function layout(s, o) {
 	};
 }
 /** The queue as the kit's list, in the `list` rows the layout gives it: whole without. */
-function listOf(s, l) {
+function listOf(s, l, isCards = false) {
 	const at = focused$1(s);
 	return {
 		groups: byTarget(s.queue).map(([target, rows]) => {
@@ -2169,7 +2216,7 @@ function listOf(s, l) {
 					focused: q.id === at?.id,
 					hovered: s.hover === rowHit(q.id) || s.hover === markHit(q.id),
 					hit: rowHit(q.id),
-					markHit: markHit(q.id)
+					...isCards ? { card: true } : { markHit: markHit(q.id) }
 				}))
 			};
 		}),
@@ -2438,7 +2485,7 @@ function drawScreen(s, o) {
 		body = padTo([inset(readerHead(s, q, o, l.innerWidth)), ...rows], l.body);
 		zones = { detail: [at + 1, at + l.body] };
 	} else {
-		const rows = list$1(listOf(s, l), l.innerWidth).map((row) => inset(row));
+		const rows = list$1(listOf(s, l, o.isCards), l.innerWidth).map((row) => inset(row));
 		const under = l.mode === "tiny" ? [] : [rule, ...focusedZone(s, o, l, l.zone)];
 		body = [...padTo(rows, l.body - under.length), ...under];
 		zones = { list: [at, at + l.list] };
@@ -2461,6 +2508,43 @@ function drawScreen(s, o) {
 		zones
 	};
 }
+/**
+* The reader's evidence for a terminal whose engine scrolls a pane's body: the caption and the
+* reader's head row stay, the evidence is given whole, and the buttons stay. `undefined` where
+* the window draws it better: the queue, a tiny pane, an evidence that fits its rows.
+*/
+function drawReaderParts(s, o) {
+	const q = focused$1(s);
+	if (s.queue.length === 0 || s.reader === void 0 || !q) return void 0;
+	const l = layout(s, o);
+	const d = l.mode === "tiny" ? void 0 : readerDetail(s, o, l);
+	if (!d) return void 0;
+	const all = detail$1({
+		...d,
+		height: void 0
+	}, o.width);
+	if (all.length <= d.height) return void 0;
+	const setCount = s.queue.filter((r) => s.set[r.id]).length;
+	const parts = captionFrameParts({
+		width: o.width,
+		title: TITLE,
+		caption: (room) => caption(s, room),
+		close: {
+			confirming: s.confirming,
+			hover: closeOf(s.hover),
+			question: `Discard ${setCount}?`
+		},
+		body: [],
+		footer: footerRow(s, l.innerWidth),
+		notice: s.notice ? line([span(s.notice, { role: "error" })]) : void 0
+	});
+	const [top, gap] = parts.head;
+	return {
+		head: [...l.mode === "tall" ? [top, gap] : [top], inset(readerHead(s, q, o, l.innerWidth))],
+		body: all,
+		foot: parts.foot.slice(0, 2)
+	};
+}
 /** Every suggestion's id, in the order the queue draws them. */
 const order = (s) => byTarget(s.queue).flatMap(([, rows]) => rows.map((q) => q.id));
 /** `s` with the keyboard on `id`; the queue's window stays where it is. */
@@ -2478,7 +2562,7 @@ const follow = (s, o) => ({
 	...s,
 	scroll: {
 		...s.scroll,
-		list: listFollow(listOf(s, layout(s, o)), o.width - 2 * X)
+		list: listFollow(listOf(s, layout(s, o), o.isCards), o.width - 2 * X)
 	}
 });
 /** The next row after `id` still left alone, round to the top; `undefined` when none is. */
@@ -2500,7 +2584,7 @@ const stepped = (choice) => choice === void 0 ? "apply" : choice === "apply" ? "
 function scrollZone(s, o, zone, by) {
 	const l = layout(s, o);
 	if (zone === "list") {
-		const max = listTopMax(listOf(s, l), l.innerWidth);
+		const max = listTopMax(listOf(s, l, o.isCards), l.innerWidth);
 		const next = Math.max(0, Math.min(max, s.scroll.list + by));
 		return {
 			...s,
@@ -2759,6 +2843,35 @@ function statusBand$1({ text, hint, hit, width, status = "warning", hovered }) {
 	})], hit)];
 }
 
+// ../../lib/kits/core/src/chords.ts
+/**
+* The two-key chords of Claude Code's terminal, one per mod, as `ui.key` spells them: the
+* whole chord in one `key` (`ctrl+x n`). The engine raises one only when nothing of the
+* person's binds it. No host imports, so a spec reads the table as it is.
+*/
+/** The key every chord starts with. */
+const CHORD_PREFIX = "ctrl+x";
+/**
+* Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
+* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
+* The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+*/
+const CHORDS = {
+	answer: "q",
+	docfix: "d",
+	linear: "l",
+	notes: "n",
+	open: "o",
+	git: "g",
+	images: "i"
+};
+/**
+* The `key` a `ui.key` hook is handed when the person presses `name`'s chord. Give it to the
+* hook as its matcher (`on("ui.key", { key: chordKey("notes") }, ...)`): a hook with no `key`
+* hears every key typed at the prompt, and each waits for its answer.
+*/
+const chordKey = (name) => `${CHORD_PREFIX} ${CHORDS[name]}`;
+
 // ../../lib/kits/core/src/paint/host.tsx
 /** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
 const isGui = (e) => e.surface !== "terminal";
@@ -2783,6 +2896,113 @@ const paneOptions = (extra) => ({
 	backgroundColor: tokens.pane.backgroundColor
 });
 
+// ../../lib/kits/core/src/paint/keys.ts
+const LETTER = /^[a-z]$/;
+const DIGIT = /^[0-9]$/;
+const MARK = /^[!-/:-@[-`{-~]$/;
+/** Whether `key` can be bound in a site: one lowercase letter, a digit or an ASCII mark. */
+const isBindable = (key) => LETTER.test(key) || DIGIT.test(key) || MARK.test(key);
+/**
+* The step `e` is in a site that keeps its own focus, or none. Tab and the arrows step: Left
+* and Right as Up and Down, since passed on in a pane Left opens the agents view. Escape, Space,
+* a modified key and the rest are no step: Escape closes a pane or leaves the band.
+*/
+function ringStep(e) {
+	if (e.ctrl || e.meta) return void 0;
+	switch (e.key) {
+		case "tab": return { by: e.shift ? -1 : 1 };
+		case "up":
+		case "left": return e.shift ? void 0 : { by: -1 };
+		case "down":
+		case "right": return e.shift ? void 0 : { by: 1 };
+		case "return": return e.shift ? void 0 : { enter: true };
+		default: return;
+	}
+}
+/** Each site's ring by the elements it was drawn with last. */
+const sites = /* @__PURE__ */ new WeakMap();
+/** The work of the keys taken so far, one after the other, in the order they came. */
+let taken = Promise.resolve();
+const queue$1 = (work) => {
+	taken = taken.then(work).catch(() => void 0);
+};
+/**
+* Runs `work` behind the keys taken so far and settles once it has: what the rest of a band
+* row's seat does with the ring's `enter`, so an Enter read with a Tab acts where that step ends.
+*/
+const afterKeys = (work) => {
+	queue$1(work);
+	return taken;
+};
+/**
+* Records what a site's ring does, for `ringKey`: `ring` calls it as it draws. Answers the keys
+* a Button can carry (`isBindable`), the only ones `ringKey` presses.
+* @param k The elements the ring is drawn with.
+*/
+function bindRing(k, enter, keys = []) {
+	const bound = keys.filter(({ key }) => isBindable(key));
+	sites.set(k, {
+		enter,
+		keys: bound
+	});
+	return bound;
+}
+/** The key the site binds that `e` presses: a mark may come with Shift (`?`), a letter not. */
+const boundOf = (e, keys) => e.shift && !MARK.test(e.key) ? void 0 : keys.find(({ key }) => key === e.key);
+/**
+* For a mod's `ui.key` hook on a site it drew `ring` in: whether the key is the site's. When
+* it is, its work (`move`, the ring's `enter`, or a bound key's `press`) is queued behind the
+* keys before it and this answers at once, so the hook takes the key (`{}`) within the
+* engine's 50 ms. Otherwise the hook passes it on (`next(e)`): a key at the prompt, Escape,
+* Space, a modified key, the rest.
+* @param k The elements the site's ring was drawn with last; none answers no.
+* @param move A step of the kit's focus: -1 back, 1 on.
+*/
+function ringKey(e, k, move) {
+	const site = k && e.component !== "Prompt" ? sites.get(k) : void 0;
+	if (!site || e.ctrl || e.meta) return false;
+	const step = ringStep(e);
+	const work = step ? "by" in step ? () => move(step.by) : site.enter : boundOf(e, site.keys)?.press;
+	if (!work) return false;
+	queue$1(work);
+	return true;
+}
+/** The address of a button that carries one key and draws nothing. */
+const keyAddress = (key) => `kit-key-${key}`;
+/**
+* The buttons that draw nothing which a pane seated `full` keeps its ring on, where no `ui.key`
+* is raised and the engine moves its own ring: it rests on `rest` (`autoFocus`, Enter presses
+* it), and a step lands on `up` or `down` beside it, which `ringLanding` reads as a step of the
+* kit's focus while the ring stays at rest. A band row keeps `rest` and `down`, for the keys
+* read at once that raise no `ui.key` there either: on nothing, an Enter among them presses
+* nothing.
+*/
+const SEAT = {
+	up: "kit-seat-up",
+	rest: "kit-seat-rest",
+	down: "kit-seat-down"
+};
+/**
+* For a mod's `ui.focus` hook on a site whose ring rests on nothing, which keeps the ring off the
+* site's rows (`{}`): whether the ring's landing on `element` was a step, and if so queues
+* `move` behind the keys `ringKey` took. `ui.key` is not raised for keys read at once (a burst of
+* arrows, one held down), so the engine moves the ring for those itself: from nothing, Down and
+* Tab land on the site's first Button, which is the ring's first key when `ring` is drawn
+* first in the site, and Shift+Tab on the engine's own stop, which names no element. Up lands on
+* the site's last Button, which is not told apart from a click on it. Seen on Claude Code 2.1.334.
+* In a pane seated `full` the ring rests on `SEAT.rest`, and a landing on `SEAT.up` or
+* `SEAT.down` is a step whether or not the site was held. A band row asks only while it holds
+* the keys: any other landing on one of its own gives it them (`seated`).
+* @param isHeld Whether the site held the keys before: a landing that gives it them is a take.
+* @param move A step of the kit's focus: -1 back, 1 on.
+*/
+function ringLanding(element, isHeld, move) {
+	const by = element === SEAT.up ? -1 : element === SEAT.down ? 1 : !isHeld ? void 0 : element === void 0 ? -1 : element.startsWith(keyAddress("")) ? 1 : void 0;
+	if (!by) return false;
+	queue$1(() => move(by));
+	return true;
+}
+
 // ../../lib/kits/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
@@ -2794,7 +3014,9 @@ const COLOR = {
 	error: "error",
 	code: "permission",
 	link: void 0,
-	border: void 0
+	border: void 0,
+	plan: "planMode",
+	edits: "autoAccept"
 };
 const isDim = (role) => role === "dim" || role === "border";
 /**
@@ -2831,9 +3053,9 @@ const runsOf = (spans) => {
 	}
 	return out;
 };
-function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus } = {}) {
+function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus, addresses } = {}) {
 	const press = pressed ?? ctx?.press;
-	const { Box, Text, Button, Markdown, Image, Link } = k;
+	const { Box, Text, Button, Markdown, Image, Link, Progress } = k;
 	const run = (s, key, isControl) => /* @__PURE__ */ h(Text, {
 		key,
 		color: s.role ? COLOR[s.role] : void 0,
@@ -2848,7 +3070,7 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 			dimColor: false
 		} : void 0
 	}, s.text);
-	const seen = /* @__PURE__ */ new Map();
+	const seen = addresses ?? /* @__PURE__ */ new Map();
 	const address = (hit) => {
 		const n = seen.get(hit) ?? 0;
 		seen.set(hit, n + 1);
@@ -2891,13 +3113,26 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 		}
 		if (first?.slot?.kind === "image") {
 			const { source, columns, rows, alt } = first.slot;
-			return Image ? /* @__PURE__ */ h(Image, {
-				key: `image${at}`,
+			if (!Image) return block(g.lines, at);
+			const picture = (key) => /* @__PURE__ */ h(Image, {
+				key,
 				source,
 				columns,
 				rows,
 				alt
-			}) : block(g.lines, at);
+			});
+			return first.hit !== void 0 && press ? control(first.hit, alt, picture(`picture${at}`)) : picture(`image${at}`);
+		}
+		if (first?.slot?.kind === "spinner" && Progress) {
+			let indent = -2;
+			for (const s of first.spans) {
+				if (s.text.trim() !== "") break;
+				indent += cellWidth(s.text);
+			}
+			return /* @__PURE__ */ h(Box, {
+				key: `spinner${at}`,
+				paddingLeft: indent > 0 ? indent : void 0
+			}, /* @__PURE__ */ h(Progress, { label: first.slot.label }));
 		}
 		if (first?.slot?.kind === "link") {
 			const { href } = first.slot;
@@ -2928,74 +3163,96 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 		}, parts.map((part, p) => part.hit === void 0 ? /* @__PURE__ */ h(Text, { key: `gap${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, false))) : control(part.hit, wordsOf(part.spans), /* @__PURE__ */ h(Text, { key: `part${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, true))))));
 	}));
 }
-/** Where the engine's focus ring is kept, and the stops either side that an arrow reaches. */
-const RING = {
-	up: "kit-ring-up",
-	park: "kit-ring",
-	down: "kit-ring-down"
-};
-/** The address of a button that carries one key and draws nothing. */
-const keyAddress = (key) => `kit-key-${key}`;
 /**
-* The keyboard's half of a site where the kit draws its own focus: nothing here is drawn. Put
-* it first in the site: the engine keeps its ring by a button's place among the site's buttons,
-* so one drawn after rows that come and go ends up on a row. The
-* engine's ring rests on the middle button, so Enter acts on what the kit drew focus on; the
-* two round it are where an arrow or Tab would take the ring, which the mod's `ui.focus` hook
-* turns into a move (see `ringMove`). The rest carry the keys the site binds: a plain Button
-* that shows its own hotkey prints it before its label, so the visible rows cannot carry them.
-* @param enter What Enter does: the action of the focused control.
-* @param keys One lowercase letter or digit each.
+* A pane's lines with a middle the engine scrolls: `head` and `foot` stay put and `body` is a
+* Box with `overflowY="scroll"`, under which the engine draws its own one count row. One scrolling
+* box a tree and no fixed height around it, so call it for the whole pane, and only where
+* `can(ctx, "scrollBody")`: give the body all its lines, and cut no window of its own. A control
+* has one address space for the whole pane, so a `hit` used again in any of the parts is numbered
+* (`#1`) as it would be inside one `paintLines` call.
 */
-function ring(k, enter, keys = []) {
+function scrollPane(k, parts, o = {}) {
+	const { Box } = k;
+	const { head = [], body, foot = [] } = parts;
+	const opts = {
+		...o,
+		addresses: o.addresses ?? /* @__PURE__ */ new Map()
+	};
+	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, head.length ? paintLines(k, head, opts) : null, /* @__PURE__ */ h(Box, {
+		key: "scroll-body",
+		overflowY: "scroll",
+		flexDirection: "column"
+	}, paintLines(k, body, opts)), foot.length ? paintLines(k, foot, opts) : null);
+}
+/**
+* The keyboard's half of a terminal site where the kit draws its own focus: nothing here is
+* drawn. The engine's ring stays on nothing, so it inverts no row, and the mod's `ui.key` hook
+* on the site hands each key to `ringKey` with the elements this was drawn with: Tab and the
+* arrows move the kit's focus, Enter runs `enter` and a bound key its `press`. The bound keys
+* are also Buttons that draw nothing, which the engine presses for a key no `ui.key` hook hears
+* (one read with others): a plain Button that shows its own hotkey prints it before its label,
+* so the visible rows cannot carry them. Put it first in the site, so a key read with others
+* lands the ring on one of its own (see `ringLanding`). A pane seated `full` raises no
+* `ui.key`: its keys are the engine's own, so there the ring also draws the seat's buttons
+* (`SEAT`): the engine's ring rests on one that runs `enter`, and a step lands beside it. A
+* band row draws the seat's rest and `down` first, and keeps the engine's ring at rest while it
+* holds the keys (`seated`): an Enter read with other keys presses it, and the Tab or Down
+* before it lands on `down`.
+* @param enter What Enter does: the action of the focused control.
+* @param keys One lowercase letter, digit or ASCII punctuation mark (`/`, `?`) each, as
+* `isBindable` in `keys.ts` says; any other is left out.
+* @param o `isFull`: the pane is seated `full` (`e.props.placement`). `isBand`: the site is a
+* row of the band above the prompt.
+*/
+function ring(k, enter, keys = [], o = {}) {
+	const bound = bindRing(k, enter, keys);
 	const { Box, Button } = k;
 	return /* @__PURE__ */ h(Box, {
 		width: 0,
 		height: 0,
 		overflow: "hidden"
-	}, /* @__PURE__ */ h(Button, {
-		key: RING.up,
+	}, o.isBand ? [/* @__PURE__ */ h(Button, {
+		key: SEAT.rest,
 		plain: true,
-		label: "previous",
-		onPress: () => void 0
+		label: "enter",
+		onPress: () => afterKeys(enter)
 	}), /* @__PURE__ */ h(Button, {
-		key: RING.park,
+		key: SEAT.down,
 		plain: true,
-		autoFocus: true,
-		label: "act",
-		onPress: enter
-	}), /* @__PURE__ */ h(Button, {
-		key: RING.down,
-		plain: true,
-		label: "next",
+		label: "down",
 		onPress: () => void 0
-	}), keys.map(({ key, press }) => /* @__PURE__ */ h(Button, {
+	})] : null, bound.map(({ key, press }) => /* @__PURE__ */ h(Button, {
 		key: keyAddress(key),
 		plain: true,
 		hotkey: key,
 		label: key,
 		onPress: press
-	})));
+	})), o.isFull ? [
+		/* @__PURE__ */ h(Button, {
+			key: SEAT.up,
+			plain: true,
+			label: "up",
+			onPress: () => void 0
+		}),
+		/* @__PURE__ */ h(Button, {
+			key: SEAT.rest,
+			plain: true,
+			autoFocus: true,
+			label: "enter",
+			onPress: enter
+		}),
+		/* @__PURE__ */ h(Button, {
+			key: SEAT.down,
+			plain: true,
+			label: "down",
+			onPress: () => void 0
+		})
+	] : null);
 }
 /** Parts of one site under each other: painted lines, the ring, the hint for the keyboard. */
 function stack(k, ...parts) {
 	const { Box } = k;
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
-}
-/**
-* What the ring trying to move onto `element` means for the kit's own focus, for a mod's
-* `ui.focus` hook: a step up or down, a control the person clicked, or nothing (the ring was
-* headed for the parked button, or for something that is not the kit's). Whenever this answers,
-* the hook applies it to its state and lands the ring back: `next({ ...e, element: RING.park })`.
-* @param isControl Whether `element` is one of the site's own controls: a painted `hit`.
-*/
-function ringMove(element, isControl) {
-	if (!element || element === RING.park) return void 0;
-	if (element === RING.up) return { by: -1 };
-	if (element === RING.down) return { by: 1 };
-	if (element.startsWith(keyAddress(""))) return { by: 0 };
-	const hit = element.replace(/#\d+$/, "");
-	return isControl(hit) ? { hit } : void 0;
 }
 /**
 * One line saying how to move the keyboard between the prompt and the site that draws this,
@@ -3043,6 +3300,8 @@ const roleProps = (role) => {
 			mono: true
 		};
 		case "link": return { underline: true };
+		case "plan": return { color: "planMode" };
+		case "edits": return { color: "autoAccept" };
 	}
 };
 /**
@@ -4112,10 +4371,6 @@ const showAll = atom({
 	key: "showAll"
 }, false);
 /** Whether the pane is up: the band above the prompt steps aside while it is. */
-const paneShown = atom({
-	plugin: "docfix",
-	key: "paneShown"
-}, false);
 const said = atom({
 	plugin: "docfix",
 	key: "notice"
@@ -4205,17 +4460,36 @@ async function withReminder($, done, paths) {
 		context: [...done.context ?? [], text]
 	} : done;
 }
+/**
+* What each suggestion file stood at when it was last read (`$.fs.stat`'s `version`), so a write
+* or a removal lands only while the file still stands there. Another session that changed the
+* file meanwhile makes it a miss, and the later writer's older copy does not overwrite it.
+*/
+const versions = /* @__PURE__ */ new Map();
 async function loadAll($, dir) {
 	const entries = await $.fs.list(dir).catch(() => []);
-	return (await Promise.all(entries.filter((entry) => entry.kind === "file" && entry.name.endsWith(".md")).map(async (entry) => parse(await $.fs.read(`${dir}/${entry.name}`).catch(() => ""))))).filter((s) => s !== null);
+	return (await Promise.all(entries.filter((entry) => entry.kind === "file" && entry.name.endsWith(".md")).map(async (entry) => {
+		const path = `${dir}/${entry.name}`;
+		const at = await $.fs.stat(path).catch(() => void 0);
+		if (at?.version !== void 0) versions.set(path, at.version);
+		return parse(await $.fs.read(path).catch(() => ""));
+	}))).filter((s) => s !== null);
 }
-const save = ($, dir, s) => $.fs.write(`${dir}/${fileName(s.id)}`, serialize(s));
-const removeFile = ($, dir, s) => $.process.run([
-	"rm",
-	"-f",
-	"--",
-	`${dir}/${fileName(s.id)}`
-]);
+/** False when another session changed the file since it was read: nothing is written then. */
+async function save($, dir, s) {
+	const path = `${dir}/${fileName(s.id)}`;
+	const done = await $.fs.write(path, serialize(s), { ifVersion: versions.get(path) ?? 0 });
+	if (done.isSet) versions.set(path, done.version);
+	return done.isSet;
+}
+/** False when another session changed the file since it was read: it is left as it is then. */
+async function removeFile($, dir, s) {
+	const path = `${dir}/${fileName(s.id)}`;
+	const done = await $.fs.remove(path, { ifVersion: versions.get(path) ?? 0 });
+	if (done.isDeleted) versions.delete(path);
+	return done.isDeleted;
+}
+const CHANGED = (s) => `${fileName(s.id)} was changed by another session since it was read; nothing was written, so look again`;
 async function refresh($, where) {
 	const at = where ?? await place($, false);
 	const all = typeof at === "string" ? [] : await loadAll($, at.dir);
@@ -4254,6 +4528,33 @@ const openArgs = (list) => paneOptions({
 */
 async function reclaim($) {
 	await $.ui.open(openArgs(await read($, queue))).catch(() => void 0);
+	await holdIfFocused($);
+}
+/** Says the pane holds the keyboard once the engine records that it does. */
+async function holdIfFocused($) {
+	if (await isPaneFocused($)) await hold($, true);
+}
+/**
+* How long after an open the pane's focus is read again. The engine can record the focus an open
+* gave a frame or more after the open resolves, later on a busy machine, and no `ui.focus` says so
+* then: read once, the pane says "Keys here" while it holds them.
+*/
+const REREAD_MS = [
+	100,
+	300,
+	1e3
+];
+/** Reads the pane's focus again after an open: whatever moved the keyboard since, the engine says. */
+function holdOnceFocused($) {
+	for (const ms of REREAD_MS) $.clock.after(ms, () => void holdIfFocused($));
+}
+/** Whether the pane is drawn, as the engine records it: the band steps aside for it. */
+async function isPaneUp($) {
+	return (await $.ui.panes().catch(() => [])).some((p) => p.id === PANE && p.isPlaced);
+}
+/** Whether the pane holds the keyboard, as the engine records it. */
+async function isPaneFocused($) {
+	return (await $.ui.panes().catch(() => [])).some((p) => p.id === PANE && p.isFocused);
 }
 async function openPane($) {
 	await say($, "");
@@ -4272,11 +4573,22 @@ async function openPane($) {
 	await update($, keys, () => false);
 	await update($, expanded, () => []);
 	await update($, showAll, () => false);
-	await update($, paneShown, () => true);
 	const opened = await $.ui.open(openArgs(list));
-	if (opened.isPlaced) return;
-	await update($, paneShown, () => false);
+	if (opened.isPlaced) {
+		await hold($, await isPaneFocused($));
+		holdOnceFocused($);
+		return;
+	}
 	$.ui.toast(`The doc suggestions pane can't show yet: ${opened.reason}`);
+}
+/**
+* What `/docfix` and its chord do. A pane that is already up is given the keyboard and left as it
+* is: opening it anew would throw away every row set to apply or dismiss with no question asked,
+* and the chord is one key from the pane's own `d`.
+*/
+async function showPane($) {
+	if (await isPaneUp($)) await reclaim($);
+	else await openPane($);
 }
 /**
 * Carries out what the rows are set to, as the pane closes: dismisses the dismissed ones and
@@ -4295,7 +4607,13 @@ async function settle($, retry = "close again to retry, or set those rows back t
 			return false;
 		}
 		const now = new Date(await $.clock.now()).toISOString();
-		for (const s of dismissed) await save($, where.dir, dismiss(s, now));
+		const refused = [];
+		for (const s of dismissed) if (!await save($, where.dir, dismiss(s, now))) refused.push(s);
+		if (refused.length > 0) {
+			await refresh($, where);
+			await say($, `${CHANGED(refused[0])}.`, "error");
+			return false;
+		}
 		await update($, choices, (cur) => toggleChoice(cur, dismissed.map((s) => s.id), void 0));
 		await refresh($, where);
 	}
@@ -4323,10 +4641,14 @@ let drawnAt = {
 	height: 24,
 	now: 0
 };
+/** The evidence reader's body is the engine's to scroll, not the wheel hook's. */
+let isScrolling = false;
 let drawnScreen = {
 	lines: [],
 	zones: {}
 };
+/** The elements the pane's ring was drawn with last, for its keys. */
+let paneEls;
 /** The screen's state from the atoms that hold it. */
 async function screenState($) {
 	const v = await read($, view);
@@ -4343,7 +4665,6 @@ async function screenState($) {
 	};
 }
 async function closeScreen($) {
-	await update($, paneShown, () => false);
 	await update($, keys, () => false);
 	await $.ui.close({ id: PANE });
 }
@@ -4367,6 +4688,10 @@ async function act($, intent) {
 		scroll: state.scroll,
 		confirming: state.confirming ?? false
 	}));
+	if (state.reader !== void 0 && (state.reader !== before.reader || state.focus !== before.focus)) await $.ui.scroll({
+		in: PANE,
+		to: "start"
+	}).catch(() => void 0);
 	if (effect === "close") return closeScreen($);
 	if (effect === "submit" && await settle($, "press Enter to try again")) await closeScreen($);
 }
@@ -4386,7 +4711,10 @@ const SCREEN_KEYS = [
 	"j",
 	"k"
 ];
-/** Rows under the screen: the keyboard hint's, and the ring's, which draws nothing. */
+/**
+* Rows under the screen: the keyboard hint's, and a blank one, which the ring took when it was
+* drawn last; the ring now comes first, where it takes no row of its own.
+*/
 const ROWS_UNDER = 2;
 /**
 * The ring stops only on a row's Open button and on Submit; a row's choices are for the mouse,
@@ -4419,8 +4747,11 @@ const register = (on) => {
 			name: TOOL_NAME,
 			description: TOOL_DESCRIPTION,
 			inputSchema: structuredClone(INPUT_SCHEMA),
-			isDeferred: false
-		});
+			isDeferred: false,
+			title: TOOL_TITLE,
+			searchHint: TOOL_SEARCH_HINT,
+			whenToUse: TOOL_WHEN_TO_USE
+		}).catch((error) => $.ui.log(`docfix: tool not registered: ${String(error)}`, { to: "debug" }));
 		await $.command.register({
 			name: "docfix",
 			description: "Review the doc suggestions agents filed for this repo"
@@ -4458,17 +4789,21 @@ const register = (on) => {
 			session: `claude:${await $.session.id()}`
 		});
 		if (outcome.kind === "error") return { deny: outcome.text };
-		if (outcome.kind === "write") await save($, where.dir, outcome.suggestion);
-		if (outcome.kind === "remove") await removeFile($, where.dir, outcome.suggestion);
+		if (outcome.kind === "write" && !await save($, where.dir, outcome.suggestion)) return { deny: CHANGED(outcome.suggestion) };
+		if (outcome.kind === "remove" && !await removeFile($, where.dir, outcome.suggestion)) return { deny: CHANGED(outcome.suggestion) };
 		await refresh($, where);
 		return { result: outcome.text };
 	}).catch((_$, _e, next) => ({ deny: `docfix failed: ${String(next.error)}` }));
 	on("tool.call", { tool: "Read" }, async ($, e, next) => withReminder($, await next(e), [e.file_path]));
 	on("tool.call", { tool: "Bash" }, async ($, e, next) => withReminder($, await next(e), readsInCommand(e.command)));
 	on("command.run", { command: "docfix" }, async ($) => {
-		await openPane($);
+		await showPane($);
 		return { text: "Opened the doc suggestions pane." };
 	}).catch((_$, _e, next) => ({ text: `docfix: ${String(next.error)}` }));
+	on("ui.key", { key: chordKey("docfix") }, async ($) => {
+		await showPane($);
+		return {};
+	}).catch((_$, e, next) => next(e));
 	on("ui.close", { id: PANE }, async ($, e, next) => {
 		if (e.origin.kind !== "unload") {
 			if (paneSurface === "terminal") {
@@ -4480,27 +4815,21 @@ const register = (on) => {
 				}
 			} else if (!await settle($)) return { value: void 0 };
 		}
-		await update($, paneShown, () => false);
 		await update($, keys, () => false);
 		return next(e);
 	});
 	on("ui.focus", { requestId: PANE }, async ($, e, next) => {
 		if (paneSurface === "terminal") {
-			const move = ringMove(e.element, isScreenHit);
-			if (move && "hit" in move) await act($, {
-				do: "focus",
-				hit: move.hit
-			});
-			else if (move?.by) await act($, {
+			const hit = e.element?.replace(/#\d+$/, "");
+			if (!ringLanding(e.element, await read($, keys), (by) => act($, {
 				do: "move",
-				by: move.by
+				by
+			})) && hit && isScreenHit(hit) && e.origin.kind === "person") await act($, {
+				do: "focus",
+				hit
 			});
-			const moved = await next(move ? {
-				...e,
-				element: RING.park
-			} : e);
-			if (!moved.deny) await hold($, true);
-			return moved;
+			await hold($, true);
+			return {};
 		}
 		const element = e.element ?? null;
 		const to = element && e.origin.kind === "person" ? landing(stopsOf(await read($, queue)), await read($, focused), element) : void 0;
@@ -4510,8 +4839,36 @@ const register = (on) => {
 			element: to
 		} : e);
 	}).catch((_$, e, next) => next(e));
+	on("ui.key", {
+		component: "Pane",
+		requestId: PANE
+	}, async ($, e, next) => {
+		if (isScrolling) {
+			if ([
+				"up",
+				"down",
+				"pageup",
+				"pagedown"
+			].includes(e.key)) return next(e);
+			if (e.key === "j") return next({
+				...e,
+				action: "pane:scrollDown"
+			});
+			if (e.key === "k") return next({
+				...e,
+				action: "pane:scrollUp"
+			});
+		}
+		if (!ringKey(e, paneEls, (by) => act($, {
+			do: "move",
+			by
+		}))) return next(e);
+		hold($, true);
+		return {};
+	}).catch((_$, e, next) => next(e));
 	on("ui.scroll", { requestId: PANE }, async ($, e, next) => {
 		if (paneSurface !== "terminal") return next(e);
+		if (isScrolling || e.origin.kind === "plugin") return next(e);
 		const reading = (await read($, view)).reader !== null;
 		const zone = e.pointer ? zoneAt(drawnScreen.zones, e.pointer.row) : reading ? "detail" : "list";
 		const by = e.pointer ? 3 * Math.sign(e.by) : e.by;
@@ -4534,7 +4891,7 @@ const register = (on) => {
 		if (e.props.hasSurvey) return next(e);
 		const below = await next(e);
 		const n = (await read($, queue)).length;
-		if (n === 0 || await read($, paneShown)) return below;
+		if (n === 0 || await isPaneUp($)) return below;
 		const els = $.ui.resolve(e);
 		const open = () => openPane($);
 		const band = isGui(e) ? statusBand(guiOf(els, e, open), {
@@ -4568,22 +4925,27 @@ const register = (on) => {
 			drawnAt = {
 				width,
 				height: Math.max(4, e.props.scroll.bodyRows - ROWS_UNDER),
-				now
+				now,
+				isCards: true
 			};
 			const state = await screenState($);
 			drawnScreen = drawScreen(state, drawnAt);
+			paneEls = els;
 			const held = await read($, keys);
-			return stack(els, paintLines(els, drawnScreen.lines, {
+			const scroll = can(ctxOf("claude-terminal"), "scrollBody") ? drawReaderParts(state, drawnAt) : void 0;
+			isScrolling = scroll !== void 0;
+			const paint = {
 				press: (hit) => act($, {
 					do: "press",
 					hit
 				}),
 				width,
 				indent: pad
-			}), keysHint(els, held, false, pad + captionFrameLayout.x) ?? paintLines(els, [blank()], { indent: pad }), ring(els, () => act($, { do: "main" }), SCREEN_KEYS.map((key) => ({
+			};
+			return stack(els, ring(els, () => act($, { do: "main" }), SCREEN_KEYS.map((key) => ({
 				key,
-				press: () => press($, key)
-			}))));
+				press: () => scroll && (key === "j" || key === "k") ? void 0 : press($, key)
+			}))), scroll ? scrollPane(els, scroll, paint) : paintLines(els, drawnScreen.lines, paint), keysHint(els, held, false, pad + captionFrameLayout.x) ?? paintLines(els, [blank()], { indent: pad }));
 		}
 		const view_ = {
 			queue: await read($, queue),
@@ -4601,7 +4963,6 @@ const register = (on) => {
 			const it = readHit(hit);
 			if (it?.kind === "submit") {
 				if (!await settle($)) return;
-				await update($, paneShown, () => false);
 				await $.ui.close({ id: PANE });
 			} else if (it?.kind === "more") await update($, showAll, () => true);
 			else if (it?.kind === "row") await update($, expanded, (cur) => cur.includes(it.id) ? [] : [it.id]);

@@ -139,23 +139,20 @@ const PANE = {
 	},
 	surface: "terminal"
 };
-const LINEAR_TOOLS = [
-	{
-		name: "Read",
-		description: "",
-		mcp: false
-	},
-	{
-		name: "mcp__claude_ai_Linear__list_issues",
-		description: "",
-		mcp: true
-	},
-	{
-		name: "mcp__claude_ai_Linear__save_issue",
-		description: "",
-		mcp: true
-	}
-];
+const LINEAR_SERVERS = [{
+	name: "claude.ai Gmail",
+	scope: "user",
+	state: "connected"
+}, {
+	name: "claude.ai Linear",
+	scope: "user",
+	state: "connected"
+}];
+const NO_LINEAR = [{
+	name: "claude.ai Gmail",
+	scope: "user",
+	state: "connected"
+}];
 const DRAFT = {
 	team: "MSC",
 	title: "Cap get_rate outage latency",
@@ -171,7 +168,7 @@ const usage = {
 	cache_creation_input_tokens: 0
 };
 /** Stands in for the engine beneath both plugins. */
-function world(on, tools = LINEAR_TOOLS, env = {}) {
+function world(on, servers = LINEAR_SERVERS, env = {}) {
 	const w = {
 		clock: mock.clock(on),
 		toasts: [],
@@ -181,17 +178,42 @@ function world(on, tools = LINEAR_TOOLS, env = {}) {
 		runs: [],
 		draft: DRAFT,
 		verdict: { duplicate: null },
-		tools
+		servers,
+		toolLists: 0
 	};
 	mock.store(on);
 	mock.env(on, env);
-	on("tool.list", () => ({ value: w.tools }));
+	on("state.get", {
+		plugin: "engine",
+		key: "servers"
+	}, () => ({ value: {
+		value: w.servers,
+		version: 1
+	} }));
+	on("tool.list", () => {
+		w.toolLists++;
+		return { value: [] };
+	});
 	on("ui.toast", (_, e) => {
 		w.toasts.push(e.text);
 		return { value: void 0 };
 	});
-	on("ui.open", () => ({ value: { isPlaced: true } }));
-	on("ui.close", () => ({ value: void 0 }));
+	const up = /* @__PURE__ */ new Set();
+	on("ui.open", (_$, e) => {
+		up.add(e.id);
+		return { value: { isPlaced: true } };
+	});
+	on("ui.close", (_$, e) => {
+		up.delete(e.id);
+		return { value: void 0 };
+	});
+	on("ui.panes", () => ({ value: [...up].map((id) => ({
+		id,
+		title: id,
+		isShown: true,
+		isFocused: true,
+		isPlaced: true
+	})) }));
 	on("ui.copy", () => ({ value: { isCopied: true } }));
 	on("session.cwd", () => ({ value: "/repo" }));
 	on("session.id", () => ({ value: "sess-1" }));
@@ -237,6 +259,7 @@ function world(on, tools = LINEAR_TOOLS, env = {}) {
 			tool: e.tool,
 			args: e.args
 		});
+		if (e.server === "linear-docs") return { deny: `Tool ${e.tool} not found` };
 		const team = String(e.args.team ?? "");
 		const answers = {
 			get_user: { teams: [{
@@ -370,11 +393,7 @@ test("the button shows in the expanded card only, before Dismiss", { plugins: [Y
 	await band.unmount();
 });
 test("no Linear server, no button", { plugins: [YSK] }, async ($, on) => {
-	const w = world(on, [{
-		name: "Read",
-		description: "",
-		mcp: false
-	}]);
+	const w = world(on, NO_LINEAR);
 	const band = await $.ui.mount(BAND);
 	await expand(band, w);
 	expect(await band.find({ key: "linear-issue" })).toBeUndefined();
@@ -382,7 +401,7 @@ test("no Linear server, no button", { plugins: [YSK] }, async ($, on) => {
 	await band.unmount();
 });
 test("a renamed anchor leaves the card as drawn and warns once per version", { plugins: [YSK] }, async ($, on) => {
-	const w = world(on, LINEAR_TOOLS, { FAKE_ANCHOR: "Discuss in chat" });
+	const w = world(on, LINEAR_SERVERS, { FAKE_ANCHOR: "Discuss in chat" });
 	const band = await $.ui.mount(BAND);
 	for (let i = 0; i < 2; i++) {
 		await expand(band, w);
@@ -512,11 +531,7 @@ test("an open issue the search finds can be commented on instead", async ($, on)
 	await pane.unmount();
 });
 test("/linear without a Linear server says so and drafts nothing", async ($, on) => {
-	const w = world(on, [{
-		name: "Read",
-		description: "",
-		mcp: false
-	}]);
+	const w = world(on, NO_LINEAR);
 	await startSession($, on);
 	const { text } = await $.command.run({
 		...RUN,
@@ -527,9 +542,9 @@ test("/linear without a Linear server says so and drafts nothing", async ($, on)
 });
 test("/linear right after start waits for the Linear server to connect", async ($, on) => {
 	const w = world(on, [{
-		name: "mcp__claude_ai_Linear__authenticate",
-		description: "",
-		mcp: true
+		name: "claude.ai Linear",
+		scope: "user",
+		state: "needs-auth"
 	}]);
 	await startSession($, on);
 	await $.command.run({
@@ -537,7 +552,7 @@ test("/linear right after start waits for the Linear server to connect", async (
 		args: "rates"
 	});
 	await w.clock.advance(2e3);
-	w.tools = LINEAR_TOOLS;
+	w.servers = LINEAR_SERVERS;
 	await w.clock.advance(2e3);
 	const pane = await $.ui.mount(PANE);
 	expect(await shows(pane, /Cap get_rate outage latency/)).toBe(true);
@@ -597,7 +612,7 @@ test("a pasted multi-line title is filed as one line, without a removed label", 
 	expect(saved(w, "save_issue")).not.toHaveProperty("labels");
 	await pane.unmount();
 });
-test("a description taller than its room scrolls and is filed whole", async ($, on) => {
+test("a description taller than its room is given whole to the engine's scroll and filed whole", async ($, on) => {
 	const w = world(on);
 	const long = Array.from({ length: 60 }, (_, i) => `Line ${i}`).join("\n");
 	w.draft = {
@@ -611,15 +626,47 @@ test("a description taller than its room scrolls and is filed whole", async ($, 
 	});
 	await w.clock.settle();
 	const pane = await $.ui.mount(PANE);
-	expect(await shows(pane, /↓ \d+ more/)).toBe(true);
-	expect(await shows(pane, /Line 59/)).toBe(false);
-	await pane.press({ key: "scroll:down" });
-	expect(await shows(pane, /↑ \d+ more/)).toBe(true);
+	expect(await shows(pane, /Line 59/)).toBe(true);
+	expect(await shows(pane, /(↑|↓) \d+ more/)).toBe(false);
+	expect(await pane.find({ key: "scroll:down" })).toBeUndefined();
 	expect(await pane.find({ key: "act:create" })).toBeDefined();
 	await w.clock.advance(700);
 	await pane.press({ key: "act:create" });
 	await w.clock.settle();
 	expect(String(saved(w, "save_issue")?.description)).toContain("Line 59");
+	await pane.unmount();
+});
+test("the step being waited for is a Progress while drafting, and none once the draft settles", async ($, on) => {
+	const w = world(on, [{
+		name: "claude.ai Linear",
+		scope: "user",
+		state: "needs-auth"
+	}]);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	const pane = await $.ui.mount(PANE);
+	const moving = await pane.find({ type: "Progress" });
+	expect(moving).toBeDefined();
+	expect(moving?.props.label).toBe("Reading your teams and labels");
+	expect(moving?.props.value).toBeUndefined();
+	await w.clock.advance(11e3);
+	expect(await shows(pane, /The draft was not written/)).toBe(true);
+	expect(await pane.find({ type: "Progress" })).toBeUndefined();
+	await pane.unmount();
+});
+test("no Progress once a draft has been written", async ($, on) => {
+	const w = world(on);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	const pane = await $.ui.mount(PANE);
+	expect(await pane.find({ type: "Progress" })).toBeUndefined();
 	await pane.unmount();
 });
 test("the last filed team is the next draft's fallback", async ($, on) => {
@@ -653,6 +700,169 @@ test("the last filed team is the next draft's fallback", async ($, on) => {
 	expect(await shows(again, /Team\s+.*SHP/)).toBe(true);
 	await again.unmount();
 });
+test("Linear is found among the engine's servers, never in the tool list", async ($, on) => {
+	const w = world(on);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	w.servers = NO_LINEAR;
+	expect((await $.command.run({
+		...RUN,
+		args: "more"
+	})).text).toContain("No Linear MCP server");
+	expect(w.toolLists).toBe(0);
+});
+test("with two Linear-named servers, the one that has the tool is called", async ($, on) => {
+	const w = world(on, [{
+		name: "linear-docs",
+		scope: "user",
+		state: "connected"
+	}, {
+		name: "claude.ai Linear",
+		scope: "user",
+		state: "connected"
+	}]);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	const pane = await $.ui.mount(PANE);
+	expect(await shows(pane, /Cap get_rate outage latency/)).toBe(true);
+	await pane.unmount();
+	expect(w.calls.some((c) => c.tool === "get_user")).toBe(true);
+});
+test("a server the state lists as connected before it takes calls is asked again", async ($, on) => {
+	let isRefused = false;
+	on("mcp.call", { server: "claude.ai Linear" }, (_$, e, next) => {
+		if (isRefused) return next(e);
+		isRefused = true;
+		return { deny: `no connected MCP tool "${e.tool}" on a server named "claude.ai Linear"` };
+	});
+	const w = world(on);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	await w.clock.advance(1e3);
+	await w.clock.settle();
+	expect(isRefused).toBe(true);
+	expect(w.calls.some((c) => c.tool === "get_user")).toBe(true);
+});
+test("a connected server that lists no tool that files ends in the mod's own message", async ($, on) => {
+	on("mcp.call", { server: "claude.ai Linear" }, (_$, e) => ({ deny: `no connected MCP tool "${e.tool}" on a server named "claude.ai Linear"` }));
+	const w = world(on);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	const pane = await $.ui.mount(PANE);
+	expect((await pane.find({ type: "Progress" }))?.props.label).toMatch(/Reading your teams/);
+	await w.clock.advance(11e3);
+	expect(await shows(pane, /Linear MCP unavailable or signed out/)).toBe(true);
+	expect(await shows(pane, /no connected MCP tool/)).toBe(false);
+	expect(w.calls).toEqual([]);
+	await pane.unmount();
+});
+test("a Linear-named server's own error is not taken for a missing tool", async ($, on) => {
+	on("mcp.call", { server: "linear-docs" }, () => ({ value: {
+		content: [{
+			type: "text",
+			text: "Team MSC not found"
+		}],
+		isError: true
+	} }));
+	const w = world(on, [{
+		name: "linear-docs",
+		scope: "user",
+		state: "connected"
+	}, {
+		name: "claude.ai Linear",
+		scope: "user",
+		state: "connected"
+	}]);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	expect(w.calls).toEqual([]);
+});
+test("a Linear server's own error that reads like a missing tool is not sent to the next server", async ($, on) => {
+	const asked = [];
+	on("mcp.call", { server: "linear-docs" }, () => {
+		asked.push("linear-docs");
+		return { value: {
+			content: [{
+				type: "text",
+				text: "unknown tool"
+			}],
+			isError: true
+		} };
+	});
+	on("mcp.call", { server: "claude.ai Linear" }, (_$, e, next) => {
+		asked.push("claude.ai Linear");
+		return next(e);
+	});
+	const w = world(on, [{
+		name: "linear-docs",
+		scope: "user",
+		state: "connected"
+	}, {
+		name: "claude.ai Linear",
+		scope: "user",
+		state: "connected"
+	}]);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	await w.clock.advance(3e3);
+	await w.clock.settle();
+	const pane = await $.ui.mount(PANE);
+	expect(await shows(pane, /unknown tool/)).toBe(true);
+	await pane.unmount();
+	expect(asked).toEqual(["linear-docs"]);
+});
+test("a write of the last filed team that another session beat is refused and retried", async ($, on) => {
+	const writes = [];
+	let isBeaten = false;
+	on("store.set", { key: "last" }, async (_$, e, next) => {
+		if (e.ifVersion === void 0) return next(e);
+		const stale = !isBeaten;
+		isBeaten = true;
+		const result = await next(stale ? {
+			...e,
+			ifVersion: e.ifVersion + 1e3
+		} : e);
+		writes.push({ isSet: result.value.isSet });
+		return result;
+	});
+	const w = world(on);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	const pane = await $.ui.mount(PANE);
+	await w.clock.advance(700);
+	await pane.press({ key: "act:create" });
+	await w.clock.settle();
+	await pane.unmount();
+	expect(writes.map((x) => x.isSet)).toEqual([false, true]);
+});
 test("Enter in the title keeps its text", async ($, on) => {
 	const w = world(on);
 	await startSession($, on);
@@ -673,7 +883,7 @@ test("Enter in the title keeps its text", async ($, on) => {
 	expect(await shows(pane, /Cap outage latency/)).toBe(true);
 	await pane.unmount();
 });
-test("the description is typed as its Markdown: Enter saves it, in the field or once the ring has left it", async ($, on) => {
+test("the description is typed as its Markdown: Enter saves it, and Cancel leaves it as it was", async ($, on) => {
 	const w = world(on);
 	await startSession($, on);
 	await $.command.run({
@@ -693,10 +903,8 @@ test("the description is typed as its Markdown: Enter saves it, in the field or 
 	await pane.press({ key: "act:edit" });
 	await pane.input({
 		key: "body-1",
-		text: "Cap it per tenant.",
-		kind: "change"
+		text: "Cap it per tenant."
 	});
-	await pane.press({ key: "kit-ring" });
 	expect(await pane.find({ key: "body-1" })).toBeUndefined();
 	await pane.press({ key: "act:edit" });
 	await pane.input({
@@ -748,7 +956,7 @@ test("Create & open files the issue and opens it", async ($, on) => {
 	await pane.unmount();
 });
 test("the button takes the next free digit when the card uses 3", { plugins: [YSK] }, async ($, on) => {
-	const w = world(on, LINEAR_TOOLS, { FAKE_EXTRA: "Show me" });
+	const w = world(on, LINEAR_SERVERS, { FAKE_EXTRA: "Show me" });
 	const band = await $.ui.mount(BAND);
 	await expand(band, w);
 	expect((await band.find({ key: "Show me" }))?.props.hotkey).toBe("3");
@@ -756,15 +964,11 @@ test("the button takes the next free digit when the card uses 3", { plugins: [YS
 	await band.unmount();
 });
 test("a Linear server added later shows the button", { plugins: [YSK] }, async ($, on) => {
-	const w = world(on, [{
-		name: "Read",
-		description: "",
-		mcp: false
-	}]);
+	const w = world(on, NO_LINEAR);
 	const band = await $.ui.mount(BAND);
 	await expand(band, w);
 	expect(await band.find({ key: "linear-issue" })).toBeUndefined();
-	w.tools = LINEAR_TOOLS;
+	w.servers = LINEAR_SERVERS;
 	await w.clock.advance(1e4);
 	await band.press({
 		plugin: "cc-plugin-you-should-know",
@@ -1074,9 +1278,9 @@ for (const surface of ["desktop", "vscode"]) {
 	});
 	test(`${surface}: the drafting and failed states`, async ($, on) => {
 		const w = world(on, [{
-			name: "mcp__claude_ai_Linear__authenticate",
-			description: "",
-			mcp: true
+			name: "claude.ai Linear",
+			scope: "user",
+			state: "needs-auth"
 		}]);
 		await startSession($, on, surface);
 		await $.command.run({
@@ -1135,4 +1339,44 @@ test("mobile: the draft is shown as written, to create or discard", async ($, on
 		title: "Cap get_rate outage latency"
 	});
 	await pane.unmount();
+});
+const ENGINE_NO_TOOL = (server) => `no connected MCP tool "get_user" on a server named "${server}"`;
+test("a connected Linear server without the tool waits, then says so in the mod's words", async ($, on) => {
+	on("mcp.call", { server: "claude.ai Linear" }, () => ({ deny: ENGINE_NO_TOOL("linear") }));
+	const w = world(on);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.advance(3e3);
+	const pane = await $.ui.mount(PANE);
+	expect((await pane.find({ type: "Progress" }))?.props.label).toMatch(/Reading your teams/);
+	await w.clock.advance(1e4);
+	await w.clock.settle();
+	expect(await shows(pane, /re-authenticate with \/mcp/)).toBe(true);
+	expect(await shows(pane, /no connected MCP tool/)).toBe(false);
+	await pane.unmount();
+});
+test("a Linear-named server without the tool is passed at once for the next one", async ($, on) => {
+	on("mcp.call", { server: "linear-docs" }, () => ({ deny: ENGINE_NO_TOOL("linear-docs") }));
+	const w = world(on, [{
+		name: "linear-docs",
+		scope: "user",
+		state: "connected"
+	}, {
+		name: "claude.ai Linear",
+		scope: "user",
+		state: "connected"
+	}]);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	const pane = await $.ui.mount(PANE);
+	expect(await shows(pane, /Cap get_rate outage latency/)).toBe(true);
+	await pane.unmount();
+	expect(w.calls.filter((c) => c.tool === "get_user")).toHaveLength(1);
 });

@@ -4,6 +4,9 @@
     "name": "Nickolaj Jepsen"
   },
   "description": "Previews local PNG and JPEG images in the Claude Code and pi terminal transcripts.",
-  "version": "0.3.0",
-  "license": "GPL-3.0-or-later"
+  "version": "0.4.0",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
 }

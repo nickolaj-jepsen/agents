@@ -184,7 +184,7 @@ const form = async ($, surface = FORM) => {
 	await $.command.run(RUN);
 	return band($, surface);
 };
-test("Desktop restores the latest round in the transcript and keeps the submitted round visible", async ($, on) => {
+test("Desktop draws the round in the transcript and keeps the submitted round visible", async ($, on) => {
 	const w = world(on, "Already typed");
 	let messages = [];
 	on("session.messages", () => ({ value: messages }));
@@ -196,6 +196,7 @@ test("Desktop restores the latest round in the transcript and keeps the submitte
 		uuid: "bc4b6cdd-4ccd-4e7c-92b4-b208e879b0ed"
 	}];
 	await start($, "desktop");
+	await ends($, GRILLING);
 	const cards = await $.ui.mount({
 		plugin: "answer",
 		surface: "desktop",
@@ -464,56 +465,52 @@ test("a new round replaces the one before it, answers and all", async ($, on) =>
 	await ends($, MINE);
 	expect(await hint($)).toBe("Pick from 2 items");
 });
-test("a resumed session gets the round its last reply ended on, unless the person spoke after it", async ($, on) => {
-	world(on);
-	let said = [
-		{
-			role: "user",
-			text: "grill me",
-			toolUses: []
-		},
-		{
-			role: "assistant",
-			text: GRILLING,
-			toolUses: []
-		},
-		{
-			role: "user",
-			text: "<command-name>/answer</command-name>",
-			toolUses: []
-		},
-		{
-			role: "user",
-			text: "Another Claude session sent a message: <cross-session-message from=\"x\">Heads up.</cross-session-message>",
-			toolUses: []
-		},
-		{
-			role: "assistant",
-			text: "Noted.",
-			toolUses: []
+/**
+* What the mod keeps with the conversation, as the transcript holds it: each value's last write
+* that said `lasts`, and the values written without it, which would stop one coming back.
+*/
+function kept(on) {
+	const values = /* @__PURE__ */ new Map();
+	const unkept = [];
+	on("state.set", (_$, e, next) => {
+		if (e.plugin === "answer" && e.key !== "transcript") {
+			if (e.lasts === "transcript") values.set(e.key, e.value);
+			else unkept.push(e.key);
 		}
-	];
-	on("session.messages", () => ({ value: said }));
-	const guide = async () => {
-		const bar = await band($, "terminal");
-		const found = await bar.find({ key: "round-current" });
-		await bar.unmount();
-		return (found?.props.label)?.trim();
+		return next(e);
+	});
+	return {
+		values,
+		unkept
 	};
+}
+test("every write of the round and of a round set aside says it lasts with the conversation", async ($, on) => {
+	const w = world(on);
+	const k = kept(on);
 	await start($);
-	expect(await guide()).toBe("Q1/3");
+	await ends($, GRILLING);
+	const drawn = await form($);
+	await pick(w, drawn, "e1");
+	await drawn.unmount();
 	await $.prompt.submit({
-		text: "never mind",
+		text: "wait",
 		wait: false,
 		origin: { kind: "composer" }
 	});
-	said = [...said, {
-		role: "user",
-		text: "never mind",
-		toolUses: []
-	}];
-	await $.command.run(RUN);
-	expect(await guide()).toBeUndefined();
+	const back = await form($);
+	await back.press({ key: "tab:review" });
+	await back.press({ key: "send" });
+	await back.unmount();
+	expect(k.unkept).toEqual([]);
+	expect([...k.values.keys()].sort()).toEqual(["aside", "current"]);
+	expect(k.values.get("current")).toEqual({
+		shape: "current-11",
+		value: null
+	});
+	expect(k.values.get("aside")).toEqual({
+		shape: "aside-1",
+		value: null
+	});
 });
 test("a send sets an answered round aside, and /answer brings it back with its answers", async ($, on) => {
 	const w = world(on);
@@ -567,19 +564,10 @@ test("sending the reply the form filled answers the round", async ($, on) => {
 	await $.command.run(RUN);
 	expect(await hint($)).toBeUndefined();
 });
-test("a command's send sets the round aside too, and the aside wins over the transcript", async ($, on) => {
+test("a command's send sets the round aside too", async ($, on) => {
 	const w = world(on);
-	let said = [{
-		role: "user",
-		text: "grill me",
-		toolUses: []
-	}, {
-		role: "assistant",
-		text: GRILLING,
-		toolUses: []
-	}];
-	on("session.messages", () => ({ value: said }));
 	await start($);
+	await ends($, GRILLING);
 	const drawn = await form($);
 	await pick(w, drawn, "e1");
 	await drawn.unmount();
@@ -588,11 +576,6 @@ test("a command's send sets the round aside too, and the aside wins over the tra
 		wait: false,
 		origin: { kind: "composer" }
 	});
-	said = [...said, {
-		role: "user",
-		text: "<command-name>/help</command-name>",
-		toolUses: []
-	}];
 	const back = await form($);
 	expect(await chosen(back)).toBe(1);
 	await back.unmount();
@@ -810,6 +793,61 @@ test("on a terminal the band is the cards' key guide, never a form", async ($, o
 	expect(await bar.find({ key: "round-current" })).toBeDefined();
 	expect(await bar.find({ key: "e0" })).toBeUndefined();
 	await bar.unmount();
+});
+test("scrolled back, the band says a question waits below and a press jumps to it", async ($, on) => {
+	world(on);
+	await (await terminalRound($, on, GRILLING)).unmount();
+	const words = async (props) => {
+		return await $.ui.mount({
+			...BAND,
+			surface: "terminal",
+			props: {
+				...BAND.props,
+				...props
+			},
+			viewport: {
+				columns: 100,
+				rows: 40,
+				isFullscreen: true
+			}
+		});
+	};
+	for (const props of [{ view: { isScrolledBack: false } }, { view: {} }]) {
+		const quiet = await words(props);
+		expect(await quiet.find({ key: "below" })).toBeUndefined();
+		expect(await quiet.find({ key: "round-current" })).toBeDefined();
+		await quiet.unmount();
+	}
+	const back = await words({ view: { isScrolledBack: true } });
+	const below = await back.find({ key: "below" });
+	expect(below?.props.label).toBe("A question waits below");
+	const refused = await back.press({ key: "below" }).then(() => "", (error) => String(error));
+	expect(refused).toContain("no implementation for ui.scroll");
+	await back.unmount();
+});
+test("scrolled back in a round taller than the screen, the band keeps its key hints", async ($, on) => {
+	world(on);
+	await (await terminalRound($, on, GRILLING)).unmount();
+	const mount = (rows) => $.ui.mount({
+		...BAND,
+		surface: "terminal",
+		props: {
+			...BAND.props,
+			view: { isScrolledBack: true }
+		},
+		viewport: {
+			columns: 100,
+			rows,
+			isFullscreen: true
+		}
+	});
+	const tall = await mount(12);
+	expect(await tall.find({ key: "below" })).toBeUndefined();
+	expect(await tall.find({ key: "round-current" })).toBeDefined();
+	await tall.unmount();
+	const fits = await mount(40);
+	expect(await fits.find({ key: "below" })).toBeDefined();
+	await fits.unmount();
 });
 test("while the band writes a note it has the band to itself", async ($, on) => {
 	world(on);
@@ -1161,6 +1199,7 @@ for (const surface of ["desktop", "vscode"]) test(`${surface}: the transcript's 
 	}] }));
 	on("session.surfaces", () => ({ value: [surface] }));
 	await start($, surface);
+	await ends($, GRILLING);
 	const cards = await $.ui.mount({
 		plugin: "answer",
 		surface,

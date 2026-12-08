@@ -337,16 +337,6 @@ const meanings = {
 };
 
 // ../../lib/kits/core/src/lines.ts
-const span = (text, style = {}) => ({
-	text,
-	...style
-});
-const line = (spans, hit) => hit === void 0 ? { spans } : {
-	spans,
-	hit
-};
-/** An empty row. */
-const blank = () => ({ spans: [] });
 /** Cells a code point takes: 0 for marks and joiners, 2 for East Asian wide and emoji. */
 const cellsOf = (c) => {
 	if (c < 32 || c >= 127 && c < 160) return 0;
@@ -359,176 +349,6 @@ function cellWidth(text) {
 	let n = 0;
 	for (const ch of text) n += cellsOf(ch.codePointAt(0) ?? 0);
 	return n;
-}
-/** The longest start of `text` that fits `cells`, and the rest. */
-function split(text, cells) {
-	let used = 0;
-	let at = 0;
-	for (const ch of text) {
-		const w = cellsOf(ch.codePointAt(0) ?? 0);
-		if (used + w > cells) break;
-		used += w;
-		at += ch.length;
-	}
-	return [text.slice(0, at), text.slice(at)];
-}
-/**
-* The pieces of a word a line may end between: each wide character is one, as East Asian text
-* has no spaces to break at, and a run of narrow ones is one. A mark stays with what it marks.
-*/
-function units(word) {
-	const out = [];
-	let run = "";
-	for (const ch of word) {
-		const w = cellsOf(ch.codePointAt(0) ?? 0);
-		if (w === 2) {
-			if (run) out.push(run);
-			run = "";
-			out.push(ch);
-		} else if (w === 0 && !run && out.length) out[out.length - 1] += ch;
-		else run += ch;
-	}
-	if (run) out.push(run);
-	return out;
-}
-/**
-* Greedy word wrap in cells: a line ends at a space or between wide characters, a narrow word
-* longer than the width is broken, and a `\n` ends a line.
-*/
-function wrap(text, width) {
-	const out = [];
-	for (const paragraph of text.replace(/\r\n?/g, "\n").split("\n")) {
-		let line = "";
-		let used = 0;
-		const words = paragraph.split(/[ \t]+/).filter(Boolean);
-		if (words.length === 0) out.push("");
-		for (const word of words) {
-			let gap = used > 0 ? 1 : 0;
-			for (let unit of units(word)) {
-				let w = cellWidth(unit);
-				if (used > 0 && used + gap + w > width) {
-					out.push(line);
-					line = "";
-					used = 0;
-					gap = 0;
-				}
-				while (w > width) {
-					const [head, rest] = split(unit, width);
-					out.push(head);
-					unit = rest;
-					w = cellWidth(unit);
-				}
-				line += (gap ? " " : "") + unit;
-				used += gap + w;
-				gap = 0;
-			}
-		}
-		if (words.length > 0) out.push(line);
-	}
-	return out;
-}
-/** The glyph a cut text ends in. */
-const ELLIPSIS = "…";
-/** `text` cut to `width` cells with `…` when it is longer. */
-function truncate(text, width) {
-	if (cellWidth(text) <= width) return text;
-	return split(text, Math.max(0, width - 1))[0] + "…";
-}
-/**
-* Plain text wrapped to `width` cells and bounded in lines: `{min: 1, max: 1}` truncates to one
-* line; no options wraps without limit.
-*/
-function clamp(text, width, options = {}) {
-	if (width < 1) return [];
-	const { min = 0, max = 1e400 } = options;
-	const cap = Math.max(min, max);
-	let lines = wrap(text, width);
-	if (lines.length > cap) {
-		if (cap === 0) return [];
-		const rest = lines.slice(cap - 1).join(" ");
-		lines = [...lines.slice(0, cap - 1), truncate(rest, width)];
-	}
-	while (lines.length < min) lines.push("");
-	return lines;
-}
-const sameStyle = (a, b) => a.role === b.role && !a.bold === !b.bold && !a.italic === !b.italic && !a.underline === !b.underline && !a.inverse === !b.inverse && a.hit === b.hit;
-/** Spans in lines of at most `width` cells: greedy by word, a space at a break dropped. */
-function wrapSpans(spans, width) {
-	const lines = [[]];
-	let used = 0;
-	const put = (from, text) => {
-		const row = lines[lines.length - 1] ?? [];
-		const last = row[row.length - 1];
-		if (last && sameStyle(last, from)) last.text += text;
-		else row.push({
-			...from,
-			text
-		});
-		used += cellWidth(text);
-	};
-	const end = () => {
-		const row = lines[lines.length - 1] ?? [];
-		while (row.length) {
-			const last = row[row.length - 1];
-			if (!last) break;
-			last.text = last.text.replace(/ +$/, "");
-			if (last.text) break;
-			row.pop();
-		}
-		lines.push([]);
-		used = 0;
-	};
-	for (const from of spans) for (const paragraph of from.text.split("\n").map((p, i) => ({
-		p,
-		isBreak: i > 0
-	}))) {
-		if (paragraph.isBreak) end();
-		for (const piece of paragraph.p.replace(/[\t ]/g, " ").split(/( +)/)) {
-			if (!piece) continue;
-			if (piece.startsWith(" ")) {
-				if (used > 0) put(from, piece);
-				continue;
-			}
-			for (let unit of units(piece)) {
-				if (used > 0 && used + cellWidth(unit) > width) end();
-				while (cellWidth(unit) > width) {
-					const [head, rest] = split(unit, width);
-					put(from, head);
-					end();
-					unit = rest;
-				}
-				put(from, unit);
-			}
-		}
-	}
-	const last = lines[lines.length - 1] ?? [];
-	const tail = last[last.length - 1];
-	if (tail) tail.text = tail.text.replace(/ +$/, "");
-	return lines;
-}
-/** Cells a run of spans takes. */
-const spansWidth = (spans) => spans.reduce((n, s) => n + cellWidth(s.text), 0);
-/** `spans` cut to `width` cells, the last ending in `…` when they were longer. */
-function truncateSpans(spans, width) {
-	if (spansWidth(spans) <= width) return [...spans];
-	const out = [];
-	let room = Math.max(0, width - 1);
-	for (const s of spans) {
-		if (room <= 0) break;
-		const [head] = split(s.text, room);
-		if (head) out.push({
-			...s,
-			text: head
-		});
-		room -= cellWidth(head);
-		if (head.length < s.text.length) break;
-	}
-	const last = out[out.length - 1];
-	if (width > 0) out.push({
-		...last,
-		text: "…"
-	});
-	return out;
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
@@ -558,34 +378,38 @@ const surfaces = {
 		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
 		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified(),
-		progress: unverified(),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no image or vector component"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
 		drawing: "terminal",
-		keyFocus: fact("ring", "a parked ring plus a `ui.focus` hook put the kit's pointer on the row", README),
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
 		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
 		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
 		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
 		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
 		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
 		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
 		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
@@ -593,19 +417,21 @@ const surfaces = {
 		drawing: "gui",
 		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
 		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
 		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
 		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
 		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.330 webview/index.js, the Text style function (read; probed live: every role drew 13px)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
 		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.vscode (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	desktop: {
@@ -615,16 +441,18 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
 		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
 		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.desktop (`Image` is the terminal's alone)"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
 	mobile: {
@@ -634,19 +462,25 @@ const surfaces = {
 		hotkeys: unverified(),
 		window: unverified(),
 		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: unverified(),
 		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
 		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
 		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
 		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has no `Image`: the host shows an image itself, and a mod draws nothing there", TYPES + ", Elements.mobile (`Image` is the terminal's alone)"),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	}
 };
+
+// ../../lib/kits/core/src/paint/keys.ts
+/** The work of the keys taken so far, one after the other, in the order they came. */
+let taken = Promise.resolve();
 
 // ../../lib/kits/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
@@ -659,7 +493,9 @@ const COLOR = {
 	error: "error",
 	code: "permission",
 	link: void 0,
-	border: void 0
+	border: void 0,
+	plan: "planMode",
+	edits: "autoAccept"
 };
 const isDim = (role) => role === "dim" || role === "border";
 /**
@@ -670,158 +506,73 @@ const isDim = (role) => role === "dim" || role === "border";
 * background, the well a user message is drawn in.
 */
 const HOVER_FILL = "userMessageBackground";
-/** Consecutive lines of one row-wide control, or one line of none. */
-const groups = (lines) => {
-	const out = [];
-	for (const l of lines) {
-		const last = out.at(-1);
-		if (last && l.hit !== void 0 && last.hit === l.hit && !l.slot) last.lines.push(l);
-		else out.push({
-			hit: l.slot ? void 0 : l.hit,
-			lines: [l]
-		});
-	}
-	return out;
-};
-/** The spans of a row cut where the control they belong to changes. */
-const runsOf = (spans) => {
-	const out = [];
-	for (const s of spans) {
-		const last = out.at(-1);
-		if (last && last.hit === s.hit) last.spans.push(s);
-		else out.push({
-			hit: s.hit,
-			spans: [s]
-		});
-	}
-	return out;
-};
-function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus } = {}) {
-	const press = pressed ?? ctx?.press;
-	const { Box, Text, Button, Markdown, Image, Link } = k;
-	const run = (s, key, isControl) => /* @__PURE__ */ h(Text, {
-		key,
-		color: s.role ? COLOR[s.role] : void 0,
-		dimColor: isDim(s.role) || void 0,
-		bold: s.bold || void 0,
-		italic: s.italic || void 0,
-		underline: s.underline || void 0,
-		inverse: s.inverse || void 0,
-		hover: isControl ? {
-			color: HOVER_FILL,
-			backgroundColor: isDim(s.role) ? "inactive" : (s.role && COLOR[s.role]) ?? "text",
-			dimColor: false
-		} : void 0
-	}, s.text);
-	const seen = /* @__PURE__ */ new Map();
-	const address = (hit) => {
-		const n = seen.get(hit) ?? 0;
-		seen.set(hit, n + 1);
-		return n ? `${hit}#${n}` : hit;
-	};
-	const control = (hit, label, body) => {
-		const key = address(hit);
-		return /* @__PURE__ */ h(Box, { key: `hover-${key}` }, /* @__PURE__ */ h(Button, {
-			key,
-			plain: true,
-			autoFocus: key === autoFocus ? true : void 0,
-			label,
-			onPress: () => press?.(hit)
-		}, body));
-	};
-	const wordsOf = (spans) => spans.map((s) => s.text).join("");
-	const block = (rows, at, isControl = false) => /* @__PURE__ */ h(Text, { key: `rows${at}` }, rows.flatMap((l, r) => {
-		const drawn = l.spans.length ? cellWidth(wordsOf(l.spans)) : 1;
-		const room = isControl ? width - drawn : 0;
-		return [
-			...r ? ["\n"] : [],
-			...l.spans.length ? [] : [" "],
-			...l.spans.map((s, i) => run(s, `${at}-${r}-${i}`, isControl)),
-			...room > 0 ? [run({ text: " ".repeat(room) }, `${at}-${r}-pad`, isControl)] : []
-		];
-	}));
-	return /* @__PURE__ */ h(Box, {
-		flexDirection: "column",
-		paddingLeft: setIn || void 0
-	}, groups(lines).map((g, at) => {
-		const [first] = g.lines;
-		if (first?.slot?.kind === "input") {
-			const blankLead = first.slot.lead.findIndex((s) => s.text.trim() !== "");
-			const indent = first.slot.lead.slice(0, blankLead < 0 ? void 0 : blankLead).reduce((n, s) => n + cellWidth(s.text), 0);
-			return /* @__PURE__ */ h(Box, {
-				key: `field${at}`,
-				flexDirection: "column",
-				paddingLeft: indent
-			}, input);
-		}
-		if (first?.slot?.kind === "image") {
-			const { source, columns, rows, alt } = first.slot;
-			return Image ? /* @__PURE__ */ h(Image, {
-				key: `image${at}`,
-				source,
-				columns,
-				rows,
-				alt
-			}) : block(g.lines, at);
-		}
-		if (first?.slot?.kind === "link") {
-			const { href } = first.slot;
-			return /* @__PURE__ */ h(Text, {
-				key: `link${at}`,
-				dimColor: true,
-				wrap: "wrap"
-			}, g.lines.flatMap((l, r) => [...r ? ["\n"] : [], Link ? /* @__PURE__ */ h(Link, {
-				key: `${r}`,
-				href,
-				label: wordsOf(l.spans)
-			}) : wordsOf(l.spans)]));
-		}
-		if (first?.slot?.kind === "markdown") return /* @__PURE__ */ h(Box, {
-			key: `slot${at}`,
-			paddingLeft: first.slot.indent,
-			width: first.slot.indent + first.slot.width
-		}, /* @__PURE__ */ h(Markdown, {
-			text: first.slot.text,
-			dimColor: first.slot.isDim || void 0
-		}));
-		if (g.hit !== void 0 && press) return control(g.hit, g.lines.map((l) => wordsOf(l.spans)).join(" "), block(g.lines, at, true));
-		const parts = first ? runsOf(first.spans) : [];
-		if (!press || parts.every((part) => part.hit === void 0)) return block(g.lines, at);
-		return /* @__PURE__ */ h(Box, {
-			key: `row${at}`,
-			flexDirection: "row"
-		}, parts.map((part, p) => part.hit === void 0 ? /* @__PURE__ */ h(Text, { key: `gap${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, false))) : control(part.hit, wordsOf(part.spans), /* @__PURE__ */ h(Text, { key: `part${at}-${p}` }, part.spans.map((s, i) => run(s, `${at}-${p}-${i}`, true))))));
-	}));
-}
-/** Parts of one site under each other: painted lines, the ring, the hint for the keyboard. */
-function stack(k, ...parts) {
-	const { Box } = k;
-	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
-}
 
-// ../../lib/kits/notice/src/terminal.ts
-/** The notice and the empty state as styled lines: the one drawing both terminals paint. */
+// ../../lib/kits/core/src/paint/lines.client.tsx
+/** The control at cell `x` of row `l`: the row's own, or the span's there. */
+function hitAt(l, x) {
+	if (!l || x < 0) return void 0;
+	if (l.hit !== void 0) return l.hit;
+	let at = 0;
+	for (const s of l.spans) {
+		const w = cellWidth(s.text);
+		if (x < at + w) return s.hit;
+		at += w;
+	}
+}
 /**
-* One line telling the person what just happened, in the role of its status, cut to the room
-* with `…`. A terminal has no icon: the words take the status's colour, and a span with no role
-* takes it too.
+* The state after a pointer event over `lines`, and the control it presses: a left button let
+* go over the control it went down on. Only a move shows hover: a click with no move before it
+* (a terminal may send none) brings no `enter`, so no `leave` would clear it.
 */
-function notice({ text, width, status = "warning", isWrapped = false }) {
-	const role = status === "pending" ? "dim" : status;
-	if (typeof text !== "string") {
-		const styled = text.map((s) => ({
-			...s,
-			role: s.role ?? role
-		}));
-		return isWrapped ? wrapSpans(styled, width).map((row) => line(row)) : [line(truncateSpans(styled, width))];
+function pointerStep(lines, s, ev) {
+	const hit = hitAt(lines[ev.y], ev.x);
+	if (ev.type === "leave") return { state: { down: s.down } };
+	if (ev.type === "down") return { state: {
+		hover: s.hover,
+		down: ev.button === "left" ? hit : void 0
+	} };
+	if (ev.type === "up") {
+		const press = ev.button === "left" && hit !== void 0 && hit === s.down ? hit : void 0;
+		return {
+			state: { hover: s.hover },
+			press
+		};
 	}
-	return (isWrapped ? clamp(text, width) : clamp(text, width, {
-		min: 1,
-		max: 1
-	})).map((row) => line([{
-		text: row,
-		role
-	}]));
+	return { state: {
+		hover: hit,
+		down: s.down
+	} };
 }
+const LinesClient = (props, surface) => {
+	const { Box, Text } = surface.elements;
+	const lines = props.lines;
+	const state = surface.state ?? {};
+	surface.onPointer((ev) => {
+		const was = surface.state ?? {};
+		const { state: next, press } = pointerStep(lines, was, ev);
+		if (press !== void 0) surface.post({ hit: press });
+		if (next.hover !== was.hover || next.down !== was.down) surface.setState(next);
+	});
+	const run = (s, key) => {
+		const isHovered = s.hit !== void 0 && s.hit === state.hover;
+		return /* @__PURE__ */ h(Text, {
+			key,
+			color: s.role ? COLOR[s.role] : void 0,
+			dimColor: isDim(s.role) && !isHovered || void 0,
+			backgroundColor: isHovered ? HOVER_FILL : void 0,
+			bold: s.bold || void 0,
+			italic: s.italic || void 0,
+			underline: s.underline || void 0,
+			inverse: s.inverse || void 0
+		}, s.text);
+	};
+	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, lines.map((l, r) => /* @__PURE__ */ h(Text, {
+		key: `row${r}`,
+		wrap: "truncate"
+	}, l.spans.length ? l.spans.map((s, i) => run(l.hit ? {
+		...s,
+		hit: l.hit
+	} : s, `${r}-${i}`)) : " ")));
+};
 
-export { clamp as a, blank as i, paintLines as n, line as o, stack as r, span as s, notice as t };
+export { LinesClient as default, hitAt, pointerStep };
