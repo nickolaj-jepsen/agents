@@ -1,7 +1,7 @@
 # docfix/claude/queue 70x24 @0,12 (70x7)
 ╭──────────────────────────────────────────────────────────────────✕─╮
 │ ─ Doc suggestions ── 3 left ──────────────────────────── Close × ─ │
-│   ❯ ○ AGENTS.md › just build is not enough to verify a pi …   3×   │
+│     ○ AGENTS.md › just build is not enough to verify a pi …   3×   │
 │     ○ docs/hosts.md › The legacy card was removed; the sec…   2×   │
 │   Close ↵  Apply [a]  Dismiss [d]                                  │
 │                                                                    │
@@ -9,7 +9,7 @@
 --- styles
 1x67 2 1x2
 1 . 2 . 3x15 . 2x2 . 2x6 . 2x28 .x9 2 . 1
-1 .x3 4 . 2 . 2x12 4x41 .x2 2x3 .x3 1
+1 .x3 4x16 5x41 4x5 .x3 1
 1 .x5 2 . 2x16 .x39 2x3 .x3 1
 1 .x9 2 .x8 2x3 .x10 2x3 .x34 1
 1 .x68 1
@@ -18,4 +18,5 @@
 1 dim
 2 fg=#999999
 3 fg=#d77757 bold
-4 bold
+4 inverse
+5 bold inverse

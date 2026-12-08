@@ -24,7 +24,7 @@
 │       matches what the code does.
 │
 │   docs/hosts.md                               Apply all  Dismiss all
-│   ❯ ○ Claim number 12 about docs/hosts.md: the page no longer     4×
+│     ○ Claim number 12 about docs/hosts.md: the page no longer     4×
 │       matches what the code does.
 │     ○ Claim number 15 about docs/hosts.md: the page no longer     3×
 │       matches what the code does.
@@ -66,8 +66,8 @@
 1
 1
 1 .x3 4x13 .x31 2x9 .x2 2x11
-1 .x3 5 . 2 . 5x55 .x4 2x3
-1 .x7 5x27
+1 .x3 5x4 6x55 5x7
+1 .x3 5x4 6x27 5x35
 1 .x5 2 .x60 2x3
 1
 1 .x5 2 .x60 2x3
@@ -87,4 +87,5 @@
 2 fg=#999999
 3 fg=#d77757 bold
 4 fg=#d77757
-5 bold
+5 inverse
+6 bold inverse

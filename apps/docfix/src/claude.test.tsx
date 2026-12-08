@@ -239,16 +239,30 @@ async function twoOpen($: Engine, on: On) {
 const shows = async (ui: Pick<Mounted, "find">, text: RegExp) =>
   (await ui.find({ type: "Text", text })) !== undefined;
 
-/** The keyboard's row: its pointer and mark are a control of their own, `mark:<id>`. */
-const pointerOn = async (ui: Pick<Mounted, "find">, id: string) =>
-  /❯/.test((await ui.find({ type: "Button", key: `mark:${id}` }))?.text ?? "");
+type Node = { type?: string; props?: { inverse?: boolean }; children?: unknown[] };
+
+const inverseIn = (n: unknown): number =>
+  typeof n !== "object" || n === null
+    ? 0
+    : ((n as Node).props?.inverse ? 1 : 0) +
+      ((n as Node).children ?? []).reduce<number>((sum, c) => sum + inverseIn(c), 0);
+
+/**
+ * The row buttons that draw the kit's focus bar: in the terminal each suggestion's row is one
+ * card Button with no pointer and no mark of its own, the keyboard's row inverse.
+ */
+const marked = async (ui: Pick<Mounted, "findAll">) =>
+  (await ui.findAll({ type: "Button" }))
+    .filter((b) => String(b.key).startsWith("row:") && inverseIn(b) > 0)
+    .map((b) => String(b.key));
 
 test("the terminal pane is the shared screen: the caption, the doc, its rows and the footer", async ($, on) => {
   const { world, ui } = await twoOpen($, on);
   // The pane shows the count itself, so the band above the prompt steps aside.
   expect(await bandCount($)).toBeUndefined();
   expect(await shows(ui, /suggestions ── 2 left/)).toBe(true);
-  expect(await pointerOn(ui, ID)).toBe(true);
+  expect(await marked(ui)).toEqual([`row:${ID}`]);
+  expect(await shows(ui, /❯/)).toBe(false);
   expect(await shows(ui, /missing · today/)).toBe(true);
   expect(await shows(ui, /^Evidence$/)).toBe(true);
   // A rule the pane's whole width is over the focused suggestion; the caption's is shorter.
@@ -257,7 +271,6 @@ test("the terminal pane is the shared screen: the caption, the doc, its rows and
   const keys = (await ui.findAll({ type: "Button" })).map((b) => String(b.key));
   for (const key of [
     `row:${ID}`,
-    `mark:${ID}`,
     `row:${SECOND}`,
     "doc:AGENTS.md",
     "all:apply:AGENTS.md",
@@ -273,6 +286,8 @@ test("the terminal pane is the shared screen: the caption, the doc, its rows and
     "kit-key-e",
   ])
     expect(keys).toContain(key);
+  // The mark is no control of its own on a card.
+  expect(keys.filter((key) => key.startsWith("mark:"))).toEqual([]);
   expect(world.fills).toHaveLength(0);
   await ui.unmount();
 });
@@ -281,7 +296,7 @@ test("Apply sets the keyboard's row and moves on; the main action is Draft promp
   const { world, ui } = await twoOpen($, on);
   await ui.press({ key: "apply" });
   expect(await shows(ui, /● 1 · 1 left/)).toBe(true);
-  expect(await pointerOn(ui, SECOND)).toBe(true);
+  expect(await marked(ui)).toEqual([`row:${SECOND}`]);
   expect(await shows(ui, /^Draft prompt$/)).toBe(true);
   // The hotkey on the ring's hidden button does what the footer's button does.
   await ui.press({ key: "kit-key-d" });
@@ -291,12 +306,15 @@ test("Apply sets the keyboard's row and moves on; the main action is Draft promp
   await ui.unmount();
 });
 
-test("a click on a mark steps it, and Apply all sets the doc", async ($, on) => {
+test("a click on a row moves the keyboard there and Apply or Dismiss sets it; Apply all sets the doc", async ($, on) => {
   const { ui } = await twoOpen($, on);
-  await ui.press({ key: `mark:${SECOND}` });
-  expect(await pointerOn(ui, SECOND)).toBe(true);
+  await ui.press({ key: `row:${SECOND}` });
+  await ui.press({ key: "apply" });
+  // The keyboard moves on to the row left alone.
+  expect(await marked(ui)).toEqual([`row:${ID}`]);
   expect(await shows(ui, /● 1 · 1 left/)).toBe(true);
-  await ui.press({ key: `mark:${SECOND}` });
+  await ui.press({ key: `row:${SECOND}` });
+  await ui.press({ key: "dismiss" });
   expect(await shows(ui, /– 1 · 1 left/)).toBe(true);
   await ui.press({ key: "all:apply:AGENTS.md" });
   expect(await shows(ui, /suggestions ── ● 2 ─/)).toBe(true);
@@ -339,12 +357,12 @@ test("the ring's landing is the screen's: a click puts the keyboard on a row", a
   const move = (element: string) =>
     $.ui.focus({ component: "Pane", requestId: "docfix", element, origin: { kind: "person" } });
   await move(`row:${SECOND}`);
-  expect(await pointerOn(ui, SECOND)).toBe(true);
+  expect(await marked(ui)).toEqual([`row:${SECOND}`]);
   await move(`row:${ID}`);
-  expect(await pointerOn(ui, ID)).toBe(true);
+  expect(await marked(ui)).toEqual([`row:${ID}`]);
   // A click on a footer button moves nothing: its press acts on the keyboard's row.
   await move("apply");
-  expect(await pointerOn(ui, ID)).toBe(true);
+  expect(await marked(ui)).toEqual([`row:${ID}`]);
   await ui.unmount();
 });
 
@@ -608,7 +626,7 @@ test("a pane whose file changed meanwhile keeps the other session's copy and say
   const path = `${DIR}/${SECOND}.md`;
   const theirs = (world.files.get(path) ?? "").replace("A second gap", "Their wording");
   world.elsewhere(path, theirs);
-  await ui.press({ key: `mark:${SECOND}` });
+  await ui.press({ key: `row:${SECOND}` });
   await ui.press({ key: "dismiss" });
   await ui.press({ key: "main" });
   expect(world.files.get(path)).toBe(theirs);

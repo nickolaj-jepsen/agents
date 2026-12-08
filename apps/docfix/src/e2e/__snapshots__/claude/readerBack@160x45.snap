@@ -3,7 +3,7 @@
 │ ─ Doc suggestions ── 2 left ──────────────────────────────── Close × ─
 │
 │   docs/agent-hub.md                           Apply all  Dismiss all
-│   ❯ ○ agent-hub's unittest suite needs a short TMPDIR and         2×
+│     ○ agent-hub's unittest suite needs a short TMPDIR and         2×
 │       markdown-it-py on PYTHONPATH; run it with uv, not bare…
 │
 │   docs/agents.md
@@ -45,8 +45,8 @@
 1 . 2 . 3x15 . 2x2 . 2x6 . 2x32 .x9 2
 1
 1 .x3 4x17 .x27 2x9 .x2 2x11
-1 .x3 5 . 2 . 5x51 .x8 2x3
-1 .x7 5x55
+1 .x3 5x4 6x51 5x11
+1 .x3 5x4 6x55 5x7
 1
 1 .x3 2x14
 1 .x5 2
@@ -71,8 +71,8 @@
 1
 1 . 2x70
 1 .x3 2x30
-1 .x3 5x66
-1 .x3 5x47
+1 .x3 7x66
+1 .x3 7x47
 1
 1 . 2 . 2x8 . 2x2 . 2x8 . 2x36 .x6 2x3 . 2
 1 .x33 1x18
@@ -87,4 +87,6 @@
 2 fg=#999999
 3 fg=#d77757 bold
 4 fg=#d77757
-5 bold
+5 inverse
+6 bold inverse
+7 bold

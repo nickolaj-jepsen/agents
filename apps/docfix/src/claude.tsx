@@ -690,7 +690,12 @@ export const register: Register = (on) => {
       const pad = e.props.placement === "inline" ? 0 : 1;
       const width = Math.max(20, e.props.bodyColumns - pad);
       const now = await $.clock.now();
-      drawnAt = { width, height: Math.max(4, e.props.scroll.bodyRows - ROWS_UNDER), now };
+      drawnAt = {
+        width,
+        height: Math.max(4, e.props.scroll.bodyRows - ROWS_UNDER),
+        now,
+        isCards: true,
+      };
       const state = await screenState($);
       drawnScreen = drawScreen(state, drawnAt);
       paneEls = els;

@@ -3,7 +3,7 @@
 │ ─ Doc suggestions ── 5 left ──────────────────────────────── Close × ─
 │
 │   AGENTS.md                                   Apply all  Dismiss all
-│   ❯ ○ The section says the build verifies a pi change, but the   12×
+│     ○ The section says the build verifies a pi change, but the   12×
 │       build only type-checks the cores and the pi halves and…
 │     ○ UnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenU   3×
 │       nbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenU…
@@ -45,8 +45,8 @@
 1 . 2 . 3x15 . 2x2 . 2x6 . 2x32 .x9 2
 1
 1 .x3 4x9 .x35 2x9 .x2 2x11
-1 .x3 5 . 2 . 5x56 .x3 2x3
-1 .x7 5x55
+1 .x3 5x4 6x56 5x6
+1 .x3 5x4 6x55 5x7
 1 .x5 2 .x60 2x3
 1
 1
@@ -64,9 +64,9 @@
 1
 1 . 2x70
 1 .x3 2x29
-1 .x3 5x62
-1 .x3 5x64
-1 .x3 5x66
+1 .x3 7x62
+1 .x3 7x64
+1 .x3 7x66
 1
 1 . 2 . 2x8 . 2x2 . 2x8 . 2x36 .x6 2x3 . 2
 1 .x3 1x10
@@ -87,4 +87,6 @@
 2 fg=#999999
 3 fg=#d77757 bold
 4 fg=#d77757
-5 bold
+5 inverse
+6 bold inverse
+7 bold

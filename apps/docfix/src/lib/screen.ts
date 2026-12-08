@@ -85,6 +85,11 @@ export type ScreenOptions = {
    * doc row's controls. Claude Code's hotkeys are one lowercase letter (Shift+a is a).
    */
   wholeDoc?: boolean;
+  /**
+   * Each queue row is one card: the keyboard's row an inverse bar in place of the pointer, and
+   * the mark no control of its own (a click anywhere on the row is the row's press).
+   */
+  isCards?: boolean;
 };
 
 /** Rows of the screen the wheel scrolls, by the zone it is over: `[from, to)`. */
@@ -256,7 +261,7 @@ function layout(s: ScreenState, o: ScreenOptions): Layout {
   const body = Math.max(1, o.height - chrome);
   if (mode === "tiny") return { mode, body, list: body, zone: 0, ...widths };
   // Every line of the queue, the blank ones between docs too.
-  const natural = listRows(listOf(s, { mode }), widths.innerWidth);
+  const natural = listRows(listOf(s, { mode }, o.isCards), widths.innerWidth);
   const needs = (evidence?: number) =>
     Math.max(0, ...s.queue.map((q) => zoneNeed(q, mode, widths, evidence)));
   // The queue keeps three rows at least; the focused suggestion has what it needs of the rest.
@@ -267,7 +272,7 @@ function layout(s: ScreenState, o: ScreenOptions): Layout {
 }
 
 /** The queue as the kit's list, in the `list` rows the layout gives it: whole without. */
-function listOf(s: ScreenState, l: { mode: Mode; list?: number }): List {
+function listOf(s: ScreenState, l: { mode: Mode; list?: number }, isCards = false): List {
   const at = focused(s);
   const groups: ListGroup[] = byTarget(s.queue).map(([target, rows]) => {
     const isActive = rows.some((q) => q.id === at?.id);
@@ -291,7 +296,7 @@ function listOf(s: ScreenState, l: { mode: Mode; list?: number }): List {
         focused: q.id === at?.id,
         hovered: s.hover === rowHit(q.id) || s.hover === markHit(q.id),
         hit: rowHit(q.id),
-        markHit: markHit(q.id),
+        ...(isCards ? { card: true } : { markHit: markHit(q.id) }),
       })),
     };
   });
@@ -545,7 +550,7 @@ export function drawScreen(s: ScreenState, o: ScreenOptions): Drawn {
     body = padTo([inset(readerHead(s, q, o, l.innerWidth)), ...rows], l.body);
     zones = { detail: [at + 1, at + l.body] };
   } else {
-    const rows = list(listOf(s, l), l.innerWidth).map((row) => inset(row));
+    const rows = list(listOf(s, l, o.isCards), l.innerWidth).map((row) => inset(row));
     // The focused suggestion ends at the notice row: the rows it does not need are the queue's side.
     const under = l.mode === "tiny" ? [] : [rule!, ...focusedZone(s, o, l, l.zone)];
     body = [...padTo(rows, l.body - under.length), ...under];
@@ -617,7 +622,7 @@ const focusOn = (s: ScreenState, id: string | undefined): ScreenState =>
 /** The queue's window moved as little as keeps the keyboard's row in it, two rows round it. */
 const follow = (s: ScreenState, o: ScreenOptions): ScreenState => ({
   ...s,
-  scroll: { ...s.scroll, list: listFollow(listOf(s, layout(s, o)), o.width - 2 * X) },
+  scroll: { ...s.scroll, list: listFollow(listOf(s, layout(s, o), o.isCards), o.width - 2 * X) },
 });
 
 /** The next row after `id` still left alone, round to the top; `undefined` when none is. */
@@ -644,7 +649,7 @@ const stepped = (choice: Choice | undefined): Choice | undefined =>
 function scrollZone(s: ScreenState, o: ScreenOptions, zone: "list" | "detail", by: number) {
   const l = layout(s, o);
   if (zone === "list") {
-    const max = listTopMax(listOf(s, l), l.innerWidth);
+    const max = listTopMax(listOf(s, l, o.isCards), l.innerWidth);
     const next = Math.max(0, Math.min(max, s.scroll.list + by));
     return { ...s, scroll: { ...s.scroll, list: next } };
   }

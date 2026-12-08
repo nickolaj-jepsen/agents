@@ -116,6 +116,33 @@ const spansOf = (lines: Line[]) => lines.flatMap((l) => l.spans);
 const find = (lines: Line[], text: string) => lines.find((l) => textOf(l).includes(text));
 const texts = (s: ScreenState, o: ScreenOptions) => drawScreen(s, o).lines.map(textOf);
 
+describe("the queue as cards", () => {
+  const o = at(80, 30);
+  const hits = (lines: Line[]) => lines.filter((l) => l.hit?.startsWith("row:"));
+
+  test("each row's lines are one card with no mark control, the keyboard's row the one inverse bar and no pointer", () => {
+    const s = startState(QUEUE);
+    // Where the pointer is without cards is the keyboard's row.
+    const mark = spansOf(drawScreen(s, o).lines).find((sp) => sp.text.includes("❯"))?.hit;
+    const pointed = `row:${mark?.slice("mark:".length)}`;
+    const { lines } = drawScreen(s, { ...o, isCards: true });
+    const rows = hits(lines);
+    expect(new Set(rows.map((l) => l.hit)).size).toBe(QUEUE.length);
+    expect(rows.every((l) => l.card)).toBe(true);
+    expect(spansOf(lines).some((sp) => sp.hit?.startsWith("mark:"))).toBe(false);
+    expect(lines.map(textOf).some((l) => l.includes("❯"))).toBe(false);
+    const bar = rows.filter((l) => l.spans.some((sp) => sp.inverse));
+    expect(new Set(bar.map((l) => l.hit))).toEqual(new Set([pointed]));
+  });
+
+  test("without it the rows are as they were: the pointer, the mark a control", () => {
+    const { lines } = drawScreen(startState(QUEUE), o);
+    expect(hits(lines).some((l) => l.card)).toBe(false);
+    expect(spansOf(lines).some((sp) => sp.hit?.startsWith("mark:"))).toBe(true);
+    expect(lines.map(textOf).some((l) => l.includes("❯ ○"))).toBe(true);
+  });
+});
+
 describe("every state at every size", () => {
   for (const width of WIDTHS)
     for (const height of HEIGHTS) {

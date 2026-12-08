@@ -1,5 +1,5 @@
 import { region, type Region } from "@agents/drive/lib/screen.ts";
-import { scenarios, slashCommand } from "@agents/drive/lib/scenario.ts";
+import { barOn, scenarios, slashCommand } from "@agents/drive/lib/scenario.ts";
 import { checkout, EXTREME, fileSuggestions, MANY, ONE, STRUCTURED } from "./fixture.ts";
 
 const open = [slashCommand("docfix", "Review the doc suggestions"), { press: "Enter" }];
@@ -21,6 +21,9 @@ const wheel = (x: number, y: number, times = 3) => ({
     }
   },
 });
+
+/** The pane, beside the transcript or in a box above the prompt. */
+const PANE: Region = region.any(region.sidebar, region.box());
 
 export default scenarios({
   plugin: "docfix",
@@ -229,22 +232,39 @@ export default scenarios({
         // rather than relying on how many of a burst of keypresses the host consumed.
         {
           run: async (s) => {
-            const target = /❯ ○ Claim number 12 about docs\/hosts\.md/;
-            for (let i = 0; i < 28 && !target.test(await s.text()); i++) {
+            // The keyboard is where the one inverse bar is: the rows around it are on screen too.
+            const onTarget = async () =>
+              (await s.cells("the focus bar", PANE)).some(
+                (row) =>
+                  row.some((c) => c.inverse && c.char.trim() !== "") &&
+                  row
+                    .map((c) => c.char)
+                    .join("")
+                    .includes("Claim number 12 about docs/hosts.md"),
+              );
+            for (let i = 0; i < 28 && !(await onTarget()); i++) {
               await s.press(["Down"]);
               await s.settle();
             }
-            await s.wait(target);
           },
         },
+        // The claim takes two lines, and the bar both.
+        barOn(PANE, "Claim number 12 about docs/hosts.md", { lines: 2 }),
       ],
     },
-    markClick: {
+    rowClick: {
       about:
-        "a click on a row's mark sets it to apply, a second to dismiss; the keyboard goes there",
+        "a click on a row puts the keyboard there (a card has no mark of its own); Apply sets it, Dismiss steps it on",
       from: "queue",
       sizes: [[160, 45]],
-      steps: [{ click: "○ T" }, { wait: "● 1 ·" }, { click: "● T" }, { wait: "– 1 ·" }],
+      steps: [
+        { click: "○ T" },
+        { click: "Apply [a]" },
+        { wait: "● 1 ·" },
+        { click: "● T" },
+        { click: "Dismiss [d]" },
+        { wait: "– 1 ·" },
+      ],
     },
     applyAll: {
       about: "a click on Apply all on the keyboard's doc row sets every row of the doc",

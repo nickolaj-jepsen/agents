@@ -3,7 +3,7 @@
 │ ─ Doc suggestions ── 5 left ────────── Close × ─
 │
 │   AGENTS.md             Apply all  Dismiss all
-│   ❯ ○ The section says the build verifies  12×
+│     ○ The section says the build verifies  12×
 │       a pi change, but the build only…
 │     ○ UnbrokenUnbrokenUnbrokenUnbrokenUnb   3×
 │       rokenUnbrokenUnbrokenUnbrokenUnbro…
@@ -32,8 +32,8 @@
 1 . 2 . 3x15 . 2x2 . 2x6 . 2x10 .x9 2
 1
 1 .x3 4x9 .x13 2x9 .x2 2x11
-1 .x3 5 . 2 . 5x35 .x2 2x3
-1 .x7 5x32
+1 .x3 5x4 6x35 5x5
+1 .x3 5x4 6x32 5x8
 1 .x5 2 .x38 2x3
 1
 1
@@ -43,9 +43,9 @@
 1 .x3 2x8
 1 . 2x48
 1 .x3 2x29
-1 .x3 5x40
-1 .x3 5x42
-1 .x3 5x44
+1 .x3 7x40
+1 .x3 7x42
+1 .x3 7x44
 1
 1 . 2 . 2x8 . 2x2 . 2x8 . 2x14 .x6 2x3 . 2
 1 .x3 1x10
@@ -61,4 +61,6 @@
 2 fg=#999999
 3 fg=#d77757 bold
 4 fg=#d77757
-5 bold
+5 inverse
+6 bold inverse
+7 bold

@@ -7,7 +7,7 @@
 │       say it is.
 │
 │   docs/hosts.md                               Apply all  Dismiss all
-│   ❯ ○ The legacy card was removed; the section still describes    2×
+│     ○ The legacy card was removed; the section still describes    2×
 │       it.
 │
 │   docs/modules.md
@@ -49,8 +49,8 @@
 1 .x7 5x10
 1
 1 .x3 3x13 .x31 2x9 .x2 2x11
-1 .x3 6 . 2 . 6x56 .x3 2x3
-1 .x7 6x3
+1 .x3 6x4 7x56 6x6
+1 .x3 6x4 7x3 6x59
 1
 1 .x3 2x15
 1 .x5 2
@@ -88,4 +88,5 @@
 3 fg=#d77757
 4 fg=#ffc107
 5 fg=#d77757 bold
-6 bold
+6 inverse
+7 bold inverse

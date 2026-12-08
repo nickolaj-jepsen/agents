@@ -3,7 +3,7 @@
 │ ─ Doc suggestions ── 3 left ──────────────────────────────── Close × ─
 │
 │   AGENTS.md                                   Apply all  Dismiss all
-│   ❯ ○ just build is not enough to verify a pi change; the docs    3×
+│     ○ just build is not enough to verify a pi change; the docs    3×
 │       say it is.
 │
 │   docs/hosts.md
@@ -45,8 +45,8 @@
 1 . 2 . 3x15 . 2x2 . 2x6 . 2x32 .x9 2
 1
 1 .x3 4x9 .x35 2x9 .x2 2x11
-1 .x3 5 . 2 . 5x56 .x3 2x3
-1 .x7 5x10
+1 .x3 5x4 6x56 5x6
+1 .x3 5x4 6x10 5x52
 1
 1 .x3 2x13
 1 .x5 2 .x60 2x3
@@ -79,7 +79,7 @@
 1
 1
 1 .x9 2 .x8 2x3 .x10 2x3
-1 .x3 5x10 6x12
+1 .x3 7x10 8x12
 1
 1
 --- legend
@@ -87,5 +87,7 @@
 2 fg=#999999
 3 fg=#d77757 bold
 4 fg=#d77757
-5 bold
-6 bg=#373737 bold
+5 inverse
+6 bold inverse
+7 bold
+8 bg=#373737 bold

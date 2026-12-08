@@ -29,8 +29,9 @@ the keyboard is on, with its newest evidence. Drag the sidebar's left edge to re
 | `Enter`            | The main action: **Draft prompt** when something is set to apply, **Dismiss** when only dismissals are, else **Close**.   |
 | `Esc`              | Close, as **Close ×** does. It asks before it throws your choices away.                                                   |
 
-After `a` or `d` the keyboard moves on to the next suggestion you have left alone. A click on a
-row's mark steps it through apply, dismiss and left alone.
+After `a` or `d` the keyboard moves on to the next suggestion you have left alone. In pi a click on a
+row's mark steps it through apply, dismiss and left alone; in Claude Code a click on a row moves the keyboard there, and
+the **Apply** and **Dismiss** buttons set it.
 
 In Claude Code the pane has the keyboard after `/docfix`, a click in it or `ctrl+x tab`; a line under
 it says so when it doesn't.
