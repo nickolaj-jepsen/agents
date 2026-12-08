@@ -25,6 +25,12 @@ export type ImageItem = {
    * for copying, instead of being the link itself.
    */
   linkLabel?: string;
+  /**
+   * The control the picture is: a press or a click on it runs the caller's `press` with this
+   * `hit`. Only Claude's terminal draws a picture as a Button, so pi and any other drawing
+   * ignore it; the engine's own focus and hover mark (a left bar) shows, the kit draws none.
+   */
+  press?: string;
 };
 
 /** The gallery's model: images at their aspect ratios, with their paths as links. */

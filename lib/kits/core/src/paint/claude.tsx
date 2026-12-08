@@ -185,11 +185,15 @@ export function paintLines(
         if (first?.slot?.kind === "image") {
           const { source, columns, rows, alt } = first.slot;
           // Where the host draws no images the alt text stands in, as the line's spans say.
-          return Image ? (
-            <Image key={`image${at}`} source={source} columns={columns} rows={rows} alt={alt} />
-          ) : (
-            block(g.lines, at)
+          if (!Image) return block(g.lines, at);
+          const picture = (key: string) => (
+            <Image key={key} source={source} columns={columns} rows={rows} alt={alt} />
           );
+          // A picture with a `hit` is one Button holding it: the engine marks its focus and
+          // hover with a left bar, and the kit's own marks are not drawn for it.
+          return first.hit !== undefined && press
+            ? control(first.hit, alt, picture(`picture${at}`))
+            : picture(`image${at}`);
         }
         if (first?.slot?.kind === "link") {
           const { href } = first.slot;

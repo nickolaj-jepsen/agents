@@ -119,3 +119,12 @@ test("a name and a path wrap to the room, so neither widens the drawing", () => 
   ]);
   for (const l of rows) expect(widthOf(l)).toBeLessThanOrEqual(10);
 });
+
+test("a picture with a press is one line whose hit is that press; one without has none", () => {
+  const image = { key: "a", source: { png: "x" }, size: null, alt: "alt" };
+  const [pressed] = imageGallery({ images: [{ ...image, press: "open:0" }], columns: 40 });
+  const [plain] = imageGallery({ images: [image], columns: 40 });
+  expect(pressed?.slot?.kind).toBe("image");
+  expect(pressed?.hit).toBe("open:0");
+  expect(plain && "hit" in plain).toBe(false);
+});

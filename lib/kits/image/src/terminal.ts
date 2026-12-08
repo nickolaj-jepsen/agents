@@ -53,6 +53,7 @@ export function imageGallery(gallery: ImageGalleryTerminal): Line[] {
       ? [
           {
             spans: [span(image.alt, { role: "dim" })],
+            ...(image.press === undefined ? {} : { hit: image.press }),
             slot: {
               kind: "image",
               source: image.source,
