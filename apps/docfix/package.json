@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/docfix",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Lets agents file doc suggestions instead of editing docs outside their change, for you to review.",
   "keywords": [
     "pi-package"
