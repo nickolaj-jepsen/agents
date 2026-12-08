@@ -1,6 +1,6 @@
 /**
- * Scenarios for the Claude Desktop app, the sibling of `lib/scenario.ts`: the same fixtures
- * (`setup`) and stubbed turns. Desktop is launched, not driven: there is no way in to read its
+ * Scenarios for the Claude Desktop app, the sibling of `scenario.ts`: the same fixtures
+ * (`setup`) and stubbed turns. Desktop is launched, not played: there is no way in to read its
  * screen, so a scenario only says what folder and session it opens on.
  *
  * A file `desktop.scenarios.ts` in a package's e2e folder default-exports `desktopScenarios({...})`.

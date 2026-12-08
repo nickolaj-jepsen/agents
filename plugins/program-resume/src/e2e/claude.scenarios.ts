@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { scenarios, slashCommand, type Step } from "@agents/drive/lib/scenario.ts";
-import { region } from "@agents/drive/lib/screen.ts";
+import { scenarios, slashCommand, type Step } from "@agents/testkit/scenario.ts";
+import { region } from "@agents/testkit/screen.ts";
 import type { Session } from "@agents/testkit/session.ts";
 
 /** What a terminal would have put in the environment: the token of the specification's examples. */

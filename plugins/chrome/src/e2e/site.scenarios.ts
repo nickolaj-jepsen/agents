@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url";
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import type { Step } from "@agents/drive/lib/scenario.ts";
-import type { Size } from "@agents/drive/lib/session.ts";
-import { poster, site, slow } from "@agents/drive/lib/site.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import type { Step } from "@agents/testkit/scenario.ts";
+import type { Size } from "@agents/testkit/session.ts";
+import { poster, site, slow } from "@agents/testkit/site.ts";
 import { checkout } from "./fixture.ts";
 
 /** The tool that asks the person a question while it runs: the frame's `waiting` state. */

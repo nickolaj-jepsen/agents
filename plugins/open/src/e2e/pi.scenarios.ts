@@ -1,8 +1,8 @@
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
-import { assetPath } from "@agents/drive/lib/harness.ts";
-import { region } from "@agents/drive/lib/screen.ts";
-import { logged, scenarios, type Step } from "@agents/drive/lib/scenario.ts";
+import { assetPath } from "@agents/testkit/assets.ts";
+import { region } from "@agents/testkit/screen.ts";
+import { logged, scenarios, type Step } from "@agents/testkit/scenario.ts";
 import type { Session } from "@agents/testkit/session.ts";
 import {
   BRANCH,
@@ -59,7 +59,7 @@ const DRAFT = "Summarise the retry work";
 
 /**
  * A session with a frame that has no command of its own (the extracted chrome, stood in for by
- * the driver's `invoke-action`): `alt+c` invokes the canonical action, as a click on the frame
+ * the testkit's `invoke-action`): `alt+c` invokes the canonical action, as a click on the frame
  * will, and `invoked.log` says how many plugins registered each one.
  */
 const invoked = (action: "open" | "git") => {

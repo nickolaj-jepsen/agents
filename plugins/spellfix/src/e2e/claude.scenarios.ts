@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import type { SetupContext } from "@agents/drive/lib/setup.ts";
-import { gridLines, type Region } from "@agents/drive/lib/screen.ts";
-import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import type { SetupContext } from "@agents/testkit/setup.ts";
+import { gridLines, type Region } from "@agents/testkit/screen.ts";
+import { scenarios, type Step } from "@agents/testkit/scenario.ts";
 import { HUNSPELL } from "./hunspell.ts";
 
 const ONE = "Please fix teh handler before it breaks";

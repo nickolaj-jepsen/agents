@@ -7,10 +7,10 @@
 import { fileURLToPath } from "node:url";
 import { hasTerminalStory } from "@agents/kit-core/stories.ts";
 import { stageWidth, storyId, stories, type Story } from "../claude/stories.ts";
-import { region, rowText } from "@agents/drive/lib/screen.ts";
-import type { Rect, Region } from "@agents/drive/lib/screen.ts";
-import { catalogueSizes } from "@agents/drive/lib/kit-sizes.ts";
-import { scenarios, slashCommand, type Scenario } from "@agents/drive/lib/scenario.ts";
+import { region, rowText } from "@agents/testkit/screen.ts";
+import type { Rect, Region } from "@agents/testkit/screen.ts";
+import { catalogueSizes } from "@agents/testkit/kit-sizes.ts";
+import { scenarios, slashCommand, type Scenario } from "@agents/testkit/scenario.ts";
 
 /** The catalogue mod, built (`pnpm turbo run build`). */
 const catalog = fileURLToPath(new URL("../../dist", import.meta.url));

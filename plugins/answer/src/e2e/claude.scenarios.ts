@@ -1,11 +1,5 @@
-import {
-  findText,
-  gridLines,
-  region,
-  type Pattern,
-  type Region,
-} from "@agents/drive/lib/screen.ts";
-import { scenarios, type Scenario, type Step } from "@agents/drive/lib/scenario.ts";
+import { findText, gridLines, region, type Pattern, type Region } from "@agents/testkit/screen.ts";
+import { scenarios, type Scenario, type Step } from "@agents/testkit/scenario.ts";
 import type { Session } from "@agents/testkit/session.ts";
 import { fixtureScenarios, says } from "./fixture.ts";
 

@@ -1,6 +1,6 @@
-import { findText, type Region } from "@agents/drive/lib/screen.ts";
-import { region } from "@agents/drive/lib/screen.ts";
-import { scenarios } from "@agents/drive/lib/scenario.ts";
+import { findText, type Region } from "@agents/testkit/screen.ts";
+import { region } from "@agents/testkit/screen.ts";
+import { scenarios } from "@agents/testkit/scenario.ts";
 import { checkout, EXTREME, fileSuggestions, MANY, ONE, STRUCTURED } from "./fixture.ts";
 
 const open = [{ type: "/docfix" }, { press: "Enter" }];

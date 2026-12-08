@@ -30,7 +30,7 @@ import { promisify } from "node:util";
 import { cropToRegion } from "./crop.ts";
 import { entries, packagesNamed } from "./find.ts";
 import { checkoutRoot } from "./harness.ts";
-import { WRITES } from "./linear-mcp.ts";
+import { WRITES } from "@agents/testkit/linear-mcp.ts";
 import { photograph, publish, retainFailure } from "./media.ts";
 import { options } from "./options.ts";
 import type { E2EPackage } from "./packages.ts";

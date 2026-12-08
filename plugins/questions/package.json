@@ -9,11 +9,11 @@
   "type": "module",
   "devDependencies": {
     "@agents/build": "workspace:*",
-    "@agents/drive": "workspace:*",
     "@agents/kit-buttons": "workspace:*",
     "@agents/kit-card": "workspace:*",
     "@agents/kit-core": "workspace:*",
     "@agents/kit-frame": "workspace:*",
+    "@agents/testkit": "workspace:*",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@earendil-works/pi-tui": "catalog:",
     "@types/node": "catalog:",

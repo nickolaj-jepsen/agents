@@ -1,6 +1,6 @@
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import { slashCommand, type Step } from "@agents/drive/lib/scenario.ts";
-import { poster, site, slow, type SiteScenario } from "@agents/drive/lib/site.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import { slashCommand, type Step } from "@agents/testkit/scenario.ts";
+import { poster, site, slow, type SiteScenario } from "@agents/testkit/site.ts";
 import { checkout, fileSuggestions, SUGGESTIONS } from "./fixture.ts";
 
 /** Two suggestions are already waiting; the turn files a third. */

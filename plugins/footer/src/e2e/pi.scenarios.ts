@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assetPath } from "@agents/drive/lib/harness.ts";
+import { assetPath } from "@agents/testkit/assets.ts";
 import {
   findText,
   gridLines,
@@ -9,11 +9,11 @@ import {
   region,
   type Pattern,
   type Region,
-} from "@agents/drive/lib/screen.ts";
-import { logged, scenarios, type Step } from "@agents/drive/lib/scenario.ts";
+} from "@agents/testkit/screen.ts";
+import { logged, scenarios, type Step } from "@agents/testkit/scenario.ts";
 import type { Session } from "@agents/testkit/session.ts";
 import type { SetupContext } from "@agents/testkit/setup.ts";
-import { sleep } from "@agents/drive/lib/term.ts";
+import { sleep } from "@agents/testkit/session.ts";
 import { HUNSPELL } from "./hunspell.ts";
 import {
   BRANCH,
@@ -222,7 +222,7 @@ const withChecks = { ...both, bin: { ...machine.bin, gh: GH_CHECKS }, hide: mach
 
 /**
  * The row with the three companions a person installs with it: open, notes and spellfix. The
- * driver's `invoke-action` stands beside them to count the plugins that registered each action,
+ * testkit's `invoke-action` stands beside them to count the plugins that registered each action,
  * which is how a second `/open` would show.
  */
 const companions = {

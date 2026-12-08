@@ -3,7 +3,7 @@
  * configuration (`FIXTURE_GIT_ENV` in the driver), so no scenario touches a real repository, hook
  * or notes store.
  */
-import type { SetupContext } from "@agents/drive/lib/session.ts";
+import type { SetupContext } from "@agents/testkit/session.ts";
 
 /** A branch whose name says what the session is doing, in a repository that is not pushed. */
 export const BRANCH = "feature/frame-extract";

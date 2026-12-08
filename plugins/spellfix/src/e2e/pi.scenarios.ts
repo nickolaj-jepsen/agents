@@ -1,6 +1,6 @@
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import { gridLines, type Region } from "@agents/drive/lib/screen.ts";
-import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import { gridLines, type Region } from "@agents/testkit/screen.ts";
+import { scenarios, type Step } from "@agents/testkit/scenario.ts";
 import { HUNSPELL } from "./hunspell.ts";
 
 /**

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import { region } from "@agents/drive/lib/screen.ts";
-import { scenarios } from "@agents/drive/lib/scenario.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import { region } from "@agents/testkit/screen.ts";
+import { scenarios } from "@agents/testkit/scenario.ts";
 
 /** The turn that asks: the model calls the tool, and the dialog takes the screen. */
 const turns = (questions: unknown): Turn[] => [

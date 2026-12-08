@@ -1,5 +1,5 @@
-import { resolveScenario } from "@agents/drive/lib/scenario.ts";
-import { site } from "@agents/drive/lib/site.ts";
+import { resolveScenario } from "@agents/testkit/scenario.ts";
+import { site } from "@agents/testkit/site.ts";
 import scenarios from "./pi.scenarios.ts";
 
 const expanded = resolveScenario(scenarios, "expanded");

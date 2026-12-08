@@ -54,7 +54,7 @@ export type StartOptions = {
   plugins?: string[];
   /**
    * With a hermetic Claude: the fixture folder is trusted before the session starts, for a flag
-   * that refuses an untrusted one rather than asking (`--worktree`). Otherwise the driver answers
+   * that refuses an untrusted one rather than asking (`--worktree`). Otherwise the runner answers
    * the trust dialog, as a person would.
    */
   trusted?: boolean;

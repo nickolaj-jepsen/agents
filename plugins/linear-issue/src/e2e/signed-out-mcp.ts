@@ -6,7 +6,7 @@
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
-import { LISTED, handle } from "@agents/drive/lib/linear-mcp.ts";
+import { LISTED, handle } from "@agents/testkit/linear-mcp.ts";
 
 const AUTH = {
   name: "authenticate",

@@ -3,7 +3,7 @@
  * `.agents/store`, which the `notes` plugin links into `~/.local/share/agents/store`.
  */
 import { fileName, serialize, STORE_DIR, type Suggestion } from "../lib/docfix.ts";
-import type { SetupContext } from "@agents/drive/lib/session.ts";
+import type { SetupContext } from "@agents/testkit/session.ts";
 
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();

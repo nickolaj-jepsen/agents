@@ -1,11 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gridLines } from "@agents/drive/lib/screen.ts";
-import type { Region } from "@agents/drive/lib/screen.ts";
-import { scenarios } from "@agents/drive/lib/scenario.ts";
+import { gridLines } from "@agents/testkit/screen.ts";
+import type { Region } from "@agents/testkit/screen.ts";
+import { scenarios } from "@agents/testkit/scenario.ts";
 import type { Session } from "@agents/testkit/session.ts";
 import type { SetupContext } from "@agents/testkit/setup.ts";
-import { setupContext } from "@agents/drive/lib/setup.ts";
+import { setupContext } from "@agents/testkit/setup.ts";
 import { checkout, clickRow, dirty, longBranch } from "./claude-fixture.ts";
 import {
   checkLine,

@@ -18,4 +18,4 @@ The experience behind the name is the owner's: the rows, the apps `open.json` al
 pnpm turbo run test --filter=@agents/actions   # the specs
 ```
 
-An app's `src/lib` may not import it (the lint rule there allows only the kit and `@agents/launch`); a half that has pi calls it, and the driver's `assets/invoke-action.ts` stands in for such a caller in the screen tests of `plugins/open` and `plugins/notes`.
+An app's `src/lib` may not import it (the lint rule there allows only the kit and `@agents/launch`); a half that has pi calls it, and the testkit's `assets/invoke-action.ts` (`packages/testkit`) stands in for such a caller in the screen tests of `plugins/open` and `plugins/notes`.

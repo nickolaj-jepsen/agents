@@ -1,12 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot } from "@agents/drive/lib/packages.ts";
-import { scenarios } from "@agents/drive/lib/scenario.ts";
-import type { Region } from "@agents/drive/lib/screen.ts";
-import type { SetupContext } from "@agents/drive/lib/session.ts";
+import { scenarios } from "@agents/testkit/scenario.ts";
+import type { Region } from "@agents/testkit/screen.ts";
+import type { SetupContext } from "@agents/testkit/session.ts";
 
 /** The command this checkout builds, run by Claude from its `statusLine` setting. */
-const COMMAND = join(repoRoot, "apps", "claude-footer", "dist", "bin.js");
+const COMMAND = join(import.meta.dirname, "..", "..", "dist", "bin.js");
 
 /**
  * The project's own settings, which is where a checkout configures the status line: the session is

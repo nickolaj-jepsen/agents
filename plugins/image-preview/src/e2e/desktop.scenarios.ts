@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { desktopScenarios } from "@agents/drive/lib/desktop-scenario.ts";
+import { desktopScenarios } from "@agents/testkit/desktop.ts";
 import { picture } from "./picture.ts";
 
 const FILE = "pictures/banner.png";

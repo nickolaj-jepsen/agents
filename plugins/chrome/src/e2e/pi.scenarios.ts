@@ -6,10 +6,10 @@ import {
   region,
   type Pattern,
   type Region,
-} from "@agents/drive/lib/screen.ts";
-import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
+} from "@agents/testkit/screen.ts";
+import { scenarios, type Step } from "@agents/testkit/scenario.ts";
 import type { Session } from "@agents/testkit/session.ts";
-import { sleep } from "@agents/drive/lib/term.ts";
+import { sleep } from "@agents/testkit/session.ts";
 import { checkout, dirty, start } from "./fixture.ts";
 import { HUNSPELL } from "./hunspell.ts";
 

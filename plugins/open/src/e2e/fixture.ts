@@ -5,9 +5,9 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { assetPath } from "@agents/drive/lib/harness.ts";
-import { configHome } from "@agents/drive/lib/setup.ts";
-import type { SetupContext } from "@agents/drive/lib/session.ts";
+import { assetPath } from "@agents/testkit/assets.ts";
+import { configHome } from "@agents/testkit/setup.ts";
+import type { SetupContext } from "@agents/testkit/session.ts";
 
 export const BRANCH = "feature/retry-after";
 
@@ -78,7 +78,7 @@ export const clipboard = {
 export const BROKEN = "#!/nonexistent/interpreter\n";
 
 /**
- * The notes plugin beside open, with the driver's `invoke-action` counter: the Notes row and
+ * The notes plugin beside open, with the testkit's `invoke-action` counter: the Notes row and
  * `/open plan` lead to notes' own experience, so its command must be the one that runs. Its store
  * is the run's own folder, never the person's.
  */

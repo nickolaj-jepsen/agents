@@ -7,8 +7,8 @@
  */
 import { mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { SetupContext } from "@agents/drive/lib/session.ts";
-import type { StartOptions } from "@agents/drive/lib/harness.ts";
+import type { SetupContext } from "@agents/testkit/session.ts";
+import type { StartOptions } from "@agents/testkit/harness.ts";
 import { projectKey } from "../lib/shelf.ts";
 
 /** The store's name, written where the plugin reads it: every scenario's store is this one. */

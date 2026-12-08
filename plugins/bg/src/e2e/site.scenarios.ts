@@ -1,4 +1,4 @@
-import { site } from "@agents/drive/lib/site.ts";
+import { site } from "@agents/testkit/site.ts";
 
 export default site({
   plugin: "bg",

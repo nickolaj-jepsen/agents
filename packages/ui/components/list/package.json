@@ -14,7 +14,7 @@
     "@agents/kit-detail": "workspace:*"
   },
   "devDependencies": {
-    "@agents/drive": "workspace:*",
+    "@agents/testkit": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

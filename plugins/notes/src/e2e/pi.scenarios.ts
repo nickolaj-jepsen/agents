@@ -1,6 +1,6 @@
-import { assetPath } from "@agents/drive/lib/harness.ts";
-import { findText, region, type Region } from "@agents/drive/lib/screen.ts";
-import { logged, scenarios } from "@agents/drive/lib/scenario.ts";
+import { assetPath } from "@agents/testkit/assets.ts";
+import { findText, region, type Region } from "@agents/testkit/screen.ts";
+import { logged, scenarios } from "@agents/testkit/scenario.ts";
 import {
   APPS,
   checkout,
@@ -21,7 +21,7 @@ const open = [{ type: "/notes" }, { press: "Enter" }];
 const DRAFT = "Summarise the retry work";
 
 /**
- * A frame with no command of its own (the extracted chrome, stood in for by the driver's
+ * A frame with no command of its own (the extracted chrome, stood in for by the testkit's
  * `invoke-action`): `alt+c` invokes the canonical /notes, as a click on the frame will.
  */
 const invoked = {

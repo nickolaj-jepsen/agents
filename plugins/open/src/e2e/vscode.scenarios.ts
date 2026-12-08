@@ -1,4 +1,4 @@
-import { vscodeScenarios } from "@agents/drive/lib/vscode-scenario.ts";
+import { vscodeScenarios } from "@agents/testkit/vscode.ts";
 import { checkout, LONG_BASE, start, withConfig, withCrowd } from "./fixture.ts";
 
 // A fresh profile may greet with an "Auto mode" notice that takes the first keys typed.

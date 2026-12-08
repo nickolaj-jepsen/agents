@@ -1,10 +1,10 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import { gridLines, type Region } from "@agents/drive/lib/screen.ts";
-import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
-import type { SetupContext } from "@agents/drive/lib/setup.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import { gridLines, type Region } from "@agents/testkit/screen.ts";
+import { scenarios, type Step } from "@agents/testkit/scenario.ts";
+import type { SetupContext } from "@agents/testkit/setup.ts";
 
 /**
  * A session with nothing but this plugin: no system config, no parent package, and a registry and

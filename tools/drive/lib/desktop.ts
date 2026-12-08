@@ -9,7 +9,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { DesktopResolved } from "./desktop-scenario.ts";
+import type { DesktopResolved } from "@agents/testkit/desktop.ts";
 import { agentBin, checkoutMods, checkoutRoot, STUB_KEY } from "./harness.ts";
 import { stateRoot } from "./sessions.ts";
 import { runEnv, setupContext } from "./setup.ts";

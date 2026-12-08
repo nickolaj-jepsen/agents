@@ -9,7 +9,6 @@
   "type": "module",
   "devDependencies": {
     "@agents/build": "workspace:*",
-    "@agents/drive": "workspace:*",
     "@agents/kit-band": "workspace:*",
     "@agents/kit-buttons": "workspace:*",
     "@agents/kit-card": "workspace:*",
@@ -17,6 +16,7 @@
     "@agents/kit-frame": "workspace:*",
     "@agents/kit-notice": "workspace:*",
     "@agents/kit-sheet": "workspace:*",
+    "@agents/testkit": "workspace:*",
     "@earendil-works/pi-ai": "catalog:",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@earendil-works/pi-tui": "catalog:",

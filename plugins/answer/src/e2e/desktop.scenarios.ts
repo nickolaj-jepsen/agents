@@ -1,4 +1,4 @@
-import { desktopScenarios, type DesktopScenario } from "@agents/drive/lib/desktop-scenario.ts";
+import { desktopScenarios, type DesktopScenario } from "@agents/testkit/desktop.ts";
 import { fixtureNames, message, says } from "./fixture.ts";
 
 /** Every fixture, opened in Claude Desktop as a session that has already said it. */

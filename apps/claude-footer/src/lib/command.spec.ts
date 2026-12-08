@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 // The driver's fixture environment: git for a test repo is deaf to the person's hooks, templates
 // and signing, whoever runs these specs.
-import { FIXTURE_GIT_ENV } from "@agents/drive/lib/setup.ts";
+import { FIXTURE_GIT_ENV } from "@agents/testkit/setup.ts";
 
 /** The command as Claude runs it: the built file, not the sources a spec happens to import. */
 const COMMAND = fileURLToPath(new URL("../../dist/bin.js", import.meta.url));

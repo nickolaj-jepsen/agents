@@ -1,6 +1,6 @@
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import { slashCommand } from "@agents/drive/lib/scenario.ts";
-import { poster, site, slow } from "@agents/drive/lib/site.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import { slashCommand } from "@agents/testkit/scenario.ts";
+import { poster, site, slow } from "@agents/testkit/site.ts";
 import { APPS, ENV, withMemory, withNotes, WRITTEN } from "./fixture.ts";
 
 /** The turn writes a plan under `.agents/store`; the band names it, and a click reads it. */

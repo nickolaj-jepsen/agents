@@ -2,7 +2,9 @@
  * What a scenario's steps play on: the running agent's session and the terminal under it, as
  * contracts the runner fulfils. Mouse targets are visible text; sizes are columns by rows.
  */
-import type { Pattern, Mask, Region } from "./screen.ts";
+import type { Mask, Pattern, Region } from "./screen.ts";
+
+export type { SetupContext } from "./setup.ts";
 
 export type Size = readonly [cols: number, rows: number];
 

@@ -5,8 +5,8 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { configHome, RUN_DIR } from "@agents/drive/lib/setup.ts";
-import type { SetupContext } from "@agents/drive/lib/session.ts";
+import { configHome, RUN_DIR } from "@agents/testkit/setup.ts";
+import type { SetupContext } from "@agents/testkit/session.ts";
 
 /** A branch whose name says what the session is doing, in a repository that is not pushed. */
 export const BRANCH = "feature/frame-extract";

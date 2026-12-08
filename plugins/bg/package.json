@@ -9,7 +9,7 @@
   "type": "module",
   "devDependencies": {
     "@agents/build": "workspace:*",
-    "@agents/drive": "workspace:*",
+    "@agents/testkit": "workspace:*",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@types/node": "catalog:",
     "tsdown": "catalog:",

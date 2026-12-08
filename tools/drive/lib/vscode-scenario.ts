@@ -1,17 +1,14 @@
 /**
- * Scenarios for the Claude Code extension in VS Code, the sibling of `lib/scenario.ts`: the same
- * fixtures (`setup`) and stubbed turns, played by `lib/vscode.ts` instead of a terminal.
- *
- * A file `vscode.scenarios.ts` in an app's e2e folder default-exports `vscodeScenarios({...})`. Nothing
- * here is a regression test: there are no snapshots, and `turbo run e2e` does not read these files.
+ * Plays the VS Code scenarios a `vscode.scenarios.ts` defines (`@agents/testkit/vscode.ts`), the
+ * sibling of `lib/scenario.ts`: in `lib/vscode.ts`'s window instead of a terminal.
  */
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { e2ePackages } from "./packages.ts";
-import type { Pattern } from "./screen.ts";
-import { setupContext, type SetupContext } from "./setup.ts";
-import type { Size, Target } from "./session.ts";
+import { setupContext } from "./setup.ts";
+import type { Size } from "./session.ts";
+import type { VscodeScenario, VscodeSet, VscodeStep } from "@agents/testkit/vscode.ts";
 import {
   closeClaudeTab,
   launchVscode,
@@ -23,43 +20,12 @@ import {
   type VscodeState,
 } from "./vscode.ts";
 
-export type VscodeStep =
-  /** Literal characters into the focused field, the message input when none is. */
-  | { type: string }
-  /** Named keys, in order: "Enter", "Escape", "Tab", "Down", "Ctrl+c". */
-  | { press: string | string[] }
-  /** Click the visible element whose own text matches; `{text, nth}` picks a later one. */
-  | { click: Target }
-  | { hover: Target }
-  /** Block until the Claude panel shows the text (or, with `gone`, stops showing it). */
-  | { wait: Pattern; gone?: boolean; timeout?: number }
-  | { sleep: number }
-  | { resize: Size }
-  | { run: (s: VscodeSession) => Promise<void> };
-
-export type VscodeScenario = {
-  /** One line: what the screen is. */
-  about?: string;
-  /** Another scenario of this file to start from: its setup, start options and steps run first. */
-  from?: string;
-  /** Fill the folder VS Code opens. */
-  setup?: (ctx: SetupContext) => void | Promise<void>;
-  /** The stubbed turns and the mods to load. */
-  start?: VscodeStart;
-  /** The window size the steps run at; the default is cage's 1280x720. */
-  size?: Size;
-  steps?: VscodeStep[];
-};
-
-export type VscodeSet = {
-  plugin: string;
-  /** Tells this file's type from a terminal's `ScenarioSet`. */
-  harness: "vscode";
-  scenarios: Record<string, VscodeScenario>;
-};
-
-/** Identity, for the types. */
-export const vscodeScenarios = (set: VscodeSet) => set;
+export {
+  vscodeScenarios,
+  type VscodeScenario,
+  type VscodeSet,
+  type VscodeStep,
+} from "@agents/testkit/vscode.ts";
 
 export type VscodeResolved = {
   plugin: string;

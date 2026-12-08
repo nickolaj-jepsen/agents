@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { picture } from "./picture.ts";
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import { scenarios, slashCommand, type Scenario } from "@agents/drive/lib/scenario.ts";
-import { gridLines, region } from "@agents/drive/lib/screen.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import { scenarios, slashCommand, type Scenario } from "@agents/testkit/scenario.ts";
+import { gridLines, region } from "@agents/testkit/screen.ts";
 
 /** A 1x1 WebP: a raster Claude reads but the terminal cannot draw, so it offers its original. */
 const WEBP = "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=";

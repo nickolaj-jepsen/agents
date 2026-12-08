@@ -6,9 +6,9 @@
 import { fileURLToPath } from "node:url";
 import { STAGE_AT, stageRows, stageWidth } from "../pi/stage.ts";
 import { storyId, stories, type Story } from "../pi/stories.ts";
-import { catalogueSizes } from "@agents/drive/lib/kit-sizes.ts";
-import { scenarios, type Scenario } from "@agents/drive/lib/scenario.ts";
-import type { Region } from "@agents/drive/lib/screen.ts";
+import { catalogueSizes } from "@agents/testkit/kit-sizes.ts";
+import { scenarios, type Scenario } from "@agents/testkit/scenario.ts";
+import type { Region } from "@agents/testkit/screen.ts";
 
 /** The catalogue extension, built (`pnpm turbo run build`). */
 const catalog = fileURLToPath(new URL("../../dist", import.meta.url));

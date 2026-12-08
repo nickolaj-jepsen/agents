@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
+import { scenarios, type Step } from "@agents/testkit/scenario.ts";
 import { WT } from "./wt.ts";
 
 /**

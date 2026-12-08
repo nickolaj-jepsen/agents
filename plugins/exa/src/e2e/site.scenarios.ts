@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import { site } from "@agents/drive/lib/site.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import { site } from "@agents/testkit/site.ts";
 
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 

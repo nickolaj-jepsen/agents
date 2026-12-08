@@ -1,9 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import { slashCommand, type Step } from "@agents/drive/lib/scenario.ts";
-import { site, slow, type SiteScenario } from "@agents/drive/lib/site.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import { slashCommand, type Step } from "@agents/testkit/scenario.ts";
+import { site, slow, type SiteScenario } from "@agents/testkit/site.ts";
 
 type Rgb = [number, number, number];
 

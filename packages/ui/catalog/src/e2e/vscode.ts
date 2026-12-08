@@ -7,7 +7,7 @@
  * stories of its own components (`<package>/e2e/vscode.scenarios.ts`).
  */
 import { fileURLToPath } from "node:url";
-import { vscodeScenarios, type VscodeScenario } from "@agents/drive/lib/vscode-scenario.ts";
+import { vscodeScenarios, type VscodeScenario } from "@agents/testkit/vscode.ts";
 import { storyId, stories } from "../claude/stories.ts";
 
 /** The catalogue mod, built (`pnpm turbo run build`). */

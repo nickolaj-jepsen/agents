@@ -72,7 +72,7 @@ export type Scenario = {
    */
   test?: "steps";
   /**
-   * `false`: a screen to look at (`drive live`, `goto`), with no snapshot and no test: the e2e run
+   * `false`: a screen to look at (`live`, `goto`), with no snapshot and no test: the e2e run
    * leaves it out. For a fixture that has no committed screen.
    */
   snapshots?: false;

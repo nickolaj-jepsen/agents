@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
-import { linearMcp } from "@agents/drive/lib/linear-mcp.ts";
-import { scenarios, type Step } from "@agents/drive/lib/scenario.ts";
-import { region } from "@agents/drive/lib/screen.ts";
+import { linearMcp } from "@agents/testkit/linear-mcp.ts";
+import { scenarios, type Step } from "@agents/testkit/scenario.ts";
+import { region } from "@agents/testkit/screen.ts";
 import { DRAFT, DUPLICATE, EXTREME, NONE, NOTE, drafting, repo } from "./fixture.ts";
 
 /** /linear with a note, until the draft is on screen. */

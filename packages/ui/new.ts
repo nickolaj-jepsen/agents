@@ -37,7 +37,7 @@ const files: Record<string, string> = {
     exports: { "./*": "./src/*" },
     dependencies: { "@agents/kit-core": "workspace:*" },
     devDependencies: {
-      "@agents/drive": "workspace:*",
+      "@agents/testkit": "workspace:*",
       "@types/node": "catalog:",
       typescript: "catalog:",
       vitest: "catalog:",

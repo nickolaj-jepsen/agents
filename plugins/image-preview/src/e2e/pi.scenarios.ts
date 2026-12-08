@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { scenarios } from "@agents/drive/lib/scenario.ts";
-import { region } from "@agents/drive/lib/screen.ts";
+import { scenarios } from "@agents/testkit/scenario.ts";
+import { region } from "@agents/testkit/screen.ts";
 
 import { picture } from "./picture.ts";
 const png = picture(320, 80, [

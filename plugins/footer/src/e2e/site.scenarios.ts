@@ -1,7 +1,7 @@
-import type { Turn } from "@agents/drive/lib/harness.ts";
-import type { Step } from "@agents/drive/lib/scenario.ts";
-import type { Size } from "@agents/drive/lib/session.ts";
-import { poster, site, slow, type SiteScenario } from "@agents/drive/lib/site.ts";
+import type { Turn } from "@agents/testkit/harness.ts";
+import type { Step } from "@agents/testkit/scenario.ts";
+import type { Size } from "@agents/testkit/session.ts";
+import { poster, site, slow, type SiteScenario } from "@agents/testkit/site.ts";
 import { clickRow } from "./claude-fixture.ts";
 import { checkout, dirty, GH_CHECKS_FAILING, GH_NONE, merging } from "./fixture.ts";
 

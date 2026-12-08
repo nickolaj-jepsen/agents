@@ -1,5 +1,5 @@
-import { region } from "@agents/drive/lib/screen.ts";
-import { barOn, scenarios, slashCommand } from "@agents/drive/lib/scenario.ts";
+import { region } from "@agents/testkit/screen.ts";
+import { barOn, scenarios, slashCommand } from "@agents/testkit/scenario.ts";
 import { checkout, LONG_BASE, start, withConfig, withCrowd } from "./fixture.ts";
 
 const pane = region.any(region.sidebar, region.box());

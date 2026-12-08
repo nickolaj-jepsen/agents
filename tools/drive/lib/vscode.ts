@@ -25,35 +25,18 @@ import {
   type Locator,
   type Page,
 } from "playwright-core";
-import {
-  checkoutMods,
-  hermeticClaude,
-  modWatchEnv,
-  sessionPath,
-  STUB_KEY,
-  type Turn,
-} from "./harness.ts";
+import { checkoutMods, hermeticClaude, modWatchEnv, sessionPath, STUB_KEY } from "./harness.ts";
 import { machineConfigUnset, runEnv, startEnv } from "./setup.ts";
 import type { Pattern } from "./screen.ts";
 import type { Target } from "./session.ts";
 import { endRun } from "./procs.ts";
 import { startStub, stopStub } from "./stub.ts";
+import type {
+  VscodeSession as ScenarioVscodeSession,
+  VscodeStart,
+} from "@agents/testkit/vscode.ts";
 
-export type VscodeStart = {
-  /** Assistant turns the stub serves, in order. A session starts on the first prompt or command. */
-  turns?: Turn[];
-  /** The mods (`plugins/<name>`, their builds) to load; every built mod of the checkout when left out. */
-  plugins?: string[];
-  env?: Record<string, string>;
-  /** Programs the session finds first on its PATH, by name: the script text of each. */
-  bin?: Record<string, string>;
-  /** Commands the session must not find at all, as a machine without them. */
-  hide?: string[];
-  /** MCP servers the session starts with, as a terminal scenario's `start.mcp`. */
-  mcp?: Record<string, { command: string; args?: string[]; env?: Record<string, string> }>;
-  /** Merged over the config folder's settings.json, e.g. `pluginConfigs` for a mod's options. */
-  settings?: Record<string, unknown>;
-};
+export type { VscodeStart } from "@agents/testkit/vscode.ts";
 
 /** What `launchVscode` leaves in the run folder for the next process to find. */
 export type VscodeState = {
@@ -519,7 +502,7 @@ const paneBox = (name: string) => `(() => {
 })()`;
 
 /** A VS Code window with the Claude tab open, and the calls to look at it and drive it. */
-export class VscodeSession {
+export class VscodeSession implements ScenarioVscodeSession {
   readonly runDir: string;
   readonly state: VscodeState;
   private browser: Browser;

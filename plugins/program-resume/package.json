@@ -7,7 +7,6 @@
   "type": "module",
   "devDependencies": {
     "@agents/build": "workspace:*",
-    "@agents/drive": "workspace:*",
     "@agents/kit-core": "workspace:*",
     "@agents/testkit": "workspace:*",
     "@types/node": "catalog:",

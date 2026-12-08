@@ -4,9 +4,9 @@
  * scenario's fixture is the run's own folder. With it, the click that finds the row on a screen whose
  * header says the same words.
  */
-import { rowText } from "@agents/drive/lib/screen.ts";
-import type { Step } from "@agents/drive/lib/scenario.ts";
-import type { SetupContext } from "@agents/drive/lib/session.ts";
+import { rowText } from "@agents/testkit/screen.ts";
+import type { Step } from "@agents/testkit/scenario.ts";
+import type { SetupContext } from "@agents/testkit/session.ts";
 
 const commit = (ctx: SetupContext, message: string) =>
   ctx.git(

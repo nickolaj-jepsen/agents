@@ -4,7 +4,7 @@
  * differs per harness is here; what a verb does once it has a `Target` is in `target.ts`.
  */
 import { rmSync } from "node:fs";
-import { resolveDesktop, type DesktopSet } from "./desktop-scenario.ts";
+import { resolveDesktop, type DesktopSet } from "@agents/testkit/desktop.ts";
 import { launchDesktop, requireDesktop } from "./desktop.ts";
 import { loadAny, type Entry, type Kind } from "./find.ts";
 import { withSessionLock } from "./lock.ts";

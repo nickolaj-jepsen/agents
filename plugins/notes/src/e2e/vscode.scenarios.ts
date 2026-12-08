@@ -1,4 +1,4 @@
-import { vscodeScenarios } from "@agents/drive/lib/vscode-scenario.ts";
+import { vscodeScenarios } from "@agents/testkit/vscode.ts";
 import {
   APPS,
   checkout,
