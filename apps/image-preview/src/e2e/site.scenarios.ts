@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import type { Turn } from "@agents/drive/lib/harness.ts";
+import { slashCommand, type Step } from "@agents/drive/lib/scenario.ts";
 import { site, slow, type SiteScenario } from "@agents/drive/lib/site.ts";
 
 type Rgb = [number, number, number];
@@ -134,6 +135,36 @@ const piLinked = {
   env: { PI_IMAGE_PROTOCOL: "kitty" },
 };
 
+/** Two charts Claude reads in one session, which `/images` then has a card for each of. */
+const EARLIER_CHART = "reports/earlier.png";
+const both: SiteScenario["setup"] = (ctx) => {
+  mkdirSync(join(ctx.cwd, "reports"), { recursive: true });
+  writeFileSync(join(ctx.cwd, CHART), signups());
+  writeFileSync(join(ctx.cwd, EARLIER_CHART), signups(EARLIER));
+};
+const READ_BOTH = "How do the signups compare with the weeks before?";
+const claudeBoth = {
+  hermetic: true,
+  plugins: ["image-preview"],
+  turns: [
+    { toolCall: { name: "Read", arguments: { file_path: CHART } } },
+    { toolCall: { name: "Read", arguments: { file_path: EARLIER_CHART } } },
+    { text: "They sat near 40 a week before, and climbed to 96 after." },
+  ] satisfies Turn[],
+  args: ["--allowedTools", "Read"],
+  env: { CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1" },
+};
+/** Both charts read, then `/images`: the pane with a card for each. */
+const sheetOpen: Step[] = [
+  { type: READ_BOTH },
+  { press: "Enter" },
+  { wait: "climbed to 96", timeout: 30_000 },
+  slashCommand("images", "Show the pictures of this session"),
+  { type: " " },
+  { press: "Enter" },
+  { wait: "2 of 2", timeout: 20_000 },
+];
+
 export default site({
   plugin: "image-preview",
   demo: [
@@ -208,6 +239,26 @@ export default site({
         { wait: COMPARED, timeout: 20_000 },
         { wait: "Open original", timeout: 20_000 },
       ],
+    },
+    images: {
+      caption:
+        "/images, or ctrl+x i, opens a pane with a card for each picture the session drew, each with a link to its original.",
+      capture: "kitty",
+      project: "growth-report",
+      // Tall enough that both cards show whole.
+      size: [120, 44],
+      setup: both,
+      start: claudeBoth,
+      steps: sheetOpen,
+    },
+    picture: {
+      caption:
+        "Enter or a click on a card shows that picture alone, with Open original; Escape goes back to the cards.",
+      capture: "kitty",
+      project: "growth-report",
+      setup: both,
+      start: claudeBoth,
+      steps: [...sheetOpen, { press: "Enter" }, { wait: "Escape returns to the sheet" }],
     },
     pi: {
       caption:
