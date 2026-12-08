@@ -5,6 +5,7 @@
     "src/claude.ts",
     "src/claude.tsx",
     "src/claude.test.ts",
+    "src/hooks-wt.spec.ts",
     "src/claude.test.tsx",
     "src/claude"
   ]

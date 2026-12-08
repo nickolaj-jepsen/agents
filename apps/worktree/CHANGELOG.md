@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - Claude Code: a worktree Claude makes (`claude --worktree <name>`, EnterWorktree, a subagent's `isolation: "worktree"`) is made by `wt new`, so it sits with your other worktrees on a branch of the same name. Without `wt`, or outside a git repository, Claude makes its own as before.
+- Claude Code: the worktrees Claude lists are the open ones of `wt list`, and a worktree Claude lets go is released through `wt`: one with nothing to lose is closed and its branch goes with it, one you chose to discard is closed with its changes saved as a wip commit on the branch (`wt new <name>` brings them back), and one with changes you did not discard is kept.
+- Claude Code: a worktree Claude made from the commit you were on (a subagent's, from a feature branch) that holds nothing since is closed and its branch deleted, where it used to be kept because `wt` counts your feature branch's commits as its own. Its branch goes only while it still points at that commit, and your feature branch is left alone.
 
 ## [0.3.1] - 2026-12-01
 
