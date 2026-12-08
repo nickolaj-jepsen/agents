@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { cellWidth, textOf, widthOf, type Line, type Span } from "@agents/kit-core/lines.ts";
 import { openQueue, type Suggestion } from "./docfix.ts";
 import {
+  drawReaderParts,
   drawScreen,
   keyIntent,
   reduce,
@@ -609,6 +610,24 @@ describe("keys and clicks", () => {
     expect(reduce(asking, { do: "press", hit: "frame:keep" }, o).state.confirming).toBe(false);
     expect(reduce(asking, { do: "press", hit: "frame:discard" }, o).effect).toBe("close");
     expect(reduce(asking, { do: "press", hit: "row:b2" }, o).state.focus).toBe(set.focus);
+  });
+
+  test("a reader taller than its pane gives its evidence whole, for an engine that scrolls it", () => {
+    const there = reduce(startState(QUEUE), { do: "press", hit: "row:b1" }, o).state;
+    const reading = key(key(there, "e").state, "n").state;
+    expect(drawReaderParts(there, o)).toBeUndefined();
+    const short = { ...o, height: 14 };
+    const parts = drawReaderParts(reading, short);
+    expect(parts).toBeDefined();
+    const drawn = drawScreen(reading, short).lines;
+    expect(parts!.body.length).toBeGreaterThan(
+      drawn.length - parts!.head.length - parts!.foot.length,
+    );
+    // The cut window of the same reader is what pi and the GUI keep.
+    expect(drawn.map(textOf).join("\n")).toMatch(/more/);
+    expect(parts!.body.map(textOf).join("\n")).not.toMatch(/\d+ more/);
+    // Evidence that fits its rows stays in the one drawing.
+    expect(drawReaderParts(reading, { ...o, height: 60 })).toBeUndefined();
   });
 
   test("the wheel's zone is the row it is over", () => {

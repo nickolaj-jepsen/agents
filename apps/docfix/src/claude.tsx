@@ -43,6 +43,7 @@ import {
 import type { Said, View } from "./claude/types.d.ts";
 import {
   rowHit,
+  drawReaderParts,
   drawScreen,
   isScreenHit,
   keyIntent,
@@ -55,6 +56,7 @@ import {
 } from "./lib/screen";
 import { statusBand } from "@agents/kit-band/terminal.ts";
 import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
+import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
 import { blank, cellWidth } from "@agents/kit-core/lines.ts";
 import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
@@ -63,6 +65,7 @@ import {
   ring,
   ringKey,
   ringLanding,
+  scrollPane,
   stack,
 } from "@agents/kit-core/paint/claude.tsx";
 import { statusBand as statusBandGui } from "@agents/kit-band/gui.tsx";
@@ -385,6 +388,8 @@ async function settle(
 let paneSurface = "terminal";
 /** The screen's size as last drawn, for a key or a wheel that comes between two draws. */
 let drawnAt: ScreenOptions = { width: 80, height: 24, now: 0 };
+/** The evidence reader's body is the engine's to scroll, not the wheel hook's. */
+let isScrolling = false;
 let drawnScreen: ReturnType<typeof drawScreen> = { lines: [], zones: {} };
 /** The elements the pane's ring was drawn with last, for its keys. */
 let paneEls: object | undefined;
@@ -607,6 +612,9 @@ export const register: Register = (on) => {
   // The screen's keys move its focus or run its main action (`ring` and `ringKey` in the kit);
   // the letters are the ring's Buttons, and the rest go on.
   on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
+    // The engine scrolls the evidence with these.
+    if (isScrolling && ["up", "down", "pageup", "pagedown", "j", "k"].includes(e.key))
+      return next(e);
     if (!ringKey(e, paneEls, (by) => act($, { do: "move", by }))) return next(e);
     void hold($, true);
     return {};
@@ -616,6 +624,8 @@ export const register: Register = (on) => {
   // rows; the page keys move those. The screen fits its pane, so the engine has nothing to move.
   on("ui.scroll", { requestId: PANE }, async ($, e, next) => {
     if (paneSurface !== "terminal") return next(e);
+    // The engine scrolls the evidence's body itself.
+    if (isScrolling) return next(e);
     const reading = (await read($, view)).reader !== null;
     const zone = e.pointer ? zoneAt(drawnScreen.zones, e.pointer.row) : reading ? "detail" : "list";
     const by = e.pointer ? WHEEL_ROWS * Math.sign(e.by) : e.by;
@@ -676,19 +686,23 @@ export const register: Register = (on) => {
       drawnScreen = drawScreen(state, drawnAt);
       paneEls = els;
       const held = await read($, keys);
+      const scroll = can(ctxOf("claude-terminal"), "scrollBody")
+        ? drawReaderParts(state, drawnAt)
+        : undefined;
+      isScrolling = scroll !== undefined;
+      const paint = { press: (hit: string) => act($, { do: "press", hit }), width, indent: pad };
       return stack(
         els,
         // First, so a key read with others lands the engine's ring on a key of its own.
         ring(
           els,
           () => act($, { do: "main" }),
-          SCREEN_KEYS.map((key) => ({ key, press: () => press($, key) })),
+          // The engine scrolls the evidence: the letters that only scroll have nothing to do.
+          (scroll ? SCREEN_KEYS.filter((key) => key !== "j" && key !== "k") : SCREEN_KEYS).map(
+            (key) => ({ key, press: () => press($, key) }),
+          ),
         ),
-        paintLines(els, drawnScreen.lines, {
-          press: (hit) => act($, { do: "press", hit }),
-          width,
-          indent: pad,
-        }),
+        scroll ? scrollPane(els, scroll, paint) : paintLines(els, drawnScreen.lines, paint),
         // Always a row, so the frame keeps its place; set in to the screen's left edge.
         keysHint(els, held, false, pad + captionFrameLayout.x) ??
           paintLines(els, [blank()], { indent: pad }),

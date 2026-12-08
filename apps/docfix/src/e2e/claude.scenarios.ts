@@ -242,6 +242,51 @@ export default scenarios({
       fresh: true,
       steps: [wheel(130, 8), { sleep: 300 }],
     },
+    readerScroll: {
+      about:
+        "the reader on evidence taller than the pane: the engine scrolls the evidence between the head row and the buttons, one count row under it; the wheel moves it",
+      setup: (ctx) => {
+        checkout(ctx);
+        fileSuggestions(ctx, STRUCTURED);
+      },
+      size: [160, 28],
+      sizes: [[160, 28]],
+      steps: [
+        ...open,
+        { wait: "agent-hub" },
+        { press: "e" },
+        { wait: "Back [esc]" },
+        { press: "n" },
+        { wait: "Evidence 2 of 2" },
+        { wait: "↓" },
+        wheel(130, 12),
+        { wait: "↑" },
+      ],
+    },
+    readerKeys: {
+      about:
+        "the reader on evidence taller than the pane: Down and PageDown reach the engine's scroll box, which shows rows hidden above",
+      test: "steps",
+      setup: (ctx) => {
+        checkout(ctx);
+        fileSuggestions(ctx, STRUCTURED);
+      },
+      size: [160, 28],
+      sizes: [[160, 28]],
+      steps: [
+        ...open,
+        { wait: "agent-hub" },
+        { press: "e" },
+        { wait: "Back [esc]" },
+        { press: "n" },
+        { wait: "Evidence 2 of 2" },
+        { wait: "↓" },
+        { press: "Down" },
+        { wait: "↑" },
+        { press: "PageDown" },
+        { wait: "↑" },
+      ],
+    },
     extreme: {
       about:
         "very long claims, evidence and paths, wide characters, one unbroken word; the focused suggestion cut with ↓ more",

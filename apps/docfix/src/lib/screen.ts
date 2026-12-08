@@ -13,7 +13,12 @@ import { buttonRow } from "@agents/kit-buttons/terminal.ts";
 import type { Detail, DetailSection } from "@agents/kit-detail/contract.ts";
 import { detail, detailRange } from "@agents/kit-detail/terminal.ts";
 import { captionFrameLayout, closeOf } from "@agents/kit-frame/contract.ts";
-import { captionFrame, captionParts, captionRoom } from "@agents/kit-frame/terminal.ts";
+import {
+  captionFrame,
+  captionFrameParts,
+  captionParts,
+  captionRoom,
+} from "@agents/kit-frame/terminal.ts";
 import {
   blank,
   line,
@@ -554,6 +559,43 @@ export function drawScreen(s: ScreenState, o: ScreenOptions): Drawn {
     };
   const head = l.mode === "tall" ? [top!, gap!] : [top!];
   return { lines: [...head, ...body, noticeRow!, footerLine!], zones };
+}
+
+/**
+ * The reader's evidence for a terminal whose engine scrolls a pane's body: the caption and the
+ * reader's head row stay, the evidence is given whole, and the buttons stay. `undefined` where
+ * the window draws it better: the queue, a tiny pane, an evidence that fits its rows.
+ */
+export function drawReaderParts(
+  s: ScreenState,
+  o: ScreenOptions,
+): { head: Line[]; body: Line[]; foot: Line[] } | undefined {
+  const q = focused(s);
+  if (s.queue.length === 0 || s.reader === undefined || !q) return undefined;
+  const l = layout(s, o);
+  const d = l.mode === "tiny" ? undefined : readerDetail(s, o, l);
+  if (!d) return undefined;
+  const all = detail({ ...d, height: undefined }, o.width);
+  if (all.length <= d.height!) return undefined;
+  const setCount = s.queue.filter((r) => s.set[r.id]).length;
+  const parts = captionFrameParts({
+    width: o.width,
+    title: TITLE,
+    caption: (room) => caption(s, room),
+    close: { confirming: s.confirming, hover: closeOf(s.hover), question: `Discard ${setCount}?` },
+    body: [],
+    footer: footerRow(s, l.innerWidth),
+    notice: s.notice ? line([span(s.notice, { role: "error" })]) : undefined,
+  });
+  const [top, gap] = parts.head;
+  return {
+    head: [
+      ...(l.mode === "tall" ? [top!, gap!] : [top!]),
+      inset(readerHead(s, q, o, l.innerWidth)),
+    ],
+    body: all,
+    foot: parts.foot.slice(0, 2),
+  };
 }
 
 // ---- the reducer
