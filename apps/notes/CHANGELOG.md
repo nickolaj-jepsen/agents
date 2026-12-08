@@ -11,3 +11,4 @@
 - When none can take a note, the message names the app that is there but not set up, or that has no terminal to run in, instead of saying no app is installed.
 - Licensed under GPL-3.0-or-later. It stated no licence before.
 - Linking a checkout no longer shows it as dirty for a moment: the link is hidden from git before it is made, so pi's footer stops flashing an untracked `?` beside the branch when a session starts.
+- Claude Code: the notes pane no longer shows "Keys here" after it opens with the keyboard on a busy machine, where its focus is recorded a moment late.

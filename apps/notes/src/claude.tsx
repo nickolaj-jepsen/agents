@@ -281,6 +281,18 @@ async function holdIfFocused($: EngineInterface) {
   if (await isPaneFocused($)) await hold($, true);
 }
 
+/**
+ * How long after an open the pane's focus is read again. The engine can record the focus an open
+ * gave a frame or more after the open resolves, later on a busy machine, and no `ui.focus` says so
+ * then: read once, the pane says "Keys here" while it holds them.
+ */
+const REREAD_MS = [100, 300, 1000];
+
+/** Reads the pane's focus again after an open: whatever moved the keyboard since, the engine says. */
+function holdOnceFocused($: EngineInterface) {
+  for (const ms of REREAD_MS) $.clock.after(ms, () => void holdIfFocused($));
+}
+
 /** Whether the pane is drawn, as the engine records it: the band steps aside for it. */
 async function isPaneUp($: EngineInterface) {
   const panes = await $.ui.panes().catch(() => []);
@@ -317,8 +329,9 @@ async function openPane($: EngineInterface, id?: string) {
     return;
   }
   // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt. The
-  // engine's record of it can come a frame after the open, so it is read again then.
+  // engine's record of it can come after the open, so it is read again then.
   await hold($, await isPaneFocused($));
+  holdOnceFocused($);
   if (wanted)
     await act($, { do: "loaded", id: wanted.id, body: await readBody(engineHost($), wanted) });
 }

@@ -6,6 +6,7 @@
 - Claude Code: in the suggestions pane Left and Right step through the rows as Up and Down do, instead of Left leaving the pane for the agents view.
 - Claude Code: a suggestion another session changed since you read it is no longer overwritten or removed by an older copy; the write is refused and says so.
 - Claude Code: the tool shows as "Doc suggestion" in the transcript, with a search hint and a when-to-use line for ToolSearch.
+- Claude Code: the suggestions pane no longer shows "Keys here" after it opens with the keyboard on a busy machine, where its focus is recorded a moment late.
 
 ## [0.0.2] - 2026-12-01
 

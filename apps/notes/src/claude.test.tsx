@@ -80,6 +80,8 @@ type World = {
   state: string;
   /** What a run of the link script does instead of answering `state`. */
   ensure?: (cwd: string) => ReturnType<typeof ok> | { deny: string };
+  /** Whether the engine's record says an open pane holds the keyboard; changed by a test. */
+  isFocusRecorded: boolean;
   clock: ReturnType<typeof mock.clock>;
 };
 
@@ -126,6 +128,7 @@ function world(on: On, { state = "linked", files = STORE_FILES } = {}): World {
     ensured: [],
     cwd: ROOT,
     state,
+    isFocusRecorded: true,
     clock: mock.clock(on, { now: NOW }),
   };
   on("session.start", (_$, e) => ({ cwd: e.cwd }));
@@ -164,7 +167,13 @@ function world(on: On, { state = "linked", files = STORE_FILES } = {}): World {
     return { value: undefined };
   });
   on("ui.panes", () => ({
-    value: [...up].map((id) => ({ id, title: id, isShown: true, isFocused: true, isPlaced: true })),
+    value: [...up].map((id) => ({
+      id,
+      title: id,
+      isShown: true,
+      isFocused: w.isFocusRecorded,
+      isPlaced: true,
+    })),
   }));
   on("ui.focus", () => ({}));
   on("ui.toast", (_$, e) => {
@@ -272,6 +281,17 @@ test("outside git there is no store: no line for the agent, and the list says wh
   const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
   expect(await shows(ui, /in no git repository/)).toBe(true);
   expect(w.toasts).toEqual([]);
+  await ui.unmount();
+});
+
+test("a focus the engine records after the open resolves is read again", async ($, on) => {
+  const w = world(on);
+  w.isFocusRecorded = false;
+  const ui = await openList($);
+  expect(await shows(ui, /Keys here/)).toBe(true);
+  w.isFocusRecorded = true;
+  await w.clock.advance(100);
+  expect(await shows(ui, /Keys here/)).toBe(false);
   await ui.unmount();
 });
 
