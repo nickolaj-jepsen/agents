@@ -24,7 +24,7 @@ const runtime = (): string[] =>
 test("the package declares the Herdr UI artifact, which is what publishes it", () => {
   // `agents update herdr-ui` finds this app by this field alone (`herdr: {ui: true}`), with no
   // flag to pass, and builds `packages.<system>.herdr-ui` from it. An app with neither this nor
-  // a claude or pi half is no plugin and nothing to publish (see lib/tools/updates/README.md).
+  // a claude or pi half is no plugin and nothing to publish (see apps/agents-updates/README.md).
   const pkg = JSON.parse(readFileSync(join(src, "..", "package.json"), "utf8")) as {
     herdr?: { ui?: boolean };
     claude?: unknown;

@@ -75,7 +75,7 @@ const harnessOption = () =>
 const program = new Command("drive")
   .description(
     "Drive plugins in real agents, run their screen tests and record the site's media.\n\n" +
-      "A <package> is an app (`docfix`) or a kit component (`kit-card`); `kit` is every kit package, `apps` every app. " +
+      "A <package> is a plugin or app (`docfix`) or a kit component (`kit-card`); `kit` is every kit package, `apps` every plugin and app. " +
       "`drive ls` lists them. A parked session (goto) is named with --session; sessions of different names run side by side.",
   )
   .option("--session <name>", "the parked session a verb acts on", DEFAULT_SESSION)
@@ -147,7 +147,7 @@ function onSession(fn: (target: Target, kind: Kind, name: string) => Promise<voi
 program
   .command("ls")
   .description("list packages, or a package's scenarios by harness")
-  .argument("[package]", "an app, kit-<component>, kit or apps")
+  .argument("[package]", "a plugin, app, kit-<component>, kit or apps")
   .addOption(harnessOption())
   .action(
     verb(async (pkg: string | undefined, o: { harness?: Kind }) => {
@@ -460,7 +460,7 @@ program
   .description(
     "photograph a package's VS Code scenarios here and in another checkout, wide and narrow, and write a page that sets each pair side by side; prints its path",
   )
-  .argument("<package>", "an app or kit-<component>")
+  .argument("<package>", "a plugin, app or kit-<component>")
   .requiredOption("--base <path>", "the other checkout, installed and built (a worktree of main)")
   .option("--out <dir>", "write the pictures and index.html here, not to a new folder in /tmp")
   .addOption(scaleOption())
@@ -492,7 +492,7 @@ program
   .description(
     "play a package's scenarios in the real agents and compare each screen with its snapshot",
   )
-  .argument("[package]", "an app, kit-<component>, kit or apps; all when left out")
+  .argument("[package]", "a plugin, app, kit-<component>, kit or apps; all when left out")
   .option("-t, --testNamePattern <pattern>", "only the tests whose name matches, as vitest's -t")
   .option("--update", "accept the screens as the new snapshots")
   .option("--png", "also write a PNG beside every snapshot")
@@ -527,7 +527,7 @@ program
   .description(
     "play a package's site scenarios and write its media to apps/site/media/<package>/, emptying what it wrote before; all packages when none is named. Run it in `nix run .#media -- ...`",
   )
-  .argument("[package]", "an app, kit-<component>, kit or apps; all when left out")
+  .argument("[package]", "a plugin, app, kit-<component>, kit or apps; all when left out")
   .addOption(
     new Option("--harness <harness>", "only the terminal's media or only VS Code's").choices([
       "terminal",

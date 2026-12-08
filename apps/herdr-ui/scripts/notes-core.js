@@ -1,5 +1,5 @@
 // The Notes tab in Herdr lists and reads a repository's store the way `/notes` does, so it runs the
-// notes plugin's own steps instead of a second copy of them: `apps/notes/src/lib` holds the store's
+// notes plugin's own steps instead of a second copy of them: `plugins/notes/src/lib` holds the store's
 // shell script with its safeguards, the walk over a store, what a store means as a shelf, and the
 // hand-off to an app. A Herdr mod loads plain JavaScript and only files that ship beside it, so
 // that code is written into `src/mods/notes/` here with its types stripped. Nothing else changes:
@@ -25,14 +25,14 @@ const config = join(root, ".oxfmtrc.json");
 
 /** The sources, in the order they read: where a file comes from, and what the mod ships it as. */
 const NOTES = [
-  ["apps/notes/src/lib/clean.ts", "clean.js"],
-  ["apps/notes/src/lib/shelf.ts", "shelf.js"],
-  ["apps/notes/src/lib/walk.ts", "walk.js"],
-  ["apps/notes/src/lib/store.ts", "store.js"],
-  ["apps/notes/src/lib/hand.ts", "hand.js"],
+  ["plugins/notes/src/lib/clean.ts", "clean.js"],
+  ["plugins/notes/src/lib/shelf.ts", "shelf.js"],
+  ["plugins/notes/src/lib/walk.ts", "walk.js"],
+  ["plugins/notes/src/lib/store.ts", "store.js"],
+  ["plugins/notes/src/lib/hand.ts", "hand.js"],
   ["lib/shared/launch/src/apps.ts", "launch.js"],
   ["lib/shared/launch/src/load.ts", "launch-load.js"],
-  ["apps/notes/src/lib/gather.ts", "gather.js"],
+  ["plugins/notes/src/lib/gather.ts", "gather.js"],
 ];
 
 /** `open-in` opens a file link in the app the table picks, so it carries the same two files. */

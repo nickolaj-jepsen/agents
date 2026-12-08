@@ -21,7 +21,7 @@ const parked = (over: Partial<SessionRecord> = {}): SessionRecord => ({
   harness: "pi",
   package: "answer",
   scenario: "cards-open",
-  file: "/repo/apps/answer/src/e2e/pi.scenarios.ts",
+  file: "/repo/plugins/answer/src/e2e/pi.scenarios.ts",
   runDir: "/tmp/run-default",
   daemon,
   ...over,

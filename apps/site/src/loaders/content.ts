@@ -71,7 +71,7 @@ const parts: Record<Part, (c: Content) => Entries> = {
 
 /** The files of the sources the model reads, as paths under the checkout. */
 const sources = [
-  /^apps\/[^/]+\/(package\.json|README\.md|CHANGELOG\.md)$/,
+  /^plugins\/[^/]+\/(package\.json|README\.md|CHANGELOG\.md)$/,
   /^apps\/site\/media\/[^/]+\/media(-vscode)?\.json$/,
   /^skills\//,
   /^bundles\//,
@@ -84,7 +84,9 @@ export function contentLoader(part: Part): Loader {
     name: `agents-content:${part}`,
     async load(ctx) {
       await readAndWatch(ctx, {
-        dirs: ["apps", "skills", "bundles", "docs", "products.json"].map((d) => join(repoRoot, d)),
+        dirs: ["plugins", "apps", "skills", "bundles", "docs", "products.json"].map((d) =>
+          join(repoRoot, d),
+        ),
         relevant: (file) => sources.some((re) => re.test(relative(repoRoot, file))),
         read: async () => {
           const content = loadContent(repoRoot);

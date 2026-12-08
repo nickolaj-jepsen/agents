@@ -21,15 +21,15 @@ import { checkReadme } from "./readme.ts";
 import { releasedUnits } from "./units.ts";
 
 type Entry = { name: string; source: string | Record<string, string> };
-/** An app folder's facts: whether it has a Claude half, and whether it is unreleased. */
+/** A plugin folder's facts: whether it has a Claude half, and whether it is unreleased. */
 type App = { name: string; claude: boolean; private: boolean };
 
-/** Every app folder, read from its package.json. */
-function apps(root: string): App[] {
-  return readdirSync(join(root, "apps"), { withFileTypes: true })
+/** Every plugin folder, read from its package.json. */
+function plugins(root: string): App[] {
+  return readdirSync(join(root, "plugins"), { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => {
-      const file = join(root, "apps", e.name, "package.json");
+      const file = join(root, "plugins", e.name, "package.json");
       const pkg = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
       return { name: e.name, claude: "claude" in pkg, private: pkg.private === true };
     })
@@ -78,7 +78,7 @@ function problems(root: string): { missing: string[]; unreleased: string[]; stra
   // `skills` is the other entry: dist's `skills/` folder, which lists no skill by name.
   const published = entries(root).filter((p) => p.name !== "skills");
   const listed = new Map(published.map((p) => [p.name, p.source]));
-  const facts = apps(root);
+  const facts = plugins(root);
   const bundles = bundleNames(root);
   return {
     missing: [
@@ -100,12 +100,12 @@ function problems(root: string): { missing: string[]; unreleased: string[]; stra
   };
 }
 
-/** A checkout with apps and a marketplace: `listings` are the entries published, `folders` the apps. */
+/** A checkout with plugins and a marketplace: `listings` are the entries published, `folders` the plugins. */
 function checkout(listings: string[], folders: { name: string; pkg: Record<string, unknown> }[]) {
   const root = mkdtempSync(join(tmpdir(), "agents-marketplace-"));
   for (const { name, pkg } of folders) {
-    mkdirSync(join(root, "apps", name), { recursive: true });
-    writeFileSync(join(root, "apps", name, "package.json"), JSON.stringify(pkg));
+    mkdirSync(join(root, "plugins", name), { recursive: true });
+    writeFileSync(join(root, "plugins", name, "package.json"), JSON.stringify(pkg));
   }
   mkdirSync(join(root, ".claude-plugin"), { recursive: true });
   writeFileSync(
@@ -128,7 +128,7 @@ describe(".claude-plugin/marketplace.json", () => {
     const { missing } = problems(repoRoot);
     expect(
       missing,
-      `add { "name": "<name>", "source": ${JSON.stringify(fromDist("<name>"))} } to .claude-plugin/marketplace.json for: ${missing.join(", ")}`,
+      `.claude-plugin/marketplace.json does not list ${missing.join(", ")}: it is generated, so run \`pnpm turbo run products\` and commit it`,
     ).toEqual([]);
   });
 
@@ -136,7 +136,7 @@ describe(".claude-plugin/marketplace.json", () => {
     const { unreleased } = problems(repoRoot);
     expect(
       unreleased,
-      `remove from .claude-plugin/marketplace.json: ${unreleased.join(", ")} set "private": true in apps/<name>/package.json, so they are unreleased`,
+      `.claude-plugin/marketplace.json lists ${unreleased.join(", ")}, which set "private": true in plugins/<name>/package.json: run \`pnpm turbo run products\` and commit it`,
     ).toEqual([]);
   });
 
@@ -144,21 +144,24 @@ describe(".claude-plugin/marketplace.json", () => {
     const { stray } = problems(repoRoot);
     expect(
       stray,
-      `remove from .claude-plugin/marketplace.json, or add a \`claude\` field to apps/<name>/package.json: ${stray.join(", ")}`,
+      `.claude-plugin/marketplace.json lists ${stray.join(", ")}, which has no \`claude\` field in plugins/<name>/package.json: run \`pnpm turbo run products\` and commit it`,
     ).toEqual([]);
   });
 
   it("lists each plugin once", () => {
     const names = all.map((p) => p.name);
     const twice = names.filter((name, i) => names.indexOf(name) !== i);
-    expect(twice, "an entry of .claude-plugin/marketplace.json is repeated").toEqual([]);
+    expect(
+      twice,
+      "an entry of .claude-plugin/marketplace.json is repeated: run `pnpm turbo run products`",
+    ).toEqual([]);
   });
 
   it("keeps the skills entry, sourced from the dist branch's skills/ folder", () => {
     // Not `./`: main holds every skill as it was last edited, dist the versions that were released.
     expect(
       all.find((p) => p.name === "skills")?.source,
-      `add { "name": "skills", "source": ${JSON.stringify(SKILLS_ENTRY)} } to .claude-plugin/marketplace.json`,
+      `.claude-plugin/marketplace.json lacks the skills entry ${JSON.stringify(SKILLS_ENTRY)}: run \`pnpm turbo run products\` and commit it`,
     ).toEqual(SKILLS_ENTRY);
   });
 });
@@ -179,7 +182,9 @@ describe("the marketplace rule", () => {
     );
     roots.push(root);
     expect(problems(root).missing, "a released Claude half must be listed").toEqual(["open"]);
-    expect(problems(root).unreleased, "an unreleased app must not be listed").toEqual(["hidden"]);
+    expect(problems(root).unreleased, "an unreleased plugin must not be listed").toEqual([
+      "hidden",
+    ]);
   });
 });
 

@@ -58,7 +58,7 @@ export function resolveLink(target: string, from: string, image = false): string
   const folder = path.endsWith("/") || path === "";
   const resolved = posix.normalize(posix.join(posix.dirname(from), path)).replace(/\/$/, "");
   if (image) return resolved.startsWith("apps/site/media/") ? mediaUrl(resolved) : RAW + resolved;
-  let m = /^apps\/([^/]+)(?:\/README\.md)?$/.exec(resolved);
+  let m = /^plugins\/([^/]+)(?:\/README\.md)?$/.exec(resolved);
   if (m && known.plugins.has(m[1]!)) return pluginHref(m[1]!) + hash;
   m = /^skills\/([^/]+)(?:\/SKILL\.md)?$/.exec(resolved);
   if (m && known.skills.has(m[1]!)) return skillHref(m[1]!) + hash;

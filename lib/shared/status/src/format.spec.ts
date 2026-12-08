@@ -29,7 +29,7 @@ describe("a path as the footer and the title show it", () => {
   });
 
   it("elides the middle of a deep path and keeps its last segment", () => {
-    expect(shortPath("/home/e2e/worktrees/agents/pi-chrome-02/apps/chrome", HOME)).toBe(
+    expect(shortPath("/home/e2e/worktrees/agents/pi-chrome-02/plugins/chrome", HOME)).toBe(
       "~/…/chrome",
     );
     expect(shortPath("/srv/a/b/c/d", HOME)).toBe("/srv/…/d");

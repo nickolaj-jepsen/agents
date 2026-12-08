@@ -3,7 +3,7 @@
  *
  * A release is a version bump merged to main: CI publishes a unit whose version differs from the
  * one `dist` holds (see plan.ts). This command makes the bump. It writes the new version into
- * `apps/<name>/package.json` or `skills/<name>/SKILL.md`, turns the unit's `## [Unreleased]`
+ * `plugins/<name>/package.json` or `skills/<name>/SKILL.md`, turns the unit's `## [Unreleased]`
  * changelog section into `## [<version>] - <date>` under a new empty one, and commits both as
  * `release(<name>): <version>`. It tags nothing and pushes nothing: CI tags what it publishes.
  *
@@ -17,7 +17,7 @@
  * main for as long as its unit's version stays put. It lists each released unit that has lines under
  * `[Unreleased]`, whose version differs from dist's (it publishes on merge), or whose content
  * differs from what dist holds at the same version: for a skill its folder, for a plugin its build
- * in `apps/<name>/dist`, so a change to a kit or a dependency shows up too.
+ * in `plugins/<name>/dist`, so a change to a kit or a dependency shows up too.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -67,7 +67,7 @@ export function release(
 ): ReleaseResult {
   const unit = findUnit(root, name);
   if (!unit)
-    throw new Error(`unknown unit \`${name}\`: no apps/${name} plugin or skills/${name} skill`);
+    throw new Error(`unknown unit \`${name}\`: no plugins/${name} plugin or skills/${name} skill`);
 
   const dirty = git.status(root);
   if (dirty.length > 0)
@@ -126,7 +126,7 @@ export type StatusRow = {
   publishes: boolean;
   /**
    * At dist's version, whether its content differs from what dist holds. Undefined when that cannot
-   * be told: dist was not read, or a plugin has no build in `apps/<name>/dist`.
+   * be told: dist was not read, or a plugin has no build in `plugins/<name>/dist`.
    */
   differs?: boolean;
 };

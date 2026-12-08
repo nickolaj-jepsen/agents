@@ -18,15 +18,17 @@ function write(root: string, file: string, text: string): void {
   writeFileSync(join(root, file), text);
 }
 
-const app = (root: string, name: string, pkg: Record<string, unknown>) =>
-  write(root, `apps/${name}/package.json`, JSON.stringify({ name: `@scope/${name}`, ...pkg }));
+const manifest = (parent: string) => (root: string, name: string, pkg: Record<string, unknown>) =>
+  write(root, `${parent}/${name}/package.json`, JSON.stringify({ name: `@scope/${name}`, ...pkg }));
+const plugin = manifest("plugins");
+const app = manifest("apps");
 
 function checkout(): string {
   const root = mkdtempSync(join(tmpdir(), "marketplace-spec-"));
   made.push(root);
-  app(root, "open", { claude: {}, pi: {} });
-  app(root, "hidden", { claude: {}, private: true });
-  app(root, "pi-only", { pi: {} });
+  plugin(root, "open", { claude: {}, pi: {} });
+  plugin(root, "hidden", { claude: {}, private: true });
+  plugin(root, "pi-only", { pi: {} });
   app(root, "tool", { bin: { tool: "./dist/tool.js" } });
   write(root, "skills/plan/SKILL.md", "---\nname: plan\n---\n");
   write(root, "bundles/set/README.md", "---\ntitle: Set\n---\n");
@@ -78,7 +80,7 @@ describe("the marketplace", () => {
       ".claude-plugin/marketplace.json",
       EXPECTED.replace('"name": "open"', '"name": "hidden"'),
     );
-    app(root, "fresh", { claude: {} });
+    plugin(root, "fresh", { claude: {} });
     write(root, "bundles/extra/README.md", "---\ntitle: Extra\n---\n");
     expect(checkMarketplace(root)).toEqual([
       ".claude-plugin/marketplace.json: `fresh` is not listed",
@@ -92,9 +94,9 @@ describe("the marketplace", () => {
   it("fails when the file is missing, and when a source is malformed", () => {
     const root = checkout();
     expect(checkMarketplace(root)).toEqual([".claude-plugin/marketplace.json is missing"]);
-    write(root, "apps/open/package.json", "{");
+    write(root, "plugins/open/package.json", "{");
     expect(checkMarketplace(root)).toEqual([
-      expect.stringMatching(/^apps\/open\/package\.json: not JSON/),
+      expect.stringMatching(/^plugins\/open\/package\.json: not JSON/),
     ]);
   });
 

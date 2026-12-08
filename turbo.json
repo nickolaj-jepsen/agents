@@ -261,7 +261,7 @@
       "command": ["node", "lib/tools/build/readme.ts"],
       "cache": false
     },
-    // Writes products.json, the discovery index nix reads, from the apps' package.json, the skills'
+    // Writes products.json, the discovery index nix reads, from the plugins' and apps' package.json, the skills'
     // SKILL.md and the bundles' folders, then .claude-plugin/marketplace.json; the build tool's specs
     // fail when either is stale.
     "//#products": {
@@ -364,7 +364,7 @@
     // Not part of `check`: the one task that needs nix. `nix flake check` builds every plugin
     // (`packages.plugins`, and each Claude half through `lib.mkClaudePlugin`), so it keys on the nix
     // files, the lockfile and the hash that pins it, the discovery index (products.json) and the
-    // sources nix builds from: the apps, the kits and the build tool, less what only tests and
+    // sources nix builds from: the plugins, the apps (the updater among them), the kits and the build tool, less what only tests and
     // recordings read. A stale `pkgs/pnpm-deps.hash` fails it;
     // `nix run .#update-deps-hash` rewrites it. CI runs it when this key misses (see
     // .github/workflows/ci.yml).
@@ -382,10 +382,10 @@
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
+        "plugins/*/**",
         "apps/*/**",
         "lib/kits/*/**",
         "lib/tools/build/**",
-        "lib/tools/updates/**",
         "!apps/site/**",
         "!lib/kits/catalog/**",
         "!**/e2e/**",

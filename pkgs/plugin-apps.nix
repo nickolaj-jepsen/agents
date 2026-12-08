@@ -1,5 +1,5 @@
-# Every app the discovery index (products.json) lists as a plugin or a command, built with the repo's own bundler (`lib/tools/build/build.ts`): one
-# derivation each, whose output is the app's `dist/` (the folder Claude Code and pi load, or the
+# Every plugin and command the discovery index (products.json) lists, built with the repo's own
+# bundler (`lib/tools/build/build.ts`): one derivation each, whose output is its `dist/` (the folder Claude Code and pi load, or the
 # executable file a command is). Returns { apps, releasedApps, pnpmDeps }.
 #
 # The dependencies are one fixed-output fetch for every app. It installs only the apps, the kit
@@ -32,7 +32,7 @@
   workspaceDirs = lib.concatMap (parent:
     map (name: "${parent}/${name}") (
       lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir (root + "/${parent}")))
-    )) ["apps" "lib/kits" "lib/shared" "lib/tools"];
+    )) ["apps" "plugins" "lib/kits" "lib/shared" "lib/tools"];
   manifest = dir: lib.importJSON (root + "/${dir}/package.json");
   workspace = lib.listToAttrs (map (dir: {
     inherit (manifest dir) name;
@@ -43,13 +43,14 @@
   }) (lib.filter (dir: builtins.pathExists (root + "/${dir}/package.json")) workspaceDirs));
 
   byDir = lib.mapAttrs' (_: w: lib.nameValuePair w.dir w) workspace;
-  fromIndex = kind: id: facts: let
+  # A plugin is in `plugins/<id>`, a command in `apps/<id>`.
+  fromIndex = kind: parent: id: facts: let
     w =
       byDir.${facts.dir}
       or (throw "products.json: the ${kind} ${id} is in ${facts.dir}, which holds no workspace package; run `pnpm turbo run products`");
   in
-    if facts.dir != "apps/${id}"
-    then throw "products.json: the ${kind} ${id} is in ${facts.dir}, not apps/${id}"
+    if facts.dir != "${parent}/${id}"
+    then throw "products.json: the ${kind} ${id} is in ${facts.dir}, not ${parent}/${id}"
     else w;
 
   # A plugin: a `claude` or a `pi` field in its package.json, which must be the halves the index
@@ -58,7 +59,7 @@
   byName = lib.mapAttrs' (_: w: lib.nameValuePair w.pkg.name w);
   plugins = byName (lib.mapAttrs (
       id: facts: let
-        w = fromIndex "plugin" id facts;
+        w = fromIndex "plugin" "plugins" id facts;
       in
         if (w.pkg ? claude) != facts.claude || (w.pkg ? pi) != facts.pi || (w.pkg.private or false) != facts.private
         then throw "products.json: the plugin ${id} differs from ${facts.dir}/package.json; run `pnpm turbo run products`"
@@ -70,7 +71,7 @@
   # plugin but published no further than `packages.<name>`: the `dist` branch holds plugins.
   commands = byName (lib.mapAttrs (
       id: facts: let
-        w = fromIndex "command" id facts;
+        w = fromIndex "command" "apps" id facts;
       in
         if (w.pkg ? claude) || (w.pkg ? pi) || !(w.pkg ? bin)
         then throw "products.json: the command ${id} differs from ${facts.dir}/package.json; run `pnpm turbo run products`"

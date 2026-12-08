@@ -1,6 +1,6 @@
 /**
- * Which package and scenario a verb means. A package is an app (`docfix`) or a kit component
- * (`kit-card`); `kit` is every kit package and `apps` every app. Its scenarios are in
+ * Which package and scenario a verb means. A package is a plugin or app (`docfix`) or a kit component
+ * (`kit-card`); `kit` is every kit package and `apps` every plugin and app. Its scenarios are in
  * `<harness>.scenarios.ts` files of its e2e folder, one per harness.
  */
 import { existsSync } from "node:fs";
@@ -15,7 +15,7 @@ export const isKind = (s: string): s is Kind => (KINDS as string[]).includes(s);
 
 export type Entry = { package: string; harness: Kind; file: string };
 
-/** The packages a name stands for: itself, or all kit packages (`kit`), or all apps (`apps`). */
+/** The packages a name stands for: itself, or all kit packages (`kit`), or all plugins and apps (`apps`). */
 export function packagesNamed(name?: string): E2EPackage[] {
   const all = e2ePackages();
   if (!name) return all;

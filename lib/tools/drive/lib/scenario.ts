@@ -94,7 +94,7 @@ export type Scenario = {
 };
 
 export type ScenarioSet = {
-  /** The package the scenarios belong to (`lib/packages.ts`): an app, or `kit-<name>`. */
+  /** The package the scenarios belong to (`lib/packages.ts`): a plugin or app, or `kit-<name>`. */
   plugin: string;
   /** What a snapshot's first line calls the plugin, when that is not the package (`kit` for every kit package's). */
   label?: string;
@@ -360,7 +360,7 @@ export const driveRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
  * Every terminal `<harness>.scenarios.ts` (claude, pi) of the packages `plugin` stands for, or of all
- * packages with e2e scenarios: `kit` is every kit package and `apps` every app.
+ * packages with e2e scenarios: `kit` is every kit package and `apps` every plugin and app.
  */
 export function scenarioFiles(
   plugin?: string,

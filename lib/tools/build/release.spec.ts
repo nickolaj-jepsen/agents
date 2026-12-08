@@ -19,8 +19,8 @@ function checkout(): string {
   plugin(root, "answer", "0.2.0");
   note(
     root,
-    "apps/answer/CHANGELOG.md",
-    read(root, "apps/answer/CHANGELOG.md"),
+    "plugins/answer/CHANGELOG.md",
+    read(root, "plugins/answer/CHANGELOG.md"),
     "Opens with Ctrl+O.",
   );
   skill(root, "grill-me", "0.1.0");
@@ -37,7 +37,7 @@ function checkout(): string {
 describe("release", () => {
   it("bumps a plugin a level: the version, the dated changelog section, and one commit", () => {
     const root = checkout();
-    const before = read(root, "apps/answer/package.json");
+    const before = read(root, "plugins/answer/package.json");
 
     const result = release(root, "answer", "minor", { date: "2026-12-01" });
 
@@ -48,16 +48,16 @@ describe("release", () => {
       notes: ["- Opens with Ctrl+O."],
       dryRun: false,
     });
-    expect(read(root, "apps/answer/package.json")).toBe(
+    expect(read(root, "plugins/answer/package.json")).toBe(
       before.replace('"version": "0.2.0"', '"version": "0.3.0"'),
     );
-    expect(read(root, "apps/answer/CHANGELOG.md")).toBe(
+    expect(read(root, "plugins/answer/CHANGELOG.md")).toBe(
       "# Changelog\n\n## [Unreleased]\n\n## [0.3.0] - 2026-12-01\n\n- Opens with Ctrl+O.\n\n## [0.2.0] - 2026-11-01\n\n- First.\n",
     );
     expect(git(root, ["log", "-1", "--format=%s"])).toBe("release(answer): 0.3.0");
     expect(git(root, ["show", "--name-only", "--format=", "HEAD"]).split("\n").sort()).toEqual([
-      "apps/answer/CHANGELOG.md",
-      "apps/answer/package.json",
+      "plugins/answer/CHANGELOG.md",
+      "plugins/answer/package.json",
     ]);
     expect(git(root, ["status", "--porcelain"])).toBe("");
     // CI tags what it publishes; the command tags nothing.
@@ -76,10 +76,10 @@ describe("release", () => {
   it("leaves a nested version alone when it writes a plugin's own", () => {
     const root = checkout();
     plugin(root, "answer", "0.2.0", { engines: { version: "0.2.0" } });
-    note(root, "apps/answer/CHANGELOG.md", read(root, "apps/answer/CHANGELOG.md"), "A line.");
+    note(root, "plugins/answer/CHANGELOG.md", read(root, "plugins/answer/CHANGELOG.md"), "A line.");
     commit(root, "nest a version");
     release(root, "answer", "patch");
-    const pkg = JSON.parse(read(root, "apps/answer/package.json"));
+    const pkg = JSON.parse(read(root, "plugins/answer/package.json"));
     expect(pkg.version).toBe("0.2.1");
     expect(pkg.engines.version).toBe("0.2.0");
   });
@@ -138,7 +138,7 @@ describe("release", () => {
     expect(result.text).toContain("dry run: nothing written");
     expect(git(root, ["rev-parse", "HEAD"])).toBe(head);
     expect(git(root, ["status", "--porcelain"])).toBe("");
-    expect(JSON.parse(read(root, "apps/answer/package.json")).version).toBe("0.2.0");
+    expect(JSON.parse(read(root, "plugins/answer/package.json")).version).toBe("0.2.0");
   });
 });
 
@@ -158,8 +158,8 @@ describe("release --status", () => {
     publish(planRelease(root, undefined), { root, built, remote, source, date: "2026-11-25" });
     git(root, ["fetch", "-q", "origin", "dist"]);
     // The builds as turbo leaves them in each app.
-    write(root, "apps/answer/dist/register.js", "answer 1\n");
-    write(root, "apps/spellfix/dist/register.js", "spellfix 1\n");
+    write(root, "plugins/answer/dist/register.js", "answer 1\n");
+    write(root, "plugins/spellfix/dist/register.js", "spellfix 1\n");
     write(root, ".gitignore", "dist/\n");
     commit(root, "ignore the builds");
     return { root, built };
@@ -173,7 +173,7 @@ describe("release --status", () => {
 
   it("lists unreleased notes, with or without a dist to compare against", () => {
     const { root } = published();
-    note(root, "apps/answer/CHANGELOG.md", read(root, "apps/answer/CHANGELOG.md"), "A line.");
+    note(root, "plugins/answer/CHANGELOG.md", read(root, "plugins/answer/CHANGELOG.md"), "A line.");
     expect(renderStatus(status(root))).toEqual(["answer 0.2.0: 1 unreleased note"]);
     expect(renderStatus(status(root, "FETCH_HEAD"))).toEqual(["answer 0.2.0: 1 unreleased note"]);
   });
@@ -181,10 +181,10 @@ describe("release --status", () => {
   it("lists a plugin whose build differs from dist at the same version", () => {
     const { root } = published();
     // A kit changed: the plugin's folder did not, its build did.
-    write(root, "apps/spellfix/dist/register.js", "spellfix 2\n");
+    write(root, "plugins/spellfix/dist/register.js", "spellfix 2\n");
     // What the mod engine lays beside a loaded build is not part of it.
-    write(root, "apps/answer/dist/tsconfig.json", "{}\n");
-    write(root, "apps/answer/dist/.claude-plugin/types/api.d.ts", "export {};\n");
+    write(root, "plugins/answer/dist/tsconfig.json", "{}\n");
+    write(root, "plugins/answer/dist/.claude-plugin/types/api.d.ts", "export {};\n");
     expect(renderStatus(status(root, "FETCH_HEAD"))).toEqual([
       "spellfix 1.2.0: its build differs from dist",
     ]);
@@ -213,7 +213,7 @@ describe("release --status", () => {
     git(root, ["remote", "add", "origin", remote]);
     publish(planRelease(root, undefined), { root, built, remote, source, date: "2026-11-25" });
     git(root, ["fetch", "-q", "origin", "dist"]);
-    write(root, "apps/answer/dist/register.js", "answer 1\n");
+    write(root, "plugins/answer/dist/register.js", "answer 1\n");
     write(root, ".gitignore", "dist/\n");
     commit(root, "ignore the builds");
     expect(status(root, "FETCH_HEAD")).toEqual([]);
@@ -243,7 +243,7 @@ describe("release --status", () => {
     commit(root, "feat(docfix): start");
     const rows = status(root, "FETCH_HEAD");
     expect(rows.map((r) => r.name)).toEqual(["docfix"]);
-    git(root, ["rm", "-rq", "--cached", "apps/spellfix"]);
+    git(root, ["rm", "-rq", "--cached", "plugins/spellfix"]);
     expect(status(root, "FETCH_HEAD").find((r) => r.name === "spellfix")).toBeUndefined();
   });
 });

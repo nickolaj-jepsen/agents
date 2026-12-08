@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { createNotes, followKey, followOf } from "../mods/notes/work.js";
 
 // The Notes tab runs the notes plugin's own steps (`./gather.js`, generated from
-// `apps/notes/src/lib`), over a `Host` this file fakes: a folder tree with each file's time, and
+// `plugins/notes/src/lib`), over a `Host` this file fakes: a folder tree with each file's time, and
 // the link script's answer. What is held here is the tab's own part — which folder is followed,
 // what a repository's first sighting means for the count, and that a remote space is never read
 // as this computer's.

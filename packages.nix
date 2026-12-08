@@ -11,7 +11,7 @@
   in {
     packages =
       # One per plugin, unreleased ones included: the app's `dist/`, the folder Claude Code and pi
-      # load. `pnpm drive live <name>` and `claude --plugin-dir apps/<name>/dist` run it.
+      # load. `pnpm drive live <name>` and `claude --plugin-dir plugins/<name>/dist` run it.
       built.apps
       // {
         # The dependencies alone (what `pkgs/pnpm-deps.hash` pins), so a stale hash fails without
@@ -35,7 +35,7 @@
 
         # The explicit publication tool: `bin/agents`, `bin/agents-refresh` and the pi package
         # at `share/agents-updates/pi`, with the environment left to the consumer's wrapper.
-        # See lib/tools/updates/README.md.
+        # See apps/agents-updates/README.md.
         agents-updates = agentsUpdates;
       };
 

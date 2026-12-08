@@ -8,9 +8,10 @@
     ".agents/**",
     "skills/mermaid/scripts/vendor/**",
     "skills/agent-plugin-dev/references/upstream/**",
-    "apps/*/src/claude/types.d.ts",
+    "plugins/*/src/claude/types.d.ts",
     "lib/kits/catalog/src/claude/types.d.ts",
     "apps/*/dist/**",
+    "plugins/*/dist/**",
     "lib/kits/catalog/dist/**",
     "apps/site/dist/**",
     "apps/site/.astro/**"
@@ -30,7 +31,7 @@
     // A component's `internal.ts` is for its own files and the catalogue. An override replaces a
     // rule's options whole, so each one below that sets `no-restricted-imports` restates this pattern.
     {
-      "files": ["apps/**"],
+      "files": ["apps/**", "plugins/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -47,10 +48,11 @@
     },
     {
       "files": [
-        "apps/*/src/pi.ts",
-        "apps/*/src/pi/**",
-        "apps/*/src/claude.*",
-        "apps/*/src/claude/**",
+        "plugins/*/src/pi.ts",
+        "plugins/*/src/pi/**",
+        "plugins/*/src/claude.*",
+        "plugins/*/src/claude/**",
+        "plugins/*/src/lib/**",
         "apps/*/src/lib/**"
       ],
       "rules": {
@@ -166,7 +168,7 @@
     // clear of pi-tui, and runs in the mod engine, which has no Node. This is where
     // "no node: imports" is held, in place of a tsconfig without Node types.
     {
-      "files": ["apps/*/src/lib/**", "lib/shared/*/src/**"],
+      "files": ["plugins/*/src/lib/**", "apps/*/src/lib/**", "lib/shared/*/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -206,7 +208,11 @@
     },
     // A lib's specs run under vitest in Node and load nowhere else: they may read fixtures and use packages.
     {
-      "files": ["apps/*/src/lib/**/*.spec.ts", "lib/shared/*/src/**/*.spec.ts"],
+      "files": [
+        "plugins/*/src/lib/**/*.spec.ts",
+        "apps/*/src/lib/**/*.spec.ts",
+        "lib/shared/*/src/**/*.spec.ts"
+      ],
       "rules": {
         "no-restricted-imports": "off",
         "no-restricted-globals": "off"
@@ -218,7 +224,7 @@
     },
     // A mod runs in the mod engine, which has no Node and no pi-tui; the build bundles what it imports.
     {
-      "files": ["apps/*/src/claude.*", "apps/*/src/claude/**"],
+      "files": ["plugins/*/src/claude.*", "plugins/*/src/claude/**"],
       "rules": {
         "no-restricted-imports": [
           "error",

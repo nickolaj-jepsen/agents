@@ -2,7 +2,7 @@
   "extends": ["//"],
   "tasks": {
     // The mods are the files Herdr loads, as they are: there is no bundle to build. The one thing
-    // written is the Notes tab's copy of the notes plugin's steps, from `apps/notes/src/lib` and
+    // written is the Notes tab's copy of the notes plugin's steps, from `plugins/notes/src/lib` and
     // the launcher's table; it is committed, and `notes-core.spec.ts` fails when it is stale.
     "notes-core": {
       "command": ["node", "scripts/notes-core.js"],
@@ -14,7 +14,7 @@
       // package does not import: without them in the key, a cached pass would hide a stale copy.
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/notes/src/lib/**",
+        "$TURBO_ROOT$/plugins/notes/src/lib/**",
         "$TURBO_ROOT$/lib/shared/launch/src/**"
       ]
     },

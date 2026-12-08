@@ -1,7 +1,7 @@
 {
   "extends": ["//"],
   "tasks": {
-    // What the apps and kits import of this package is the bundler, and what it imports: the
+    // What the plugins, apps and kits import of this package is the bundler, and what it imports: the
     // changelog it copies into a build. `content.ts` and `readme.ts` are the site's and the
     // README's (the site lists content.ts as an input of its own).
     "topo": { "inputs": ["build.ts", "changelog.ts", "engine.ts", "version.ts", "package.json"] },
@@ -13,6 +13,9 @@
         "$TURBO_ROOT$/.claude-plugin/**",
         "$TURBO_ROOT$/products.json",
         "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/plugins/*/package.json",
+        "$TURBO_ROOT$/plugins/*/README.md",
+        "$TURBO_ROOT$/plugins/*/CHANGELOG.md",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/apps/*/README.md",
         "$TURBO_ROOT$/apps/*/CHANGELOG.md",

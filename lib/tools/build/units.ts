@@ -1,4 +1,4 @@
-// The units that carry a version: a plugin (`apps/<name>` with a Claude or pi half) and a skill
+// The units that carry a version: a plugin (`plugins/<name>` with a Claude or pi half) and a skill
 // (`skills/<name>/SKILL.md`). Shared by `pnpm release`, the release plan and the specs.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { isSemver } from "./version.ts";
 export type Unit = {
   name: string;
   kind: "plugin" | "skill";
-  /** The folder in the repo, `apps/<name>` or `skills/<name>`. */
+  /** The folder in the repo, `plugins/<name>` or `skills/<name>`. */
   folder: string;
   /** The file that carries the version, relative to the root. */
   file: string;
@@ -26,7 +26,7 @@ function semver(file: string, value: unknown, field: string): string {
 }
 
 function pluginUnit(root: string, name: string): Unit | undefined {
-  const file = `apps/${name}/package.json`;
+  const file = `plugins/${name}/package.json`;
   if (!existsSync(join(root, file))) return undefined;
   let pkg: { version?: unknown; claude?: unknown; pi?: unknown; private?: unknown };
   try {
@@ -34,15 +34,14 @@ function pluginUnit(root: string, name: string): Unit | undefined {
   } catch (e) {
     throw new Error(`${file}: not JSON: ${(e as Error).message}`);
   }
-  // An app that is neither (the site) is not a plugin.
   if (!pkg.claude && !pkg.pi) return undefined;
   return {
     name,
     kind: "plugin",
-    folder: `apps/${name}`,
+    folder: `plugins/${name}`,
     file,
     version: semver(file, pkg.version, "`version`"),
-    changelog: `apps/${name}/CHANGELOG.md`,
+    changelog: `plugins/${name}/CHANGELOG.md`,
     released: pkg.private !== true,
   };
 }

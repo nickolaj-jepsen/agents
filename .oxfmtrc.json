@@ -6,7 +6,7 @@
     "skills/agent-plugin-dev/references/upstream/**",
     "lib/kits/catalog/COMPONENTS.md",
     // Messages as agents wrote them: a formatter would change what the tests parse.
-    "apps/*/src/lib/cases/**",
+    "plugins/*/src/lib/cases/**",
     "pnpm-lock.yaml"
   ]
 }

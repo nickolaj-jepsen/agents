@@ -87,7 +87,7 @@ const README = "lib/kits/README.md, What still differs between the clients";
 const CLAUDE_MD =
   "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
 const TYPES =
-  "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+  "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 const VSCODE = "VS Code extension 2.1.327";
 
 /**
@@ -146,7 +146,7 @@ export const surfaces = {
     images: fact(
       true,
       "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture",
-      "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close",
+      "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close",
     ),
     cells: fact(
       true,
@@ -323,7 +323,7 @@ export const surfaces = {
     transcriptKeyScroll: fact(
       true,
       "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live",
-      TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions",
+      TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions",
     ),
     images: unverified(
       "the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source",

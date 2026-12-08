@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - plugins/*
   - lib/kits/*
   - lib/shared/*
   - lib/tools/*

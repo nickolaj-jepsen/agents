@@ -8,8 +8,8 @@
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { e2ePackage, repoRoot } from "./packages.ts";
+import { join, relative, resolve } from "node:path";
+import { e2ePackage, packageDirIn, repoRoot } from "./packages.ts";
 
 const DRIVE = join(import.meta.dirname, "..", "drive.ts");
 export const WIDE: [number, number] = [1280, 720];
@@ -40,10 +40,7 @@ function describe(root: string) {
 }
 
 /** Where a package's build is in `root`, as `distOf` says for this checkout. */
-const distIn = (root: string, pkg: string) =>
-  pkg.startsWith("kit-")
-    ? join(root, "lib", "kits", pkg.slice(4), "dist")
-    : join(root, "apps", pkg, "dist");
+const distIn = (root: string, pkg: string) => join(packageDirIn(root, pkg), "dist");
 
 type Run = { code: number; out: string };
 
@@ -189,7 +186,7 @@ export async function compare(
     if (!existsSync(dist(root)))
       throw new Error(
         `${what} has no build of ${pkg} (${dist(root)} is missing). Build it: ` +
-          `cd ${root} && pnpm install && pnpm turbo run build --filter=${pkg.startsWith("kit-") ? `./lib/kits/${pkg.slice(4)}` : `./apps/${pkg}`}`,
+          `cd ${root} && pnpm install && pnpm turbo run build --filter=./${relative(root, packageDirIn(root, pkg))}`,
       );
   const out = o.out ? resolve(o.out) : mkdtempSync(join(tmpdir(), `drive-compare-${pkg}-`));
   mkdirSync(out, { recursive: true });

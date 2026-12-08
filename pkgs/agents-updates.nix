@@ -7,7 +7,7 @@
 # it is compiled here for whatever Unix this is built on, because no portable `flock` executable
 # exists (util-linux has one, macOS does not). The consumer's own wrapper supplies the environment
 # (the pinned manifest and the harness paths) and lists `share/agents-updates/pi` in pi's
-# `settings.packages`; see lib/tools/updates/README.md.
+# `settings.packages`; see apps/agents-updates/README.md.
 {
   lib,
   stdenv,
@@ -23,7 +23,7 @@
   gnused,
   gnugrep,
 }: let
-  src = ../lib/tools/updates;
+  src = ../apps/agents-updates;
   node = "${nodejs_24}/bin/node";
 
   # The runtime sources, without the specs and their fixtures: what a store copy runs.

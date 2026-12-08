@@ -131,7 +131,7 @@ export function skillFiles(root: string, folder: string): string[] {
 
 /**
  * The files of a plugin's build, less what the mod engine lays beside it when it loads a mod from
- * `apps/<name>/dist`: the API types and their tsconfig. A nix build has neither.
+ * `plugins/<name>/dist`: the API types and their tsconfig. A nix build has neither.
  */
 export function buildFiles(dir: string): string[] {
   return filesUnder(dir).filter(

@@ -7,7 +7,7 @@
  *
  * One document serves both hosts, read from the file the machine names, because the choice belongs
  * to the machine and not to the row: `apps/claude-footer` (Claude's native status line, whose input
- * reports `fast_mode` and `rate_limits`) and `apps/footer` (Claude's prompt hint row, whose mods API
+ * reports `fast_mode` and `rate_limits`) and `plugins/footer` (Claude's prompt hint row, whose mods API
  * reports the account and the windows and no fast-mode reading at all). A host that has no reading
  * for a word leaves it out however the document reads; nothing is invented to fill the gap, which is
  * why the mod draws the badge and the windows and never `fast`.

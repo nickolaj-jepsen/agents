@@ -1,5 +1,5 @@
 /**
- * `node build.ts <app> [--watch]`: bundles one app (`apps/<name>`, or the catalogue's package) into
+ * `node build.ts <app> [--watch]`: bundles one plugin (`plugins/<name>`), command (`apps/<name>`) or the catalogue's package into
  * its gitignored `dist/`, in the shape Claude Code and pi load:
  *
  *   dist/.claude-plugin/plugin.json   the package.json's `claude` field plus its `version` (`types` points at ./types.d.ts)

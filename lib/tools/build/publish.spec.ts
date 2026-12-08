@@ -294,7 +294,7 @@ describe("publish", () => {
   it("moves a name from plugin to skill without leaving the plugin's folder behind", () => {
     const w = world();
     start(w);
-    git(w.root, ["rm", "-rq", "apps/answer"]);
+    git(w.root, ["rm", "-rq", "plugins/answer"]);
     skill(w.root, "answer", "0.3.0");
     commit(w.root, "feat(answer): a skill now");
     publish(planRelease(w.root, ledgerOf(w.remote)), w.options);

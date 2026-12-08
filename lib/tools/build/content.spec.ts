@@ -16,15 +16,15 @@ import { SEMVER, tierOf } from "./version.ts";
 
 const content = loadContent();
 
-/** An app's package.json, or nothing when the folder has none. */
+/** A plugin's package.json, or nothing when the folder has none. */
 function manifest(name: string): Record<string, any> {
-  const file = join(repoRoot, "apps", name, "package.json");
+  const file = join(repoRoot, "plugins", name, "package.json");
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 }
 
-/** The app folders the model lists: every plugin folder but an unreleased one (`"private": true`). */
-function releasedAppFolders(): string[] {
-  return readdirSync(join(repoRoot, "apps"), { withFileTypes: true })
+/** The plugin folders the model lists: every one but an unreleased one (`"private": true`). */
+function releasedPluginFolders(): string[] {
+  return readdirSync(join(repoRoot, "plugins"), { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
     .filter((name) => manifest(name).private !== true);
@@ -32,7 +32,7 @@ function releasedAppFolders(): string[] {
 
 describe("content", () => {
   it("has a plugin for every released plugin folder, with a README", () => {
-    expect(content.plugins.map((p) => p.name).sort()).toEqual(releasedAppFolders().sort());
+    expect(content.plugins.map((p) => p.name).sort()).toEqual(releasedPluginFolders().sort());
     for (const p of content.plugins) {
       expect(existsSync(join(repoRoot, p.path, "README.md"))).toBe(true);
       expect(p.harness.claude || p.harness.pi).toBe(true);
@@ -40,12 +40,12 @@ describe("content", () => {
   });
 
   it("does not read an app with neither a claude nor a pi half as a plugin", () => {
-    // Herdr's UI and the site live in `apps/` and are not plugins: a folder there declares a half
-    // to be one, and nothing else does. Herdr's UI is also `"private": true`, so no page, row,
+    // Herdr's UI and the site live in `apps/` and are not plugins: a plugin is a folder of
+    // `plugins/` that declares a half, and nothing else is. Herdr's UI is also `"private": true`, so no page, row,
     // version or marketplace entry lists it.
     const root = checkout({
-      "apps/real/package.json": pkg("real"),
-      "apps/real/README.md": readme,
+      "plugins/real/package.json": pkg("real"),
+      "plugins/real/README.md": readme,
       "apps/window/package.json": JSON.stringify({
         name: "@nickolaj-jepsen/window",
         version: "0.1.0",
@@ -64,11 +64,12 @@ describe("content", () => {
   });
 
   it("keeps one version per plugin, in package.json alone", () => {
-    const folders = readdirSync(join(repoRoot, "apps"), { withFileTypes: true })
-      .filter((e) => e.isDirectory() && e.name !== "site")
+    const folders = readdirSync(join(repoRoot, "plugins"), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
       .map((e) => e.name);
+    expect(folders).toContain("answer");
     for (const name of folders) {
-      const file = join(repoRoot, "apps", name, "package.json");
+      const file = join(repoRoot, "plugins", name, "package.json");
       if (!existsSync(file)) continue;
       const pkg = JSON.parse(readFileSync(file, "utf8")) as {
         version?: unknown;
@@ -86,11 +87,12 @@ describe("content", () => {
 
   // Unreleased plugins too: the loader only refuses a second copy in a plugin it lists.
   it("keeps one description per plugin, in package.json alone", () => {
-    const folders = readdirSync(join(repoRoot, "apps"), { withFileTypes: true })
-      .filter((e) => e.isDirectory() && e.name !== "site")
+    const folders = readdirSync(join(repoRoot, "plugins"), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
       .map((e) => e.name);
+    expect(folders).toContain("answer");
     for (const name of folders) {
-      const file = join(repoRoot, "apps", name, "package.json");
+      const file = join(repoRoot, "plugins", name, "package.json");
       if (!existsSync(file)) continue;
       const pkg = JSON.parse(readFileSync(file, "utf8")) as {
         description?: unknown;
@@ -105,7 +107,7 @@ describe("content", () => {
         pkg.claude?.description,
         `${file}: remove \`description\` from \`claude\`; the build writes package.json's into the manifest`,
       ).toBeUndefined();
-      const readme = join(repoRoot, "apps", name, "README.md");
+      const readme = join(repoRoot, "plugins", name, "README.md");
       if (existsSync(readme))
         expect(
           readFileSync(readme, "utf8"),
@@ -119,14 +121,14 @@ describe("content", () => {
       "---\ntagline: A plugin.\nfeatured: false\nrequires: []\norder: 1\n---\n\nText.\n";
     expect(() =>
       loadContent(
-        checkout({ "apps/real/package.json": pkg("real"), "apps/real/README.md": tagged }),
+        checkout({ "plugins/real/package.json": pkg("real"), "plugins/real/README.md": tagged }),
       ),
     ).toThrow(/drop `tagline`/);
     expect(() =>
       loadContent(
         checkout({
-          "apps/real/package.json": pkg("real", { description: undefined }),
-          "apps/real/README.md": readme,
+          "plugins/real/package.json": pkg("real", { description: undefined }),
+          "plugins/real/README.md": readme,
         }),
       ),
     ).toThrow(/`description` must be a non-empty string/);
@@ -222,11 +224,11 @@ const skill = (name: string) =>
 describe("unreleased work", () => {
   it("drops a private plugin before it is read as one: no page, row or count", () => {
     const root = checkout({
-      "apps/open/package.json": pkg("open"),
-      "apps/open/README.md": readme,
+      "plugins/open/package.json": pkg("open"),
+      "plugins/open/README.md": readme,
       // Its README is not what a listed plugin needs: a private app is dropped before it is read.
-      "apps/hidden/package.json": pkg("hidden", { private: true }),
-      "apps/hidden/README.md": "not a plugin page\n",
+      "plugins/hidden/package.json": pkg("hidden", { private: true }),
+      "plugins/hidden/README.md": "not a plugin page\n",
     });
     expect(loadContent(root).plugins.map((p) => p.name)).toEqual(["open"]);
   });
@@ -257,13 +259,13 @@ describe("page fields", () => {
   }
 
   const PLUGIN: Record<string, string> = {
-    "apps/demo/package.json": JSON.stringify({
+    "plugins/demo/package.json": JSON.stringify({
       name: "demo",
       version: "1.2.3",
       description: "A demo plugin.",
       pi: { extensions: ["./src/pi.ts"] },
     }),
-    "apps/demo/README.md": [
+    "plugins/demo/README.md": [
       "---",
       "featured: false",
       "requires: []",
@@ -292,8 +294,10 @@ describe("page fields", () => {
   };
 
   it("links a plugin's CHANGELOG.md when it has one", () => {
-    const content = loadContent(checkout({ ...PLUGIN, "apps/demo/CHANGELOG.md": "# Changelog\n" }));
-    expect(content.plugins[0]?.changelog).toBe("apps/demo/CHANGELOG.md");
+    const content = loadContent(
+      checkout({ ...PLUGIN, "plugins/demo/CHANGELOG.md": "# Changelog\n" }),
+    );
+    expect(content.plugins[0]?.changelog).toBe("plugins/demo/CHANGELOG.md");
   });
 
   it("has no changelog to link for a plugin without the file", () => {
@@ -353,7 +357,7 @@ describe("page fields", () => {
       checkout({
         ...PLUGIN,
         ...SKILL,
-        "apps/demo/CHANGELOG.md": log,
+        "plugins/demo/CHANGELOG.md": log,
         "skills/demo/CHANGELOG.md": log,
       }),
     );
@@ -369,8 +373,11 @@ describe("page fields", () => {
     const at = (version: string) =>
       loadContent(
         checkout({
-          "apps/demo/package.json": PLUGIN["apps/demo/package.json"]!.replace("1.2.3", version),
-          "apps/demo/README.md": PLUGIN["apps/demo/README.md"]!,
+          "plugins/demo/package.json": PLUGIN["plugins/demo/package.json"]!.replace(
+            "1.2.3",
+            version,
+          ),
+          "plugins/demo/README.md": PLUGIN["plugins/demo/README.md"]!,
           "skills/demo/SKILL.md": SKILL["skills/demo/SKILL.md"]!.replace("1.2.3", version),
         }),
       );
@@ -387,11 +394,11 @@ describe("page fields", () => {
   });
 
   it("refuses the status flag the version replaced, on a plugin and on a skill", () => {
-    const flagged = PLUGIN["apps/demo/README.md"]!.replace(
+    const flagged = PLUGIN["plugins/demo/README.md"]!.replace(
       "order: 1",
       "order: 1\nstatus: in-progress",
     );
-    expect(() => loadContent(checkout({ ...PLUGIN, "apps/demo/README.md": flagged }))).toThrow(
+    expect(() => loadContent(checkout({ ...PLUGIN, "plugins/demo/README.md": flagged }))).toThrow(
       /drop `status`/,
     );
     rmSync(root, { recursive: true, force: true });

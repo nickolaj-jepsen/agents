@@ -91,6 +91,7 @@ jobs:
         with:
           name: e2e-actual-${{ matrix.part }}
           path: |
+            plugins/*/src/e2e/__snapshots__/**/*.actual.*
             apps/*/src/e2e/__snapshots__/**/*.actual.*
             lib/kits/*/e2e/__snapshots__/**/*.actual.*
           if-no-files-found: ignore
@@ -168,9 +169,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-      # The site's build is its recordings; it is no plugin.
+      # The site's build is its recordings; it is no plugin. The other apps build as they did.
       - name: Build every plugin
-        run: nix develop .#full -c pnpm turbo run build --filter='./apps/*' --filter='!@agents/site' --output-logs=errors-only
+        run: nix develop .#full -c pnpm turbo run build --filter='./plugins/*' --filter='./apps/*' --filter='!@agents/site' --output-logs=errors-only
       - name: What is waiting on a version bump
         run: pnpm release --status --summary "$GITHUB_STEP_SUMMARY"
 

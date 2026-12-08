@@ -32,7 +32,7 @@ import { compareSemver, isPlain, isPrerelease, tagName, type Tier, tierOf } from
 export type PlannedUnit = {
   name: string;
   kind: "plugin" | "skill";
-  /** The folder in the repo, `apps/<name>` or `skills/<name>`. */
+  /** The folder in the repo, `plugins/<name>` or `skills/<name>`. */
   folder: string;
   version: string;
   /** The version dist holds now; absent for a unit dist has never held. */

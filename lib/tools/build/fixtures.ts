@@ -59,7 +59,11 @@ export function write(root: string, file: string, text: string): void {
   mkdirSync(dirname(join(root, file)), { recursive: true });
   writeFileSync(join(root, file), text);
   // A file that makes or changes a unit's discovery facts keeps the fixture's index current.
-  if (/^(apps\/[^/]+\/package\.json|skills\/[^/]+\/SKILL\.md|bundles\/[^/]+\/.*)$/.test(file))
+  if (
+    /^((apps|plugins)\/[^/]+\/package\.json|skills\/[^/]+\/SKILL\.md|bundles\/[^/]+\/.*)$/.test(
+      file,
+    )
+  )
     reindex(root);
 }
 
@@ -88,7 +92,7 @@ export function plugin(
 ): void {
   write(
     root,
-    `apps/${name}/package.json`,
+    `plugins/${name}/package.json`,
     JSON.stringify(
       {
         name: `@nickolaj-jepsen/${name}`,
@@ -102,7 +106,7 @@ export function plugin(
       2,
     ) + "\n",
   );
-  write(root, `apps/${name}/CHANGELOG.md`, firstChangelog(version, "2026-11-01", ["First."]));
+  write(root, `plugins/${name}/CHANGELOG.md`, firstChangelog(version, "2026-11-01", ["First."]));
 }
 
 /** A skill's SKILL.md at a version, with its changelog. Returns the SKILL.md text. */

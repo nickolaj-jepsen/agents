@@ -50,11 +50,11 @@ export type StartOptions = {
   /**
    * A config folder of its own instead of the person's, so nothing of them shows: what the site
    * media are made on. Needs `turns`; Claude runs plain `claude` with every mod of this checkout,
-   * pi loads only `plugins`. Both load the builds (`apps/<name>/dist`).
+   * pi loads only `plugins`. Both load the builds (`plugins/<name>/dist`).
    */
   hermetic?: boolean;
   /**
-   * With `hermetic`: the apps (`apps/<name>`, their `dist/`) to load and nothing else; Claude loads every
+   * With `hermetic`: the plugins (`plugins/<name>`, their `dist/`) to load and nothing else; Claude loads every
    * built mod of the checkout when this is left out.
    */
   plugins?: string[];
@@ -126,11 +126,11 @@ export function agentBin(name: HarnessName): string {
 }
 
 /**
- * The built mods of this checkout (`apps/<name>/dist`, from `pnpm turbo run build`): `only`, or all of
+ * The built mods of this checkout (`plugins/<name>/dist`, from `pnpm turbo run build`): `only`, or all of
  * them. A name that is not built throws, since a session would start without it.
  */
 export function checkoutMods(only?: string[]): string[] {
-  const root = join(checkoutRoot, "apps");
+  const root = join(checkoutRoot, "plugins");
   const names = only ?? readdirSync(root).sort();
   const dirs = names.map((name) => distOf(name));
   const built = (dir: string) => existsSync(join(dir, ".claude-plugin", "plugin.json"));
@@ -140,9 +140,9 @@ export function checkoutMods(only?: string[]): string[] {
   return dirs.filter(built);
 }
 
-/** The pi extensions of this checkout's builds: `only`, or every app that has one. */
+/** The pi extensions of this checkout's builds: `only`, or every plugin that has one. */
 export function checkoutExtensions(only?: string[]): string[] {
-  const root = join(checkoutRoot, "apps");
+  const root = join(checkoutRoot, "plugins");
   const names = only ?? readdirSync(root).sort();
   const dirs = names.map((name) => distOf(name));
   const built = (dir: string) => existsSync(join(dir, "pi", "index.ts"));

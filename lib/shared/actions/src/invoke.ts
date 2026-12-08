@@ -3,7 +3,7 @@
  *
  * A frame around pi's editor offers the folder, the git menu and the notes, and its controls must
  * do what the commands do: `/open`, `/git` and `/notes` are registered by the plugin that draws
- * each experience (`apps/open` and `apps/notes`), and a second registration of the same name would
+ * each experience (`plugins/open` and `plugins/notes`), and a second registration of the same name would
  * be two owners whose rows could drift. So a frame keeps no copy: a control invokes the command the
  * owner registered, through pi's own command path, and the person gets the same sheet, the same
  * rows and the same words a typed command gives.

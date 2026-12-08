@@ -16,7 +16,7 @@ Turn the requested setup change into a tested change at its source, then apply t
 
 Identify the affected surface and its persistent source before editing:
 
-- Find the agents checkout from `AGENTS_CHECKOUT`, the installed `agents` wrapper/configuration, or local repository instructions. Confirm it contains the expected `apps/`, `skills/`, and `lib/tools/` trees. Discover paths rather than assuming a home directory or checkout name.
+- Find the agents checkout from `AGENTS_CHECKOUT`, the installed `agents` wrapper/configuration, or local repository instructions. Confirm it contains the expected `apps/`, `plugins/`, `skills/`, and `lib/tools/` trees. Discover paths rather than assuming a home directory or checkout name.
 - Read that checkout's `AGENTS.md` and `docs/development.md`, and the instructions for any other repository you need to change. For declaratively managed settings, find the configuration repository and its owning module.
 - For Herdr, locate the active app home (including `HERDR_APP_HOME` or an explicit override). Read its generated `AGENTS.md` and, when changing a mod, the local type files it names. Treat these as version-matched API references, not files to edit. Distinguish user-owned customizations, shipped files, and artifacts deployed from the agents checkout.
 - For harness settings, extensions, hooks, or MCP, consult the installed harness's documentation and the owning configuration. Establish which settings are generated and which can be edited directly.

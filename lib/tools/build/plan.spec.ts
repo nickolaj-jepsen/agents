@@ -37,7 +37,7 @@ describe("release plan", () => {
   it("releases nothing while every version is the one dist holds", () => {
     const { root, ledger } = checkout();
     // A change with no bump waits.
-    write(root, "apps/answer/src/claude.ts", "export {};\n");
+    write(root, "plugins/answer/src/claude.ts", "export {};\n");
     const plan = planRelease(root, ledger);
     expect(plan).toMatchObject({ cutover: false, publish: [], retire: [], unchanged: 3 });
     expect(plan.problems).toEqual([]);
@@ -55,7 +55,7 @@ describe("release plan", () => {
       {
         name: "spellfix",
         kind: "plugin",
-        folder: "apps/spellfix",
+        folder: "plugins/spellfix",
         version: "1.3.0",
         from: "1.2.0",
         tier: "release",
@@ -136,9 +136,9 @@ describe("release plan", () => {
   it("fails a bump whose changelog has no section for the version", () => {
     const { root, ledger } = checkout();
     plugin(root, "answer", "0.3.0");
-    write(root, "apps/answer/CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n- Soon.\n");
+    write(root, "plugins/answer/CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n- Soon.\n");
     expect(planRelease(root, ledger).problems.join("\n")).toContain(
-      "answer: apps/answer/CHANGELOG.md has no `## [0.3.0]` section",
+      "answer: plugins/answer/CHANGELOG.md has no `## [0.3.0]` section",
     );
   });
 
@@ -182,7 +182,7 @@ describe("release plan", () => {
     expect(problems).toContain(
       "bundles/ghost/README.md: `skills` names what is no released skill: gone",
     );
-    expect(problems).toContain("bundles/answer: `answer` is apps/answer too");
+    expect(problems).toContain("bundles/answer: `answer` is plugins/answer too");
     expect(problems).toContain("reads or loads `answer-notes`; add it to metadata.uses");
   });
 
@@ -190,7 +190,7 @@ describe("release plan", () => {
     const { root, ledger } = checkout();
     skill(root, "answer", "0.1.0");
     expect(planRelease(root, ledger).problems.join("\n")).toContain(
-      "answer: is both apps/answer and skills/answer",
+      "answer: is both plugins/answer and skills/answer",
     );
   });
 });

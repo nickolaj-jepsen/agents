@@ -277,7 +277,7 @@ function loadPlugins(root: string): Plugin[] {
   // The plugins the discovery index lists: `private` ones are dropped below.
   return Object.keys(readProducts(root).plugins)
     .flatMap((name): Plugin[] => {
-      const dir = join(root, "apps", name);
+      const dir = join(root, "plugins", name);
       const pkgFile = join(dir, "package.json");
       const pkg = existsSync(pkgFile)
         ? (JSON.parse(readFileSync(pkgFile, "utf8")) as Record<string, unknown>)
@@ -286,7 +286,7 @@ function loadPlugins(root: string): Plugin[] {
         claude: "claude" in pkg,
         pi: "pi" in pkg,
       };
-      // An app that is neither (the site) is not a plugin.
+      // A manifest with neither half is not a plugin.
       if (!harness.claude && !harness.pi) return [];
       // `"private": true` is the unreleased state: it is dropped before it becomes a plugin, so it
       // has no page, no home-page row and no README count, and the marketplace must not list it.
@@ -321,13 +321,13 @@ function loadPlugins(root: string): Plugin[] {
       if (harness.pi)
         install.pi = `git clone --branch dist ${REPO_URL} && pi install ./agents/${name}`;
       const changelog = join(dir, "CHANGELOG.md");
-      const license = licenseOf(root, `apps/${name}`, repo);
+      const license = licenseOf(root, `plugins/${name}`, repo);
       return [
         {
           name,
           ...(license ? { license } : {}),
           version: pluginVersion,
-          ...(existsSync(changelog) ? { changelog: `apps/${name}/CHANGELOG.md` } : {}),
+          ...(existsSync(changelog) ? { changelog: `plugins/${name}/CHANGELOG.md` } : {}),
           changes: readChanges(changelog),
           tagline: pkg.description,
           featured: data.featured,
@@ -337,7 +337,7 @@ function loadPlugins(root: string): Plugin[] {
           harness,
           install,
           body: body.trimEnd(),
-          path: `apps/${name}`,
+          path: `plugins/${name}`,
           media: readMedia(root, name),
         },
       ];

@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 import { watch as chokidar } from "chokidar";
 import { RELOAD_REQUEST } from "../assets/pi-reload.ts";
 import { checkoutRoot, modWatchEnv, type HarnessName } from "./harness.ts";
-import { e2ePackage, repoRoot } from "./packages.ts";
+import { e2ePackage, packageDirIn, repoRoot } from "./packages.ts";
 import type { Resolved } from "./scenario.ts";
 
 const run = promisify(execFile);
@@ -35,11 +35,12 @@ const isSource = (rel: string) => SOURCE.test(rel) && !NOISE.test(rel);
 /** What a session is built from: the package of its scenario and the apps it asks to load. */
 type Buildable = { plugin: string; start: { plugins?: string[] } };
 
-/** The built apps a scenario loads: its own, if it is an app's, and those it names. */
-const appsOf = (r: Buildable) =>
-  [...new Set([r.plugin, ...(r.start.plugins ?? [])])].filter((name) =>
-    existsSync(join(repoRoot, "apps", name, "package.json")),
-  );
+/** The folders of the built plugins and apps a scenario loads: its own, if it is one, and those it names. */
+const appsOf = (r: Buildable, root = repoRoot) =>
+  [...new Set([r.plugin, ...(r.start.plugins ?? [])])]
+    .filter((name) => !name.startsWith("kit-"))
+    .map((name) => packageDirIn(root, name))
+    .filter((dir) => existsSync(join(dir, "package.json")));
 
 /** `@agents/kit-<c>` is `lib/kits/<c>`. */
 const KIT = "@agents/kit-";
@@ -67,7 +68,7 @@ function kitDeps(dir: string, seen = new Set<string>()): Set<string> {
  */
 function sourceDirs(r: Buildable): string[] {
   const roots = [
-    ...appsOf(r).map((p) => join(repoRoot, "apps", p)),
+    ...appsOf(r),
     ...(r.plugin.startsWith("kit-")
       ? [join(repoRoot, "lib/kits/catalog"), join(repoRoot, "lib/kits", r.plugin.slice(4))]
       : []),
@@ -82,17 +83,17 @@ function sourceDirs(r: Buildable): string[] {
   );
 }
 
-/** The other agent's half of an app or of the catalogue: a pi screen does not read `claude`. */
+/** The other agent's half of a plugin, an app or the catalogue: a pi screen does not read `claude`. */
 const OTHER_HALF: Record<HarnessName, RegExp> = {
-  pi: /^(apps\/[^/]+|lib\/kits\/catalog)\/src\/claude(\.|\/)/,
-  claude: /^(apps\/[^/]+|lib\/kits\/catalog)\/src\/pi(\.|\/)/,
+  pi: /^((plugins|apps)\/[^/]+|lib\/kits\/catalog)\/src\/claude(\.|\/)/,
+  claude: /^((plugins|apps)\/[^/]+|lib\/kits\/catalog)\/src\/pi(\.|\/)/,
 };
 
 type WatchHarness = HarnessName | "vscode";
 const SCENARIO_HARNESS = /\/e2e\/(claude|pi|vscode|desktop|site)\.scenarios\.ts$/;
 
 /** An edit to another harness's scenario shouldn't reset this session. */
-function relevant(harness: WatchHarness, files: string[]): string[] {
+export function relevant(harness: WatchHarness, files: string[]): string[] {
   const otherHalf = OTHER_HALF[harness === "pi" ? "pi" : "claude"];
   return files.filter((file) => {
     const owner = SCENARIO_HARNESS.exec(file)?.[1];
@@ -129,7 +130,7 @@ export function withInPlaceReload(r: Resolved, runDir: string): Resolved {
  */
 export async function rebuild(r: Buildable): Promise<string[]> {
   const dirs = [
-    ...appsOf(r).map((p) => join(checkoutRoot, "apps", p)),
+    ...appsOf(r, checkoutRoot),
     ...(r.plugin.startsWith("kit-") ? [join(checkoutRoot, "lib/kits/catalog")] : []),
   ];
   const lines: string[] = [];
