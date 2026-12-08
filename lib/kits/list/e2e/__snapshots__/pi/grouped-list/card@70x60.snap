@@ -1,0 +1,30 @@
+# kit/pi/grouped-list/card 70x60 @2,2 (66x11)
+Cards
+  ○ pi's permission gate cannot resolve shell variables, so a   3×
+    path in one is read
+  ● The hub migration plan is finished, and the page says it
+    is under way
+
+Today
+  ○ pi's permission gate cannot resolve shell variables, so a   3×
+    path in one is read
+  ● The hub migration plan is finished, and the page says it
+    is under way
+--- styles
+1x5
+.x2 2 . 3x57 .x2 2x3
+.x4 3x19
+.x2 4 . 4x56
+.x4 4x12
+-
+2x5
+.x2 2 . 5x57 .x2 2x3
+.x4 5x19
+.x2 4 . 4x56
+.x4 4x12
+--- legend
+1 fg=#a798d7
+2 fg=#7e888e
+3 fg=#dee0e1 bold
+4 fg=#a798d7 bold
+5 fg=#dee0e1

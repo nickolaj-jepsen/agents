@@ -54,7 +54,13 @@ export const renders: Record<string, Render> = Object.fromEntries(
       const { Box } = els;
       const parts = s.scroll?.(width);
       if (parts) return scrollPane(els, parts, { width });
-      if (!s.isLive || !live) return paintLines(els, s.lines(width));
+      if (!s.isLive || !live) {
+        const lines = s.lines(width);
+        // A card is a Button: given a press that does nothing, the engine marks its focus and hover.
+        return lines.some((l) => l.card)
+          ? paintLines(els, lines, { press: () => {}, width })
+          : paintLines(els, lines);
+      }
       const state = (live.state as ChoiceListState | null) ?? liveStart();
       const send: ChoiceSend = (intent) =>
         intent && live.set(choiceReduce(state, intent, liveChoices));

@@ -138,6 +138,18 @@ export default defineComponent({
       },
     },
     {
+      id: "card",
+      label:
+        "A row of several lines as one card control, set beside today's row: a press on any line presses it",
+      story: "grouped-list/card",
+      limits: {
+        pi: "the lines are one control over their rows, with no pointer; the label is bold",
+        "claude-terminal":
+          "one Button holding the lines, the engine marking its focus and hover, and no pointer",
+        ...gui("a row's own drawing, which the option leaves alone"),
+      },
+    },
+    {
       id: "flat",
       label: "Little room: rows carry their group's label, dim, and there are no group rows",
       fields: ["flat"],

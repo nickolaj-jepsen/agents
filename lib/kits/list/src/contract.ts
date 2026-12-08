@@ -48,6 +48,13 @@ export type ListRow = {
   /** The control the row's text is. */
   hit?: string;
   /**
+   * The row is one card control, all its lines under its `hit`: on Claude's terminal one Button
+   * holding the lines, which the engine marks for focus and hover. The row draws no pointer
+   * column mark (pi keeps the bold label), and its mark is no control of its own (`markHit` is
+   * not drawn). Ignored without a `hit`, on a disabled row and on a graphical surface. @default false
+   */
+  card?: boolean;
+  /**
    * The word on the quiet Button a graphical surface draws for `hit`, where rows of one list do
    * different things (`Open`, `Copy`): a Button never wraps, so the text sits beside it and the
    * Button names what pressing does. Else the list's own (`action` of its gui options).

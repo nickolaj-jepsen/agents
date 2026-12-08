@@ -379,3 +379,39 @@ describe("a window", () => {
     expect(list(at(0, 99), 50)).toEqual(list(at(0, listTopMax(at(0, 0), 50)), 50));
   });
 });
+
+describe("card rows", () => {
+  const rows = (card?: boolean): List => ({
+    lines: 2,
+    rail: false,
+    groups: [
+      {
+        label: "g",
+        rows: [
+          {
+            text: "A long row that wraps under its first line so it takes two lines",
+            hit: "row:0",
+            markHit: "mark:0",
+            ...(card ? { card } : {}),
+          },
+        ],
+      },
+    ],
+  });
+
+  test("a card is one control over its two lines", () => {
+    const lines = list(rows(true), 30).slice(1);
+    expect(lines).toHaveLength(2);
+    expect(lines.map((x) => x.hit)).toEqual(["row:0", "row:0"]);
+    expect(lines.every((x) => x.card)).toBe(true);
+    expect(lines.flatMap((x) => x.spans).some((s) => s.hit !== undefined)).toBe(false);
+  });
+
+  test("without the option the row is as it was: a mark control and a text control", () => {
+    const lines = list(rows(), 30).slice(1);
+    expect(lines.some((x) => x.card)).toBe(false);
+    expect(lines[0]?.hit).toBeUndefined();
+    expect(lines[0]?.spans.some((s) => s.hit === "mark:0")).toBe(true);
+    expect(lines[0]?.spans.some((s) => s.hit === "row:0")).toBe(true);
+  });
+});

@@ -60,6 +60,40 @@ export const GROUPS: ListGroup[] = [
   },
 ];
 
+const asCard = (r: ListRow): ListRow => ({ ...r, card: true });
+
+/** The same rows twice: as cards, the first with the focus, and as today's rows. */
+export const CARDS: ListGroup[] = [
+  {
+    label: "Cards",
+    active: true,
+    rows: [
+      asCard({
+        ...row(
+          "pi's permission gate cannot resolve shell variables, so a path in one is read",
+          "open",
+          "3×",
+          true,
+        ),
+      }),
+      asCard(
+        row("The hub migration plan is finished, and the page says it is under way", "chosen", ""),
+      ),
+    ],
+  },
+  {
+    label: "Today",
+    rows: [
+      row(
+        "pi's permission gate cannot resolve shell variables, so a path in one is read",
+        "open",
+        "3×",
+      ),
+      row("The hub migration plan is finished, and the page says it is under way", "chosen", ""),
+    ],
+  },
+];
+
 /** A menu of actions with digit keys, some not available now and saying why. */
 export const MENU: ListGroup[] = [
   {
@@ -216,6 +250,14 @@ export const listStories: Story<List, TerminalExt, GuiExt>[] = [
       "Rows of two lines at most: a long text wraps under its first line, which keeps the mark and the aside; the window counts lines",
     settings: "list({groups, lines: 2, height: 9})",
     model: model({ groups: GROUPS, aside: 3, lines: 2, height: 9 }),
+  },
+  {
+    component: "grouped-list",
+    state: "card",
+    about:
+      "A row of two lines as one card control, its mark no control apart: the engine marks the focus of the card the keyboard is on; the rows under it are today's, in two Buttons each",
+    settings: "list({groups: [{rows: [{card: true, hit}]}], lines: 2})",
+    model: model({ groups: CARDS, aside: 3, lines: 2, rail: false, space: true }),
   },
   {
     component: "grouped-list",

@@ -86,7 +86,17 @@ export type Slot =
   | { kind: "link"; href: string };
 
 /** One row of cells. `hit` names the control the whole row belongs to: a click on it presses it. */
-export type Line = { spans: Span[]; hit?: string; slot?: Slot };
+export type Line = {
+  spans: Span[];
+  hit?: string;
+  slot?: Slot;
+  /**
+   * A line of a card: one control with its neighbours of the same `hit`, drawn with no pointer
+   * of the kit's, as Claude's engine marks the focus of the Button they become. A painter that
+   * knows no card draws the line as it is.
+   */
+  card?: true;
+};
 
 export const span = (text: string, style: Style & { hit?: string } = {}): Span => ({
   text,

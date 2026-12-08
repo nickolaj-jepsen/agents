@@ -1,0 +1,162 @@
+{
+  "pi, claude-terminal": {
+    "groups": [
+      {
+        "label": "Cards",
+        "isActive": true,
+        "isDone": false,
+        "actions": [],
+        "rows": [
+          {
+            "text": "pi's permission gate cannot resolve shell variables, so a path in one is read",
+            "isLiteral": false,
+            "isDim": false,
+            "lead": {
+              "mark": "open"
+            },
+            "aside": "3×",
+            "isOpened": false,
+            "hit": "row:pi's permiss"
+          },
+          {
+            "text": "The hub migration plan is finished, and the page says it is under way",
+            "isLiteral": false,
+            "isDim": false,
+            "lead": {
+              "mark": "chosen"
+            },
+            "isOpened": false,
+            "hit": "row:The hub migr"
+          }
+        ]
+      },
+      {
+        "label": "Today",
+        "isActive": false,
+        "isDone": false,
+        "actions": [],
+        "rows": [
+          {
+            "text": "pi's permission gate cannot resolve shell variables, so a path in one is read",
+            "isLiteral": false,
+            "isDim": false,
+            "lead": {
+              "mark": "open"
+            },
+            "aside": "3×",
+            "isOpened": false,
+            "hit": "row:pi's permiss"
+          },
+          {
+            "text": "The hub migration plan is finished, and the page says it is under way",
+            "isLiteral": false,
+            "isDim": false,
+            "lead": {
+              "mark": "chosen"
+            },
+            "isOpened": false,
+            "hit": "row:The hub migr"
+          }
+        ]
+      }
+    ],
+    "asideCells": 0
+  },
+  "vscode, desktop, mobile": {
+    "groups": [
+      {
+        "label": "Cards",
+        "isActive": true,
+        "isDone": false,
+        "actions": [],
+        "rows": [
+          {
+            "text": "pi's permission gate cannot resolve shell variables, so a path in one is read",
+            "isLiteral": false,
+            "isDim": false,
+            "lead": {
+              "mark": "open"
+            },
+            "aside": "3×",
+            "asideIn": "column",
+            "action": {
+              "hit": "row:pi's permiss",
+              "label": "Open"
+            },
+            "step": {
+              "hit": "mark:pi's permiss",
+              "label": "Choose"
+            },
+            "isOpened": false,
+            "hit": "row:pi's permiss"
+          },
+          {
+            "text": "The hub migration plan is finished, and the page says it is under way",
+            "isLiteral": false,
+            "isDim": false,
+            "lead": {
+              "mark": "chosen"
+            },
+            "action": {
+              "hit": "row:The hub migr",
+              "label": "Open"
+            },
+            "step": {
+              "hit": "mark:The hub migr",
+              "label": "Set aside"
+            },
+            "isOpened": false,
+            "hit": "row:The hub migr"
+          }
+        ]
+      },
+      {
+        "label": "Today",
+        "isActive": false,
+        "isDone": false,
+        "actions": [],
+        "rows": [
+          {
+            "text": "pi's permission gate cannot resolve shell variables, so a path in one is read",
+            "isLiteral": false,
+            "isDim": false,
+            "lead": {
+              "mark": "open"
+            },
+            "aside": "3×",
+            "asideIn": "column",
+            "action": {
+              "hit": "row:pi's permiss",
+              "label": "Open"
+            },
+            "step": {
+              "hit": "mark:pi's permiss",
+              "label": "Choose"
+            },
+            "isOpened": false,
+            "hit": "row:pi's permiss"
+          },
+          {
+            "text": "The hub migration plan is finished, and the page says it is under way",
+            "isLiteral": false,
+            "isDim": false,
+            "lead": {
+              "mark": "chosen"
+            },
+            "action": {
+              "hit": "row:The hub migr",
+              "label": "Open"
+            },
+            "step": {
+              "hit": "mark:The hub migr",
+              "label": "Set aside"
+            },
+            "isOpened": false,
+            "hit": "row:The hub migr"
+          }
+        ]
+      }
+    ],
+    "asideCells": 2
+  }
+}

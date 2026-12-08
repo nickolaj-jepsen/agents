@@ -211,6 +211,21 @@ function itemRows(r: ListRow, g: ListGroup, l: List, width: number, rows = textR
         ]
       : [];
   const state = { active: g.active, answered: g.done };
+  // A card is one control over all its lines: the mark is no control apart from the text.
+  if (r.card && hit) {
+    const blankLead = [span(" ".repeat(POINTER)), ...lead.slice(pointer.length)];
+    return texts.map((text, i) =>
+      behind(l, state, {
+        ...line(
+          i
+            ? [span(" ".repeat(spansWidth(lead))), ...text]
+            : [...blankLead, ...spread(text, right, room - spansWidth(lead))],
+          hit,
+        ),
+        card: true,
+      }),
+    );
+  }
   return texts.map((text, i) => {
     // The mark and the aside are the first line's; a later line is the row's text alone.
     if (i > 0) {
