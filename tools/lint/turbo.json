@@ -1,4 +1,25 @@
 {
   "extends": ["//"],
-  "tasks": { "check-types": { "command": null } }
+  "tasks": {
+    "check-types": { "command": null },
+    // The import-boundary spec runs the linter with the real config, and checks that each override's
+    // glob still matches a tracked source: a file added or removed under the globs changes the key.
+    "test": {
+      "command": ["./node_modules/.bin/vitest", "run"],
+      "inputs": [
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "boundaries.spec.ts",
+        "package.json",
+        "vitest.config.ts",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/plugins/*/src/**",
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/packages/**/src/**",
+        "$TURBO_ROOT$/packages/**/e2e/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/__snapshots__/**"
+      ]
+    }
+  }
 }

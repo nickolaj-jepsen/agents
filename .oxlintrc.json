@@ -46,6 +46,55 @@
         ]
       }
     },
+    // Shipped code (what a plugin or app bundles) takes no test tooling and no other plugin's source:
+    // docs/development.md#import-boundaries. The specs, scenarios and e2e/ files below take the testkit back.
+    {
+      "files": ["plugins/*/src/**", "apps/*/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@agents/kit-*/internal.ts"],
+                "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@agents/testkit",
+                  "@agents/testkit/**",
+                  "@agents/drive",
+                  "@agents/drive/**"
+                ],
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       "files": [
         "plugins/*/src/pi.ts",
@@ -88,6 +137,37 @@
               {
                 "group": ["@agents/kit-*/internal.ts"],
                 "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@agents/testkit",
+                  "@agents/testkit/**",
+                  "@agents/drive",
+                  "@agents/drive/**"
+                ],
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -175,7 +255,30 @@
           {
             "patterns": [
               {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
                 // One gitignore-style list, last match wins: oxlint doesn't combine several groups.
+                // It comes after the other patterns: a negated match here ends the check of the ones after it.
                 "group": [
                   "*",
                   "!./**",
@@ -206,7 +309,8 @@
         ]
       }
     },
-    // A lib's specs run under vitest in Node and load nowhere else: they may read fixtures and use packages.
+    // A lib's specs run under vitest in Node and load nowhere else: they may read fixtures and use packages
+    // (the test-file override at the end sets their import rules).
     {
       "files": [
         "plugins/*/src/lib/**/*.spec.ts",
@@ -214,13 +318,8 @@
         "packages/runtime/*/src/**/*.spec.ts"
       ],
       "rules": {
-        "no-restricted-imports": "off",
         "no-restricted-globals": "off"
       }
-    },
-    {
-      "files": ["apps/site/src/content.config.ts", "apps/site/src/loaders/**"],
-      "rules": { "no-restricted-imports": "off" }
     },
     // A mod runs in the mod engine, which has no Node and no pi-tui; the build bundles what it imports.
     {
@@ -243,6 +342,37 @@
               {
                 "group": ["@agents/kit-*/internal.ts"],
                 "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@agents/testkit",
+                  "@agents/testkit/**",
+                  "@agents/drive",
+                  "@agents/drive/**"
+                ],
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -275,6 +405,37 @@
               {
                 "group": ["@agents/kit-*/internal.ts"],
                 "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@agents/testkit",
+                  "@agents/testkit/**",
+                  "@agents/drive",
+                  "@agents/drive/**"
+                ],
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -282,9 +443,301 @@
         "no-restricted-globals": "off"
       }
     },
+    // The loaders are the one place that reads the model's code, so the page rule above is lifted for them; the
+    // boundaries every other source keeps are not.
     {
       "files": ["apps/site/src/content.config.ts", "apps/site/src/loaders/**"],
-      "rules": { "no-restricted-imports": "off" }
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@agents/kit-*/internal.ts"],
+                "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@agents/testkit",
+                  "@agents/testkit/**",
+                  "@agents/drive",
+                  "@agents/drive/**"
+                ],
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    // The kit ships in what imports it (the runtime is covered with the libs above): no test tooling, no plugin or app.
+    {
+      "files": ["packages/ui/*/src/**", "packages/ui/components/*/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@agents/testkit",
+                  "@agents/testkit/**",
+                  "@agents/drive",
+                  "@agents/drive/**"
+                ],
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+(plugins|apps)/",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    // Tests, scenarios and their helpers may import the testkit and the driver; only another plugin's
+    // source stays closed to them. An override replaces a rule's options whole, so a test file restates
+    // what it keeps: the next two put back the bans of the host half a test file sits in.
+    {
+      "files": [
+        "plugins/*/src/**/*.{spec,test,scenarios}.{ts,tsx}",
+        "plugins/*/src/{e2e,test}/**",
+        "apps/*/src/**/*.{spec,test,scenarios}.{ts,tsx}",
+        "apps/*/src/{e2e,test}/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@agents/kit-*/internal.ts"],
+                "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["plugins/*/src/pi/**/{*.{spec,test,scenarios}.{ts,tsx},e2e/**,test/**}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@earendil-works/pi-tui",
+                "importNames": [
+                  "truncateToWidth",
+                  "visibleWidth",
+                  "wrapTextWithAnsi",
+                  "sliceByColumn",
+                  "Markdown",
+                  "Text",
+                  "Box",
+                  "Container",
+                  "VStack",
+                  "HStack",
+                  "Spacer",
+                  "SelectList"
+                ],
+                "message": "Don't draw with pi-tui helpers. Measure and wrap with @agents/kit-core/lines.ts, paint with @agents/kit-core/paint/pi.ts."
+              },
+              {
+                "name": "@earendil-works/pi-ai",
+                "importNames": ["Type"],
+                "message": "Import Type from typebox, not from pi-ai. See docs/development.md#change-or-add-a-plugin."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@agents/kit-*/internal.ts"],
+                "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    // A mod's tests run in the mod engine too: they keep its bans, without the test-tooling one.
+    {
+      "files": [
+        "plugins/*/src/claude.{spec,test,scenarios}.{ts,tsx}",
+        "plugins/*/src/claude/**/{*.{spec,test,scenarios}.{ts,tsx},e2e/**,test/**}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@earendil-works/pi-tui",
+                "message": "A mod runs in Claude Code, which has no pi-tui. Measure and wrap with @agents/kit-core/lines.ts, paint with @agents/kit-core/paint/claude.tsx."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["node:*"],
+                "message": "A mod runs in Claude Code's mod engine, which has no Node. See docs/development.md#change-or-add-a-plugin."
+              },
+              {
+                "group": ["@agents/kit-*/internal.ts"],
+                "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    // The testkit is the scenario author's API and the driver consumes it: it imports no driver or
+    // runner. An override replaces a rule's options whole, so this one restates the other-source bans.
+    {
+      "files": ["packages/testkit/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@agents/drive", "@agents/drive/**"],
+                "message": "The testkit is the author API and the driver consumes it: it imports no driver or runner. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+tools/drive(/|$)",
+                "message": "The testkit is the author API and the driver consumes it: it imports no driver or runner. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+(plugins|apps)/",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/**/src/**/*.{spec,test}.{ts,tsx}",
+        "packages/**/{src/,}e2e/**",
+        "packages/**/*.scenarios.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+(plugins|apps)/",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
