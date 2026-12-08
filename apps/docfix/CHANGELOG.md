@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Claude Code: `ctrl+x d` opens the suggestions pane on a slow or busy machine too, where it could stay hidden in a terminal narrower than 144 columns.
+
 ## [0.0.3] - 2026-12-08
 
 - **Breaking:** needs Claude Code 2.1.337 or later.

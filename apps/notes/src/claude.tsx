@@ -309,8 +309,25 @@ async function isPaneFocused($: EngineInterface) {
   return panes.some((p) => p.id === PANE && p.isFocused);
 }
 
-/** Opens /notes: the list, or with `id` the reader on that note. */
+/**
+ * Opens /notes: the list, or with `id` the reader on that note. The list's pane is asked for
+ * first and the shelf read while it opens: a key's hook has 50 ms to ask, and past that the
+ * engine lets the key go on and opens the pane as unasked, which below 144 columns is not drawn.
+ * A note's pane waits for the shelf, which says whether the note is there to seat full.
+ */
 async function openPane($: EngineInterface, id?: string) {
+  let opening: ReturnType<EngineInterface["ui"]["open"]> | undefined;
+  if (id === undefined) {
+    isAskedFull = false;
+    isSeatedFull = false;
+    opening = $.ui.open(openArgs());
+    // A refusal is read below, after the shelf.
+    opening.catch(() => undefined);
+    // The list from its top, as it was last read, until the shelf is.
+    await update($, view, (v) => ({ ...v, top: 0, reader: null, said: null }));
+    await update($, keys, () => false);
+    await update($, showAll, () => false);
+  }
   await looked($);
   // The person asks: a link that was left alone after a failure is asked about now.
   const { groups } = await loadShelf($, await linkHere($, true));
@@ -323,11 +340,14 @@ async function openPane($: EngineInterface, id?: string) {
     reader: wanted ? { id: wanted.id, offset: 0 } : null,
     said: null,
   }));
-  await update($, keys, () => false);
-  await update($, showAll, () => false);
-  isAskedFull = !!wanted && canSeatFull();
-  isSeatedFull = false;
-  const opened = await $.ui.open(openArgs(isAskedFull));
+  if (!opening) {
+    await update($, keys, () => false);
+    await update($, showAll, () => false);
+    isAskedFull = !!wanted && canSeatFull();
+    isSeatedFull = false;
+    opening = $.ui.open(openArgs(isAskedFull));
+  }
+  const opened = await opening;
   if (!opened.isPlaced) {
     $.ui.toast(`The notes pane can't show yet: ${opened.reason}`);
     return;
