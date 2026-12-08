@@ -135,7 +135,7 @@ grep -q 'exec /nix/store/.*/bin/node /nix/store/.*/src/bin.ts' "$agents" ||
 
 # -- resolve, update, check, status, reset ------------------------------------------------------
 resolved=$("$agents" resolve)
-printf '%s' "$resolved" | grep -q "$store/baseline-answer-pi" || fail "resolve did not read the baseline"
+grep -q "$store/baseline-answer-pi" <<<"$resolved" || fail "resolve did not read the baseline"
 
 cli update answer >"$work/update.out" 2>"$work/update.err" || {
   cat "$work/update.err" >&2
@@ -145,11 +145,11 @@ grep -q "$store/out-answer-pi" "$current" || fail "the pi half was not published
 grep -q "$store/out-answer-claude" "$current" || fail "the claude half was not published"
 root=$(find "$state/roots" -maxdepth 2 -name build -type l | head -n1)
 test -n "$root" || fail "no generation root was kept"
-readlink "$root" | grep -q "$store/farm" || fail "the root does not point at the built linkFarm"
+grep -q "$store/farm" <<<"$(readlink "$root")" || fail "the root does not point at the built linkFarm"
 
 if [ -n "$("$agents" check)" ]; then fail "check reported drift on a clean publication"; fi
 status=$("$agents" status)
-printf '%s' "$status" | grep -q "baseline: ${revision:0:7}" || fail "status did not report the pin"
+grep -q "baseline: ${revision:0:7}" <<<"$status" || fail "status did not report the pin"
 
 cli update demo --skill >/dev/null || fail "update demo --skill failed"
 grep -q "$store/snapshot/skills/demo" "$current" || fail "the skill was not published"
@@ -245,7 +245,7 @@ grep -q 'herdr-ui ui: ' "$work/ui-update.out" || fail "the UI artifact was not b
 grep -q '// main' "$deployed/mods/herdr-ui/main.js" || fail "the published artifact was not deployed"
 grep -q '"ui"' "$current" || fail "the UI override is not in current.json"
 grep -q "$store/out-ui-herdr-ui" "$current" || fail "the UI override names no built artifact"
-"$agents" resolve | grep -q "$store/out-ui-herdr-ui" || fail "resolve does not name the UI artifact"
+grep -q "$store/out-ui-herdr-ui" <<<"$("$agents" resolve)" || fail "resolve does not name the UI artifact"
 
 # Reset drops the override and deploys the pinned artifact again.
 cli reset herdr-ui >"$work/ui-reset.out" 2>"$work/ui-reset.err" || {
@@ -284,6 +284,6 @@ test -f "$printed" || fail "the claude refresh did not print its settings file"
 grep -q 'CLAUDE_CODE_PLUGIN_DIRS' "$printed" || fail "the claude settings carry no plugin dirs"
 grep -q "$store/out-answer-claude" "$printed" || fail "the claude settings miss the published plugin"
 test -L "$claude_profile/skills/demo" || fail "the claude refresh did not link the skill"
-readlink "$claude_profile/skills/demo" | grep -q "$store/snapshot/skills/demo" || fail "the skill link is wrong"
+grep -q "$store/snapshot/skills/demo" <<<"$(readlink "$claude_profile/skills/demo")" || fail "the skill link is wrong"
 
 echo "agents-updates-test: ok"

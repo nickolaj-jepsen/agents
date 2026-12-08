@@ -54,7 +54,7 @@ git diff -M --name-status "$base" "$head" | while IFS=$'\t' read -r status a b; 
     class=generated
   fi
   if [ "$class" = edit ] && [ "${status:0:1}" != D ] &&
-    git show "$head:$path" 2>/dev/null | head -n 5 | grep -qiE '@generated|do not edit|code generated'; then
+    grep -qiE '@generated|do not edit|code generated' < <(git show "$head:$path" 2>/dev/null | head -n 5); then
     class=generated
   fi
   if [ "$class" = edit ] && [ "$(git diff -M --numstat "$base" "$head" -- "$old" "$path" | cut -f1 | head -n1)" = - ]; then

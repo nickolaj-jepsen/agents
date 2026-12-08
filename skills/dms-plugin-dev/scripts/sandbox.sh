@@ -35,7 +35,7 @@ enter() {
 stop_all() {
   local proc pid
   for proc in /proc/[0-9]*; do
-    if { tr '\0' '\n' <"$proc/environ"; } 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$run_dir"; then
+    if grep -qx "XDG_RUNTIME_DIR=$run_dir" < <({ tr '\0' '\n' <"$proc/environ"; } 2>/dev/null); then
       pid=${proc#/proc/}
       [ "$pid" = "$$" ] || kill "$pid" 2>/dev/null || true
     fi
@@ -103,7 +103,7 @@ up() {
   find -L "$real_home/.config/dms" -maxdepth 1 -type f -name '.*' -exec cp -L -t "$base/home/.config/dms/" {} +
 
   for plugin in "${plugins[@]}"; do
-    cp -rL "${plugin%%=*}" "$base/home/.config/dms/plugins/${plugin##*=}"
+    cp -RL "${plugin%%=*}" "$base/home/.config/dms/plugins/${plugin##*=}"
     enabled+="${enabled:+,}\"${plugin##*=}\":{\"enabled\":true}"
   done
   printf '{%s}\n' "$enabled" >"$base/home/.config/dms/plugin_settings.json"
