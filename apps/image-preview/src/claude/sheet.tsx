@@ -19,7 +19,7 @@ import { paintLines, scrollPane } from "@agents/kit-core/paint/claude.tsx";
 import { buttonRow } from "@agents/kit-buttons/terminal.ts";
 import { opening } from "./open";
 import { ORIGINAL_LABEL } from "../lib/images";
-import { keepShots, shotOf, type Shot } from "../lib/sheet";
+import { createShots, shotOf, type Shot } from "../lib/sheet";
 
 const PANE = "images";
 const WANTED_COLUMNS = 80;
@@ -33,12 +33,12 @@ export type Sheet = {
 };
 
 export function createSheet(): Sheet {
-  let list: Shot[] = [];
+  const shots = createShots();
   return {
     add(pictures) {
-      for (const p of pictures) if (p.source || p.path) list = keepShots(list, shotOf(p));
+      for (const p of pictures) if (p.source || p.path) shots.add(shotOf(p));
     },
-    all: () => list,
+    all: shots.all,
   };
 }
 

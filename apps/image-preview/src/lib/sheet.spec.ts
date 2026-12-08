@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepShots, shotOf, type Shot } from "./sheet.ts";
+import { createShots, keepShots, shotOf, type Shot } from "./sheet.ts";
 
 const shot = (key: string, png?: string): Shot => ({
   key,
@@ -51,5 +51,33 @@ describe("keepShots with stored byte counts", () => {
   it("makes a shot's count once, in shotOf", () => {
     expect(shotOf(shot("a", "A".repeat(400))).bytes).toBe(300);
     expect(shotOf(shot("a")).bytes).toBeUndefined();
+  });
+});
+
+describe("createShots", () => {
+  it("keeps the newest in the order first seen, however often a picture is drawn again", () => {
+    const shots = createShots(3);
+    for (const k of ["a", "b", "c", "b", "a", "d"]) shots.add(shot(k));
+    expect(shots.all().map((s) => s.key)).toEqual(["b", "c", "d"]);
+  });
+
+  it("does not bring back a picture that fell out when its row is drawn again", () => {
+    const shots = createShots(3);
+    for (const k of ["a", "b", "c", "d", "e"]) shots.add(shot(k));
+    // Scrolling back to the first Read draws `a` again: it is not the newest, and `c` stays.
+    shots.add(shot("a"));
+    shots.add(shot("b"));
+    expect(shots.all().map((s) => s.key)).toEqual(["c", "d", "e"]);
+    shots.add(shot("f"));
+    expect(shots.all().map((s) => s.key)).toEqual(["d", "e", "f"]);
+  });
+
+  it("replaces a kept picture where it stands, and leaves out one the byte bound let go", () => {
+    const png = "A".repeat(400); // 300 bytes
+    const shots = createShots(12, 700);
+    for (const k of ["a", "b", "c"]) shots.add(shot(k, png));
+    shots.add({ ...shot("b", png), alt: "again" });
+    shots.add(shot("a", png));
+    expect(shots.all().map((s) => s.alt)).toEqual(["again", "c"]);
   });
 });

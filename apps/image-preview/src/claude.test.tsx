@@ -224,6 +224,27 @@ test("folded Read keeps the native summary, one thumbnail and the remaining imag
   await ui.unmount();
 });
 
+test("folded Read finds its first picture after more text files than the sheet keeps pictures", async ($, on) => {
+  world(on);
+  const texts = Array.from({ length: 13 }, (_, i) => call(`text-${i}`, { type: "text" }));
+  const ui = await $.ui.mount({
+    plugin: "image-preview",
+    component: "ToolGroup",
+    surface: "terminal",
+    viewport,
+    props: {
+      calls: [...texts, call("one", READ), call("two", JPEG)],
+      isActive: false,
+      isExpanded: false,
+    },
+  });
+  expect(await ui.find({ type: "Text", text: "+1 more" })).toBeDefined();
+  const images = await ui.findAll({ type: "Image" });
+  expect(images).toHaveLength(1);
+  expect(images[0]?.props).toMatchObject({ alt: "[image] one.png" });
+  await ui.unmount();
+});
+
 test("expanded JPEG uses the same ToolResult path as standalone Read", async ($, on) => {
   world(on);
   const ui = await $.ui.mount({

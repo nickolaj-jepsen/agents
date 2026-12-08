@@ -134,21 +134,23 @@ export const register: Register = (on) => {
       if (call.tool !== "Read" || call.isRunning || call.isErrored || call.isInterrupted) continue;
       const key = call.tool_use_id ?? `${e.requestId}:${index}`;
       const path = readPaths.get(key) ?? (await pathFor($, inputPath(call.input)));
-      // The sheet keeps the newest few, so a group's pictures past them are only counted.
-      // Attempts are bounded, not successes: a picture that will not convert still costs a try.
-      if (tries < SHEET_PICTURES) {
-        tries++;
-        const preview = await fromRead($, call.output, path, key, readJpegCache);
-        if (preview) {
-          first ??= preview;
-          sheet.add([preview]);
-          count++;
-        }
-      } else if (
+      // Only a Read of a picture is a try: a group's text files, however many come first, cost none.
+      const isPicture =
         readOriginal(call.output, path, key) ||
         readPreview(call.output, path, key) ||
-        readJpeg(call.output)
-      ) {
+        readJpeg(call.output);
+      if (!isPicture) continue;
+      // The sheet keeps the newest few, so a group's pictures past them are only counted.
+      // Attempts are bounded, not successes: a picture that will not convert still costs a try.
+      if (tries >= SHEET_PICTURES) {
+        count++;
+        continue;
+      }
+      tries++;
+      const preview = await fromRead($, call.output, path, key, readJpegCache);
+      if (preview) {
+        first ??= preview;
+        sheet.add([preview]);
         count++;
       }
     }

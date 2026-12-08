@@ -5,6 +5,9 @@ export const SHEET_PICTURES = 12;
 /** The inline bytes (base64, as the pictures carry them) the sheet keeps across all of them. */
 export const SHEET_BYTES = 8 * 1024 * 1024;
 
+/** How many pictures' keys are remembered as seen: far more than a session draws. */
+const SEEN_KEYS = 4096;
+
 /** What the sheet keeps of a picture: what drawing it again needs, and nothing else. */
 export type Shot = Pick<Preview, "key" | "size" | "alt"> &
   Partial<Pick<Preview, "source" | "path" | "original">> & {
@@ -44,4 +47,25 @@ export function keepShots(
     total -= bytesOf(next.shift()!);
   }
   return next;
+}
+
+/**
+ * A session's pictures in the order they were first seen. A transcript row draws its picture
+ * again whenever it comes back on screen, so the same picture is added many times: one still kept
+ * is replaced where it stands, and one that fell out stays out. Without that, scrolling back to an
+ * old picture would bring it back as the newest and push a newer one out.
+ */
+export function createShots(maxPictures = SHEET_PICTURES, maxBytes = SHEET_BYTES) {
+  let list: Shot[] = [];
+  const seen = new Set<string>();
+  return {
+    add(shot: Shot): void {
+      // Seen and not kept is a picture the bound let go.
+      if (seen.has(shot.key) && !list.some((s) => s.key === shot.key)) return;
+      seen.add(shot.key);
+      if (seen.size > SEEN_KEYS) seen.delete(seen.values().next().value!);
+      list = keepShots(list, shot, maxPictures, maxBytes);
+    },
+    all: (): readonly Shot[] => list,
+  };
 }
