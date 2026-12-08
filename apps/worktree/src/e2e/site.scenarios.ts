@@ -37,5 +37,31 @@ export default site({
       { sleep: 3200 },
     ],
   },
-  stills: {},
+  stills: {
+    claude: {
+      caption:
+        "In Claude Code, a worktree Claude enters is made by wt: it sits with your other worktrees, on a branch of the same name.",
+      project: "shop-api",
+      setup,
+      start: {
+        hermetic: true,
+        plugins: ["worktree"],
+        trusted: true,
+        bin: { wt: WT },
+        args: ["--allowedTools", "EnterWorktree"],
+        turns: [
+          {
+            text: "I'll make the change in a worktree of its own.",
+            toolCall: { name: "EnterWorktree", arguments: { name: "spike" } },
+          },
+          { text: "The retry change is ready to test in the spike worktree." },
+        ],
+      },
+      steps: [
+        { type: "Make the retry back off in a worktree named spike." },
+        { press: "Enter" },
+        { wait: /The retry change is ready/, timeout: 60_000 },
+      ],
+    },
+  },
 });
