@@ -13,7 +13,7 @@ import { afterKeys, bindRing, keyAddress, SEAT, type RingKey } from "./keys.ts";
 import type { LinesProps } from "./lines.client.tsx";
 
 type Els = Pick<ElementTable<"terminal">, "Box" | "Text" | "Button" | "Markdown"> &
-  Partial<Pick<ElementTable<"terminal">, "Image" | "Link">>;
+  Partial<Pick<ElementTable<"terminal">, "Image" | "Link" | "Progress">>;
 type CellEls = Pick<ElementTable<"terminal">, "Box" | "Client">;
 
 /** The engine colour each role paints in; none is the text colour. */
@@ -98,7 +98,7 @@ export function paintLines(
   { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus, addresses }: PaintOptions = {},
 ): JSX.Element {
   const press = pressed ?? ctx?.press;
-  const { Box, Text, Button, Markdown, Image, Link } = k;
+  const { Box, Text, Button, Markdown, Image, Link, Progress } = k;
   // The engine refuses a `hover` outside a keyed Box, which only a control has round it.
   const run = (s: Span, key: string, isControl: boolean) => (
     <Text
@@ -194,6 +194,22 @@ export function paintLines(
           return first.hit !== undefined && press
             ? control(first.hit, alt, picture(`picture${at}`))
             : picture(`image${at}`);
+        }
+        if (first?.slot?.kind === "spinner" && Progress) {
+          // The engine spins it and draws the label beside it. Where it draws no `Progress` the
+          // line's own spans stand.
+          // The blank cells the line starts with are set in as they are, less the two the
+          // engine's own mark takes.
+          let indent = -2;
+          for (const s of first.spans) {
+            if (s.text.trim() !== "") break;
+            indent += cellWidth(s.text);
+          }
+          return (
+            <Box key={`spinner${at}`} paddingLeft={indent > 0 ? indent : undefined}>
+              <Progress label={first.slot.label} />
+            </Box>
+          );
         }
         if (first?.slot?.kind === "link") {
           const { href } = first.slot;

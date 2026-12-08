@@ -2,6 +2,9 @@
 import { clamp, line, truncateSpans, wrapSpans, type Line } from "@agents/kit-core/lines.ts";
 import type { EmptyStateProps, NoticeTerminal } from "./contract.ts";
 
+/** The cells a moving state keeps for its mark, ahead of its words. */
+const MARK_CELLS = "  ";
+
 /**
  * One line telling the person what just happened, in the role of its status, cut to the room
  * with `…`. A terminal has no icon: the words take the status's colour, and a span with no role
@@ -12,9 +15,25 @@ export function notice({
   width,
   status = "warning",
   isWrapped = false,
+  isMoving = false,
 }: NoticeTerminal): Line[] {
-  // A pending state is only quiet words in a terminal.
+  // A pending state is quiet words in a terminal, unless the caller says it moves: the line then
+  // holds a `spinner` slot, which the painter draws moving and whose spans stand where it cannot.
   const role = status === "pending" ? "dim" : status;
+  if (isMoving && status === "pending") {
+    const words = typeof text === "string" ? text : text.map((s) => s.text).join("");
+    const [row] = notice({ text, width, status, isWrapped: false });
+    // Two cells stand ahead of the words for the mark, which the painter sets in them.
+    return row
+      ? [
+          {
+            ...row,
+            spans: [{ text: MARK_CELLS }, ...row.spans],
+            slot: { kind: "spinner", label: words },
+          },
+        ]
+      : [];
+  }
   if (typeof text !== "string") {
     const styled = text.map((s) => ({ ...s, role: s.role ?? role }));
     return isWrapped

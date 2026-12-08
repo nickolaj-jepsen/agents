@@ -28,6 +28,12 @@ export type Notice = {
   words?: string | readonly Span[];
   /** One line, cut at the edge by the surface: a footnote, not news. */
   isCut?: boolean;
+  /**
+   * A pending state moves where the surface can: a `Progress` with no `value` on Claude's
+   * terminal, a mark that changes on a timer in pi (the painter is given its frame). Words
+   * only, and the caller says when it stops drawing the state.
+   */
+  isMoving?: boolean;
 };
 
 /** The capability each gated field needs. The rest of the model is for every surface. */
@@ -36,6 +42,7 @@ export const noticeNeeds = {
   isWrapped: "cells",
   words: "cells:false",
   isCut: "cells:false",
+  isMoving: "spinner",
 } as const;
 
 export const noticeFields = modelFields<Notice>()([
@@ -46,6 +53,7 @@ export const noticeFields = modelFields<Notice>()([
   "isWrapped",
   "words",
   "isCut",
+  "isMoving",
 ]);
 
 /** The notice as `On` surfaces are given it: a field a surface cannot draw is not in its type. */
@@ -57,5 +65,5 @@ export type NoticeTerminal = NoticeProps<"pi" | "claude-terminal">;
 /** What `emptyState` is given on `On`: its words, and nothing a state has. */
 export type EmptyStateProps<On extends Surface> = Omit<
   NoticeProps<On>,
-  "text" | "status" | "isEmpty" | "isWrapped" | "isCut"
+  "text" | "status" | "isEmpty" | "isWrapped" | "isCut" | "isMoving"
 > & { text: string };

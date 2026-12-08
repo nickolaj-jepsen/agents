@@ -2,6 +2,28 @@ import { describe, expect, test } from "vitest";
 import { span, textOf, widthOf } from "@agents/kit-core/lines.ts";
 import { notice } from "./terminal.ts";
 
+describe("a pending notice that moves", () => {
+  test("holds a spinner slot labelled with its words, and quiet words beside it", () => {
+    const [row, ...more] = notice({
+      text: "Writing the issue",
+      width: 30,
+      status: "pending",
+      isMoving: true,
+    });
+    expect(more).toEqual([]);
+    expect(row?.slot).toEqual({ kind: "spinner", label: "Writing the issue" });
+    expect(textOf(row!)).toBe("  Writing the issue");
+    expect(row?.spans[1]?.role).toBe("dim");
+  });
+
+  test("stays still words unless it asks to move, and only while pending", () => {
+    expect(notice({ text: "a", width: 30, status: "pending" })[0]?.slot).toBeUndefined();
+    expect(
+      notice({ text: "a", width: 30, status: "error", isMoving: true })[0]?.slot,
+    ).toBeUndefined();
+  });
+});
+
 describe("a notice of spans", () => {
   const spans = [
     span("a dim lead ", { role: "dim" }),

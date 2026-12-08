@@ -49,6 +49,9 @@ export type ImageSource = { png: string } | { file: string; format: "png"; gener
  * - `image`: a picture, where the host draws one. The line's spans hold what stands in for it
  *   (its alt text), which a terminal with no images shows.
  * - `link`: the line's spans are the words of a link to `href`, where the host has links.
+ * - `spinner`: work with no known end, where the host moves it: a `Progress` with no `value`
+ *   labelled `label` on Claude's terminal, a mark that changes on a timer in pi. The line's spans
+ *   are what a host that does not move it draws.
  */
 export type Slot =
   | {
@@ -83,7 +86,8 @@ export type Slot =
       rows: number;
       alt: string;
     }
-  | { kind: "link"; href: string };
+  | { kind: "link"; href: string }
+  | { kind: "spinner"; label: string };
 
 /** One row of cells. `hit` names the control the whole row belongs to: a click on it presses it. */
 export type Line = {

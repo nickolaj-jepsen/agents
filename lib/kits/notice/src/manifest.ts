@@ -41,6 +41,20 @@ export default defineComponent({
       },
     },
     {
+      id: "moving",
+      label: "A pending state that moves: a spinner beside its words, until the caller stops it",
+      fields: ["isMoving"],
+      needs: ["spinner"],
+      // The state it moves from: a spinner differs between two photographs, so no story plays
+      // it; a mount test finds the `Progress` (linear-issue's `claude.test.tsx`).
+      story: "notice-line/pending",
+      limits: {
+        pi: "a braille mark changed on a timer by the extension, which redraws while it runs",
+        "claude-terminal":
+          "the engine's `Progress` with no `value`, which spins and draws the words",
+      },
+    },
+    {
       id: "one-line",
       label: "Cut to one line with `…`, to the room it is given",
       fields: ["width"],

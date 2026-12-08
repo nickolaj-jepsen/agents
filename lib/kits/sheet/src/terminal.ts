@@ -54,14 +54,11 @@ export function sheet(s: Sheet): Line[] {
       l?.hit === undefined ? (l?.spans ?? []) : hitSpans(l.spans, l.hit),
       room,
     );
-    return line([
-      edge(EDGE.side),
-      inset,
-      ...spans,
-      ...padding(spans, room),
-      inset,
-      edge(EDGE.side),
-    ]);
+    return {
+      ...line([edge(EDGE.side), inset, ...spans, ...padding(spans, room), inset, edge(EDGE.side)]),
+      // A moving mark is set in its row by the painter.
+      ...(l?.slot?.kind === "spinner" ? { slot: l.slot } : {}),
+    };
   };
   const top = frameTop({ ...s, width: Math.max(0, width - 2) });
   return [

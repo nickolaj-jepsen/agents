@@ -54,6 +54,11 @@ export type CapValues = {
   select: boolean;
   /** A `Progress` is drawn. */
   progress: boolean;
+  /**
+   * Work with no known end can be drawn moving: a `Progress` with no `value` that the host spins,
+   * or a mark the extension changes on a timer. Otherwise a pending state is quiet words.
+   */
+  spinner: boolean;
   /** An `Svg` is drawn. */
   svg: boolean;
   /** `Text`'s `size` (caption, footnote, body, heading, title) sets a type size. */
@@ -122,6 +127,11 @@ export const surfaces = {
     progress: unverified(
       "pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one",
     ),
+    spinner: fact(
+      true,
+      "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs",
+      "lib/kits/core/src/paint/pi.ts, `spinnerFrame`",
+    ),
     svg: fact(
       false,
       "pi draws cells; there is no vector element",
@@ -184,6 +194,11 @@ export const surfaces = {
     input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
     select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
     progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+    spinner: fact(
+      true,
+      "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337",
+      TYPES + ", ProgressProps.value",
+    ),
     svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
     textSize: fact(
       false,
@@ -238,6 +253,9 @@ export const surfaces = {
     input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
     select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
     progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+    spinner: unverified(
+      "the table has a `Progress`; whether one with no `value` moves was not looked at",
+    ),
     svg: fact(
       true,
       "drawn as an image, so it cannot take theme colours: check a light theme",
@@ -290,6 +308,9 @@ export const surfaces = {
       TYPES + ", Elements.desktop",
     ),
     progress: unverified("the table has a `Progress`"),
+    spinner: unverified(
+      "the table has a `Progress`; whether one with no `value` moves was not looked at",
+    ),
     // The element types, not a session: the brief for the table asks for these per surface.
     svg: fact(
       true,
@@ -335,6 +356,11 @@ export const surfaces = {
     progress: fact(
       false,
       "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise",
+      TYPES + ", Elements.mobile",
+    ),
+    spinner: fact(
+      false,
+      "an app is sent a `Progress` only if it named it in `draws`",
       TYPES + ", Elements.mobile",
     ),
     svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),

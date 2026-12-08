@@ -141,9 +141,21 @@ const slotRows = (theme: Theme, slot: Extract<Slot, { kind: "markdown" }>) =>
  */
 export const piCtx = (events: Partial<Events> = {}): Ctx<"pi"> => ctxOf("pi", events);
 
+/** The marks a moving state takes in turn, and how long each stays. */
+export const SPINNER_MARKS = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+export const SPINNER_MS = 100;
+
+/** The frame of the moving mark at `now`: the extension redraws every `SPINNER_MS` to change it. */
+export const spinnerFrame = (now: number) => Math.floor(now / SPINNER_MS);
+
 export type PaintOptions = {
   /** Pad every row with spaces to `width`: for a frame laid over something else. */
   fill?: boolean;
+  /**
+   * The frame a `spinner` slot is drawn at (`spinnerFrame`), for a caller that redraws on a timer.
+   * Without one the slot's own spans, the quiet words, stand.
+   */
+  frame?: number;
 };
 
 /**
@@ -154,7 +166,7 @@ export function paintLines(
   theme: Theme,
   lines: readonly Line[],
   width: number,
-  { fill = false }: PaintOptions = {},
+  { fill = false, frame }: PaintOptions = {},
 ): Painted {
   const out: Painted = { lines: [], fields: [], hits: [], cells: [] };
   const push = (text: string, hit: string | undefined, cells: Cell[]) => {
@@ -184,7 +196,23 @@ export function paintLines(
     const cells: Cell[] = [];
     let at = 0;
     let text = "";
-    for (const s of l.spans) {
+    // A moving state's mark stands in the last two blank cells ahead of its words.
+    let spans = l.spans;
+    if (l.slot?.kind === "spinner" && frame !== undefined) {
+      // The words' first span; a sheet's edge before it is not blank either.
+      const { label } = l.slot;
+      const at = spans.findIndex((s) => s.text.trim() !== "" && label.startsWith(s.text));
+      const lead = spans[at - 1];
+      if (at > 0 && lead && lead.text.length >= 2 && lead.text.trim() === "") {
+        spans = [
+          ...spans.slice(0, at - 1),
+          { ...lead, text: lead.text.slice(2) },
+          { text: `${SPINNER_MARKS[Math.abs(frame) % SPINNER_MARKS.length]} `, role: "accent" },
+          ...spans.slice(at),
+        ];
+      }
+    }
+    for (const s of spans) {
       const end = at + visibleWidth(s.text);
       const last = cells[cells.length - 1];
       if (s.hit !== undefined) {
