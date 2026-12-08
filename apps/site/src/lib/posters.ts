@@ -55,8 +55,9 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   // pi's review stands on the prompt: the sheet with its rows, and the draft under it.
   spellfix: { claude: { rect: R(0, 470, 640) }, pi: { rect: R(266, 370, 700, 300) } },
   "transcript-tweaks": { pi: { rect: R(16, 283, 620, 244) } },
-  // The tool's result and the message that tells the moved session where it is now.
-  worktree: { pi: { rect: R(16, 100, 620, 290) } },
+  // The tool's result and the message that tells the moved session where it is now. Claude's has
+  // no demo, so its still is the picture: the ask, the worktree `wt` made and the reply.
+  worktree: { claude: { rect: R(16, 136, 620, 212) }, pi: { rect: R(16, 100, 620, 290) } },
 };
 
 export interface Look {

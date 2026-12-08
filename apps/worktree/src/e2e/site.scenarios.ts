@@ -42,6 +42,8 @@ export default site({
       caption:
         "In Claude Code, a worktree Claude enters is made by wt: it sits with your other worktrees, on a branch of the same name.",
       project: "shop-api",
+      // A short terminal: the exchange is a few rows, and the rest would be empty.
+      size: [120, 22],
       setup,
       start: {
         hermetic: true,
