@@ -9,16 +9,13 @@
       "command": ["./node_modules/.bin/vitest", "run"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/*.md",
+        // Every Markdown file links.spec.ts can walk: it reads each tracked one that links into docs/,
+        // and the headings of whatever the guides link to, in any tool, package, plugin or app.
+        "$TURBO_ROOT$/**/*.md",
         "$TURBO_ROOT$/.claude-plugin/**",
         "$TURBO_ROOT$/products.json",
-        "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/plugins/*/package.json",
-        "$TURBO_ROOT$/plugins/*/README.md",
-        "$TURBO_ROOT$/plugins/*/CHANGELOG.md",
         "$TURBO_ROOT$/apps/*/package.json",
-        "$TURBO_ROOT$/apps/*/README.md",
-        "$TURBO_ROOT$/apps/*/CHANGELOG.md",
         "$TURBO_ROOT$/skills/**",
         "$TURBO_ROOT$/bundles/**",
         // Read by the spec that an unreleased skill stays out of the model.
@@ -28,7 +25,8 @@
         "!$TURBO_ROOT$/**/node_modules/**",
         "!$TURBO_ROOT$/**/.turbo/**",
         "!$TURBO_ROOT$/**/__pycache__/**",
-        "!$TURBO_ROOT$/**/.venv/**"
+        "!$TURBO_ROOT$/**/.venv/**",
+        "!$TURBO_ROOT$/**/dist/**"
       ]
     }
   }
