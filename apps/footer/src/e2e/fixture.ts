@@ -78,12 +78,40 @@ export const machine = {
 export const LONG_BRANCH = "release/2026-11-payments-integration-train-for-the-eu-region";
 
 /**
+ * `gh` with no pull request for the branch, as the real one answers: what every scenario that is
+ * not about checks finds on its PATH, so the row's watch never reaches GitHub and draws no mark.
+ */
+export const GH_NONE = '#!/bin/sh\necho "no pull requests found for branch" >&2\nexit 1\n';
+
+/** One `gh pr checks` line: `name<TAB>state<TAB>duration<TAB>url`. */
+export const checkLine = (name: string, state: string) =>
+  `${name}\\t${state}\\t12s\\thttps://github.com/acme/orders-api/actions/runs/1/job/${name}`;
+
+/** `gh pr view --json url,number,state,isDraft` for an open pull request: the row's glyph. */
+export const PR_VIEW = `[ "$1 $2" = "pr view" ] && { echo '{"url":"https://github.com/acme/orders-api/pull/7","number":7,"state":"OPEN","isDraft":false}'; exit 0; }`;
+
+/**
+ * `gh pr checks --watch` for a pull request whose checks are running: it prints the table with one
+ * of three done, then holds until the scenario writes `release` in the run folder, prints the
+ * table with all three passed and ends, as the real watch ends once nothing is pending.
+ */
+export const GH_CHECKS = `#!/bin/sh
+${PR_VIEW}
+[ "$1 $2 $3" = "pr checks --watch" ] || { echo "no pull requests found for branch" >&2; exit 1; }
+printf '${[checkLine("build", "pending"), checkLine("lint", "pass"), checkLine("test", "pending")].join("\\n")}\\n'
+while [ ! -e "$(dirname "$0")/../release" ]; do sleep 0.1; done
+printf '${[checkLine("build", "pass"), checkLine("lint", "pass"), checkLine("test", "pass")].join("\\n")}\\n'
+`;
+
+/**
  * A hermetic session with a canned reply (`turns` is what a hermetic run needs). The row replaces
  * pi's footer, which is where its context meter would have been: the driver is told what a ready
  * prompt looks like here.
  */
 export const start = {
   hermetic: true,
+  // No scenario reaches GitHub: the row's watch finds no pull request unless one stands in.
+  bin: { gh: GH_NONE },
   turns: [{ text: "The row is drawn by the footer plugin." }],
   ready: /Replay \(fixture\)/,
 };

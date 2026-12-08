@@ -6,7 +6,7 @@
  * could have changed it: the session starting, the branch moving, a first push, or a command that
  * pushes or edits a pull request.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import {
@@ -19,7 +19,12 @@ import {
   type PrRef,
 } from "@agents/status/git.ts";
 import type { BranchMode, Part } from "@agents/status/footer.ts";
+import { checksAddress } from "../lib/ci.ts";
+import { checksOpener, createChecksWatch } from "../lib/checks-watch.ts";
 import type { FooterState } from "./state.ts";
+
+/** The span of the branch block that is the checks' mark, as the row's click finds it. */
+export const HIT_CHECKS = "checks";
 
 // Commands that can change which pull request a branch carries, or its state: the checks watch's too.
 export { PR_COMMAND } from "../lib/ci.ts";
@@ -59,6 +64,15 @@ export const createGit = (footer: FooterState) => {
   let prLookup = 0;
   let prDirty = false;
   let ghMissing = false;
+  // A `gh pr` command or a push ran: the next reading of the checkout is that command's.
+  let commandRan = false;
+  const watch = createChecksWatch({
+    changed: () => footer.tui?.requestRender(),
+    start: (argv, cwd) =>
+      spawn(argv[0]!, argv.slice(1), { cwd, stdio: ["ignore", "pipe", "pipe"] }),
+  });
+  // Set by `dispose`: a reading still in flight when the session ends starts no child.
+  let closed = false;
 
   const runGit = (cwd: string, args: string[]) =>
     new Promise<string | null>((resolve) => {
@@ -135,6 +149,8 @@ export const createGit = (footer: FooterState) => {
         const changed = gitState !== null;
         gitState = null;
         prDirty = false;
+        commandRan = false;
+        if (!closed) watch.feed({ kind: "git", branch: null, pushed: null }, cwd);
         prLookup++;
         setPr(null);
         if (changed) footer.tui?.requestRender();
@@ -150,6 +166,18 @@ export const createGit = (footer: FooterState) => {
       const next = parseStatus(status, detectOperation(gitFiles, dir));
       const changed = stateKey(previous) !== stateKey(next);
       gitState = next;
+      // One watch a session, driven by the same step as Claude's: a new branch, a push or a `gh pr`
+      // command restarts it, and nothing else does.
+      if (!closed)
+        watch.feed(
+          {
+            kind: commandRan ? "command" : "git",
+            branch: next.detached ? null : next.branch,
+            pushed: next.upstream && next.ahead === 0 && next.oid ? next.oid : null,
+          },
+          cwd,
+        );
+      commandRan = false;
       const lookup =
         prDirty ||
         previous == null ||
@@ -192,28 +220,55 @@ export const createGit = (footer: FooterState) => {
   };
 
   return {
-    view: (mode: BranchMode): Part | null =>
-      branchPart(gitState, currentPr, mode, basename(activeCwd)),
+    view: (mode: BranchMode): Part | null => {
+      const part = branchPart(gitState, currentPr, mode, basename(activeCwd), watch.checks);
+      // The mark is the block's last span; it is a control of its own once there is an address.
+      if (!part?.spans || !watch.checks || !checksAddress(watch.checks, currentPr)) return part;
+      const spans = part.spans.map((s, i, all) =>
+        i === all.length - 1 ? { ...s, hit: HIT_CHECKS } : s,
+      );
+      return { ...part, spans };
+    },
+    /**
+     * Opens what the mark points at with the platform's opener, detached, the address one argument
+     * of an argv: only an address `checksAddress` passes is handed over.
+     */
+    openChecks: () => {
+      const argv = checksOpener(watch.checks, currentPr, process.platform);
+      if (!argv) return;
+      try {
+        const opening = spawn(argv[0]!, argv.slice(1), { stdio: "ignore" });
+        opening.on("error", () => {});
+        opening.unref();
+      } catch {
+        // No opener to start: nothing to say.
+      }
+    },
     schedule: scheduleGit,
     /** Keep asking while the footer is on screen; stops on `dispose`. */
     startPolling: () => {
+      closed = false;
       polling = true;
       armPoll();
     },
     /** Looks the pull request up again with the next status, which sees the command's effect. */
     markPrDirty: () => {
       prDirty = true;
+      commandRan = true;
     },
     /** Points this at the session's cwd, which never changes, and asks git once. */
     start: (cwd: string) => {
+      closed = false;
       activeCwd = cwd;
       scheduleGit(0);
     },
     dispose: () => {
+      closed = true;
       polling = false;
       if (gitTimer) clearTimeout(gitTimer);
       if (pollTimer) clearTimeout(pollTimer);
       pollTimer = undefined;
+      watch.dispose();
     },
   };
 };

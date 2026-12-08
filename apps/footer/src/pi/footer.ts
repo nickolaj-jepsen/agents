@@ -17,7 +17,7 @@ import {
   type Theme,
 } from "@earendil-works/pi-coding-agent";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
-import type { Role, Span } from "@agents/kit-core/lines.ts";
+import { cellWidth, type Role, type Span } from "@agents/kit-core/lines.ts";
 import { paintSpan } from "@agents/kit-core/paint/pi.ts";
 import { nameFor, roleFor, routedModel } from "../lib/config.ts";
 import type { FooterConfig } from "../lib/config.ts";
@@ -29,12 +29,34 @@ import { unclaimedReadings } from "../lib/readings.ts";
 import { modelAlias, providerShortName } from "@agents/status/model-names.ts";
 import { cacheWord } from "@agents/status/words.ts";
 import type { FooterAction } from "./actions.ts";
-import { PR_COMMAND, type Git } from "./git.ts";
+import { HIT_CHECKS, PR_COMMAND, type Git } from "./git.ts";
 import type { Readings } from "./readings.ts";
 import type { StatsReader } from "./stats.ts";
 import type { FooterState } from "./state.ts";
 
 type ActiveModel = NonNullable<ExtensionContext["model"]>;
+
+/**
+ * The checks' mark is a control of its own at the end of the branch block: its cells leave the
+ * block's region and become one that opens the address, so a click on the mark and a click on the
+ * branch each do what they say.
+ */
+const withChecksRegion = (regions: Region[], spans: readonly Span[]): Region[] => {
+  let x = 0;
+  for (const span of spans) {
+    const width = cellWidth(span.text);
+    if (span.hit === HIT_CHECKS) {
+      const block = regions.find((r) => r.action === "git" && r.x0 <= x && r.x1 > x);
+      if (!block) return regions;
+      return [
+        ...regions.map((r) => (r === block ? { ...r, x1: x } : r)),
+        { x0: x, x1: Math.min(block.x1, x + width), id: HIT_CHECKS, action: HIT_CHECKS },
+      ].sort((a, b) => a.x0 - b.x0);
+    }
+    x += width;
+  }
+  return regions;
+};
 
 /** pi's colour for a thinking level, as its editor border paints it; the text is left uncoloured on error. */
 const thinkingBorderColour = (
@@ -202,7 +224,7 @@ export const createFooter = (
       return "";
     }
     const layout = layoutFooter(width, partsFor(ctx, footerData), state.hover);
-    regions = layout.regions;
+    regions = withChecksRegion(layout.regions, layout.spans);
     // The effort chip wears pi's own colour for the level, which is the colour its editor border
     // takes there, so the two read as one setting. A host that named a role for it gets that.
     const thinking = ctx.thinkingLevel ?? pi.getThinkingLevel();

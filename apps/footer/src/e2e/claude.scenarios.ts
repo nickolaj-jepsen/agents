@@ -6,7 +6,7 @@ import { scenarios } from "@agents/drive/lib/scenario.ts";
 import type { Session, SetupContext } from "@agents/drive/lib/session.ts";
 import { setupContext } from "@agents/drive/lib/setup.ts";
 import { checkout, clickRow, dirty, longBranch } from "./claude-fixture.ts";
-import { machine, withRemote } from "./fixture.ts";
+import { checkLine, GH_CHECKS, GH_NONE, machine, PR_VIEW, withRemote } from "./fixture.ts";
 
 /**
  * The engine's hint line and the footer's row under it, with the prompt above them: everything
@@ -21,32 +21,6 @@ const footRows: Region = (grid) => ({
 
 /** The whole screen, where a picker or a pane the row opened is the point. */
 const whole: Region = (grid) => ({ x: 0, y: 0, w: grid[0]?.length ?? 0, h: grid.length });
-
-/**
- * `gh` with no pull request for the branch, as the real one answers: what every scenario that is
- * not about checks finds on its PATH, so the row's watch never reaches GitHub and draws no mark.
- */
-const GH_NONE = '#!/bin/sh\necho "no pull requests found for branch" >&2\nexit 1\n';
-
-/** One `gh pr checks` line: `name<TAB>state<TAB>duration<TAB>url`. */
-const checkLine = (name: string, state: string) =>
-  `${name}\\t${state}\\t12s\\thttps://github.com/acme/orders-api/actions/runs/1/job/${name}`;
-
-/** `gh pr view --json url,number,state,isDraft` for an open pull request: the row's glyph. */
-const PR_VIEW = `[ "$1 $2" = "pr view" ] && { echo '{"url":"https://github.com/acme/orders-api/pull/7","number":7,"state":"OPEN","isDraft":false}'; exit 0; }`;
-
-/**
- * `gh pr checks --watch` for a pull request whose checks are running: it prints the table with one
- * of three done, then holds until the scenario writes `release` in the run folder, prints the
- * table with all three passed and ends, as the real watch ends once nothing is pending.
- */
-const GH_CHECKS = `#!/bin/sh
-${PR_VIEW}
-[ "$1 $2 $3" = "pr checks --watch" ] || { echo "no pull requests found for branch" >&2; exit 1; }
-printf '${[checkLine("build", "pending"), checkLine("lint", "pass"), checkLine("test", "pending")].join("\\n")}\\n'
-while [ ! -e "$(dirname "$0")/../release" ]; do sleep 0.1; done
-printf '${[checkLine("build", "pass"), checkLine("lint", "pass"), checkLine("test", "pass")].join("\\n")}\\n'
-`;
 
 /**
  * `gh pr checks --watch` that knows whether another of itself is running: it holds a lock with its

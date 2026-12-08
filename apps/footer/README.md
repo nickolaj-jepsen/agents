@@ -2,7 +2,7 @@
 featured: false
 requires:
   - "`git`, for the branch and its status"
-  - "`gh`, when a branch's pull request should be named, or its checks shown (Claude Code)"
+  - "`gh`, when a branch's pull request should be named, or its checks shown"
 order: 2
 ---
 
@@ -17,7 +17,7 @@ with no configuration.
   the harness's own model picker; the effort chip opens its own effort control.
 - **The checkout** as `~/…/worktree`, the last segment lit and the road dimmed, and **its branch**:
   the glyph, the name, an uncommitted change, an in-progress merge, untracked files, conflicts, how
-  far it is from its upstream, and the branch's pull request. In Claude Code the pull request's
+  far it is from its upstream, and the branch's pull request. The pull request's
   checks end the block: `2/5` while they run, `✓` once all passed, `✗1` once one failed. They are
   read again after a push, a branch switch or a `gh pr` command. A click on the checkout opens
   `/open`, a click on the branch `/git`, and a click on the checks opens the first failing check,
@@ -26,13 +26,13 @@ with no configuration.
   the session was priced at, how fast the model answered, and a cache that stopped holding. In pi,
   another extension's footer statuses are drawn as one plain line each.
 
-| Part     | Click it in pi      | Click it in Claude Code                              |
-| -------- | ------------------- | ---------------------------------------------------- |
-| model    | pi's model picker   | `/model`, Claude's own picker                        |
-| effort   | pi's thinking cycle | `/effort`, Claude's own slider                       |
-| checkout | `/open`             | the `/open` menu                                     |
-| branch   | `/git`              | the `/git` menu                                      |
-| checks   | none                | the failing check, or the pull request's checks page |
+| Part     | Click it in pi                                       | Click it in Claude Code                              |
+| -------- | ---------------------------------------------------- | ---------------------------------------------------- |
+| model    | pi's model picker                                    | `/model`, Claude's own picker                        |
+| effort   | pi's thinking cycle                                  | `/effort`, Claude's own slider                       |
+| checkout | `/open`                                              | the `/open` menu                                     |
+| branch   | `/git`                                               | the `/git` menu                                      |
+| checks   | the failing check, or the pull request's checks page | the failing check, or the pull request's checks page |
 
 `/open` and `/git` come from the [open](../open/README.md) plugin. A click opens the folder or Git dropdown directly above the control in pi. Typing the command opens the same actions in a sheet. Neither loses the draft.
 
@@ -113,7 +113,7 @@ A Claude Code mod is told less than a pi extension, so the Claude Code row is sh
 | path, dimmed to its last segment                                | the same                           | pi's checkout, or `$.session.cwd()` and `$HOME`      |
 | branch: glyph, name, dirty mark, operation, conflicts, upstream | glyph, name, dirty mark            | git itself, read by each half                        |
 | pull-request glyph                                              | the same                           | `gh pr view`, once a branch and after `gh pr`        |
-| no checks                                                       | checks `2/5`, `✓`, `✗1`            | one `gh pr checks --watch` held at a time            |
+| checks `2/5`, `✓`, `✗1`                                         | the same                           | one `gh pr checks --watch` held at a time            |
 
 - **A reading the host cannot give is left out**: no context before one is measured, no cost for a
   model that is free, no speed until a reply took long enough to measure, no cache rate from a

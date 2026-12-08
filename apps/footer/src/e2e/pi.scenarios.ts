@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assetPath } from "@agents/drive/lib/harness.ts";
 import {
@@ -9,7 +11,7 @@ import {
   type Region,
 } from "@agents/drive/lib/screen.ts";
 import { logged, scenarios, type Step } from "@agents/drive/lib/scenario.ts";
-import type { Session } from "@agents/drive/lib/session.ts";
+import type { Session, SetupContext } from "@agents/drive/lib/session.ts";
 import { sleep } from "@agents/drive/lib/term.ts";
 import { HUNSPELL } from "./hunspell.ts";
 import {
@@ -20,6 +22,8 @@ import {
   crowd,
   detached,
   dirty,
+  GH_CHECKS,
+  GH_NONE,
   GIT_ENV,
   LEGACY_CONFIG_ENV,
   LONG_BRANCH,
@@ -169,14 +173,28 @@ const LONG_REPLY = Array.from(
 /** The stand-in that puts another extension's statuses in pi's footer. */
 const STAND_IN = fileURLToPath(new URL("./stand-in.ts", import.meta.url));
 
-/** `gh pr view`: the branch has no pull request, answered without a network or an account. */
-const GH_NONE = '#!/bin/sh\necho "no pull requests found for branch" >&2\nexit 1\n';
+/** A checkout whose branch is pushed to a remote of its own in the run folder. */
+const pushed = (ctx: SetupContext) => {
+  checkout(ctx);
+  const remote = join(ctx.runDir, "remote.git");
+  ctx.git("init", "-q", "--bare", remote);
+  ctx.git("remote", "add", "origin", remote);
+  ctx.git("push", "-q", "-u", "origin", BRANCH);
+};
+
+/** Lets the stand-in's watch print its second table: all three checks passed. */
+const releaseChecks: Step = {
+  run: async (session) => writeFileSync(join(session.runDir, "release"), ""),
+};
 
 /**
  * The row with the frame beside it, which is the pair a person installs: the frame draws the
  * editor's top border and the row the line under it.
  */
 const both = { ...start, plugins: ["chrome", "footer"] };
+
+/** The pull request's checks, with `gh` and the opener as stand-ins: the same table Claude's reads. */
+const withChecks = { ...both, bin: { ...machine.bin, gh: GH_CHECKS }, hide: machine.hide };
 
 /**
  * The row with the three companions a person installs with it: open, notes and spellfix. The
@@ -305,6 +323,51 @@ export default scenarios({
       setup: checkout,
       steps: [...name, { wait: BRANCH }],
       extreme: true,
+    },
+    checks: {
+      about:
+        "a pull request whose checks are running: the branch block ends with how many are done of how many",
+      setup: pushed,
+      start: withChecks,
+      steps: [...name, { wait: /1\/3/ }],
+    },
+    checksPassed: {
+      about: "the same checks once all of them passed: the mark turns to a check mark",
+      setup: pushed,
+      start: withChecks,
+      steps: [...name, { wait: /1\/3/ }, releaseChecks, { wait: /✓/, timeout: 15_000 }],
+    },
+    checksOpen: {
+      about:
+        "a click on the passed mark opens the pull request's checks page with the platform's opener, one argument",
+      test: "steps",
+      setup: pushed,
+      start: withChecks,
+      steps: [
+        ...name,
+        { wait: /1\/3/ },
+        releaseChecks,
+        { wait: /✓/, timeout: 15_000 },
+        { click: "✓" },
+        {
+          run: async (session) => {
+            const want = "xdg-open https://github.com/acme/orders-api/pull/7/checks\n";
+            let log = "";
+            for (let i = 0; i < 60 && log !== want; i++) {
+              log = (() => {
+                try {
+                  return readFileSync(join(session.runDir, "launched.log"), "utf8");
+                } catch {
+                  return "";
+                }
+              })();
+              if (log !== want) await new Promise((r) => setTimeout(r, 50));
+            }
+            if (log !== want)
+              throw new Error(`the opener was not run with the checks page: ${log}`);
+          },
+        },
+      ],
     },
     alone: {
       about:
