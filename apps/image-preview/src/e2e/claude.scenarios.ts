@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { picture } from "./picture.ts";
 import type { Turn } from "@agents/drive/lib/harness.ts";
@@ -69,6 +69,9 @@ const throughGallery: Scenario["region"] = (grid) => {
 /** How many rows of a screen contain `text`. */
 const rows = (screen: string, text: string) =>
   screen.split("\n").filter((line) => line.includes(text)).length;
+
+/** An opener that writes the one argument it was given, as it arrived, to `opened.log`. */
+const OPENER = `#!/bin/sh\nprintf 'argc=%s arg=%s\\n' "$#" "$1" >> "$(dirname "$0")/../opened.log"\nexit 0\n`;
 
 const turns: Turn[] = [
   { toolCall: { name: "Read", arguments: { file_path: READ_WIDE } } },
@@ -168,6 +171,30 @@ export default scenarios({
         },
       ],
       extreme: true,
+    },
+    thumbPress: {
+      about: "a click on the folded thumbnail runs the platform opener with its original's path",
+      from: "read",
+      test: "steps",
+      start: { bin: { "xdg-open": OPENER } },
+      steps: [
+        { click: "[image] picture#1" },
+        {
+          run: async (s) => {
+            const file = join(s.runDir, "opened.log");
+            const want =
+              /^argc=1 arg=\/.*\/a-very-long-directory-name\/with-several-levels\/picture#1-日本語\.png$/m;
+            const deadline = Date.now() + 5000;
+            for (;;) {
+              const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+              if (want.test(text)) return;
+              if (Date.now() > deadline)
+                throw new Error(`opened.log has no line for the thumbnail; it holds:\n${text}`);
+              await new Promise((r) => setTimeout(r, 100));
+            }
+          },
+        },
+      ],
     },
     more: {
       about:

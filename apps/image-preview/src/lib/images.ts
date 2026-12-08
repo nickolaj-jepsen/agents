@@ -10,6 +10,8 @@ export type Preview = {
   size: Size | null;
   alt: string;
   path?: string;
+  /** The resolved absolute file the preview was judged on: what a press opens. */
+  original?: string;
   /** The words of the path's link, as the image gallery's items take them. */
   linkLabel?: string;
 };
@@ -89,7 +91,10 @@ export const base64ByteLength = (base64: string): number => {
   return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
 };
 
-export const imageAlt = (path?: string) => `[image] ${path?.split("/").pop() || "image"}`;
+export const imageAlt = (path?: string) => {
+  const name = path?.split("/").pop();
+  return `[image] ${name && !HIDDEN_CHARS.test(name) ? name : "image"}`;
+};
 
 export const isJpeg = (base64: string) => {
   const bytes = header(base64);
@@ -225,6 +230,9 @@ export const localAbsolute = (cwd: string, path: string) =>
     "",
   );
 
+/** Controls (C0, DEL, C1), line and paragraph separators and bidi controls: never drawn or opened. */
+// oxlint-disable-next-line no-control-regex
+const HIDDEN_CHARS = /[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
 const UNSAFE_CHARS = /[\x00-\x1f\x7f\\]/;
 const UNSAFE_ROOT = /^\/(?:\.?\/)*(?:dev|proc|sys)(?:\/|$)/;
 
@@ -236,6 +244,7 @@ export const safeLocalPath = (path: string) =>
   path.startsWith("/") &&
   !path.startsWith("//") &&
   !UNSAFE_CHARS.test(path) &&
+  !HIDDEN_CHARS.test(path) &&
   !UNSAFE_ROOT.test(path) &&
   !path.split("/").includes("..");
 

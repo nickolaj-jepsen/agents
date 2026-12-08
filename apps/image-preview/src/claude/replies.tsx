@@ -10,6 +10,7 @@
  */
 import type { On } from "claude-code";
 import { imageFormat, localAbsolute, safeLocalPath, type ImageFormat } from "../lib/images";
+import { opening, pressable } from "./open";
 import { loadLocal, type PreviewCache } from "./local";
 import { imageLinks } from "../lib/links";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
@@ -100,12 +101,14 @@ export function registerReplies(
       images.length > 1
         ? Math.max(1, Math.min(box.rows, Math.round((e.viewport?.rows ?? 48) * SHARE)))
         : box.rows;
-    const lines: Line[] = images.length ? imageGallery({ images, columns: box.columns, rows }) : [];
+    const lines: Line[] = images.length
+      ? imageGallery({ images: pressable(images), columns: box.columns, rows })
+      : [];
     if (left > 0) lines.push(blank(), line([span(`Show ${left} more`, { role: "dim" })], MORE));
     return paintLines(els, lines, {
       width: box.columns,
       press: (hit) => {
-        if (hit !== MORE) return;
+        if (hit !== MORE) return opening($, images)(hit);
         reply.shown = Math.min(reply.links.length, reply.shown + NEXT);
         $.ui.invalidate("ui.render");
       },

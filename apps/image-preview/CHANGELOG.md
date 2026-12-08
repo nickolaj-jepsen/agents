@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.337 or later.
+- On Claude's terminal, click or press a preview to open its original in your system viewer.
 
 ## [0.3.0] - 2026-12-01
 

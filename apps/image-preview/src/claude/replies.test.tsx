@@ -13,28 +13,38 @@ const PNG =
 const viewport = { columns: 120, rows: 45 };
 
 /** What the mod did with the reply, and what the host would draw where it leaves a site alone. */
-function world(on: On) {
+function world(on: On, link = false, opened: string[][] = []) {
   const reads: string[] = [];
   const placed: string[] = [];
   on("session.cwd", () => ({ value: "/project" }));
   on("session.surfaces", () => ({ value: ["terminal"] }));
   on("turn.complete", (_, e) => ({ text: e.answer }));
   on("fs.stat", (_, e) => ({
-    value: { kind: "file", size: 176, mtimeMs: 123, isLink: false, realPath: e.path },
+    value: {
+      kind: "file",
+      size: 176,
+      mtimeMs: 123,
+      isLink: link,
+      realPath: link && e.path === "/project/link.png" ? "/real/target.png" : e.path,
+    },
   }));
   on("fs.read", (_, e) => {
     reads.push(e.path);
     return { value: { base64: PNG } };
   });
-  on("process.run", () => ({
-    value: {
-      exitCode: 0,
-      stdout: `data:image/png;base64,${PNG}`,
-      stderr: "",
-      isStdoutTruncated: false,
-      isStderrTruncated: false,
-    },
-  }));
+  on("process.run", (_, e) => {
+    const argv = (e as unknown as { argv: string[] }).argv;
+    if (argv.includes("xdg-open")) opened.push(argv);
+    return {
+      value: {
+        exitCode: 0,
+        stdout: argv[0] === "uname" ? "Linux\n" : `data:image/png;base64,${PNG}`,
+        stderr: "",
+        isStdoutTruncated: false,
+        isStderrTruncated: false,
+      },
+    };
+  });
   on("ui.place", (_, e) => {
     placed.push(e.id);
     return { value: { isPlaced: true, requestId: e.id } };
@@ -219,4 +229,14 @@ test("a placement the host refuses takes no older row's pictures with it", async
   expect(await refused.find({ type: "Image" })).toBeUndefined();
   expect(await refused.find({ type: "Text", text: "host Placed" })).toBeDefined();
   await refused.unmount();
+});
+
+test("a press on a symlinked picture opens the resolved file that was judged, not the link", async ($, on) => {
+  const opened: string[][] = [];
+  world(on, true, opened);
+  await $.turn.complete(reply("link", "![a](link.png)"));
+  const ui = await $.ui.mount(rowOf("reply-link"));
+  await ui.press({ key: "open:0" });
+  expect(opened.map((argv) => argv.at(-1))).toEqual(["/real/target.png"]);
+  await ui.unmount();
 });

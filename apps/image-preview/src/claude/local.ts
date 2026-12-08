@@ -101,6 +101,7 @@ export async function loadLocal(
           ...preview,
           alt: imageAlt(image.path),
           path: safeLocalPath(image.path) ? image.path : file,
+          original: file,
           linkLabel: ORIGINAL_LABEL,
         }
       : null;

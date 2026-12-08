@@ -12,6 +12,7 @@ import {
   type Preview,
 } from "./lib/images";
 import { loadLocal, jpegToPng, remember, type PreviewCache } from "./claude/local";
+import { opening, pressable } from "./claude/open";
 import { registerReplies } from "./claude/replies";
 import { registerMedia } from "./claude/media";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
@@ -26,6 +27,7 @@ const fullSize = (viewport?: { columns: number; rows: number }) => ({
 });
 /** The images as the terminal draws them: the kit's lines, painted with the event's elements. */
 const gallery = (
+  $: Engine,
   els: Parameters<typeof paintLines>[0],
   images: readonly ImageItem[],
   options: Pick<ImageGalleryTerminal, "columns" | "rows">,
@@ -33,9 +35,10 @@ const gallery = (
   paintLines(
     els,
     imageGallery({
-      images: images.map((image) => ({ ...image, linkLabel: ORIGINAL_LABEL })),
+      images: pressable(images.map((image) => ({ ...image, linkLabel: ORIGINAL_LABEL }))),
       ...options,
     }),
+    { press: opening($, images) },
   );
 
 const foldedSize = (viewport?: { columns: number; rows: number }) => ({
@@ -139,10 +142,13 @@ export const register: Register = (on) => {
     const thumbnail = foldedSize(e.viewport);
     const columns = thumbnail.columns;
     const lines = [
-      ...imageGallery({ images: [{ ...first, linkLabel: ORIGINAL_LABEL }], ...thumbnail }),
+      ...imageGallery({
+        images: pressable([{ ...first, linkLabel: ORIGINAL_LABEL }]),
+        ...thumbnail,
+      }),
       ...(count > 1 ? notice({ text: `+${count - 1} more`, width: columns, status: "dim" }) : []),
     ];
-    return stack(els, native, paintLines(els, lines, { indent: 2 }));
+    return stack(els, native, paintLines(els, lines, { indent: 2, press: opening($, [first]) }));
   });
 
   on("ui.render", { component: "ToolResult" }, async ($, e, next) => {
@@ -151,7 +157,7 @@ export const register: Register = (on) => {
     if (e.props.tool === "Read") {
       const key = e.props.tool_use_id;
       const image = await fromRead($, e.props.output, readPaths.get(key), key, readJpegCache);
-      return image ? gallery(els, [image], fullSize(e.viewport)) : next(e);
+      return image ? gallery($, els, [image], fullSize(e.viewport)) : next(e);
     }
     if (e.props.tool !== "SendUserFile") return next(e);
     const native = await next(e);
@@ -165,7 +171,11 @@ export const register: Register = (on) => {
       ? stack(
           els,
           native,
-          paintLines(els, [blank(), ...imageGallery({ images, ...fullSize(e.viewport) })]),
+          paintLines(
+            els,
+            [blank(), ...imageGallery({ images: pressable(images), ...fullSize(e.viewport) })],
+            { press: opening($, images) },
+          ),
         )
       : native;
   });

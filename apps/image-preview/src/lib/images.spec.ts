@@ -11,6 +11,7 @@ import {
   base64ByteLength,
   pngSize,
   readPreview,
+  imageAlt,
   safeLocalPath,
 } from "./images.ts";
 
@@ -176,6 +177,23 @@ describe("safeLocalPath", () => {
     expect(safeLocalPath("/tmp/a\\b.png")).toBe(false);
     expect(safeLocalPath("/tmp/a\nb.png")).toBe(false);
     expect(safeLocalPath("//host/a.png")).toBe(false);
+    for (const c of [
+      "\u0085",
+      "\u009b",
+      "\u009d",
+      "\u061c",
+      "\u200e",
+      "\u200f",
+      "\u2028",
+      "\u2029",
+      "\u202a",
+      "\u202e",
+      "\u2066",
+      "\u2069",
+    ])
+      expect(safeLocalPath(`/tmp/a${c}b.png`)).toBe(false);
+    for (const name of ["日本語.png", "שלום.png", "مرحبا.png", "é ü.png"])
+      expect(safeLocalPath(`/tmp/${name}`)).toBe(true);
     expect(safeLocalPath("/developed/a.png")).toBe(true);
   });
 });
@@ -248,5 +266,13 @@ describe("readJpeg", () => {
     const jpeg = (base64: string) => ({ type: "image", file: { type: "image/jpeg", base64 } });
     expect(readJpeg(jpeg(PNG))).toBeNull();
     expect(readJpeg(jpeg("/9j/4A=="))).toBe("/9j/4A==");
+  });
+});
+
+describe("imageAlt", () => {
+  it("names the file, and a name with a hidden character is not drawn", () => {
+    expect(imageAlt("/tmp/日本語.png")).toBe("[image] 日本語.png");
+    expect(imageAlt("/tmp/a\u009b31mb.png")).toBe("[image] image");
+    expect(imageAlt("/tmp/a\u202eb.png")).toBe("[image] image");
   });
 });

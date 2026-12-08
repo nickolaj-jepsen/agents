@@ -13,6 +13,7 @@
     "@agents/kit-core": "workspace:*",
     "@agents/kit-image": "workspace:*",
     "@agents/kit-notice": "workspace:*",
+    "@agents/launch": "workspace:*",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@earendil-works/pi-tui": "catalog:",
     "@types/node": "catalog:",
