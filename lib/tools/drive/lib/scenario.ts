@@ -247,6 +247,37 @@ export const logged = (file: string, line: (s: Session) => string): Step => ({
   },
 });
 
+/**
+ * Waits until the only inverse lines of `region` are the bar the list kit draws on the card the
+ * keyboard is on (`ListRow.card`): `lines` of them, one under the other, the first reading `text`.
+ * With `not`, until the bar is on a card that does not read `text`. Two cards marked at once never
+ * pass, nor does a bar of another height.
+ */
+export const barOn = (
+  region: Region,
+  text: string,
+  { not = false, lines = 1, timeout = 15_000 } = {},
+): Step => ({
+  run: async (s) => {
+    const until = Date.now() + timeout;
+    let lit: { at: number; text: string }[] = [];
+    for (;;) {
+      lit = (await s.cells("the focus bar", region)).flatMap((row, at) =>
+        row.some((c) => c.inverse && c.char.trim() !== "")
+          ? [{ at, text: row.map((c) => c.char).join("") }]
+          : [],
+      );
+      const isOne = lit.length === lines && lit.every((l, i) => l.at === lit[0]!.at + i);
+      if (isOne && lit[0]!.text.includes(text) !== not) return;
+      if (Date.now() > until)
+        throw new Error(
+          `the focus bar is ${not ? "still" : "not"} on ${text}; inverse lines: ${JSON.stringify(lit.map((l) => l.text.trim()))}`,
+        );
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  },
+});
+
 /** Claude's `● <mod>: hooks module did not load: …` and the lines it wraps onto, if shown. */
 export function modLoadError(text: string): string | undefined {
   const rows = text.split("\n");
