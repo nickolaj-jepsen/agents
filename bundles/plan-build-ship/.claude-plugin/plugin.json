@@ -1,7 +1,7 @@
 {
   "name": "plan-build-ship",
-  "version": "9aab39a0e244",
-  "description": "Hands a finished plan to another agent, builds it and lands it.",
+  "version": "7a0c5bbaf2dd",
+  "description": "Settles a plan, hands it to another agent, builds it, reviews it and lands it.",
   "author": {
     "name": "Nickolaj Jepsen"
   },

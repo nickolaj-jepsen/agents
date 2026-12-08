@@ -5,8 +5,8 @@ disable-model-invocation: true
 argument-hint: "[scope] [--quick]"
 arguments: scope
 metadata:
-  version: 0.2.1
-  uses: [grilling, run-handoff]
+  version: 0.3.0
+  uses: [grill-me, run-handoff]
   summary: "Writes a finished plan up as a short handoff another agent can build from."
   category: plan-build-ship
 ---
@@ -16,14 +16,14 @@ metadata:
 The reader is a builder agent that never saw this conversation. It runs `/run-handoff <dir>`, which owns the build loop. Write what the builder can't work out alone: the owner's decisions, the order that proves the change early, and a check for each item. Routine implementation choices are the builder's.
 
 - `scope` is free text naming what to hand off (`1-4`, `all but the migration`). Empty means what the conversation just settled.
-- A task one agent finishes in one sitting needs `/dispatch`: say so and stop.
+- A task one agent finishes in one sitting still gets a handoff: one or two items is a whole plan. Scale the steps to it, and skip the subagents and the grill when there is nothing for them to settle.
 
 ## Steps
 
 1. **Pin the scope** in one message: each selected item restated in full, what is out of scope, a kebab-case slug, and the directory `plans/<slug>/` in the project's store. The store is `.agents/store/` in the checkout the session started in (create the folder if it is missing; from another worktree use its absolute path). Keep going. Wait only when the scope itself holds an open decision, or the directory already holds a `HANDOFF.md` and overwriting needs a yes.
 
 2. **Harvest decisions.** Keep each choice the builder needs, with its reason and where it applies, and each rejected alternative a builder would reach for again.
-   - **Owner decisions:** the user stated it, typed their own answer, or picked an option you didn't recommend. These lock.
+   - **Owner decisions:** the user stated it, typed their own answer, or picked an option you didn't recommend. These lock. Keep the owner's exact words for a constraint when a paraphrase could change its meaning.
    - **Defaults:** a bare "yes" to your recommendation, or an implementation call. The builder may change one on evidence. An unclear tier is a default.
 
 3. **Find the tracer and verify what it leans on.** The tracer is item 1 (see Items). Reuse the conversation and existing notes first, then read source and run things until each line below has an answer or is written down as unverified:
@@ -36,7 +36,7 @@ The reader is a builder agent that never saw this conversation. It runs `/run-ha
 
    Give independent areas to cheap read-only subagents in the background, each with an objective, an output format and its boundaries, and join once.
 
-4. **Grill what the cut depends on.** Load the `grilling` skill (Claude Code: the Skill tool; pi: read its SKILL.md). The open decisions are the ones research couldn't settle, that are the owner's, and that would change the items, including where tests attach: the highest seam that proves the outcome. With none, skip this step.
+4. **Grill what the cut depends on.** Load the `grill-me` skill (Claude Code: the Skill tool; pi: read its SKILL.md). The open decisions are the ones research couldn't settle, that are the owner's, and that would change the items, including where tests attach: the highest seam that proves the outcome. With none, skip this step.
 
 5. **Cut the items** by the rules under Items.
 

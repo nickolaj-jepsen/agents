@@ -53,12 +53,6 @@
     "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
     "date": "2026-12-02"
   },
-  "code-review": {
-    "kind": "skill",
-    "version": "0.2.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
-  },
   "codebase-design": {
     "kind": "skill",
     "version": "0.1.0",
@@ -68,12 +62,6 @@
   "compare": {
     "kind": "skill",
     "version": "0.1.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
-  },
-  "dispatch": {
-    "kind": "skill",
-    "version": "0.2.0",
     "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
     "date": "2026-12-02"
   },
@@ -94,12 +82,6 @@
     "version": "6b98be0b6544",
     "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
     "date": "2026-12-02"
-  },
-  "domain-modeling": {
-    "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
   },
   "evals-start": {
     "kind": "skill",
@@ -133,27 +115,15 @@
   },
   "grill-me": {
     "kind": "skill",
-    "version": "0.1.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
-  },
-  "grill-with-docs": {
-    "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
-  },
-  "grilling": {
-    "kind": "skill",
-    "version": "0.1.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.2.0",
+    "source": "72edaec36fb8794f29e9507400fd09f8086f3a61",
+    "date": "2026-12-08"
   },
   "handoff": {
     "kind": "skill",
-    "version": "0.2.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.3.0",
+    "source": "72edaec36fb8794f29e9507400fd09f8086f3a61",
+    "date": "2026-12-08"
   },
   "harnesses": {
     "kind": "bundle",
@@ -173,23 +143,11 @@
     "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
     "date": "2026-12-02"
   },
-  "implement": {
-    "kind": "skill",
-    "version": "0.2.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
-  },
-  "implement-spec": {
-    "kind": "skill",
-    "version": "0.2.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
-  },
   "improve-codebase-architecture": {
     "kind": "skill",
-    "version": "0.2.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.3.0",
+    "source": "72edaec36fb8794f29e9507400fd09f8086f3a61",
+    "date": "2026-12-08"
   },
   "land": {
     "kind": "skill",
@@ -229,9 +187,9 @@
   },
   "plan-build-ship": {
     "kind": "bundle",
-    "version": "9aab39a0e244",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "7a0c5bbaf2dd",
+    "source": "72edaec36fb8794f29e9507400fd09f8086f3a61",
+    "date": "2026-12-08"
   },
   "pricerunner": {
     "kind": "skill",
@@ -269,12 +227,6 @@
     "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
     "date": "2026-12-02"
   },
-  "research": {
-    "kind": "skill",
-    "version": "0.2.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
-  },
   "retro": {
     "kind": "skill",
     "version": "0.1.0",
@@ -283,37 +235,19 @@
   },
   "run-handoff": {
     "kind": "skill",
-    "version": "0.2.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.3.0",
+    "source": "72edaec36fb8794f29e9507400fd09f8086f3a61",
+    "date": "2026-12-08"
   },
-  "spec-to-ship": {
-    "kind": "bundle",
-    "version": "3f2141fa0e2f",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+  "spec-review": {
+    "kind": "skill",
+    "version": "0.3.0",
+    "source": "72edaec36fb8794f29e9507400fd09f8086f3a61",
+    "date": "2026-12-08"
   },
   "spellfix": {
     "kind": "plugin",
     "version": "0.2.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
-  },
-  "tdd": {
-    "kind": "skill",
-    "version": "0.2.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
-  },
-  "to-spec": {
-    "kind": "skill",
-    "version": "0.2.0",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
-  },
-  "to-tickets": {
-    "kind": "skill",
-    "version": "0.2.0",
     "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
     "date": "2026-12-02"
   },
@@ -329,12 +263,6 @@
     "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
     "date": "2026-12-02"
   },
-  "triage": {
-    "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
-  },
   "understand-decide": {
     "kind": "bundle",
     "version": "160421d72c4c",
@@ -346,18 +274,6 @@
     "version": "cb146c63e891",
     "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
     "date": "2026-12-02"
-  },
-  "wait-what": {
-    "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
-  },
-  "wizard": {
-    "kind": "skill",
-    "version": "0.1.0",
-    "source": "8882c40301ba8d6e2f9d2788a6ef941c4d33aa0e",
-    "date": "2026-11-26"
   },
   "worktree": {
     "kind": "plugin",

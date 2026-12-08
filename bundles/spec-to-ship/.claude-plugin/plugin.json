@@ -1,9 +1,0 @@
-{
-  "name": "spec-to-ship",
-  "version": "3f2141fa0e2f",
-  "description": "Takes an agreed spec to reviewed code: grilled plan, spec, tickets, test-first build, review.",
-  "author": {
-    "name": "Nickolaj Jepsen"
-  },
-  "skills": "./"
-}
