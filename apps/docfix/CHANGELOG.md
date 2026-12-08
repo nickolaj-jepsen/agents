@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-08
+
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - Claude Code: `ctrl+x d` at the prompt opens the suggestions pane, as `/docfix` does.
 - Claude Code: in the suggestions pane Left and Right step through the rows as Up and Down do, instead of Left leaving the pane for the agents view.
