@@ -22,6 +22,7 @@ import {
   paintLines,
   paintText,
   paintedWidth,
+  spinnerFrame,
   type Painted,
 } from "@agents/kit-core/paint/pi.ts";
 import { sheetChrome, sheetRoom } from "@agents/kit-sheet/contract.ts";
@@ -164,6 +165,7 @@ export class DraftSheet implements Component, Focusable {
       fieldRows: 1,
       newline: NEWLINE,
       hover: this.hover,
+      moves: true,
     });
     this.drawn = drawn;
     const lines = sheet({
@@ -175,7 +177,10 @@ export class DraftSheet implements Component, Focusable {
       footer: drawn.footer,
       foot,
     });
-    const painted = paintLines(this.theme, lines, width, { fill: true });
+    const painted = paintLines(this.theme, lines, width, {
+      fill: true,
+      frame: spinnerFrame(Date.now()),
+    });
     this.field = undefined;
     // pi's own fields stand in the rows the drawing keeps for them.
     for (const field of painted.fields) {

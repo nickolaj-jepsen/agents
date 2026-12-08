@@ -27,6 +27,7 @@ import {
   type Line,
   type Span,
 } from "@agents/kit-core/lines.ts";
+import { notice } from "@agents/kit-notice/terminal.ts";
 import { prose } from "@agents/kit-prose/terminal.ts";
 import { tokens } from "@agents/kit-core/tokens.ts";
 import type { MeaningName } from "@agents/kit-core/icons.ts";
@@ -113,6 +114,11 @@ export type Room = {
    * rows, and `Drawn.scroll` says which rows of the body it is.
    */
   scrolls?: boolean;
+  /**
+   * The client moves a pending step: the one being waited for is drawn as work in progress, a
+   * spinner with its words, and the client stops it when the draft settles.
+   */
+  moves?: boolean;
 };
 
 export type Drawn = {
@@ -898,17 +904,29 @@ function withSeed(lines: Line[], f: Form, room: Room, footerRows: number): Line[
 
 function drafting(f: Form, view: View, room: Room): Screen {
   const step = (label: string, state: "done" | "now" | "next"): Line =>
-    set(
-      line([
-        state === "done"
-          ? span(`${tokens.glyph.done} `, { role: "success" })
-          : span(state === "now" ? `${tokens.glyph.bullet} ` : "  ", { role: "text", bold: true }),
-        span(
-          truncate(label, innerOf(room) - 2),
-          state === "now" ? { role: "text", bold: true } : { role: "dim" },
-        ),
-      ]),
-    );
+    state === "now" && room.moves
+      ? set(
+          notice({
+            text: truncate(label, innerOf(room) - 2),
+            width: innerOf(room),
+            status: "pending",
+            isMoving: true,
+          })[0]!,
+        )
+      : set(
+          line([
+            state === "done"
+              ? span(`${tokens.glyph.done} `, { role: "success" })
+              : span(state === "now" ? `${tokens.glyph.bullet} ` : "  ", {
+                  role: "text",
+                  bold: true,
+                }),
+            span(
+              truncate(label, innerOf(room) - 2),
+              state === "now" ? { role: "text", bold: true } : { role: "dim" },
+            ),
+          ]),
+        );
   const isWriting = f.stage === "writing";
   const footer = buttons([{ hotkey: "d", label: "Discard", hit: HIT.act("discard") }], room);
   return {

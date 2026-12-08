@@ -34,7 +34,11 @@ export default scenarios({
   // The sheet alone: its box, standing on the rule over the prompt.
   region: region.standing,
   // The session's id is in the line saying where the draft came from.
-  mask: [{ pattern: /session [0-9a-f-]{6,}/g, with: "session id" }],
+  // The mark that spins beside the step being waited for is a different frame in every photograph.
+  mask: [
+    { pattern: /session [0-9a-f-]{6,}/g, with: "session id" },
+    { pattern: /[⠀-⣿·✢✳✶✻✽*](?= (?:Reading your teams and labels|Writing the issue))/g, with: "⠋" },
+  ],
   scenarios: {
     draft: {
       about: "/linear with a note: the draft in a sheet standing on the prompt's rule",

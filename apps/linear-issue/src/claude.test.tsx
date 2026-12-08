@@ -573,6 +573,33 @@ test("a description taller than its room is given whole to the engine's scroll a
   await pane.unmount();
 });
 
+test("the step being waited for is a Progress while drafting, and none once the draft settles", async ($, on) => {
+  // Signed out: the draft stays drafting for the wait and then fails.
+  const w = world(on, [{ name: "claude.ai Linear", scope: "user", state: "needs-auth" }]);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  const pane = await $.ui.mount(PANE);
+  const moving = await pane.find({ type: "Progress" });
+  expect(moving).toBeDefined();
+  // It has a label and no value: the engine spins it.
+  expect(moving?.props.label).toBe("Reading your teams and labels");
+  expect(moving?.props.value).toBeUndefined();
+  await w.clock.advance(11_000);
+  expect(await shows(pane, /The draft was not written/)).toBe(true);
+  expect(await pane.find({ type: "Progress" })).toBeUndefined();
+  await pane.unmount();
+});
+
+test("no Progress once a draft has been written", async ($, on) => {
+  const w = world(on);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.settle();
+  const pane = await $.ui.mount(PANE);
+  expect(await pane.find({ type: "Progress" })).toBeUndefined();
+  await pane.unmount();
+});
+
 test("the last filed team is the next draft's fallback", async ($, on) => {
   const w = world(on);
   await startSession($, on);
@@ -650,8 +677,9 @@ test("a connected server that lists no tool that files ends in the mod's own mes
   await $.command.run({ ...RUN, args: "rates" });
   await w.clock.settle();
   const pane = await $.ui.mount(PANE);
-  // The draft waits for a server that can file, as it does for one still connecting.
-  expect(await shows(pane, /Reading your teams/)).toBe(true);
+  // The draft waits for a server that can file, as it does for one still connecting: the step
+  // being waited for is the engine's Progress, not text.
+  expect((await pane.find({ type: "Progress" }))?.props.label).toMatch(/Reading your teams/);
   await w.clock.advance(11_000);
   expect(await shows(pane, /Linear MCP unavailable or signed out/)).toBe(true);
   expect(await shows(pane, /no connected MCP tool/)).toBe(false);
@@ -1114,7 +1142,8 @@ test("a connected Linear server without the tool waits, then says so in the mod'
   await $.command.run({ ...RUN, args: "rates" });
   await w.clock.advance(3000);
   const pane = await $.ui.mount(PANE);
-  expect(await shows(pane, /Reading your teams/)).toBe(true);
+  // The step being waited for is the engine's Progress, not text.
+  expect((await pane.find({ type: "Progress" }))?.props.label).toMatch(/Reading your teams/);
   await w.clock.advance(10_000);
   await w.clock.settle();
   expect(await shows(pane, /re-authenticate with \/mcp/)).toBe(true);

@@ -28,6 +28,7 @@ import {
   type TeamCache,
 } from "./lib/draft.ts";
 import { CHIP } from "./lib/chip.ts";
+import { motion } from "./pi/motion.ts";
 import { piComplete } from "./pi/complete.ts";
 import { act, startView, type Drawn, type Effect, type Intent, type View } from "./lib/screen.ts";
 import { DraftChip, rowsFromPrompt } from "./pi/chip.ts";
@@ -88,7 +89,13 @@ export default function linearIssue(pi: ExtensionAPI) {
   let isArmed = false;
   let disarm: ReturnType<typeof setTimeout> | undefined;
 
-  const redraw = () => chip?.tui.requestRender();
+  const spin = motion(() => chip?.tui.requestRender());
+  const redraw = () => {
+    // The mark moves only while the draft is being written: settling, failing and discarding
+    // all end up here with a form that is not drafting, and clear the timer.
+    spin.sync(form?.phase === "drafting");
+    chip?.tui.requestRender();
+  };
 
   const arm = (armed: boolean) => {
     clearTimeout(disarm);

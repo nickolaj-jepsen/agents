@@ -60,7 +60,11 @@ export default scenarios({
   // Below 110 columns the pane is a box over the prompt, from 110 a column beside the transcript.
   region: region.any(region.sidebar, region.box()),
   // The session's id is in the line saying where the draft came from.
-  mask: [{ pattern: /session [0-9a-f-]{6,}/g, with: "session id" }],
+  // The engine's Progress mark beside the step being waited for is another of its frames in every photograph.
+  mask: [
+    { pattern: /session [0-9a-f-]{6,}/g, with: "session id" },
+    { pattern: /[·✢✳✶✻✽*](?= (?:Reading your teams and labels|Writing the issue))/g, with: "⠋" },
+  ],
   scenarios: {
     draft: {
       about: "/linear with a note: the draft in the pane",

@@ -84,6 +84,8 @@ export function terminalPane(k: Els, p: PaneProps): { tree: JSX.Element; drawn: 
     isFieldFlush: true,
     // The engine scrolls the description between the head and the buttons.
     scrolls: can(ctxOf("claude-terminal", {}), "scrollBody"),
+    // The engine spins the step being waited for.
+    moves: can(ctxOf("claude-terminal", {}), "spinner"),
   });
   const head = sheetHead({ width: p.width - CARD_INSET.length, title: TITLE, close: drawn.close });
   const lead = hasHead ? 2 : 0;
