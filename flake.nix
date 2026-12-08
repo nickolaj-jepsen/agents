@@ -41,7 +41,6 @@
           path = skillsDir;
           name = "agents-skills";
         };
-        dirs = dir: lib.filterAttrs (_: type: type == "directory") (builtins.readDir dir);
       in {
         lib = {
           # Every plugin in the index, unreleased ones too: its halves (a `claude` field, a `pi`
@@ -71,7 +70,15 @@
 
           # One folder per skill, each with a SKILL.md: a string, `<skillsTree>/<name>`, that sits
           # beside its siblings.
-          skills = lib.mapAttrs (name: _: "${skillsTree}/${name}") (dirs skillsDir);
+          skills = lib.mapAttrs' (key: s: let
+            name = id "skill" key;
+          in
+            lib.nameValuePair name (
+              if s.dir == "skills/${name}"
+              then "${skillsTree}/${name}"
+              else throw "products.json: the skill ${name} is in ${builtins.toJSON s.dir}, not skills/${name}"
+            ))
+          products.skills;
 
           # One plugin's Claude half, validated and tested against the claude-code that runs it.
           mkClaudePlugin = {

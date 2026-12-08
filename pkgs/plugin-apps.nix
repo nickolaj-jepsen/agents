@@ -1,5 +1,4 @@
-# Every app that is a plugin (a `claude` or a `pi` field in its package.json) or a command (a `bin`
-# field, and neither of those), built with the repo's own bundler (`lib/tools/build/build.ts`): one
+# Every app the discovery index (products.json) lists as a plugin or a command, built with the repo's own bundler (`lib/tools/build/build.ts`): one
 # derivation each, whose output is the app's `dist/` (the folder Claude Code and pi load, or the
 # executable file a command is). Returns { apps, releasedApps, pnpmDeps }.
 #
@@ -24,6 +23,11 @@
   # What the apps themselves never need: the e2e driver, and the catalogue it records.
   devOnly = ["@agents/drive" "@agents/kit-catalog"];
 
+  # The discovery index, written by lib/tools/build/products.ts: which apps are plugins (and what
+  # halves they have, and whether they are unreleased) and which are commands. A package.json that
+  # says otherwise fails the evaluation, so a stale index does not build the wrong set.
+  products = lib.importJSON (root + "/products.json");
+
   # Every workspace package, by name: the globs of pnpm-workspace.yaml.
   workspaceDirs = lib.concatMap (parent:
     map (name: "${parent}/${name}") (
@@ -38,14 +42,41 @@
     };
   }) (lib.filter (dir: builtins.pathExists (root + "/${dir}/package.json")) workspaceDirs));
 
-  plugins = lib.filterAttrs (_: w: lib.hasPrefix "apps/" w.dir && (w.pkg ? claude || w.pkg ? pi)) workspace;
+  byDir = lib.mapAttrs' (_: w: lib.nameValuePair w.dir w) workspace;
+  fromIndex = kind: id: facts: let
+    w =
+      byDir.${facts.dir}
+      or (throw "products.json: the ${kind} ${id} is in ${facts.dir}, which holds no workspace package; run `pnpm turbo run products`");
+  in
+    if facts.dir != "apps/${id}"
+    then throw "products.json: the ${kind} ${id} is in ${facts.dir}, not apps/${id}"
+    else w;
+
+  # A plugin: a `claude` or a `pi` field in its package.json, which must be the halves the index
+  # lists.
+  # Keyed by package name, as `workspace` is.
+  byName = lib.mapAttrs' (_: w: lib.nameValuePair w.pkg.name w);
+  plugins = byName (lib.mapAttrs (
+      id: facts: let
+        w = fromIndex "plugin" id facts;
+      in
+        if (w.pkg ? claude) != facts.claude || (w.pkg ? pi) != facts.pi || (w.pkg.private or false) != facts.private
+        then throw "products.json: the plugin ${id} differs from ${facts.dir}/package.json; run `pnpm turbo run products`"
+        else w
+    )
+    products.plugins);
 
   # An app that is a command and no plugin: `apps/claude-footer`'s status line. It is built like a
   # plugin but published no further than `packages.<name>`: the `dist` branch holds plugins.
-  commands =
-    lib.filterAttrs
-    (_: w: lib.hasPrefix "apps/" w.dir && !(w.pkg ? claude) && !(w.pkg ? pi) && w.pkg ? bin)
-    workspace;
+  commands = byName (lib.mapAttrs (
+      id: facts: let
+        w = fromIndex "command" id facts;
+      in
+        if (w.pkg ? claude) || (w.pkg ? pi) || !(w.pkg ? bin)
+        then throw "products.json: the command ${id} differs from ${facts.dir}/package.json; run `pnpm turbo run products`"
+        else w
+    )
+    products.commands);
 
   # An app whose package.json sets `"private": true` is unreleased: built as `packages.<name>` (so
   # `pnpm drive` and `nix flake check` still run it) but not one the `dist` branch holds.
