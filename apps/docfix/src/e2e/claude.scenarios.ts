@@ -37,6 +37,23 @@ export default scenarios({
       setup: checkout,
       steps: [...open, { wait: "No open suggestions" }],
     },
+    chord: {
+      about: "ctrl+x d at the prompt opens the pane /docfix does",
+      test: "steps",
+      setup: (ctx) => {
+        checkout(ctx);
+        fileSuggestions(ctx);
+      },
+      steps: [
+        // The plugin loads after the prompt shows: its command in the list says it has.
+        { type: "/docfix" },
+        { wait: "Review the doc suggestions" },
+        { press: "Ctrl+u" },
+        { press: "Ctrl+x" },
+        { press: "d" },
+        { wait: "Close ×" },
+      ],
+    },
     one: {
       about: "/docfix with a single open suggestion",
       setup: (ctx) => {

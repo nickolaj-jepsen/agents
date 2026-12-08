@@ -306,6 +306,23 @@ export default scenarios({
         { wait: "Rotate its credentials first." },
       ],
     },
+    chord: {
+      about: "ctrl+x q brings the first transcript card back into view, as /answer does",
+      test: "steps",
+      start: turn("two-q"),
+      size: [96, 34],
+      steps: [
+        ...ask,
+        { wait: /(?:^|\s)Q?1\/\d/ },
+        { wait: /\/effort/, gone: true },
+        { resize: [70, 12] },
+        pinEnd(),
+        { wait: /▎.*❯\s+Q1/, gone: true },
+        { press: "Ctrl+x" },
+        { press: "q" },
+        { wait: /▎.*❯\s+Q1/ },
+      ],
+    },
     "write-in": {
       from: "open",
       about: "a write-in becomes the active question's answer",

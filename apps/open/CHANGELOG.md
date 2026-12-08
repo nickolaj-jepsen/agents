@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.337 or later.
+- Claude Code: `ctrl+x g` and `ctrl+x o` at the prompt open the `/git` and `/open` menus.
 - Claude Code: what `/open` says on the notification line now replaces the last message instead of stacking, and a failure takes precedence over a notice.
 - Claude Code: in the menu pane Left and Right step through the rows as Up and Down do, instead of Left leaving the pane for the agents view.
 - Claude Code: a click on the footer's checkout or branch opens its menu at once, even while Claude is working, and no longer leaves an `/open` or `/git` line in the transcript.

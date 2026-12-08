@@ -285,7 +285,7 @@ export default scenarios({
         {
           run: async (s) => {
             const screen = await s.text();
-            if (!screen.includes("Images · 1 of 2") || screen.includes("2 of 2"))
+            if (!/Images\s+─+\s+1 of 2/.test(screen) || screen.includes("2 of 2"))
               throw new Error(`Expected the first picture alone, seated\n${screen}`);
             // The transcript's own link above, and the seated picture's.
             if (rows(screen, "Open original") !== 2)
@@ -293,7 +293,7 @@ export default scenarios({
           },
         },
         { press: "Escape" },
-        { wait: "Images · 2", timeout: 15_000 },
+        { wait: "2 pictures", timeout: 15_000 },
         {
           run: async (s) => {
             const screen = await s.text();
@@ -361,16 +361,13 @@ export default scenarios({
         { press: "Enter" },
         { wait: "Escape returns to the sheet" },
         { click: "Close ×" },
+        // Gone, and still gone: a close that only stepped back shows the sheet, with its own Close.
+        { wait: "Close ×", gone: true },
+        { sleep: 500 },
         {
           run: async (s) => {
-            const deadline = Date.now() + 5000;
-            for (;;) {
-              const screen = await s.text();
-              if (!screen.includes("Escape returns to the sheet") && !screen.includes("2 of 2"))
-                return;
-              if (Date.now() > deadline) throw new Error("Close left the images pane up");
-              await new Promise((r) => setTimeout(r, 100));
-            }
+            if ((await s.text()).includes("Close ×"))
+              throw new Error("The images pane came back after Close");
           },
         },
       ],
@@ -386,6 +383,19 @@ export default scenarios({
         turns: [],
       },
       steps: [...openSheet, { wait: "No pictures yet" }],
+    },
+    chord: {
+      about: "ctrl+x i at the prompt opens the same pane /images does",
+      test: "steps",
+      region: region.any(region.sidebar, region.box(), region.full),
+      start: {
+        hermetic: true,
+        plugins: ["image-preview"],
+        args: ["--settings", '{"showTurnDuration":false}'],
+        env: { TERM: "xterm-ghostty", TERM_PROGRAM: "ghostty" },
+        turns: [],
+      },
+      steps: [{ press: "Ctrl+x" }, { press: "i" }, { wait: "No pictures yet" }],
     },
   },
 });

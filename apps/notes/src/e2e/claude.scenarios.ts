@@ -64,6 +64,27 @@ export default scenarios({
       setup: withMemory,
       steps: [...open, { wait: "Close ×" }],
     },
+    chord: {
+      about: "ctrl+x n at the prompt opens the same pane /notes does",
+      test: "steps",
+      setup: withMemory,
+      steps: [{ press: "Ctrl+x" }, { press: "n" }, { wait: "Close ×" }],
+    },
+    chordPane: {
+      about: "ctrl+x n with the pane open opens the list again at its first row",
+      test: "steps",
+      from: "list",
+      fresh: true,
+      steps: [
+        { press: "Down" },
+        { wait: "❯ hub/PLAN.md" },
+        { press: "Ctrl+x" },
+        { press: "n" },
+        { wait: "❯ hub/PLAN.md", gone: true },
+        // Gone because the list is back at its first row, not because the pane closed.
+        { wait: "❯ retry-after.md" },
+      ],
+    },
     empty: {
       about: "/notes in a checkout whose store holds nothing yet",
       setup: checkout,

@@ -52,5 +52,25 @@ export default scenarios({
       steps: [...folder, { wait: "Open folder" }],
       extreme: true,
     },
+    chord: {
+      about: "ctrl+x g and ctrl+x o at the prompt open the menus /git and /open do",
+      test: "steps",
+      setup: checkout,
+      start: start("pr"),
+      steps: [
+        // The plugin loads after the prompt shows: its command in the list says it has.
+        { type: "/git" },
+        { wait: "Open the git menu" },
+        { press: "Ctrl+u" },
+        { press: "Ctrl+x" },
+        { press: "g" },
+        { wait: "Open pull request" },
+        { press: "Escape" },
+        { wait: "Open pull request", gone: true },
+        { press: "Ctrl+x" },
+        { press: "o" },
+        { wait: "Open folder" },
+      ],
+    },
   },
 });

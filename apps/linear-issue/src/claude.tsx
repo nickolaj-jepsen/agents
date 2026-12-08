@@ -12,6 +12,7 @@ import {
 } from "./lib/screen.ts";
 import type { Editing, Form, Last, View } from "./claude/types.d.ts";
 import { guiBand, guiPane } from "./claude/gui.tsx";
+import { isChord } from "@agents/kit-core/chords.ts";
 import { ringKey, ringLanding } from "@agents/kit-core/paint/claude.tsx";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import { hasLinear, hostFor, openUrl } from "./claude/linear.ts";
@@ -143,6 +144,13 @@ async function start($: EngineInterface, kind: "insight" | "note", seed: string)
   if (!started) $.ui.toast("Reopened your Linear draft; Discard it to start another");
 }
 
+/** What `/linear` and its chord do: start a draft from `note` and open the pane. */
+async function runLinear($: EngineInterface, note: string) {
+  if (!(await hasLinear($))) return { text: "No Linear MCP server is configured in this session." };
+  await start($, "note", note);
+  return { text: "Drafting a Linear issue in the draft pane." };
+}
+
 async function discard($: EngineInterface) {
   const open = await read($, form);
   if (open) cutDraft(open.draftId);
@@ -249,12 +257,17 @@ export const register: Register = (on) => {
     return next(e);
   });
 
-  on("command.run", { command: "linear" }, async ($, e) => {
-    if (!(await hasLinear($)))
-      return { text: "No Linear MCP server is configured in this session." };
-    await start($, "note", e.args.trim());
-    return { text: "Drafting a Linear issue in the draft pane." };
-  });
+  on("command.run", { command: "linear" }, ($, e) => runLinear($, e.args.trim()));
+
+  // `ctrl+x l` does what `/linear` does with no note. No `component` filter: a filter keeps the
+  // chord from arriving at the prompt.
+  on("ui.key", async ($, e, next) => {
+    if (!isChord(e, "linear")) return next(e);
+    // A chord has no reply to carry words: a refusal is a toast.
+    const { text } = await runLinear($, "");
+    if (text.startsWith("No Linear")) $.ui.toast(text);
+    return {};
+  }).catch((_$, e, next) => next(e));
 
   // Closing only hides the pane: the draft stays for the chip or /linear to reopen.
   on("ui.close", { id: PANE }, async ($, e, next) => {

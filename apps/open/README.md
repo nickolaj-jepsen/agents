@@ -19,6 +19,8 @@ request in the browser. Each shows a short menu: press a row's number, or click 
 | `/open`      | Open the checkout in an editor, the file manager or a terminal, or copy its path.                                                                        |
 | `/open plan` | The checkout's notes, which the [`notes`](../notes/) plugin draws.                                                                                       |
 
+In Claude Code `ctrl+x g` opens the `/git` menu and `ctrl+x o` the `/open` menu from the prompt.
+
 Both commands work in Claude Code and in pi, with the same rows in the same order. Press the row's
 number in a terminal, or click its action in Desktop or VS Code.
 

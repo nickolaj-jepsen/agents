@@ -13,6 +13,7 @@ import {
   pressFloats,
 } from "./claude/popover.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
+import { isChord } from "@agents/kit-core/chords.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
   besideCell,
@@ -358,6 +359,15 @@ export const register: Register = (on) => {
     await show($, "git", { isFloat });
     return { text: "Opened the git menu." };
   });
+
+  // `ctrl+x o` and `ctrl+x g` open what `/open` and `/git` do, in the pane. No `component`
+  // filter: a filter keeps the chord from arriving at the prompt.
+  on("ui.key", async ($, e, next) => {
+    const kind = isChord(e, "git") ? "git" : isChord(e, "open") ? "folder" : undefined;
+    if (!kind) return next(e);
+    await show($, kind);
+    return {};
+  }).catch((_$, e, next) => next(e));
 
   // The checkout's menu, by the same rule: the footer's checkout asks for the dropdown.
   on("command.run", { command: "open" }, async ($, e) => {

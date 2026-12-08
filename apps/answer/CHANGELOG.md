@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.337 or later.
+- Claude Code: `ctrl+x q` at the prompt does what `/answer` does.
 - A round you have not answered yet comes back with its answers and notes when you resume or fork the conversation, goes back to where it stood when you rewind, and stays through a compaction. A round left in a conversation saved by an earlier version does not come back.
 - Once you scroll up the transcript, the row above the prompt says a question waits below, and a click on it jumps there. In a round taller than the screen the row keeps its key hints.
 - Sending your answers from the card starts a turn that Claude Code counts as yours, as your own message would.

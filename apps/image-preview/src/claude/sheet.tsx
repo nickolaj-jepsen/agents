@@ -8,10 +8,11 @@
 import type { EngineInterface as Engine, On } from "claude-code";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
 import type { ImageItem } from "@agents/kit-image/contract.ts";
-import { captionFrameParts } from "@agents/kit-frame/terminal.ts";
+import { captionFrameParts, captionParts } from "@agents/kit-frame/terminal.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { emptyState } from "@agents/kit-notice/terminal.ts";
-import { blank, line, span, type Line } from "@agents/kit-core/lines.ts";
+import { blank, line, span, spansWidth, type Line } from "@agents/kit-core/lines.ts";
+import { isChord } from "@agents/kit-core/chords.ts";
 import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
 import { paneOptions } from "@agents/kit-core/paint/host.tsx";
 import { paintLines, scrollPane } from "@agents/kit-core/paint/claude.tsx";
@@ -149,6 +150,16 @@ const openArgs = () =>
     columns: WANTED_COLUMNS,
   });
 
+/** What `/images` and its chord do: open the sheet's pane. */
+async function openSheet($: Engine) {
+  if (!(await $.session.surfaces()).includes("terminal"))
+    return { text: "The picture sheet draws in the terminal only." };
+  seated = undefined;
+  const opened = await $.ui.open(openArgs());
+  if (!opened.isPlaced) $.ui.toast(`The images pane can't show yet: ${opened.reason}`);
+  return { text: "Opened the images pane." };
+}
+
 export function registerSheet(on: On, sheet: Sheet) {
   on("session.start", async ($, e, next) => {
     const started = await next(e);
@@ -160,14 +171,16 @@ export function registerSheet(on: On, sheet: Sheet) {
     return started;
   });
 
-  on("command.run", { command: "images" }, async ($) => {
-    if (!(await $.session.surfaces()).includes("terminal"))
-      return { text: "The picture sheet draws in the terminal only." };
-    seated = undefined;
-    const opened = await $.ui.open(openArgs());
-    if (!opened.isPlaced) $.ui.toast(`The images pane can't show yet: ${opened.reason}`);
-    return { text: "Opened the images pane." };
-  }).catch((_$, _e, next) => ({ text: `images: ${String(next.error)}` }));
+  on("command.run", { command: "images" }, ($) => openSheet($)).catch((_$, _e, next) => ({
+    text: `images: ${String(next.error)}`,
+  }));
+
+  // No `component` filter: a filter keeps the chord from arriving at the prompt.
+  on("ui.key", async ($, e, next) => {
+    if (!isChord(e, "images")) return next(e);
+    await openSheet($);
+    return {};
+  }).catch((_$, e, next) => next(e));
 
   // Escape leaves a seated picture for the sheet and closes the sheet: the close is refused once,
   // and the pane takes the keyboard back after the engine has moved it to the prompt.
@@ -200,11 +213,17 @@ export function registerSheet(on: On, sheet: Sheet) {
     const inner = Math.max(10, width - 4);
     const rows = Math.max(4, Math.min(12, Math.floor(e.props.scroll.bodyRows / 3)));
     const parts = captionFrameParts({
-      title: shot
-        ? `Images · ${at + 1} of ${shots.length}`
-        : shots.length
-          ? `Images · ${shots.length}`
-          : "Images",
+      title: "Images",
+      caption: (room: number) => {
+        const title = span("Images", { role: "accent", bold: true });
+        const count = shot
+          ? `${at + 1} of ${shots.length}`
+          : shots.length
+            ? `${shots.length} ${shots.length === 1 ? "picture" : "pictures"}`
+            : "";
+        const both = captionParts([[title], count ? [span(count, { role: "dim" })] : []]);
+        return spansWidth(both) <= room ? both : [title];
+      },
       close: {},
       width,
       body: shot
@@ -213,7 +232,7 @@ export function registerSheet(on: On, sheet: Sheet) {
       footer: shot
         ? line([span("Escape returns to the sheet", { role: "dim" })])
         : shots.length
-          ? line([span("Tab moves between pictures · Enter shows the picture", { role: "dim" })])
+          ? line([span("Enter shows the picture", { role: "dim" })])
           : blank(),
       notice: blank(),
     });

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.337 or later.
+- Claude Code: `ctrl+x d` at the prompt opens the suggestions pane, as `/docfix` does.
 - Claude Code: in the suggestions pane Left and Right step through the rows as Up and Down do, instead of Left leaving the pane for the agents view.
 - Claude Code: a suggestion another session changed since you read it is no longer overwritten or removed by an older copy; the write is refused and says so.
 - Claude Code: evidence taller than the pane scrolls under the claim's head row, with the wheel and the arrow and page keys, and the buttons stay in place.

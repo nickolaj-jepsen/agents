@@ -45,6 +45,7 @@ import {
 } from "@agents/kit-card/gui.tsx";
 import type { Choice } from "@agents/kit-card/contract.ts";
 import { frameTop } from "@agents/kit-frame/gui.tsx";
+import { isChord } from "@agents/kit-core/chords.ts";
 import { keyAddress } from "@agents/kit-core/paint/claude.tsx";
 import { column, type Gui } from "@agents/kit-core/paint/gui.tsx";
 import { stack } from "@agents/kit-core/paint/claude.tsx";
@@ -321,7 +322,7 @@ async function reseat($: EngineInterface, id: string | undefined, round: KeptRou
  * `/answer`: on a terminal it brings the shown question's card into view; on a graphical surface
  * it opens the form, or folds it when it is already up. A round set aside comes back.
  */
-async function toggle($: EngineInterface) {
+async function toggle($: EngineInterface, settle = 60) {
   let c = await read($, current);
   if (c?.writer) return;
   if (!c) {
@@ -340,7 +341,7 @@ async function toggle($: EngineInterface) {
   if (!surfaces.includes("terminal")) await (c.isOpen ? close($) : openForm($));
   else if (!c.transcript) $.ui.toast("The round's message is not in the transcript to answer.");
   else {
-    await $.clock.sleep(60);
+    if (settle) await $.clock.sleep(settle);
     await revealRound($, c.transcript, c.view.step, "start").catch(() => undefined);
   }
 }
@@ -1218,6 +1219,15 @@ export const register: Register = (on) => {
     await toggle($);
     return {};
   });
+
+  // `ctrl+x q` does what `/answer` does; `toggle` toasts when there is no round. No `component`
+  // filter: a filter keeps the chord from arriving at the prompt.
+  on("ui.key", async ($, e, next) => {
+    if (!isChord(e, "answer")) return next(e);
+    // No settling wait: a `ui.key` hook unanswered in 50 ms lets the key go on.
+    await toggle($, 0);
+    return {};
+  }).catch((_$, e, next) => next(e));
 
   on("ui.render", { component: "AssistantMessage" }, async ($, e, next) => {
     const surface = e.surface;

@@ -5,6 +5,7 @@
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - On Claude's terminal, click or press a preview to open its original in your system viewer.
 - On Claude's terminal, `/images` opens a pane with a card for each picture the session drew (the newest 12), scrolling, one press from its original.
+- On Claude's terminal, `ctrl+x i` at the prompt opens the same pane as `/images`.
 - On Claude's terminal, Enter or a click on a card in `/images` shows that picture full, with **Open original**; Escape returns to the sheet.
 - On Claude Desktop, a file Claude reads or sends you is drawn as a picture (up to 2 MiB together in one result); VS Code and the mobile apps are unchanged.
 - On Claude Desktop, a result with more than 12 attachments draws the first 12 and says how many it left out.

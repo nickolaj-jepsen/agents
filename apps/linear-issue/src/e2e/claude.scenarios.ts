@@ -72,6 +72,38 @@ export default scenarios({
       start: start(NONE),
       steps: settled,
     },
+    chord: {
+      about: "ctrl+x l at the prompt drafts an issue and opens the draft pane, as /linear does",
+      test: "steps",
+      setup: repo,
+      start: start(NONE),
+      steps: [
+        LINEAR_UP,
+        // The plugin loads after the prompt shows: its command in the list says it has.
+        { type: "/linear" },
+        { wait: "Draft a Linear issue" },
+        { press: "Ctrl+u" },
+        { press: "Ctrl+x" },
+        { press: "l" },
+        { wait: "Then open in Linear", timeout: 60_000 },
+      ],
+    },
+    chordNoServer: {
+      about:
+        "ctrl+x l in a session with no Linear server says so, as /linear does, and drafts nothing",
+      test: "steps",
+      setup: repo,
+      start: { ...start(NONE), mcp: {} },
+      steps: [
+        // The plugin loads after the prompt shows: its command in the list says it has.
+        { type: "/linear" },
+        { wait: "Draft a Linear issue" },
+        { press: "Ctrl+u" },
+        { press: "Ctrl+x" },
+        { press: "l" },
+        { wait: "No Linear MCP server is configured" },
+      ],
+    },
     duplicate: {
       about: "an open issue may already cover it: the row over the buttons says so",
       test: "steps",

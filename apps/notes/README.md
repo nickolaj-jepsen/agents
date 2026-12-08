@@ -17,6 +17,8 @@ once a conversation to write there.
 
 ### `/notes`
 
+In Claude Code `ctrl+x n` opens the same pane from the prompt or from any pane, where you have not bound that chord yourself.
+
 `/notes` lists the store's notes, its Markdown and HTML files, under the folder each is in: the
 folder written to last comes first, and each note has its age beside it. Any other file is an
 **artefact**: counted beside its folder, never listed.

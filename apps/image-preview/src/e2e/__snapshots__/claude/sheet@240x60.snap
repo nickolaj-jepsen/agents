@@ -1,6 +1,6 @@
 # image-preview/claude/sheet 240x60 @159,0 (81x56)
 │                                                                              ✕
-│ ─ Images · 2 ──────────────────────────────────────────────────────── Close × ─
+│ ─ Images ── 2 pictures ────────────────────────────────────────────── Close × ─
 │
 │   1 of 2
 │  [image] picture#1-日本語.png
@@ -52,12 +52,12 @@
 │
 │
 │
-│   Tab moves between pictures · Enter shows the picture
+│   Enter shows the picture
 │ ───────────────────────────────────────────────────────────────────────────────
 │
 --- styles
 1 .x78 2
-1 . 2 . 3x10 . 2x56 .x9 2
+1 . 2 . 3x6 . 2x2 . 2x10 . 2x46 .x9 2
 1
 1 .x3 2x6
 1 .x2 2x28
@@ -109,7 +109,7 @@
 1
 1
 1
-1 .x3 2x52
+1 .x3 2x23
 1 . 2x79
 1
 --- legend

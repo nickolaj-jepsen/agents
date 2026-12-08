@@ -169,7 +169,7 @@ test("a seated picture stays the one seated when the list shifts under it, and t
   await ui.unmount();
   ui = await $.ui.mount(PANE);
   expect(await ui.find({ text: /Escape returns to the sheet/ })).toBeUndefined();
-  expect(await ui.find({ text: /Images · 12/ })).toBeDefined();
+  expect(await ui.find({ text: /Images .*12 pictures/ })).toBeDefined();
   await ui.unmount();
 });
 

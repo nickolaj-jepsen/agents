@@ -56,6 +56,7 @@ import {
 } from "./lib/screen";
 import { statusBand } from "@agents/kit-band/terminal.ts";
 import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
+import { isChord } from "@agents/kit-core/chords.ts";
 import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
 import { blank, cellWidth } from "@agents/kit-core/lines.ts";
 import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
@@ -563,6 +564,14 @@ export const register: Register = (on) => {
     await openPane($);
     return { text: "Opened the doc suggestions pane." };
   }).catch((_$, _e, next) => ({ text: `docfix: ${String(next.error)}` }));
+
+  // `ctrl+x d` opens what `/docfix` does. No `component` filter: a filter keeps the chord from
+  // arriving at the prompt.
+  on("ui.key", async ($, e, next) => {
+    if (!isChord(e, "docfix")) return next(e);
+    await openPane($);
+    return {};
+  }).catch((_$, e, next) => next(e));
 
   // In the terminal, Escape or the close mark is the screen's Escape: it leaves the reader, keeps
   // the choices when Close is asking, asks when something is set, and else closes. On a graphical

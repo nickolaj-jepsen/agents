@@ -16,7 +16,7 @@ The number of suggestions waiting shows above the prompt in Claude Code and in t
 
 ### In the terminal
 
-`/docfix` opens a sidebar on the right: the queue grouped by doc, and at the bottom the suggestion
+`/docfix`, or `ctrl+x d` at the prompt in Claude Code, opens a sidebar on the right: the queue grouped by doc, and at the bottom the suggestion
 the keyboard is on, with its newest evidence. Drag the sidebar's left edge to resize it.
 
 | Key                | What it does                                                                                                              |
