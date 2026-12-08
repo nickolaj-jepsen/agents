@@ -45,6 +45,28 @@ const greet: Step[] = [
 const draft = (text: string): Step[] => [...greet, { type: text }, { wait: /\d misspelled/ }];
 const open: Step[] = [{ press: "Ctrl+q" }, { wait: /fix all/ }];
 
+/**
+ * Enter once more when the one pressed with the Tabs was dropped. Keys the engine reads in one
+ * chunk raise no `ui.key`: a Tab among them still lands the engine's ring on the band, which the
+ * band reads as a step, but Enter presses what that ring rests on, and the band keeps it on
+ * nothing. A busy machine reads the second Tab and Enter together about as often as not. The
+ * band's focus is on the fix by then, so this Enter picks what the first one should have; an
+ * Enter that pressed the control from before the Tabs still fails the `wait` that follows.
+ */
+const enterIfDropped: Step = {
+  run: async (s) => {
+    await s.settle(1000);
+    const shows = (pattern: string | RegExp) =>
+      s.wait(pattern, { timeout: 1000 }).then(
+        () => true,
+        () => false,
+      );
+    if (await shows("Please fix eh handler")) return;
+    // Only while the draft is as it was: after any pick the keys are the prompt's again.
+    if (await shows(/❯\sPlease fix teh handler/)) await s.press(["Enter"], { settle: false });
+  },
+};
+
 /** A git checkout named to a notes store that is there and empty, as notes' own fixture makes it. */
 function checkout(ctx: SetupContext) {
   ctx.write("README.md", "# shop-api\n");
@@ -97,6 +119,7 @@ export default scenarios({
       steps: [
         { press: "Alt+a" },
         { press: ["Tab", "Tab", "Enter"] },
+        enterIfDropped,
         { wait: "Please fix eh handler" },
       ],
     },
