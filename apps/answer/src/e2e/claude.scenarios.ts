@@ -97,6 +97,16 @@ const clickCard = (target: Pattern, until: Pattern): Step => ({
   },
 });
 
+/** The driver has no wheel call: an SGR mouse report, button 64 (up), at a cell. */
+const wheelUp = (x: number, y: number, times: number): Step => ({
+  run: async (s) => {
+    for (let i = 0; i < times; i++) {
+      await s.term.write(`\x1b[<64;${x};${y}M`);
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  },
+});
+
 /** Quits Claude as a person does, and starts it again on the same conversation. */
 const resume: Step = {
   run: async (session) => {
@@ -482,6 +492,20 @@ export default scenarios({
         { click: "1 of 12 answered" },
         { wait: /❯\s+Q1\s+Question number 1/ },
         { wait: "Q1/12" },
+      ],
+    },
+    scrolledBack: {
+      about:
+        "scrolled up the transcript, the band says a question waits below; a click jumps to it",
+      start: turn("two-q"),
+      size: [96, 30],
+      steps: [
+        ...round,
+        wheelUp(40, 8, 12),
+        { wait: "A question waits below" },
+        { click: "A question waits below" },
+        { wait: "A question waits below", gone: true },
+        { wait: /Q1\/2 .*alt\+a for the keys/ },
       ],
     },
     numbered: {

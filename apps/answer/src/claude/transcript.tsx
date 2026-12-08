@@ -335,6 +335,33 @@ export const ROUND_FOCUS = "round-current";
 const shortcuts = "abcdefghijklmnopqrstuvwxyz";
 
 /**
+ * An upper estimate of the rows the whole round takes in the transcript at `columns`, wrapped as
+ * the cards wrap, with room for the closing row and the spacers. It only has to be sure of a
+ * round that fits: a round it counts too tall is left to the key hints.
+ */
+export function roundRows(items: Held["form"]["items"], columns: number) {
+  const width = Math.max(1, columns - 10);
+  const wrapped = (text: string) =>
+    text
+      .split("\n")
+      .reduce((rows, part) => rows + Math.max(1, Math.ceil(cellWidth(part) / width)), 0);
+  return (
+    items.reduce(
+      (rows, item) =>
+        rows +
+        6 +
+        wrapped(item.title) +
+        (item.body ? wrapped(item.body) + 1 : 0) +
+        item.options.reduce(
+          (sum, o) => sum + wrapped(o.text) + (o.detail ? wrapped(o.detail) : 0),
+          0,
+        ),
+      0,
+    ) + 4
+  );
+}
+
+/**
  * The guide above the prompt while the cards have the keys. The host sends unmatched printable
  * keys back to the prompt, so while the band has the keys every letter is bound, and every digit
  * so a row answers by its place on screen.
@@ -344,6 +371,8 @@ export function controlBar(
   current: Current,
   home: () => unknown,
   press: (key: string) => unknown,
+  /** Set while the transcript is scrolled back: a press on the row's words brings the round into view. */
+  jump?: () => unknown,
 ) {
   const { view } = current;
   const item = view.item;
@@ -370,7 +399,7 @@ export function controlBar(
     stack(
       els,
       paintLines(els, [row(parts)], {
-        press: (name) => (name === ROUND_FOCUS ? home() : undefined),
+        press: (name) => (name === ROUND_FOCUS ? home() : name === "below" ? jump?.() : undefined),
         autoFocus: ROUND_FOCUS,
       }),
       hotkeys(
@@ -387,6 +416,13 @@ export function controlBar(
       hit: ROUND_FOCUS,
     }),
   ];
+  // Scrolled back, the question is out of sight: the row says so and a press brings it down. It
+  // is the same one row, and the guide's keys keep working underneath.
+  if (jump)
+    return painted([
+      here,
+      [span("A question waits below", { role: "accent", bold: true, hit: "below" })],
+    ]);
   // The guide's keys reach the band only while it has them. A click in the transcript hands them
   // back to the prompt and the host does not say so, and the band takes the keys from `Alt+a` or
   // `ctrl+x tab`, not from a click: until a move into the band proves otherwise, the row names

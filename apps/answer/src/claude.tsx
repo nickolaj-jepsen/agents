@@ -6,6 +6,7 @@ import { rowOf } from "./claude/terminal";
 import {
   closingRow,
   controlBar,
+  roundRows,
   questionCard,
   nativeRound,
   preamble,
@@ -109,6 +110,7 @@ const PERSON = new Set<string>(["composer", "bridge", "sdk", "slack-ping"]);
 let typed: { field: typeof WRITE | typeof NOTE; text: string } | null = null;
 /** The band's id for `$.ui.focus`, known once it has drawn. */
 let band: string | undefined;
+
 /** When a note was last asked for; the press that picked its answer moves the ring just after. */
 let askedAt = 0;
 const CLICK_MS = 500;
@@ -512,6 +514,12 @@ async function revealRound(
   const round = (await read($, transcript))[id];
   const requestId = round?.anchors[index] ?? round?.anchors[0];
   if (requestId) await $.ui.scroll({ to: { requestId }, block });
+}
+
+/** The round's last row at the foot of the view: what a person scrolled up is sent back to. */
+async function revealRoundFoot($: EngineInterface, id: string) {
+  const requestId = (await read($, transcript))[id]?.anchors.at(-1);
+  if (requestId) await $.ui.scroll({ to: { requestId }, block: "end" });
 }
 
 async function changeRound(
@@ -1330,6 +1338,11 @@ export const register: Register = (on) => {
             ? pressRoundKey($, id, "enter")
             : moveRound($, id, "terminal", (view) => view.step),
         (key) => pressRoundKey($, id, key),
+        e.props.view?.isScrolledBack &&
+          e.viewport?.rows !== undefined &&
+          roundRows(c.held.form.items, columns) <= e.viewport.rows - 7
+          ? () => revealRoundFoot($, id)
+          : undefined,
       );
     }
     if (c.transcript && !c.isOpen) return next(e);

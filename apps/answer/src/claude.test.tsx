@@ -707,6 +707,59 @@ test("on a terminal the band is the cards' key guide, never a form", async ($, o
   await bar.unmount();
 });
 
+test("scrolled back, the band says a question waits below and a press jumps to it", async ($, on) => {
+  world(on);
+  await (await terminalRound($, on, GRILLING)).unmount();
+  const words = async (props: object) => {
+    const drawn = await $.ui.mount({
+      ...BAND,
+      surface: "terminal",
+      props: { ...BAND.props, ...props },
+      viewport: { columns: 100, rows: 40, isFullscreen: true },
+    });
+    return drawn;
+  };
+  // Not scrolled back, or no view at all: the band is what it always was.
+  for (const props of [{ view: { isScrolledBack: false } }, { view: {} }]) {
+    const quiet = await words(props);
+    expect(await quiet.find({ key: "below" })).toBeUndefined();
+    expect(await quiet.find({ key: "round-current" })).toBeDefined();
+    await quiet.unmount();
+  }
+  const back = await words({ view: { isScrolledBack: true } });
+  const below = await back.find({ key: "below" });
+  expect(below?.props.label).toBe("A question waits below");
+  // The test engine has no transcript to scroll: it refuses `$.ui.scroll`, and that refusal is
+  // how the test sees the press reach it (a real session's jump is `scrolledBack`).
+  const refused = await back.press({ key: "below" }).then(
+    () => "",
+    (error: Error) => String(error),
+  );
+  expect(refused).toContain("no implementation for ui.scroll");
+  await back.unmount();
+});
+
+test("scrolled back in a round taller than the screen, the band keeps its key hints", async ($, on) => {
+  world(on);
+  await (await terminalRound($, on, GRILLING)).unmount();
+  const mount = (rows: number) =>
+    $.ui.mount({
+      ...BAND,
+      surface: "terminal",
+      props: { ...BAND.props, view: { isScrolledBack: true } },
+      viewport: { columns: 100, rows, isFullscreen: true },
+    });
+  // The mod's own reveal of such a round leaves the transcript off its foot with the question in
+  // view, so the flag alone does not say the person scrolled away.
+  const tall = await mount(12);
+  expect(await tall.find({ key: "below" })).toBeUndefined();
+  expect(await tall.find({ key: "round-current" })).toBeDefined();
+  await tall.unmount();
+  const fits = await mount(40);
+  expect(await fits.find({ key: "below" })).toBeDefined();
+  await fits.unmount();
+});
+
 test("while the band writes a note it has the band to itself", async ($, on) => {
   world(on);
   // What core is left to stack, once asked: the band's own mount stacks its rows too.
