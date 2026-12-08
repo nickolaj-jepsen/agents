@@ -59,6 +59,12 @@ export type StartOptions = {
    */
   plugins?: string[];
   /**
+   * With a hermetic Claude: the fixture folder is trusted before the session starts, for a flag
+   * that refuses an untrusted one rather than asking (`--worktree`). Otherwise the driver answers
+   * the trust dialog, as a person would.
+   */
+  trusted?: boolean;
+  /**
    * MCP servers by name, and no others. Claude gets them as its config; a hermetic pi gets them
    * in its `mcp.json`, for a plugin that reads it. The name is what plugins see in tool names:
    * `linear` is what linear-issue looks for.
@@ -268,7 +274,10 @@ const HERMETIC_UNSET = [
 export const claude: Harness = {
   name: "claude",
   launch(run, start, size) {
-    const hermetic = start.hermetic ? hermeticClaude(run) : undefined;
+    const trust = start.trusted
+      ? { config: { projects: { [run.cwd]: { hasTrustDialogAccepted: true } } } }
+      : undefined;
+    const hermetic = start.hermetic ? hermeticClaude(run, trust) : undefined;
     const path =
       start.bin || start.hide
         ? { PATH: sessionPath(run.runDir, start.bin ?? {}, start.hide ?? []) }

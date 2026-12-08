@@ -146,6 +146,7 @@ const merge = (a: StartOptions, b: StartOptions = {}): StartOptions => ({
   plugins: b.plugins ?? a.plugins,
   bin: b.bin ?? a.bin,
   hide: b.hide ?? a.hide,
+  trusted: b.trusted ?? a.trusted,
   ready: b.ready ?? a.ready,
 });
 
