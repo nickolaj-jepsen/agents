@@ -3,7 +3,7 @@ import type { Step } from "@agents/drive/lib/scenario.ts";
 import type { Size } from "@agents/drive/lib/session.ts";
 import { poster, site, slow, type SiteScenario } from "@agents/drive/lib/site.ts";
 import { clickRow } from "./claude-fixture.ts";
-import { dirty, merging } from "./fixture.ts";
+import { checkout, dirty, GH_CHECKS_FAILING, GH_NONE, merging } from "./fixture.ts";
 
 const ASK = "How does the worker retry a failed upload?";
 const REPLY =
@@ -22,12 +22,22 @@ const PI_EFFORT = "\uf0e7 medium";
 /** A checkout with an uncommitted change, so the branch carries its marks. */
 const scene = { project: "orders-api", setup: dirty } satisfies Partial<SiteScenario>;
 
-const claude = { hermetic: true, plugins: ["footer"], turns };
+/**
+ * `gh` finds no pull request unless a still stands one in: no recording reaches GitHub. Claude's
+ * reply reports a cache write, so the host sees a cache that holds and the row has no `cache cold`.
+ */
+const claude = {
+  hermetic: true,
+  plugins: ["footer"],
+  turns: [{ text: REPLY, usage: { cacheWrite: 2000 } }],
+  bin: { gh: GH_NONE },
+};
 /** The row alone, over pi's own editor; a model that reasons, so the effort chip is drawn. */
 const pi = {
   hermetic: true,
   plugins: ["footer"],
   turns,
+  bin: { gh: GH_NONE },
   ready: /Replay \(fixture\)/,
   env: { FIXTURE_MODEL: JSON.stringify({ reasoning: true }) },
 };
@@ -109,6 +119,14 @@ export default site({
       ...scene,
       start: claude,
       steps: [UP, ...asked, { wait: "medium" }, clickRow(CLAUDE_MODEL), { wait: "Select model" }],
+    },
+    checks: {
+      caption:
+        "A branch with a pull request carries its glyph and its checks: one failed here, and two of the three are done.",
+      project: "orders-api",
+      setup: (ctx) => checkout(ctx),
+      start: { ...claude, bin: { gh: GH_CHECKS_FAILING } },
+      steps: [UP, ...asked, { wait: /✗1 2\/3/, timeout: 20_000 }],
     },
     narrow: {
       caption:
