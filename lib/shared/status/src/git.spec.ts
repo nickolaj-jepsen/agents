@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { cellWidth } from "@agents/kit-core/lines.ts";
-import { branchPart, detectOperation, parseChecks, parsePrView, parseStatus } from "./git.ts";
+import {
+  branchPart,
+  detectOperation,
+  parseChecks,
+  parsePrView,
+  parseStatus,
+  pushedCommit,
+} from "./git.ts";
 
 const CLEAN = `# branch.oid 1a2b3c4d5e6f7a8b
 # branch.head feature/frame-extract
@@ -22,6 +29,21 @@ describe("git status as the footer reads it", () => {
       untracked: 0,
       conflicts: 0,
     });
+  });
+
+  it("reads the upstream's commit as the branch's own only once git counted nothing ahead of it", () => {
+    const status = (...lines: string[]) =>
+      parseStatus(["# branch.oid 1a2b3c4d", "# branch.head feature/x", ...lines, ""].join("\n"));
+    const upstream = "# branch.upstream origin/feature/x";
+    expect(pushedCommit(status(upstream, "# branch.ab +0 -0"))).toBe("1a2b3c4d");
+    expect(pushedCommit(status(upstream, "# branch.ab +0 -3"))).toBe("1a2b3c4d");
+    expect(pushedCommit(status(upstream, "# branch.ab +1 -0"))).toBeNull();
+    expect(pushedCommit(status())).toBeNull();
+    // The upstream is named and gone (a merged pull request, then `git fetch --prune`): git counts
+    // nothing, and a commit made there is not a push.
+    const gone = status(upstream);
+    expect(gone).toMatchObject({ upstream: true, compared: false, ahead: 0 });
+    expect(pushedCommit(gone)).toBeNull();
   });
 
   it("reads a detached HEAD as its commit", () => {
@@ -149,6 +171,38 @@ describe("the pull request's checks, as `gh pr checks` prints them", () => {
     });
   });
 
+  it("counts two checks of one name apart: a piped gh prints a job's bare name", () => {
+    // `ci.yml` and `docs.yml` each have a job `build`: the first fails, the second passes.
+    const ci = "https://github.com/acme/orders-api/actions/runs/1/job/10";
+    const docs = "https://github.com/acme/orders-api/actions/runs/2/job/20";
+    const text = check("build", "fail", ci) + check("build", "pass", docs);
+    expect(parseChecks(text)).toEqual({ total: 2, done: 2, failed: 1, url: ci });
+    // The next table, as far as it is printed, is laid over the last whole one.
+    const running = check("build", "pending", ci) + check("build", "pending", docs);
+    expect(parseChecks(running + check("build", "fail", ci))).toEqual({
+      total: 2,
+      done: 1,
+      failed: 1,
+      url: ci,
+    });
+    expect(parseChecks(running + text)).toEqual({ total: 2, done: 2, failed: 1, url: ci });
+  });
+
+  it("forgets a check that left the table: a job run again has a new address", () => {
+    const first = "https://github.com/acme/orders-api/actions/runs/1/job/10";
+    const again = "https://github.com/acme/orders-api/actions/runs/1/job/11";
+    const lint = check("lint", "pass");
+    const failed = lint + check("build", "fail", first);
+    const rerun = lint + check("build", "pending", again);
+    // Laid over the table before it while it is the newest, then gone with that table.
+    expect(parseChecks(failed + rerun)).toMatchObject({ total: 3, failed: 1 });
+    expect(parseChecks(failed + rerun + lint + check("build", "pass", again))).toEqual({
+      total: 2,
+      done: 2,
+      failed: 0,
+    });
+  });
+
   it("counts a skipped check as passed and a cancelled one as failed", () => {
     expect(parseChecks(check("docs", "skipping") + check("deploy", "cancel"))).toMatchObject({
       total: 2,
@@ -168,9 +222,9 @@ describe("the pull request's checks, as `gh pr checks` prints them", () => {
     // recolour, move or retitle the terminal, and an address a control between its characters.
     const text =
       check("evil\u001b]0;pwned\u0007\u001b[2J", "fail", "https://x.invalid/\u001b[31mrun\u0085") +
-      check("evil", "pass");
+      check("evil", "pass", "https://x.invalid/run");
     const checks = parseChecks(text);
-    // The cleaned name is the same check as the plain one, so its later line wins.
+    // The cleaned name and address are the same check as the plain ones, so its later line wins.
     expect(checks).toMatchObject({ total: 1, done: 1, failed: 0 });
     const failed = parseChecks(
       check("a\u001b[31mb", "fail", "https://x.invalid/\u001b[31mrun\u0085/1"),

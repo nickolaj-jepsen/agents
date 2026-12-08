@@ -14,6 +14,7 @@ import {
   detectOperation,
   parsePrView,
   parseStatus,
+  pushedCommit,
   type GitFiles,
   type GitState,
   type PrRef,
@@ -173,7 +174,7 @@ export const createGit = (footer: FooterState) => {
           {
             kind: commandRan ? "command" : "git",
             branch: next.detached ? null : next.branch,
-            pushed: next.upstream && next.ahead === 0 && next.oid ? next.oid : null,
+            pushed: pushedCommit(next),
           },
           cwd,
         );

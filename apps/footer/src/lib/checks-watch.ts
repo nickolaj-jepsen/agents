@@ -6,7 +6,8 @@
  *
  * Without `gh`, without a pull request, or when `gh` fails, no check is printed and none is drawn;
  * a child that fails is not started again until the branch, a push or a `gh pr` command gives a
- * reason to (`stepWatch`'s own rule), so a failing `gh` is not a loop.
+ * reason to, but for the few tries a push or a command is given while GitHub attaches the new
+ * commit's checks (`stepWatch`'s own rules), so a failing `gh` is not a loop.
  */
 import { opener } from "@agents/launch/apps.ts";
 import { parseChecks, type Checks } from "@agents/status/git.ts";
@@ -28,6 +29,16 @@ export type Held = {
 /** Starts `argv` in `cwd` with its output piped and no input. */
 export type Spawn = (argv: readonly string[], cwd: string) => Held;
 
+/** Calls `fn` once after `ms` milliseconds, unless what it answers is called first. */
+export type Later = (ms: number, fn: () => void) => () => void;
+
+/** The process's own timer, which does not keep the process alive for a try. */
+const timeout: Later = (ms, fn) => {
+  const timer = setTimeout(fn, ms);
+  (timer as { unref?(): unknown }).unref?.();
+  return () => clearTimeout(timer);
+};
+
 export const createChecksWatch = (options: {
   /** Called when what the row draws from the watch changed. */
   changed: () => void;
@@ -35,11 +46,17 @@ export const createChecksWatch = (options: {
   start: Spawn;
   /** Called with what the watch could not do; debug only. */
   log?: (message: string) => void;
+  /** The wait before a failed child is tried again; a spec hands in its own clock. */
+  later?: Later;
 }) => {
-  const { start } = options;
+  const { start, later = timeout } = options;
   let state: WatchState = WATCH_IDLE;
   let child: Held | undefined;
   let checks: Checks | undefined;
+  /** The checkout the last event came from: a try starts its child there. */
+  let folder = "";
+  /** Stops the wait for the next try, when one is pending. */
+  let cancelRetry: (() => void) | undefined;
 
   const closeChild = () => {
     const held = child;
@@ -86,17 +103,27 @@ export const createChecksWatch = (options: {
     held.stderr?.resume();
     held.on("error", (error) => {
       options.log?.(`gh pr checks refused: ${String(error)}`);
+      // A `gh` that could not run is not one GitHub was too slow for: no try follows.
+      if (current()) state = { ...state, retries: 0 };
       end("failed");
     });
     held.on("close", () => end(printed ? "exited" : "failed"));
   };
 
-  /** Hands the watch one event and does what it answers, in its order: close, clear, start. */
-  const feed = (event: WatchEvent, cwd = "") => {
+  /**
+   * Hands the watch one event and does what it answers, in its order: close, clear, start, and the
+   * wait for another try. `cwd` is the checkout; left out, the last one given.
+   */
+  const feed = (event: WatchEvent, cwd = folder) => {
+    folder = cwd;
     const step = stepWatch(state, event);
     state = step.state;
     if (step.close) closeChild();
     if (step.clear) clear();
+    if (step.close || step.start) {
+      cancelRetry?.();
+      cancelRetry = undefined;
+    }
     if (step.start) {
       try {
         const held = start(["gh", "pr", "checks", "--watch"], cwd);
@@ -104,9 +131,17 @@ export const createChecksWatch = (options: {
         held.unref?.();
         read(held, state.generation);
       } catch (error) {
+        // A `gh` that cannot be started is not one GitHub was too slow for: no try follows.
         options.log?.(`gh pr checks refused: ${String(error)}`);
-        state = stepWatch(state, { kind: "failed", generation: state.generation }).state;
+        state = { ...state, running: false, retries: 0 };
       }
+    }
+    if (step.retryMs !== undefined) {
+      const generation = state.generation;
+      cancelRetry = later(step.retryMs, () => {
+        cancelRetry = undefined;
+        feed({ kind: "retry", generation });
+      });
     }
   };
 
@@ -117,6 +152,8 @@ export const createChecksWatch = (options: {
     },
     /** Ends the child. What follows starts afresh. */
     dispose: () => {
+      cancelRetry?.();
+      cancelRetry = undefined;
       closeChild();
       state = WATCH_IDLE;
       checks = undefined;

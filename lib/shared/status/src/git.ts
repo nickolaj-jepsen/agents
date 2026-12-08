@@ -107,22 +107,37 @@ const CHECK_STATES: Record<string, "pending" | "passed" | "failed"> = {
 
 /**
  * `gh pr checks` output, `--watch` or not, as counts. Each line is `name<TAB>state<TAB>duration
- * <TAB>url`; `--watch` prints the whole table again on every interval with nothing between two
- * tables, so the latest line of each name is that check's state. A line that is not a check (an
- * unknown state, no tab, a line cut short) is skipped. Names and addresses are written by whoever
- * opened the pull request, so what is kept of them has every terminal sequence and control removed.
+ * <TAB>url`. A piped `gh` prints a job's bare name, so two workflows with a job of the same name
+ * (or one workflow's `push` and `pull_request` runs) are two lines with one name: a check is known
+ * by its name and its address together, and neither line hides the other.
+ *
+ * `--watch` prints the whole table again on every interval, with nothing between the last two
+ * tables, so a check seen a second time is where the next table starts. What is counted is the
+ * last whole table with the lines of the one being printed laid over it: the latest state of each
+ * check, and a check that left the table (a job run again has a new address) is gone a table
+ * later. A line that is not a check (an unknown state, no tab, a line cut short) is skipped. Names
+ * and addresses are written by whoever opened the pull request, so what is kept of them has every
+ * terminal sequence and control removed.
  */
 export const parseChecks = (text: string): Checks => {
-  const latest = new Map<string, { state: "pending" | "passed" | "failed"; url: string }>();
+  type Check = { state: "pending" | "passed" | "failed"; url: string };
+  let whole = new Map<string, Check>();
+  let table = new Map<string, Check>();
   for (const line of text.split("\n")) {
     const fields = line.replace(/\r$/, "").split("\t");
     if (fields.length < 2) continue;
     const state = CHECK_STATES[fields[1]!.trim()];
     const name = sanitizeLabel(fields[0]!);
     if (!state || !name) continue;
-    latest.set(name, { state, url: sanitizeLabel(fields[3] ?? "").replace(/\s/g, "") });
+    const url = sanitizeLabel(fields[3] ?? "").replace(/\s/g, "");
+    const key = `${name}\t${url}`;
+    if (table.has(key)) {
+      whole = table;
+      table = new Map();
+    }
+    table.set(key, { state, url });
   }
-  const all = [...latest.values()];
+  const all = [...new Map([...whole, ...table]).values()];
   const failing = all.find((check) => check.state === "failed" && check.url);
   return {
     total: all.length,
@@ -153,6 +168,11 @@ export type GitState = {
   detached: boolean;
   oid: string;
   upstream: boolean;
+  /**
+   * Whether git counted the branch against its upstream (`branch.ab`). It names an upstream and
+   * counts nothing once that branch is gone: a merged pull request's, after `git fetch --prune`.
+   */
+  compared: boolean;
   staged: number;
   unstaged: number;
   untracked: number;
@@ -182,6 +202,7 @@ export const parseStatus = (output: string, operation?: string): GitState => {
   let detached = false;
   let oid = "";
   let upstream = false;
+  let compared = false;
   let ahead = 0;
   let behind = 0;
   let staged = 0;
@@ -201,6 +222,7 @@ export const parseStatus = (output: string, operation?: string): GitState => {
     } else if (line.startsWith("# branch.ab ")) {
       const match = /\+(\d+) -(\d+)/.exec(line);
       if (match) {
+        compared = true;
         ahead = Number(match[1]);
         behind = Number(match[2]);
       }
@@ -220,6 +242,7 @@ export const parseStatus = (output: string, operation?: string): GitState => {
     detached,
     oid,
     upstream,
+    compared,
     staged,
     unstaged,
     untracked,
@@ -229,6 +252,14 @@ export const parseStatus = (output: string, operation?: string): GitState => {
     operation,
   };
 };
+
+/**
+ * The commit the branch's upstream holds, or null: the branch's own once git counted nothing ahead
+ * of an upstream that is there. A push is what changes it. An upstream that is gone counts nothing,
+ * which is not nothing ahead: every commit made there would read as pushed.
+ */
+export const pushedCommit = (state: GitState): string | null =>
+  state.upstream && state.compared && state.ahead === 0 && state.oid ? state.oid : null;
 
 /** A span that follows another on the same block: a space parts the two. */
 const after = (text: string, role: Role, attached = false): Span => ({

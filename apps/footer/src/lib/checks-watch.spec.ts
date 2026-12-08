@@ -1,7 +1,8 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { DETACH } from "@agents/launch/apps.ts";
-import { checksOpener, createChecksWatch, type Held } from "./checks-watch.ts";
+import { checksOpener, createChecksWatch, type Held, type Later } from "./checks-watch.ts";
+import { RETRY_DELAYS } from "./ci.ts";
 
 /** A stand-in for `gh pr checks --watch`: what it was started with, and what it was told. */
 const fake = () => {
@@ -21,6 +22,19 @@ const fake = () => {
     return child as unknown as Held;
   };
   return { started, start };
+};
+
+/** A clock the spec turns by hand: each wait asked for, and whether it was called off. */
+const clock = () => {
+  const waits: { ms: number; fire: () => void; cancelled: boolean }[] = [];
+  const later: Later = (ms, fire) => {
+    const wait = { ms, fire, cancelled: false };
+    waits.push(wait);
+    return () => {
+      wait.cancelled = true;
+    };
+  };
+  return { waits, later };
 };
 
 const git = (branch: string | null, pushed: string | null = null) =>
@@ -78,6 +92,63 @@ describe("createChecksWatch", () => {
     }
     expect(started).toHaveLength(1);
     expect(watch.checks).toBeUndefined();
+  });
+
+  it("starts a child that failed after a push again in the same checkout, once per wait and no more", () => {
+    const { started, start } = fake();
+    const { waits, later } = clock();
+    const watch = createChecksWatch({ changed: () => {}, start, later });
+    watch.feed(git("main", "aaa"), "/work");
+    watch.feed(git("main", "bbb"), "/work");
+    expect(started).toHaveLength(2);
+    for (const ms of RETRY_DELAYS) {
+      // `gh` ends without a check: GitHub has none for the new commit yet.
+      started.at(-1)!.child.emit("close");
+      expect(watch.running).toBe(false);
+      expect(waits.at(-1)).toMatchObject({ ms, cancelled: false });
+      waits.at(-1)!.fire();
+      expect(watch.running).toBe(true);
+    }
+    expect(started).toHaveLength(2 + RETRY_DELAYS.length);
+    expect(started.map((s) => s.cwd)).toEqual(started.map(() => "/work"));
+    started.at(-1)!.child.emit("close");
+    expect(waits).toHaveLength(RETRY_DELAYS.length);
+    // The try that finds the checks draws them.
+    watch.feed({ kind: "command" }, "/work");
+    started.at(-1)!.child.emit("close");
+    waits.at(-1)!.fire();
+    say(started.at(-1)!.child, table);
+    expect(watch.checks).toMatchObject({ total: 2, done: 1 });
+  });
+
+  it("calls the wait off when the watch moves on or ends, and a late one starts nothing", () => {
+    const { started, start } = fake();
+    const { waits, later } = clock();
+    const watch = createChecksWatch({ changed: () => {}, start, later });
+    watch.feed(git("main", "aaa"), "/work");
+    watch.feed({ kind: "command" }, "/work");
+    started.at(-1)!.child.emit("close");
+    watch.feed(git("other"), "/work");
+    expect(waits[0]).toMatchObject({ cancelled: true });
+    const before = started.length;
+    waits[0]!.fire();
+    expect(started).toHaveLength(before);
+
+    watch.feed({ kind: "command" }, "/work");
+    started.at(-1)!.child.emit("close");
+    watch.dispose();
+    expect(waits[1]).toMatchObject({ cancelled: true });
+  });
+
+  it("does not try again a gh that could not be started", () => {
+    const { started, start } = fake();
+    const { waits, later } = clock();
+    const watch = createChecksWatch({ changed: () => {}, start, later });
+    watch.feed(git("main", "aaa"), "/work");
+    watch.feed({ kind: "command" }, "/work");
+    started.at(-1)!.child.emit("error", new Error("ENOENT"));
+    expect(waits).toEqual([]);
+    expect(started).toHaveLength(2);
   });
 });
 

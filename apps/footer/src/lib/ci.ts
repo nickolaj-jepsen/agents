@@ -9,7 +9,18 @@
  * where there was none. A `gh` that fails at once (no pull request, signed out, offline) is not
  * started again until one of those happens: the poll's own readings of the same branch never start a
  * child, so a failing `gh` is never a loop.
+ *
+ * One failure is worth asking about again: right after a push or a `gh pr` command GitHub has not
+ * yet attached the new commit's checks, and `gh` exits with `no checks reported`. A watch started
+ * for either is started again after `RETRY_DELAYS`, a few times and no more.
  */
+
+/**
+ * How long after a failure a watch that a push or a command started is tried again, in
+ * milliseconds: one entry a try. GitHub attaches a pushed commit's checks within seconds, a slow
+ * workflow within the minute.
+ */
+export const RETRY_DELAYS: readonly number[] = [5000, 15_000, 30_000];
 
 /** What the watch knows: whose checks it is reading, and which child is the current one. */
 export type WatchState = {
@@ -21,10 +32,12 @@ export type WatchState = {
   generation: number;
   /** Whether a child of this generation is held. */
   running: boolean;
+  /** How many more times a child that fails is started again: set by a push or a command. */
+  retries: number;
 };
 
 /** The state before the first reading: a reload starts here too, since a mod's module state is gone. */
-export const WATCH_IDLE: WatchState = { pushed: null, generation: 0, running: false };
+export const WATCH_IDLE: WatchState = { pushed: null, generation: 0, running: false, retries: 0 };
 
 /** What can move the watch. */
 export type WatchEvent =
@@ -41,8 +54,10 @@ export type WatchEvent =
   | { kind: "command"; branch?: string | null; pushed?: string | null }
   /** The child of `generation` ended after printing checks. */
   | { kind: "exited"; generation: number }
-  /** The child of `generation` could not start, or ended without printing a check. */
-  | { kind: "failed"; generation: number };
+  /** The child of `generation` ended without printing a check. */
+  | { kind: "failed"; generation: number }
+  /** The wait a failure of `generation` asked for (`retryMs`) is over. */
+  | { kind: "retry"; generation: number };
 
 /**
  * The next state, and what to do, in this order: close the held child, clear, look up, start. The
@@ -59,6 +74,11 @@ export type WatchStep = {
   view: boolean;
   /** Start a child for `state.generation`. */
   start: boolean;
+  /**
+   * Feed `{ kind: "retry", generation: state.generation }` after this long, in milliseconds. A
+   * watch that moved on meanwhile has another generation, and the late event does nothing.
+   */
+  retryMs?: number;
 };
 
 /** Commands that can change which pull request a branch carries, its state or its checks. */
@@ -74,13 +94,15 @@ const still = (state: WatchState): WatchStep => ({
 
 /**
  * Ends what is held and, on a branch, starts again. The generation moves either way, so whatever
- * the closed child still says is known to be another watch's.
+ * the closed child still says is known to be another watch's. `retries` is how often a child that
+ * fails is started again: none for a branch that was only switched to, where a failing `gh` most
+ * often means no pull request.
  */
-const restart = (state: WatchState, view: boolean): WatchStep => {
+const restart = (state: WatchState, view: boolean, retries = 0): WatchStep => {
   const generation = state.generation + 1;
   const start = Boolean(state.branch);
   return {
-    state: { ...state, generation, running: start },
+    state: { ...state, generation, running: start, retries: start ? retries : 0 },
     close: state.running,
     clear: true,
     view,
@@ -95,7 +117,8 @@ export const stepWatch = (state: WatchState, event: WatchEvent): WatchStep => {
       const next = { ...state, branch: event.branch, pushed: event.pushed };
       if (state.branch === undefined || state.branch !== event.branch) return restart(next, true);
       // A commit made but not pushed changes no check; the push that follows does.
-      if (event.pushed !== null && event.pushed !== state.pushed) return restart(next, false);
+      if (event.pushed !== null && event.pushed !== state.pushed)
+        return restart(next, false, RETRY_DELAYS.length);
       return still(next);
     }
     case "command":
@@ -104,16 +127,34 @@ export const stepWatch = (state: WatchState, event: WatchEvent): WatchStep => {
           ? state
           : { ...state, branch: event.branch, pushed: event.pushed ?? null },
         true,
+        RETRY_DELAYS.length,
       );
     case "exited":
       return event.generation === state.generation
         ? { ...still({ ...state, running: false }), close: true }
         : still(state);
-    case "failed":
-      // Not started again until the branch, a push or a command gives a reason to: no loop.
-      return event.generation === state.generation
-        ? { ...still({ ...state, running: false }), close: true, clear: true }
-        : still(state);
+    case "failed": {
+      if (event.generation !== state.generation) return still(state);
+      // Started again only while a push's or a command's tries last; after them, and for any other
+      // watch, not until the branch, a push or a command gives a reason to: no loop.
+      const retries = Math.max(0, state.retries - 1);
+      const retryMs = state.retries > 0 ? RETRY_DELAYS.at(-state.retries) : undefined;
+      return {
+        ...still({ ...state, running: false, retries }),
+        close: true,
+        clear: true,
+        ...(retryMs === undefined ? {} : { retryMs }),
+      };
+    }
+    case "retry": {
+      // A watch that started, or was started again, since the failure is not waiting for this.
+      if (event.generation !== state.generation || state.running || !state.branch)
+        return still(state);
+      return {
+        ...still({ ...state, generation: state.generation + 1, running: true }),
+        start: true,
+      };
+    }
   }
 };
 

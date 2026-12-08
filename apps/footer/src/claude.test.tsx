@@ -862,3 +862,100 @@ test("a watch closed for a new branch is not logged as gh refusing", async ($, o
   expect(calls).toEqual([OPEN, "close", OPEN]);
   expect(logged.filter((line) => line.includes("refused"))).toEqual([]);
 });
+
+/** `git status --porcelain=v2 --branch` with an upstream: `ab` is git's count against it, absent once it is gone. */
+const statusAt = (oid: string, ab: string | null = "+0 -0") =>
+  [
+    `# branch.oid ${oid.repeat(40)}`,
+    "# branch.head feature/footer-row",
+    "# branch.upstream origin/feature/footer-row",
+    ...(ab === null ? [] : [`# branch.ab ${ab}`]),
+    "",
+  ].join("\n");
+const NO_CHECKS = {
+  stream: "stderr",
+  text: "no checks reported on the 'feature/footer-row' branch\n",
+};
+const ENDED = (code: number) => ({ exit: { code, signal: null } });
+
+test("a watch that finds no checks right after a push is started again, a few times and no more", async ($, on) => {
+  const { calls, children } = heldChildren(on);
+  const { clock, git } = world(on, USAGE, { ownWatch: true });
+  git.status = statusAt("1");
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  await children[0]!.give(table("build\tpass\t9s\thttps://x.invalid/1"));
+  await children[0]!.give(ENDED(0));
+  await clock.advance(2000);
+  expect(calls).toEqual([OPEN, "close"]);
+
+  // The push: the upstream holds a new commit, and GitHub has attached no check to it yet.
+  git.status = statusAt("2");
+  await clock.advance(2000);
+  expect(calls.filter((call) => call === OPEN)).toHaveLength(2);
+  await children[1]!.give(NO_CHECKS);
+  await children[1]!.give(ENDED(1));
+  await clock.advance(4000);
+  expect(calls.filter((call) => call === OPEN)).toHaveLength(2);
+  await clock.advance(2000);
+  expect(calls.filter((call) => call === OPEN)).toHaveLength(3);
+
+  // The second try finds them, and the mark is drawn.
+  await children[2]!.give(table("build\tpending\t0\thttps://x.invalid/2"));
+  await children[2]!.asked();
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: / 0\/1$/ })).toBeDefined();
+  await ui.unmount();
+});
+
+test("a watch that keeps finding no checks after a push gives up after its tries", async ($, on) => {
+  const { calls, children } = heldChildren(on);
+  const { clock, git } = world(on, USAGE, { ownWatch: true });
+  git.status = statusAt("1");
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  await children[0]!.give(ENDED(1));
+  git.status = statusAt("2");
+  await clock.advance(2000);
+  for (let child = 1; child < 12; child++) {
+    if (!children[child]) break;
+    await children[child]!.give(ENDED(1));
+    await clock.advance(40_000);
+  }
+  // The branch's own, the push's, and one for each of the three waits.
+  expect(calls.filter((call) => call === OPEN)).toHaveLength(5);
+});
+
+test("a commit on a branch whose upstream is gone is not read as a push", async ($, on) => {
+  const { calls, children } = heldChildren(on);
+  const { clock, git } = world(on, USAGE, { ownWatch: true });
+  // A merged pull request's branch after `git fetch --prune`: an upstream is named, nothing counted.
+  git.status = statusAt("1", null);
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  await children[0]!.give(table("build\tpass\t9s\thttps://x.invalid/1"));
+  await children[0]!.give(ENDED(0));
+  for (const oid of ["2", "3"]) {
+    git.status = statusAt(oid, null);
+    await clock.advance(2000);
+  }
+  expect(calls).toEqual([OPEN, "close"]);
+});
+
+test("the host is asked which system it is once, however often the mark is pressed", async ($, on) => {
+  const { children } = heldChildren(on);
+  const { runs } = world(on, USAGE, { ownWatch: true });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  await children[0]!.give(table("build\tfail\t9s\thttps://x.invalid/run/9"));
+  await children[0]!.asked();
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  for (let press = 0; press < 3; press++) await ui.press({ key: "checks" });
+  expect(runs.filter((argv) => argv[0] === "uname")).toHaveLength(1);
+  expect(runs.filter((argv) => argv.includes("xdg-open"))).toHaveLength(3);
+  await ui.unmount();
+});

@@ -33,7 +33,7 @@
 import type { Child, EngineInterface, Register } from "claude-code";
 import { opener } from "@agents/launch/apps.ts";
 import { paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
-import { parseChecks, parsePrView, parseStatus } from "@agents/status/git.ts";
+import { parseChecks, parsePrView, parseStatus, pushedCommit } from "@agents/status/git.ts";
 import { NEUTRAL_PLAN, readPlanConfig, type PlanConfig } from "@agents/status/plan.ts";
 import {
   checksAddress,
@@ -104,6 +104,8 @@ let askedAt: number | undefined;
 let watch: { state: WatchState; token?: Child } = { state: WATCH_IDLE };
 /** The watch's events, one at a time, so a child is closed before the next one is started. */
 let watchQueue: Promise<void> = Promise.resolve();
+/** The wait before a failed watch is tried again, when one is pending (`WatchStep.retryMs`). */
+let retryTimer: { cancel(): void } | undefined;
 /** Bumped per pull request lookup, so only the latest one's answer is kept. */
 let prLookup = 0;
 
@@ -212,16 +214,14 @@ async function loadGit($: EngineInterface): Promise<void> {
 function gitReading(): { branch: string | null; pushed: string | null } {
   if (host.gitOutput === undefined) return { branch: null, pushed: null };
   const state = parseStatus(host.gitOutput);
-  return {
-    branch: state.detached ? null : state.branch,
-    pushed: state.upstream && state.ahead === 0 && state.oid ? state.oid : null,
-  };
+  return { branch: state.detached ? null : state.branch, pushed: pushedCommit(state) };
 }
 
 /**
  * Hands the watch one event, after those before it: from a hook or the clock tick, never from a
  * frame. What `stepWatch` answers is done in its order — the held child closed first, the old
- * branch's mark and pull request forgotten, the pull request looked up, a child started.
+ * branch's mark and pull request forgotten, the pull request looked up, a child started, and the
+ * wait set for another try of one that failed.
  */
 function feedWatch($: EngineInterface, event: WatchEvent): Promise<void> {
   watchQueue = watchQueue
@@ -241,12 +241,23 @@ async function applyWatch($: EngineInterface, event: WatchEvent): Promise<void> 
     ...(held && step.state.running && !step.start ? { token: held } : {}),
   };
   if (step.close && held) await $.process.close({ token: held }).catch(() => undefined);
+  if (step.close || step.start) {
+    retryTimer?.cancel();
+    retryTimer = undefined;
+  }
   const before = JSON.stringify(host);
   if (step.clear) host = withoutChecks(host);
   // A new branch's pull request is not the old one's; a command's lookup keeps the glyph meanwhile.
   if (step.view && event.kind === "git") host = withoutPr(host);
   if (step.view) void lookupPr($);
   if (step.start) await startChild($, step.state.generation, host.cwd);
+  if (step.retryMs !== undefined) {
+    const generation = step.state.generation;
+    retryTimer = $.clock.after(step.retryMs, () => {
+      retryTimer = undefined;
+      void feedWatch($, { kind: "retry", generation });
+    });
+  }
   if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
 }
 
@@ -276,7 +287,10 @@ async function lookupPr($: EngineInterface): Promise<void> {
   await $.ui.invalidate("ui.render");
 }
 
-/** Opens the watch's child for `generation`; one that cannot start is the watch failing (D7). */
+/**
+ * Opens the watch's child for `generation`; one that cannot start is the watch failing (D7), and
+ * not one GitHub was too slow for: no try follows.
+ */
 async function startChild($: EngineInterface, generation: number, cwd: string): Promise<void> {
   try {
     const { token } = await $.process.open({ argv: ["gh", "pr", "checks", "--watch"], cwd });
@@ -284,7 +298,8 @@ async function startChild($: EngineInterface, generation: number, cwd: string): 
     void readWatch($, token, generation);
   } catch (error) {
     $.ui.log(`footer: gh pr checks refused: ${String(error)}`, { to: "debug" });
-    watch = { state: stepWatch(watch.state, { kind: "failed", generation }).state };
+    if (watch.state.generation === generation)
+      watch = { state: { ...watch.state, running: false, retries: 0 } };
   }
 }
 
@@ -333,14 +348,15 @@ let platformAsked: Promise<string> | undefined;
 
 /** `darwin` or `linux`, asked of the host once: a mod has no `process` of its own. A failed ask is asked again. */
 function platformOf($: EngineInterface): Promise<string> {
+  if (platformAsked) return platformAsked;
   const asked = $.process
     .run(["uname", "-s"], { timeoutMs: 2000 })
     .then((r): string => (r.stdout.trim() === "Darwin" ? "darwin" : "linux"));
-  platformAsked ??= asked;
+  platformAsked = asked;
   asked.catch(() => {
     if (platformAsked === asked) platformAsked = undefined;
   });
-  return platformAsked;
+  return asked;
 }
 
 /**

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checksAddress,
   PR_COMMAND,
+  RETRY_DELAYS,
   safeAddress,
   stepWatch,
   WATCH_IDLE,
@@ -134,6 +135,54 @@ describe("stepWatch", () => {
       state = stepWatch(step.state, { kind: "failed", generation: step.state.generation }).state;
     }
     expect(starts).toBe(1);
+  });
+
+  it("starts a watch that fails after a push again, once per wait, and then no more", () => {
+    // GitHub has not attached the new commit's checks yet: `gh` says `no checks reported`.
+    let step = stepWatch(watching, reading("main", "bbb"));
+    const waits: number[] = [];
+    let starts = 0;
+    for (let i = 0; i < 10; i++) {
+      step = stepWatch(step.state, { kind: "failed", generation: step.state.generation });
+      expect(step).toMatchObject({ close: true, clear: true, start: false });
+      if (step.retryMs === undefined) break;
+      waits.push(step.retryMs);
+      step = stepWatch(step.state, { kind: "retry", generation: step.state.generation });
+      expect(step).toMatchObject({ start: true, close: false, clear: false, view: false });
+      starts++;
+    }
+    expect(waits).toEqual(RETRY_DELAYS);
+    expect(starts).toBe(RETRY_DELAYS.length);
+    expect(step.state.running).toBe(false);
+  });
+
+  it("gives a `gh pr` command the same tries, and a branch that was only switched to none", () => {
+    const command = stepWatch(watching, { kind: "command" });
+    expect(
+      stepWatch(command.state, { kind: "failed", generation: command.state.generation }).retryMs,
+    ).toBe(RETRY_DELAYS[0]);
+    const switched = stepWatch(watching, reading("feature"));
+    expect(
+      stepWatch(switched.state, { kind: "failed", generation: switched.state.generation }).retryMs,
+    ).toBeUndefined();
+  });
+
+  it("drops the wait of a watch that moved on, or that printed its checks", () => {
+    const pushed = stepWatch(watching, reading("main", "bbb"));
+    const failed = stepWatch(pushed.state, { kind: "failed", generation: 2 });
+    // A branch switch while the wait runs: the late event is another generation's.
+    const switched = stepWatch(failed.state, reading("feature"));
+    expect(stepWatch(switched.state, { kind: "retry", generation: 2 })).toMatchObject({
+      state: switched.state,
+      start: false,
+    });
+    // The branch went away: nothing to start a child for.
+    const gone = stepWatch(failed.state, reading(null));
+    expect(stepWatch(gone.state, { kind: "retry", generation: gone.state.generation }).start).toBe(
+      false,
+    );
+    // A child that printed checks and ended asks for no wait, whatever tries were left.
+    expect(stepWatch(pushed.state, { kind: "exited", generation: 2 }).retryMs).toBeUndefined();
   });
 
   it("holds one child at a time: every start after the first closes the one before", () => {
