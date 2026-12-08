@@ -241,7 +241,7 @@ up() {
   for f in settings.json seen.json programs.json keys.json; do
     cp -L "$real_home/.config/herdr-app/$f" "$home/" 2>/dev/null || true
   done
-  cp -rL "$real_home/.config/herdr-app/themes" "$home/" 2>/dev/null || true
+  cp -RL "$real_home/.config/herdr-app/themes" "$home/" 2>/dev/null || true
   printf '{"layout":"nested","frame.welcomed":"finished"}\n' >"$home/shared.json"
   copy_ui "$home"
 
