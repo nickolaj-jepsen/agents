@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  afterKeys,
   bindRing,
   isBindable,
   isSeatRest,
@@ -9,6 +10,7 @@ import {
   ringSettled,
   ringStep,
   SEAT,
+  seated,
 } from "@agents/kit-core/paint/keys.ts";
 
 describe("a key in a site whose focus the kit draws", () => {
@@ -138,5 +140,23 @@ describe("the engine's ring in a pane seated full, which raises no ui.key", () =
     expect(done).toEqual([1, -1]);
     expect(isSeatRest(SEAT.rest)).toBe(true);
     expect(isSeatRest(SEAT.down)).toBe(false);
+  });
+});
+
+describe("the engine's ring on a band row's seat, for keys read at once", () => {
+  test("a landing that gives the row the keys goes on to the seat's rest", () => {
+    const e = { component: "AbovePrompt", plugin: "notes", element: "notes:dismiss" };
+    expect(seated(e)).toEqual({ ...e, element: SEAT.rest });
+  });
+
+  test("Enter pressed on the rest runs behind the step read before it", async () => {
+    const done: string[] = [];
+    const step = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      done.push("step");
+    };
+    expect(ringLanding(SEAT.down, true, step)).toBe(true);
+    await afterKeys(() => done.push("enter"));
+    expect(done).toEqual(["step", "enter"]);
   });
 });

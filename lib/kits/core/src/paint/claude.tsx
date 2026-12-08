@@ -8,7 +8,7 @@
 import type { BoxProps, ElementTable } from "claude-code";
 import { cellWidth, type Line, type Role, type Span } from "../lines.ts";
 import { ctxOf, type Ctx, type Events } from "../surfaces.ts";
-import { bindRing, keyAddress, SEAT, type RingKey } from "./keys.ts";
+import { afterKeys, bindRing, keyAddress, SEAT, type RingKey } from "./keys.ts";
 // Type-only: the module itself is loaded by the engine from `dist/kit-lines.js`, never imported.
 import type { LinesProps } from "./lines.client.tsx";
 
@@ -281,6 +281,7 @@ export {
   ringLanding,
   ringSettled,
   SEAT,
+  seated,
   type RingKey,
 } from "./keys.ts";
 
@@ -294,22 +295,32 @@ export {
  * so the visible rows cannot carry them. Put it first in the site, so a key read with others
  * lands the ring on one of its own (see `ringLanding`). A pane seated `full` raises no
  * `ui.key`: its keys are the engine's own, so there the ring also draws the seat's buttons
- * (`SEAT`): the engine's ring rests on one that runs `enter`, and a step lands beside it.
+ * (`SEAT`): the engine's ring rests on one that runs `enter`, and a step lands beside it. A
+ * band row draws the seat's rest and `down` first, and keeps the engine's ring at rest while it
+ * holds the keys (`seated`): an Enter read with other keys presses it, and the Tab or Down
+ * before it lands on `down`.
  * @param enter What Enter does: the action of the focused control.
  * @param keys One lowercase letter, digit or ASCII punctuation mark (`/`, `?`) each, as
  * `isBindable` in `keys.ts` says; any other is left out.
- * @param o `isFull`: the pane is seated `full` (`e.props.placement`).
+ * @param o `isFull`: the pane is seated `full` (`e.props.placement`). `isBand`: the site is a
+ * row of the band above the prompt.
  */
 export function ring(
   k: Els,
   enter: () => unknown,
   keys: readonly RingKey[] = [],
-  o: { isFull?: boolean } = {},
+  o: { isFull?: boolean; isBand?: boolean } = {},
 ): JSX.Element {
   const bound = bindRing(k, enter, keys);
   const { Box, Button } = k;
   return (
     <Box width={0} height={0} overflow="hidden">
+      {o.isBand
+        ? [
+            <Button key={SEAT.rest} plain label="enter" onPress={() => afterKeys(enter)} />,
+            <Button key={SEAT.down} plain label="down" onPress={() => undefined} />,
+          ]
+        : null}
       {bound.map(({ key, press }) => (
         <Button key={keyAddress(key)} plain hotkey={key} label={key} onPress={press} />
       ))}

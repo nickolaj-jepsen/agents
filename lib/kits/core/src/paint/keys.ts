@@ -67,6 +67,15 @@ const queue = (work: () => unknown) => {
 export const ringSettled = (): Promise<unknown> => taken;
 
 /**
+ * Runs `work` behind the keys taken so far and settles once it has: what the rest of a band
+ * row's seat does with the ring's `enter`, so an Enter read with a Tab acts where that step ends.
+ */
+export const afterKeys = (work: () => unknown): Promise<unknown> => {
+  queue(work);
+  return taken;
+};
+
+/**
  * Records what a site's ring does, for `ringKey`: `ring` calls it as it draws. Answers the keys
  * a Button can carry (`isBindable`), the only ones `ringKey` presses.
  * @param k The elements the ring is drawn with.
@@ -119,12 +128,24 @@ export const keyAddress = (key: string) => `kit-key-${key}`;
  * The buttons that draw nothing which a pane seated `full` keeps its ring on, where no `ui.key`
  * is raised and the engine moves its own ring: it rests on `rest` (`autoFocus`, Enter presses
  * it), and a step lands on `up` or `down` beside it, which `ringLanding` reads as a step of the
- * kit's focus while the ring stays at rest.
+ * kit's focus while the ring stays at rest. A band row keeps `rest` and `down`, for the keys
+ * read at once that raise no `ui.key` there either: on nothing, an Enter among them presses
+ * nothing.
  */
 export const SEAT = { up: "kit-seat-up", rest: "kit-seat-rest", down: "kit-seat-down" } as const;
 
 /** Whether the ring is landing on the full seat's rest, which a mod's `ui.focus` hook lets it do. */
 export const isSeatRest = (element: string | undefined) => element === SEAT.rest;
+
+/**
+ * For a band row's `ui.focus` hook, when a landing on one of the row's own elements gives it the
+ * keys: the same landing on the rest of its seat, to pass on (`next(seated(e))`). The band is
+ * every mod's, and a key there is named for the mod whose element holds the ring: at rest on the
+ * row that holds the keys, it names that row, and Enter presses what the row's focus is on. A
+ * resting ring stayed put when another mod's row before it drew more buttons (seen on Claude
+ * Code 2.1.337), and no mod can put it back on nothing.
+ */
+export const seated = <E extends { element?: string }>(e: E): E => ({ ...e, element: SEAT.rest });
 
 /**
  * For a mod's `ui.focus` hook on a site whose ring rests on nothing, which keeps the ring off the
@@ -135,7 +156,8 @@ export const isSeatRest = (element: string | undefined) => element === SEAT.rest
  * first in the site, and Shift+Tab on the engine's own stop, which names no element. Up lands on
  * the site's last Button, which is not told apart from a click on it. Seen on Claude Code 2.1.334.
  * In a pane seated `full` the ring rests on `SEAT.rest`, and a landing on `SEAT.up` or
- * `SEAT.down` is a step whether or not the site was held.
+ * `SEAT.down` is a step whether or not the site was held. A band row asks only while it holds
+ * the keys: any other landing on one of its own gives it them (`seated`).
  * @param isHeld Whether the site held the keys before: a landing that gives it them is a take.
  * @param move A step of the kit's focus: -1 back, 1 on.
  */
