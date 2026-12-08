@@ -636,8 +636,14 @@ export const register: Register = (on) => {
         if (moved.deny === undefined) return next(e);
       }
     }
-    // The engine scrolls the reader's text with these.
-    if (drawnScreen.parts && ["up", "down", "pageup", "pagedown"].includes(e.key)) return next(e);
+    if (drawnScreen.parts) {
+      // The engine scrolls the reader's text with these.
+      if (["up", "down", "pageup", "pagedown"].includes(e.key)) return next(e);
+      // And with these once they are its scroll's: a letter passed on as it is is no key of the
+      // pane's, and is typed into the prompt, which takes the keyboard with it.
+      if (e.key === "j") return next({ ...e, action: "pane:scrollDown" });
+      if (e.key === "k") return next({ ...e, action: "pane:scrollUp" });
+    }
     if (!ringKey(e, paneEls, (by) => act($, { do: "move", by }))) return next(e);
     void hold($, true);
     return {};
@@ -772,8 +778,11 @@ export const register: Register = (on) => {
           );
         isScrollDrawn = isScroll;
         const held = await read($, keys);
-        // The engine scrolls the reader's text: the screen's letters that scroll have nothing to do.
-        const keysHere = drawnScreen.parts ? SCREEN_KEYS.filter((key) => key === "o") : SCREEN_KEYS;
+        // `j` and `k` stay bound while the engine scrolls the reader's text, and do nothing as
+        // buttons: `ui.key` hands them to its scroll, and one read with other keys or pressed
+        // in the full seat, which reach no hook, would be typed into the prompt if no button
+        // held it.
+        const isIdle = (key: string) => isScroll && (key === "j" || key === "k");
         const opts = {
           press: (hit: string) => act($, { do: "press", hit }),
           width,
@@ -785,7 +794,10 @@ export const register: Register = (on) => {
           ring(
             els,
             () => act($, { do: "main" }),
-            keysHere.map((key) => ({ key, press: () => press($, key) })),
+            SCREEN_KEYS.map((key) => ({
+              key,
+              press: () => (isIdle(key) ? undefined : press($, key)),
+            })),
             { isFull: e.props.placement === "full" },
           ),
           drawnScreen.parts

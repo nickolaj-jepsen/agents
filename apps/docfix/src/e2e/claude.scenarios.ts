@@ -126,6 +126,25 @@ export default scenarios({
       // Keys sent in one write can beat the redraw, so each is a step of its own.
       steps: [{ press: "a" }, { wait: "● 1 ·" }, { press: "d" }, { wait: "– 1 ·" }],
     },
+    chordKeeps: {
+      about:
+        "ctrl+x d in the open pane, one key from its own d: the rows that are set stay set, and the pane keeps the keyboard",
+      test: "steps",
+      from: "queue",
+      sizes: [[160, 45]],
+      fresh: true,
+      steps: [
+        { press: "a" },
+        { wait: "● 1 ·" },
+        { press: "Ctrl+x" },
+        { press: "d" },
+        { sleep: 500 },
+        { wait: "● 1 ·" },
+        // The keyboard is the pane's still: `d` dismisses the row it is on.
+        { press: "d" },
+        { wait: "– 1 ·" },
+      ],
+    },
     clickedSet: {
       about: "a click on Apply sets the keyboard's row and moves to the next row left alone",
       from: "queue",
@@ -302,7 +321,7 @@ export default scenarios({
     },
     readerKeys: {
       about:
-        "the reader on evidence taller than the pane: Down and PageDown reach the engine's scroll box, which shows rows hidden above",
+        "the reader on evidence taller than the pane: Down, PageDown, j and k reach the engine's scroll box, which shows rows hidden above",
       test: "steps",
       setup: (ctx) => {
         checkout(ctx);
@@ -322,6 +341,36 @@ export default scenarios({
         { wait: "↑" },
         { press: "PageDown" },
         { wait: "↑" },
+        // `k` and `j` are the engine's scroll too: typed into the prompt, the evidence would stay.
+        { press: "k" },
+        { wait: "↓ 1 more" },
+        { press: "j" },
+        { wait: /↑ \d+ more\s*$/m },
+      ],
+    },
+    readerNextTop: {
+      about:
+        "Next in a reader scrolled down: the next piece of evidence opens at its top, nothing hidden above it",
+      test: "steps",
+      setup: (ctx) => {
+        checkout(ctx);
+        fileSuggestions(ctx, STRUCTURED);
+      },
+      // Short enough that the first piece of evidence scrolls too.
+      size: [160, 17],
+      sizes: [[160, 17]],
+      steps: [
+        ...open,
+        { wait: "agent-hub" },
+        { press: "e" },
+        { wait: "Evidence 1 of 2" },
+        { press: "j" },
+        { press: "j" },
+        { wait: "↑ 2 more" },
+        { press: "n" },
+        { wait: "Evidence 2 of 2" },
+        // The engine's count row says rows are hidden below and none above.
+        { wait: /│↓ \d+ more\s*$/m },
       ],
     },
     extreme: {

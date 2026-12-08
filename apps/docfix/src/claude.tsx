@@ -324,6 +324,16 @@ async function openPane($: EngineInterface) {
 }
 
 /**
+ * What `/docfix` and its chord do. A pane that is already up is given the keyboard and left as it
+ * is: opening it anew would throw away every row set to apply or dismiss with no question asked,
+ * and the chord is one key from the pane's own `d`.
+ */
+async function showPane($: EngineInterface) {
+  if (await isPaneUp($)) await reclaim($);
+  else await openPane($);
+}
+
+/**
  * Carries out what the rows are set to, as the pane closes: dismisses the dismissed ones and
  * drafts one prompt for the applied ones in the person's prompt box, after what they typed.
  * False when the draft could not be placed: the pane then stays open, its apply rows still set.
@@ -433,6 +443,14 @@ async function act($: EngineInterface, intent: Intent | undefined) {
     scroll: state.scroll,
     confirming: state.confirming ?? false,
   }));
+  // Another text in the reader opens at its top. The engine keeps how far the pane's scrolling
+  // box is scrolled across the texts drawn in it, whatever the box is keyed by (2.1.337), so
+  // the next piece of evidence would open where the last one was left, its own rule out of sight.
+  if (
+    state.reader !== undefined &&
+    (state.reader !== before.reader || state.focus !== before.focus)
+  )
+    await $.ui.scroll({ in: PANE, to: "start" }).catch(() => undefined);
   if (effect === "close") return closeScreen($);
   if (effect === "submit" && (await settle($, "press Enter to try again"))) await closeScreen($);
 }
@@ -561,7 +579,7 @@ export const register: Register = (on) => {
   );
 
   on("command.run", { command: "docfix" }, async ($) => {
-    await openPane($);
+    await showPane($);
     return { text: "Opened the doc suggestions pane." };
   }).catch((_$, _e, next) => ({ text: `docfix: ${String(next.error)}` }));
 
@@ -569,7 +587,7 @@ export const register: Register = (on) => {
   // arriving at the prompt.
   on("ui.key", async ($, e, next) => {
     if (!isChord(e, "docfix")) return next(e);
-    await openPane($);
+    await showPane($);
     return {};
   }).catch((_$, e, next) => next(e));
 
@@ -621,9 +639,14 @@ export const register: Register = (on) => {
   // The screen's keys move its focus or run its main action (`ring` and `ringKey` in the kit);
   // the letters are the ring's Buttons, and the rest go on.
   on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
-    // The engine scrolls the evidence with these.
-    if (isScrolling && ["up", "down", "pageup", "pagedown", "j", "k"].includes(e.key))
-      return next(e);
+    if (isScrolling) {
+      // The engine scrolls the evidence with these.
+      if (["up", "down", "pageup", "pagedown"].includes(e.key)) return next(e);
+      // And with these once they are its scroll's: a letter passed on as it is is no key of the
+      // pane's, and is typed into the prompt, which takes the keyboard with it.
+      if (e.key === "j") return next({ ...e, action: "pane:scrollDown" });
+      if (e.key === "k") return next({ ...e, action: "pane:scrollUp" });
+    }
     if (!ringKey(e, paneEls, (by) => act($, { do: "move", by }))) return next(e);
     void hold($, true);
     return {};
@@ -633,8 +656,9 @@ export const register: Register = (on) => {
   // rows; the page keys move those. The screen fits its pane, so the engine has nothing to move.
   on("ui.scroll", { requestId: PANE }, async ($, e, next) => {
     if (paneSurface !== "terminal") return next(e);
-    // The engine scrolls the evidence's body itself.
-    if (isScrolling) return next(e);
+    // The engine scrolls the evidence's body itself, and a move the mod asked for is the engine's
+    // to make: the reader going back to its top.
+    if (isScrolling || e.origin.kind === "plugin") return next(e);
     const reading = (await read($, view)).reader !== null;
     const zone = e.pointer ? zoneAt(drawnScreen.zones, e.pointer.row) : reading ? "detail" : "list";
     const by = e.pointer ? WHEEL_ROWS * Math.sign(e.by) : e.by;
@@ -711,10 +735,13 @@ export const register: Register = (on) => {
         ring(
           els,
           () => act($, { do: "main" }),
-          // The engine scrolls the evidence: the letters that only scroll have nothing to do.
-          (scroll ? SCREEN_KEYS.filter((key) => key !== "j" && key !== "k") : SCREEN_KEYS).map(
-            (key) => ({ key, press: () => press($, key) }),
-          ),
+          // `j` and `k` stay bound while the engine scrolls the evidence, and do nothing as
+          // buttons: `ui.key` hands them to its scroll, and one read with other keys, which
+          // reaches no hook, would be typed into the prompt if no button held it.
+          SCREEN_KEYS.map((key) => ({
+            key,
+            press: () => (scroll && (key === "j" || key === "k") ? undefined : press($, key)),
+          })),
         ),
         scroll ? scrollPane(els, scroll, paint) : paintLines(els, drawnScreen.lines, paint),
         // Always a row, so the frame keeps its place; set in to the screen's left edge.

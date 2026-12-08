@@ -140,6 +140,25 @@ export default scenarios({
       fresh: true,
       steps: [{ press: Array(12).fill("Down") }, { wait: "↑ 12 more" }],
     },
+    readerLetters: {
+      about:
+        "j and k scroll a docked reader as the arrows do: handed to the engine's scroll, not typed into the prompt",
+      test: "steps",
+      setup: withLongNote,
+      sizes: [[160, 45]],
+      start: { env: { ...ENV, CLAUDE_CODE_NO_FLICKER: "0" } },
+      steps: [
+        ...open,
+        { wait: "retry-after.md" },
+        { press: "Enter" },
+        { wait: "Back ↵" },
+        { press: "j" },
+        { press: "j" },
+        { wait: "↑ 2 more" },
+        { press: "k" },
+        { wait: "↑ 1 more" },
+      ],
+    },
     readerWheel: {
       about: "the wheel over the reader scrolls it",
       from: "reader",
