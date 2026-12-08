@@ -1,5 +1,5 @@
 import { region, type Region } from "@agents/drive/lib/screen.ts";
-import { scenarios, slashCommand } from "@agents/drive/lib/scenario.ts";
+import { barOn, scenarios, slashCommand } from "@agents/drive/lib/scenario.ts";
 import {
   APPS,
   checkout,
@@ -29,6 +29,12 @@ const wheel = (x: number, y: number, times = 3) => ({
     }
   },
 });
+
+/** The pane, beside the transcript or in a box above the prompt. */
+const pane: Region = region.any(region.sidebar, region.box());
+
+/** Waits until the list's one focus bar is on the row that reads `text`; with `not`, off it. */
+const focusOn = (text: string, o: { not?: boolean } = {}) => barOn(pane, text, o);
 
 /** From the band above the prompt down to the draft typed under it. */
 const band: Region = region.rows(/Note written|notes written/, /a draft/);
@@ -77,12 +83,24 @@ export default scenarios({
       fresh: true,
       steps: [
         { press: "Down" },
-        { wait: "❯ hub/PLAN.md" },
+        focusOn("hub/PLAN.md"),
         { press: "Ctrl+x" },
         { press: "n" },
-        { wait: "❯ hub/PLAN.md", gone: true },
+        focusOn("hub/PLAN.md", { not: true }),
         // Gone because the list is back at its first row, not because the pane closed.
-        { wait: "❯ retry-after.md" },
+        focusOn("retry-after.md"),
+      ],
+    },
+    moved: {
+      about: "the arrows and j move the keyboard's row: that note's card is the one inverse bar",
+      test: "steps",
+      from: "list",
+      fresh: true,
+      steps: [
+        { press: "Down" },
+        focusOn("hub/PLAN.md"),
+        { press: "j" },
+        focusOn("sync-latency.html"),
       ],
     },
     empty: {
@@ -136,15 +154,15 @@ export default scenarios({
       fresh: true,
       steps: [
         { press: "Down" },
-        { wait: "❯ hub/PLAN.md" },
+        focusOn("hub/PLAN.md"),
         { press: "Enter" },
         { wait: "Back ↵" },
         { press: "Escape" },
-        { wait: "❯ hub/PLAN.md" },
+        focusOn("hub/PLAN.md"),
         // The pane keeps the keyboard after the refused close: the next key moves its row.
         { wait: "Keys here", gone: true },
         { press: "Down" },
-        { wait: "❯ sync-latency.html" },
+        focusOn("sync-latency.html"),
       ],
     },
     readerFull: {
@@ -155,7 +173,7 @@ export default scenarios({
       fresh: true,
       steps: [
         { press: "Down" },
-        { wait: "❯ hub/PLAN.md" },
+        focusOn("hub/PLAN.md"),
         { press: "Enter" },
         // The engine's row over a full pane: the plugin's name and the way out.
         { wait: /notes Notes .*Esc to close/ },
@@ -169,7 +187,7 @@ export default scenarios({
       sizes: [[160, 45]],
       fresh: true,
       start: { env: { ...ENV, CLAUDE_CODE_NO_FLICKER: "0" } },
-      steps: [{ press: "Down" }, { wait: "❯ hub/PLAN.md" }, { press: "Enter" }, { wait: "Back ↵" }],
+      steps: [{ press: "Down" }, focusOn("hub/PLAN.md"), { press: "Enter" }, { wait: "Back ↵" }],
     },
     readerFullBack: {
       about:
@@ -179,11 +197,11 @@ export default scenarios({
       fresh: true,
       steps: [
         { press: "Escape" },
-        { wait: "❯ hub/PLAN.md" },
+        focusOn("hub/PLAN.md"),
         { wait: "Claude Code v" },
         { wait: "Keys here", gone: true },
         { press: "Down" },
-        { wait: "❯ sync-latency.html" },
+        focusOn("sync-latency.html"),
       ],
     },
     large: {

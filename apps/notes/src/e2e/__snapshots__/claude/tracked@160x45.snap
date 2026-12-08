@@ -6,7 +6,7 @@
 │   this checkout.
 │
 │   plans
-│   ❯ kept.md                                                       1h
+│     kept.md                                                       1h
 │
 │
 │
@@ -48,7 +48,7 @@
 1 .x3 4x14
 1
 1 .x3 5x5
-1 .x3 6 . 6x7 .x53 2x4
+1 .x3 6x2 7x7 6x57
 1
 1
 1
@@ -88,4 +88,5 @@
 3 fg=#d77757 bold
 4 fg=#ffc107
 5 fg=#d77757
-6 bold
+6 inverse
+7 bold inverse

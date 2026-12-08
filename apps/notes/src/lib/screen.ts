@@ -86,6 +86,11 @@ export type ScreenOptions = {
   isFull?: boolean;
   /** The engine scrolls the reader's text (`can(ctx, "scrollBody")`): it is given all of it, uncut. */
   isScrolling?: boolean;
+  /**
+   * Each note's row is one card control (`ListRow.card`), the keyboard's drawn as an inverse bar
+   * by the list kit: Claude's terminal. pi keeps the pointer.
+   */
+  isCards?: boolean;
 };
 
 /** Rows of the screen the wheel scrolls, by the zone it is over: `[from, to)`. */
@@ -304,6 +309,7 @@ function listOf(s: ScreenState, o: ScreenOptions, f: Frame, height?: number): Li
         focused: n.id === at?.id,
         hovered: s.hover === rowHit(n.id),
         hit: rowHit(n.id),
+        ...(o.isCards ? { card: true } : {}),
       })),
     };
   });

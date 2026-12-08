@@ -3,7 +3,7 @@
 │ ─ Notes ── 7 notes ───────────────────────────────────────── Close × ─
 │
 │   plans                                                  2 artefacts
-│   ❯ retry-after.md                                                1h
+│     retry-after.md                                                1h
 │     hub/PLAN.md                                                   1d
 │
 │   reports
@@ -45,7 +45,7 @@
 1 . 2 . 3x5 . 2x2 . 2x7 . 2x41 .x9 2
 1
 1 .x3 4x5 .x49 2x12
-1 .x3 5 . 5x14 .x46 2x4
+1 .x3 5x2 6x14 5x50
 1 .x65 2x4
 1
 1 .x3 2x7
@@ -87,4 +87,5 @@
 2 fg=#999999
 3 fg=#d77757 bold
 4 fg=#d77757
-5 bold
+5 inverse
+6 bold inverse

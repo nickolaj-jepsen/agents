@@ -144,6 +144,24 @@ describe("the list", () => {
     expect(cellWidth(row)).toBeLessThanOrEqual(TINY.width);
   });
 
+  it("draws each note's row as one card, the keyboard's an inverse bar, where the host sets it, and the pointer elsewhere", () => {
+    const s = after(startState(GROUPS), TALL, { do: "move", by: 1 }).state;
+    const cards = drawScreen(s, { ...TALL, isCards: true }).lines;
+    const rows = cards.filter((l) => l.hit?.startsWith("row:"));
+    expect(rows.length).toBe(notesOf(GROUPS).length);
+    // Every line of a row is the row's card, with no control of its own in it and no pointer.
+    expect(rows.every((l) => l.card && l.spans.every((sp) => sp.hit === undefined))).toBe(true);
+    expect(texts(cards).some((row) => row.includes("❯"))).toBe(false);
+    // The keyboard's row (the plan, after one move) is the one inverse bar, the others are not.
+    const bar = rows.filter((l) => l.spans.some((sp) => sp.inverse));
+    expect(bar.map((l) => l.hit)).toEqual([rowHit(PLAN)]);
+    // The rail is the list's, outside the bar: all after it is inverse, text and padding.
+    expect(bar[0]?.spans.slice(1).every((sp) => sp.inverse)).toBe(true);
+    // pi's rows are as they were: the pointer on the keyboard's row.
+    expect(has(shown(s, TALL), /❯ hub\/PLAN\.md/)).toBe(true);
+    expect(drawScreen(s, TALL).lines.some((l) => l.card)).toBe(false);
+  });
+
   it("stays within its width with long names and wide characters", () => {
     const wide = shelve(
       "/s",

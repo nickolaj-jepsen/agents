@@ -758,6 +758,7 @@ export const register: Register = (on) => {
           now,
           isFull: e.props.placement === "full",
           isScrolling: can(ctxOf("claude-terminal"), "scrollBody"),
+          isCards: true,
         };
         drawnScreen = drawScreen(await screenState($), drawnAt);
         paneEls = els;

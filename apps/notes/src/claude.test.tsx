@@ -244,6 +244,24 @@ const start = ($: Engine, surface: "terminal" | "desktop" | "vscode" = "terminal
 const shows = async (ui: Pick<Mounted, "find">, text: RegExp) =>
   (await ui.find({ type: "Text", text })) !== undefined;
 
+type Node = { type?: string; props?: { inverse?: boolean }; children?: unknown[] };
+
+const inverseIn = (n: unknown): number =>
+  typeof n !== "object" || n === null
+    ? 0
+    : ((n as Node).props?.inverse ? 1 : 0) +
+      ((n as Node).children ?? []).reduce<number>((sum, c) => sum + inverseIn(c), 0);
+
+/**
+ * The row buttons that draw the kit's focus bar, the keys of those with an inverse run in them.
+ * In the terminal each note's row is one card Button with no pointer: the list kit draws the
+ * keyboard's row inverse, the engine's ring is not on it.
+ */
+const marked = async (ui: Pick<Mounted, "findAll">) =>
+  (await ui.findAll({ type: "Button" }))
+    .filter((b) => String(b.key).startsWith("row:") && inverseIn(b) > 0)
+    .map((b) => String(b.key));
+
 const RETRY = "row:plans:plans/retry-after.md";
 const REPORT = "row:reports:reports/eval.html";
 
@@ -302,7 +320,9 @@ test("/notes lists the notes by folder with their ages, the artefacts counted, m
   const ui = await openList($);
   expect(await shows(ui, /Notes ── 4 notes/)).toBe(true);
   expect(await shows(ui, /plans +1 artefact/)).toBe(true);
-  expect(await shows(ui, /❯ retry-after\.md +1h/)).toBe(true);
+  expect(await shows(ui, /^ +retry-after\.md +1h/)).toBe(true);
+  expect(await shows(ui, /❯/)).toBe(false);
+  expect(await marked(ui)).toEqual([RETRY]);
   expect(await shows(ui, /hub\/PLAN\.md +1d/)).toBe(true);
   expect(await shows(ui, /screens +1 artefact/)).toBe(true);
   expect(await shows(ui, /MEMORY\.md +9h/)).toBe(true);
@@ -335,7 +355,7 @@ test("a row's press reads the note in the pane, and Back goes back to the list a
   expect(await shows(ui, /The sync worker honours it now\./)).toBe(true);
   expect(await ui.find({ type: "Button", key: "back" })).toBeDefined();
   await ui.press({ key: "back" });
-  expect(await shows(ui, /❯ retry-after\.md/)).toBe(true);
+  expect(await marked(ui)).toEqual([RETRY]);
   await ui.unmount();
 });
 
@@ -355,7 +375,7 @@ test("in the fullscreen layout a note read asks for the whole window, and the li
   expect(w.seats).toEqual(["dock", "full", "dock"]);
   await full.unmount();
   const docked = await $.ui.mount({ ...PANE, surface: "terminal" });
-  expect(await shows(docked, /❯ retry-after\.md/)).toBe(true);
+  expect(await marked(docked)).toEqual([RETRY]);
   await docked.unmount();
 });
 
@@ -415,7 +435,7 @@ test("o hands the note to the first app that takes a file, detached; an HTML not
     element: REPORT,
     origin: { kind: "person" },
   });
-  expect(await shows(ui, /❯ eval\.html/)).toBe(true);
+  expect(await marked(ui)).toEqual([REPORT]);
   await ui.press({ key: REPORT });
   expect(w.launched.at(-1)).toEqual(["/usr/bin/xdg-open", `file://${STORE}/reports/eval.html`]);
   await ui.unmount();
@@ -698,7 +718,7 @@ test("the band's way in to a note that is gone opens the list, with no reader to
   await band.press({ key: "notes:read" });
   await band.unmount();
   const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
-  expect(await shows(ui, /❯ retry-after\.md/)).toBe(true);
+  expect(await marked(ui)).toEqual([RETRY]);
   expect(w.opened).toEqual(["notes"]);
   await ui.unmount();
 });

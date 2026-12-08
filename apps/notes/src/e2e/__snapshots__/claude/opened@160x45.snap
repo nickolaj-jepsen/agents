@@ -7,7 +7,7 @@
 │     hub/PLAN.md                                                   1d
 │
 │   reports
-│   ❯ sync-latency.html                                             3h
+│     sync-latency.html                                             3h
 │
 │   findings
 │     rate-limits.md                                                5h
@@ -49,7 +49,7 @@
 1 .x65 2x4
 1
 1 .x3 4x7
-1 .x3 5 . 5x17 .x43 2x4
+1 .x3 5x2 6x17 5x47
 1
 1 .x3 2x8
 1 .x65 2x4
@@ -87,4 +87,5 @@
 2 fg=#999999
 3 fg=#d77757 bold
 4 fg=#d77757
-5 bold
+5 inverse
+6 bold inverse
