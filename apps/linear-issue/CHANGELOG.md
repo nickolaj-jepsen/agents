@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.337 or later.
+- Claude Code: a Linear server's own error is shown as it is and never sent on to another server, so a write cannot be filed twice.
 - Claude Code: a long description scrolls with the wheel and PageUp and PageDown while the title and the buttons stay, with one count row under it, instead of marker rows to press.
 - Claude Code: in the draft pane Left and Right step through the rows as Up and Down do, instead of Left leaving the pane for the agents view, and Up on the description's first line stays in it. Escape in the title's or the description's field leaves it as Cancel does, as on pi, instead of keeping what was typed for the next Enter.
 - Claude Code: a Linear server that is signed out, or listed as connected before it takes calls, no longer fails the draft at once with the engine's `no connected MCP tool` error. The draft waits up to ten seconds for a server that can file, then says to re-authenticate with `/mcp`.

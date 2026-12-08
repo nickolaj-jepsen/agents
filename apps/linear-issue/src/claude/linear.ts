@@ -19,21 +19,14 @@ export async function hasLinear($: EngineInterface): Promise<boolean> {
   return (await linearServers($)).some((s) => s.state === "connected" || s.state === "needs-auth");
 }
 
-/** The connected Linear-named servers, as /mcp names them. */
-async function connectedLinearServers($: EngineInterface): Promise<string[]> {
-  return (await linearServers($)).filter((s) => s.state === "connected").map((s) => s.name);
-}
-
 /**
- * What `$.mcp.call` says when no connected server of that name lists the tool. The engine says it
- * before the server is asked, and for three cases alike: the server is not taking calls yet (the
- * state can list it as connected a moment before its client does), it is signed out and lists
- * only the tool that signs in, or it never had the tool.
+ * What `$.mcp.call` says when the server cannot take this call yet or at all: its client is not
+ * up though the state lists it as connected, it has no such tool (a signed-out server lists only
+ * `authenticate`, a docs server has no `save_issue`), or the engine finds no connected tool of the
+ * name. The call never reached a tool, so another server may be asked.
  */
-const NOT_LISTED = /no connected (MCP tool|server)/i;
-
-/** What a server itself says when it has no such tool, as a `linear-docs` server would for `save_issue`. */
-const NO_SUCH_TOOL = /unknown tool|no such tool|tool \S+ (was )?not (found|exist)|tool not found/i;
+const CANNOT =
+  /no connected (server|MCP tool)|unknown tool|no such tool|tool \S+ (was )?not (found|exist)|tool not found/i;
 
 /**
  * Writes `last` as `change` makes it from what the store holds, only while nobody else wrote in
@@ -54,36 +47,33 @@ async function rememberLast(
 
 /**
  * Calls a Linear tool and parses its JSON answer; throws with the server's text on an error. The
- * state lists no tools, so the Linear-named servers are tried in order until one has the tool.
- * While none is connected, or one that is does not list the tool, they are asked again once a
- * second: servers connect after the session starts. When that brings none, no server can file.
+ * state lists no tools, so the connected Linear-named servers are tried in order until one has the
+ * tool, each at once. When none has it yet (a server's tools come a moment after it connects, a
+ * person may be signing in) it asks again once a second, and then says `NO_LINEAR`. A call that
+ * reached a tool and failed throws its words at once and is never sent to another server: a
+ * `save_issue` would file twice.
  */
 async function call($: EngineInterface, tool: string, args: Record<string, unknown>) {
   for (let attempt = 0; attempt < SERVER_WAIT_S; attempt++) {
-    const names = await connectedLinearServers($);
-    let missing = "";
-    let isWaiting = names.length === 0;
-    for (const server of names) {
-      let text: string;
+    const connected = (await linearServers($)).filter((s) => s.state === "connected");
+    for (const { name } of connected) {
+      let result: Awaited<ReturnType<typeof $.mcp.call>>;
       try {
-        const result = await $.mcp.call(server, tool, args);
-        text = result.content.map((c) => ("text" in c ? c.text : "")).join("\n");
-        if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
+        result = await $.mcp.call(name, tool, args);
       } catch (error) {
+        // Only what the engine throws says the call never reached a tool.
         const said = error instanceof Error ? error.message : String(error);
-        if (NOT_LISTED.test(said)) isWaiting = true;
-        else if (NO_SUCH_TOOL.test(said)) missing = said;
-        else throw error;
-        continue;
+        if (CANNOT.test(said)) continue;
+        throw error;
       }
+      const text = result.content.map((c) => ("text" in c ? c.text : "")).join("\n");
+      if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
       try {
         return JSON.parse(text) as unknown;
       } catch {
         return text;
       }
     }
-    // Every server answered for itself that it has no such tool: waiting brings none.
-    if (!isWaiting) throw new Error(missing);
     await $.clock.sleep(1000);
   }
   throw new Error(NO_LINEAR);

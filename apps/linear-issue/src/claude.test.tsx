@@ -228,10 +228,8 @@ function world(
   });
   on("mcp.call", (_, e) => {
     w.calls.push({ tool: e.tool, args: e.args });
-    if (e.server === "linear-docs")
-      return {
-        value: { content: [{ type: "text", text: `Tool ${e.tool} not found` }], isError: true },
-      };
+    // The engine throws for a tool the server does not have.
+    if (e.server === "linear-docs") return { deny: `Tool ${e.tool} not found` };
     const team = String(e.args.team ?? "");
     const answers: Record<string, unknown> = {
       get_user: {
@@ -677,6 +675,31 @@ test("a Linear-named server's own error is not taken for a missing tool", async 
   expect(w.calls).toEqual([]);
 });
 
+test("a Linear server's own error that reads like a missing tool is not sent to the next server", async ($, on) => {
+  const asked: string[] = [];
+  on("mcp.call", { server: "linear-docs" }, () => {
+    asked.push("linear-docs");
+    return { value: { content: [{ type: "text", text: "unknown tool" }], isError: true } };
+  });
+  on("mcp.call", { server: "claude.ai Linear" }, (_$, e, next) => {
+    asked.push("claude.ai Linear");
+    return next(e);
+  });
+  const w = world(on, [
+    { name: "linear-docs", scope: "user", state: "connected" },
+    { name: "claude.ai Linear", scope: "user", state: "connected" },
+  ]);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.settle();
+  await w.clock.advance(3000);
+  await w.clock.settle();
+  const pane = await $.ui.mount(PANE);
+  expect(await shows(pane, /unknown tool/)).toBe(true);
+  await pane.unmount();
+  expect(asked).toEqual(["linear-docs"]);
+});
+
 test("a write of the last filed team that another session beat is refused and retried", async ($, on) => {
   const writes: { isSet: boolean }[] = [];
   let isBeaten = false;
@@ -1078,4 +1101,39 @@ test("mobile: the draft is shown as written, to create or discard", async ($, on
     title: "Cap get_rate outage latency",
   });
   await pane.unmount();
+});
+
+const ENGINE_NO_TOOL = (server: string) =>
+  `no connected MCP tool "get_user" on a server named "${server}"`;
+
+test("a connected Linear server without the tool waits, then says so in the mod's words", async ($, on) => {
+  // Before the world's hooks: the engine refuses as it does for a signed-out server.
+  on("mcp.call", { server: "claude.ai Linear" }, () => ({ deny: ENGINE_NO_TOOL("linear") }));
+  const w = world(on);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.advance(3000);
+  const pane = await $.ui.mount(PANE);
+  expect(await shows(pane, /Reading your teams/)).toBe(true);
+  await w.clock.advance(10_000);
+  await w.clock.settle();
+  expect(await shows(pane, /re-authenticate with \/mcp/)).toBe(true);
+  expect(await shows(pane, /no connected MCP tool/)).toBe(false);
+  await pane.unmount();
+});
+
+test("a Linear-named server without the tool is passed at once for the next one", async ($, on) => {
+  on("mcp.call", { server: "linear-docs" }, () => ({ deny: ENGINE_NO_TOOL("linear-docs") }));
+  const w = world(on, [
+    { name: "linear-docs", scope: "user", state: "connected" },
+    { name: "claude.ai Linear", scope: "user", state: "connected" },
+  ]);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.settle();
+  const pane = await $.ui.mount(PANE);
+  expect(await shows(pane, /Cap get_rate outage latency/)).toBe(true);
+  await pane.unmount();
+  // Each tool went to the second server once.
+  expect(w.calls.filter((c) => c.tool === "get_user")).toHaveLength(1);
 });
