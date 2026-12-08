@@ -13,7 +13,7 @@ import {
   pressFloats,
 } from "./claude/popover.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
-import { isChord } from "@agents/kit-core/chords.ts";
+import { chordKey } from "@agents/kit-core/chords.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
   besideCell,
@@ -361,13 +361,16 @@ export const register: Register = (on) => {
   });
 
   // `ctrl+x o` and `ctrl+x g` open what `/open` and `/git` do, in the pane. No `component`
-  // filter: a filter keeps the chord from arriving at the prompt.
-  on("ui.key", async ($, e, next) => {
-    const kind = isChord(e, "git") ? "git" : isChord(e, "open") ? "folder" : undefined;
-    if (!kind) return next(e);
-    await show($, kind);
-    return {};
-  }).catch((_$, e, next) => next(e));
+  // filter: a filter keeps the chord from arriving at the prompt. The `key` matcher keeps every
+  // other key from waiting on these hooks.
+  for (const [chord, kind] of [
+    ["open", "folder"],
+    ["git", "git"],
+  ] as const)
+    on("ui.key", { key: chordKey(chord) }, async ($) => {
+      await show($, kind);
+      return {};
+    }).catch((_$, e, next) => next(e));
 
   // The checkout's menu, by the same rule: the footer's checkout asks for the dropdown.
   on("command.run", { command: "open" }, async ($, e) => {

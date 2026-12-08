@@ -12,7 +12,7 @@ import {
 } from "./lib/screen.ts";
 import type { Editing, Form, Last, View } from "./claude/types.d.ts";
 import { guiBand, guiPane } from "./claude/gui.tsx";
-import { isChord } from "@agents/kit-core/chords.ts";
+import { chordKey } from "@agents/kit-core/chords.ts";
 import { ringKey, ringLanding } from "@agents/kit-core/paint/claude.tsx";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import { hasLinear, hostFor, openUrl } from "./claude/linear.ts";
@@ -260,9 +260,9 @@ export const register: Register = (on) => {
   on("command.run", { command: "linear" }, ($, e) => runLinear($, e.args.trim()));
 
   // `ctrl+x l` does what `/linear` does with no note. No `component` filter: a filter keeps the
-  // chord from arriving at the prompt.
-  on("ui.key", async ($, e, next) => {
-    if (!isChord(e, "linear")) return next(e);
+  // chord from arriving at the prompt. The `key` matcher keeps every other key from waiting on
+  // this hook.
+  on("ui.key", { key: chordKey("linear") }, async ($) => {
     // A chord has no reply to carry words: a refusal is a toast.
     const { text } = await runLinear($, "");
     if (text.startsWith("No Linear")) $.ui.toast(text);

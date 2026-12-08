@@ -12,7 +12,7 @@ import { captionFrameParts, captionParts } from "@agents/kit-frame/terminal.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { emptyState } from "@agents/kit-notice/terminal.ts";
 import { blank, line, span, spansWidth, type Line } from "@agents/kit-core/lines.ts";
-import { isChord } from "@agents/kit-core/chords.ts";
+import { chordKey } from "@agents/kit-core/chords.ts";
 import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
 import { paneOptions } from "@agents/kit-core/paint/host.tsx";
 import { paintLines, scrollPane } from "@agents/kit-core/paint/claude.tsx";
@@ -175,9 +175,9 @@ export function registerSheet(on: On, sheet: Sheet) {
     text: `images: ${String(next.error)}`,
   }));
 
-  // No `component` filter: a filter keeps the chord from arriving at the prompt.
-  on("ui.key", async ($, e, next) => {
-    if (!isChord(e, "images")) return next(e);
+  // No `component` filter: a filter keeps the chord from arriving at the prompt. The `key`
+  // matcher keeps every other key from waiting on this hook.
+  on("ui.key", { key: chordKey("images") }, async ($) => {
     await openSheet($);
     return {};
   }).catch((_$, e, next) => next(e));

@@ -45,7 +45,7 @@ import {
 } from "@agents/kit-card/gui.tsx";
 import type { Choice } from "@agents/kit-card/contract.ts";
 import { frameTop } from "@agents/kit-frame/gui.tsx";
-import { isChord } from "@agents/kit-core/chords.ts";
+import { chordKey } from "@agents/kit-core/chords.ts";
 import { keyAddress } from "@agents/kit-core/paint/claude.tsx";
 import { column, type Gui } from "@agents/kit-core/paint/gui.tsx";
 import { stack } from "@agents/kit-core/paint/claude.tsx";
@@ -1221,9 +1221,9 @@ export const register: Register = (on) => {
   });
 
   // `ctrl+x q` does what `/answer` does; `toggle` toasts when there is no round. No `component`
-  // filter: a filter keeps the chord from arriving at the prompt.
-  on("ui.key", async ($, e, next) => {
-    if (!isChord(e, "answer")) return next(e);
+  // filter: a filter keeps the chord from arriving at the prompt. The `key` matcher keeps every
+  // other key from waiting on this hook.
+  on("ui.key", { key: chordKey("answer") }, async ($) => {
     // No settling wait: a `ui.key` hook unanswered in 50 ms lets the key go on.
     await toggle($, 0);
     return {};

@@ -25,8 +25,9 @@ export const CHORDS = {
 /** A mod that has a chord. */
 export type ChordName = keyof typeof CHORDS;
 
-/** The `key` a `ui.key` hook is handed when the person presses `name`'s chord. */
+/**
+ * The `key` a `ui.key` hook is handed when the person presses `name`'s chord. Give it to the
+ * hook as its matcher (`on("ui.key", { key: chordKey("notes") }, ...)`): a hook with no `key`
+ * hears every key typed at the prompt, and each waits for its answer.
+ */
 export const chordKey = (name: ChordName): string => `${CHORD_PREFIX} ${CHORDS[name]}`;
-
-/** Whether `e` is the press of `name`'s chord. */
-export const isChord = (e: { key: string }, name: ChordName): boolean => e.key === chordKey(name);

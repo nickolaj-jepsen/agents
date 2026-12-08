@@ -11,7 +11,7 @@
 import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register } from "claude-code";
 import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
-import { isChord } from "@agents/kit-core/chords.ts";
+import { chordKey } from "@agents/kit-core/chords.ts";
 import { blank } from "@agents/kit-core/lines.ts";
 import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
@@ -574,8 +574,8 @@ export const register: Register = (on) => {
   }).catch((_$, _e, next) => ({ text: `notes: ${String(next.error)}` }));
 
   // The chord opens what `/notes` opens, at the prompt or in a pane, where it arrives as well.
-  on("ui.key", async ($, e, next) => {
-    if (!isChord(e, "notes")) return next(e);
+  // The `key` matcher keeps every other key from waiting on this hook.
+  on("ui.key", { key: chordKey("notes") }, async ($) => {
     await openPane($);
     return {};
   }).catch((_$, e, next) => next(e));

@@ -56,7 +56,7 @@ import {
 } from "./lib/screen";
 import { statusBand } from "@agents/kit-band/terminal.ts";
 import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
-import { isChord } from "@agents/kit-core/chords.ts";
+import { chordKey } from "@agents/kit-core/chords.ts";
 import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
 import { blank, cellWidth } from "@agents/kit-core/lines.ts";
 import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
@@ -584,9 +584,8 @@ export const register: Register = (on) => {
   }).catch((_$, _e, next) => ({ text: `docfix: ${String(next.error)}` }));
 
   // `ctrl+x d` opens what `/docfix` does. No `component` filter: a filter keeps the chord from
-  // arriving at the prompt.
-  on("ui.key", async ($, e, next) => {
-    if (!isChord(e, "docfix")) return next(e);
+  // arriving at the prompt. The `key` matcher keeps every other key from waiting on this hook.
+  on("ui.key", { key: chordKey("docfix") }, async ($) => {
     await showPane($);
     return {};
   }).catch((_$, e, next) => next(e));
