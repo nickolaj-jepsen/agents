@@ -11,17 +11,21 @@ import {
   readPreview,
   type Preview,
 } from "./lib/images";
-import { loadLocal, jpegToPng, remember, type PreviewCache } from "./claude/local";
+import { loadLocal, jpegToPng, remember, withBytes, type PreviewCache } from "./claude/local";
 import { opening, pressable } from "./claude/open";
 import { registerReplies } from "./claude/replies";
 import { registerMedia } from "./claude/media";
 import { createSheet, registerSheet } from "./claude/sheet";
 import { SHEET_PICTURES } from "./lib/sheet";
+import { desktopItems } from "./lib/desktop";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
 import type { ImageGalleryTerminal, ImageItem } from "@agents/kit-image/contract.ts";
 import { blank } from "@agents/kit-core/lines.ts";
 import { notice } from "@agents/kit-notice/terminal.ts";
 import { paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
+
+/** The attachments Desktop looks at: each redraw stats and reads them, so a result's rest is only counted. */
+const DESKTOP_ATTACHMENTS = 12;
 
 const fullSize = (viewport?: { columns: number; rows: number }) => ({
   columns: Math.max(1, Math.min(255, (viewport?.columns ?? 84) - 4)),
@@ -92,6 +96,7 @@ export const register: Register = (on) => {
   const localCache = new Map() as PreviewCache;
   const sheet = createSheet();
   const readJpegCache = new Map() as PreviewCache;
+  const bytesCache = new Map() as PreviewCache;
 
   // A resumed session redraws tool calls without executing them again. ToolResult has no input.
   on("ui.render", { component: "ToolUse" }, async ($, e, next) => {
@@ -163,7 +168,46 @@ export const register: Register = (on) => {
   });
 
   on("ui.render", { component: "ToolResult" }, async ($, e, next) => {
-    if (e.surface !== "terminal" || e.props.isErrored) return next(e);
+    if (e.props.isErrored) return next(e);
+    if (e.surface === "desktop") {
+      // Claude Desktop: the same pictures from png bytes alone (see `desktopItems`), no press, no
+      // way to open the original, and none of the sheet, the folded group or the pasted pictures.
+      const els = $.ui.resolve(e);
+      const box = fullSize(e.viewport);
+      if (e.props.tool === "Read") {
+        const key = e.props.tool_use_id;
+        const image = await fromRead($, e.props.output, readPaths.get(key), key, readJpegCache);
+        return image
+          ? paintLines(els, imageGallery({ images: desktopItems([image]), ...box }))
+          : next(e);
+      }
+      if (e.props.tool !== "SendUserFile") return next(e);
+      const native = await next(e);
+      const previews: Preview[] = [];
+      const attached = attachmentImages(e.props.output);
+      for (const [index, image] of attached.slice(0, DESKTOP_ATTACHMENTS).entries()) {
+        const preview = await loadLocal($, image, localCache);
+        if (preview)
+          previews.push(
+            await withBytes($, { ...preview, key: `${index}:${preview.key}` }, bytesCache),
+          );
+      }
+      const left = attached.length - DESKTOP_ATTACHMENTS;
+      return previews.length
+        ? stack(
+            els,
+            native,
+            paintLines(els, [
+              blank(),
+              ...imageGallery({ images: desktopItems(previews), ...box }),
+              ...(left > 0
+                ? notice({ text: `+${left} more`, width: box.columns, status: "dim" })
+                : []),
+            ]),
+          )
+        : native;
+    }
+    if (e.surface !== "terminal") return next(e);
     const els = $.ui.resolve(e);
     if (e.props.tool === "Read") {
       const key = e.props.tool_use_id;

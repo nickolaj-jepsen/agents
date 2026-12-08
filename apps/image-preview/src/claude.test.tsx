@@ -13,18 +13,18 @@ const READ = { type: "image", file: { type: "image/png", base64: PNG, originalSi
 const JPEG = { type: "image", file: { type: "image/jpeg", base64: "/9j/4A==" } };
 const viewport = { columns: 120, rows: 45 };
 
-function world(on: On, conversionFails = false) {
+function world(on: On, conversionFails = false, fileBytes = PNG, fileSize = 176) {
   const reads: string[] = [];
   const placed: string[] = [];
   on("session.cwd", () => ({ value: "/project" }));
   on("session.surfaces", () => ({ value: ["terminal"] }));
   on("turn.complete", (_, e) => ({ text: e.answer }));
   on("fs.stat", (_, e) => ({
-    value: { kind: "file", size: 176, mtimeMs: 123, isLink: false, realPath: e.path },
+    value: { kind: "file", size: fileSize, mtimeMs: 123, isLink: false, realPath: e.path },
   }));
   on("fs.read", (_, e) => {
     reads.push(e.path);
-    return { value: { base64: e.path.endsWith(".jpg") ? JPEG.file.base64 : PNG } };
+    return { value: { base64: e.path.endsWith(".jpg") ? JPEG.file.base64 : fileBytes } };
   });
   on("process.run", () => ({
     value: {
@@ -58,7 +58,7 @@ const call = (id: string, output: unknown, isRunning = false) => ({
   output,
 });
 
-test("standalone Read grows with the terminal viewport and leaves graphical clients native", async ($, on) => {
+test("standalone Read grows with the terminal viewport; Desktop draws png bytes, VS Code stays native", async ($, on) => {
   world(on);
   for (const [surface, columns, rows] of [
     ["terminal", 70, 24],
@@ -79,12 +79,125 @@ test("standalone Read grows with the terminal viewport and leaves graphical clie
         source: { png: PNG },
         columns: columns === 70 ? 64 : 236,
       });
+    } else if (surface === "desktop") {
+      expect(image?.props).toMatchObject({
+        source: { png: PNG },
+        columns: 116,
+        alt: "[image] image.png",
+      });
+      expect(image?.props).not.toHaveProperty("source.file");
+      expect(await ui.find({ type: "Link" })).toBeUndefined();
+      expect(await ui.find({ type: "Button" })).toBeUndefined();
     } else {
       expect(image).toBeUndefined();
       expect(await ui.find({ type: "Text", text: "host ToolResult" })).toBeDefined();
     }
     await ui.unmount();
   }
+});
+
+const sent = (id: string) => ({
+  ...call(id, {
+    caption: "Two pictures",
+    attachments: [
+      { path: "/tmp/one.png", isImage: true },
+      { path: "/tmp/two.png", isImage: true },
+    ],
+  }),
+  tool: "SendUserFile",
+});
+
+test("Desktop draws a sent PNG file from its bytes and not as a file", async ($, on) => {
+  world(on);
+  const ui = await $.ui.mount({
+    plugin: "image-preview",
+    component: "ToolResult",
+    surface: "desktop",
+    viewport,
+    props: sent("send"),
+  });
+  const images = await ui.findAll({ type: "Image" });
+  expect(images).toHaveLength(2);
+  for (const image of images) expect(image.props).toMatchObject({ source: { png: PNG } });
+  expect(await ui.find({ type: "Link" })).toBeUndefined();
+  await ui.unmount();
+});
+
+test("Desktop never reads a PNG whose size passes 2 MiB: its alt stands in", async ($, on) => {
+  const w = world(on, false, PNG, 5 * 1024 * 1024);
+  const ui = await $.ui.mount({
+    plugin: "image-preview",
+    component: "ToolResult",
+    surface: "desktop",
+    viewport,
+    props: sent("huge"),
+  });
+  expect(await ui.findAll({ type: "Image" })).toHaveLength(0);
+  expect(await ui.find({ type: "Text", text: "[image] one.png" })).toBeDefined();
+  expect(w.reads).toEqual([]);
+  await ui.unmount();
+});
+
+test("Desktop reads a sent PNG's bytes once, however often the result redraws", async ($, on) => {
+  const w = world(on);
+  const props = sent("again");
+  const ui = await $.ui.mount({
+    plugin: "image-preview",
+    component: "ToolResult",
+    surface: "desktop",
+    viewport,
+    props,
+  });
+  expect(await ui.findAll({ type: "Image" })).toHaveLength(2);
+  const first = w.reads.length;
+  await ui.redraw(props);
+  expect(await ui.findAll({ type: "Image" })).toHaveLength(2);
+  expect(w.reads).toHaveLength(first);
+  await ui.unmount();
+});
+
+test("Desktop looks at no more than 12 attachments, counts the rest and reads none again on a redraw", async ($, on) => {
+  const w = world(on);
+  const props = {
+    ...call("many", {
+      caption: "Twenty",
+      attachments: Array.from({ length: 20 }, (_, i) => ({
+        path: `/tmp/p${i}.png`,
+        isImage: true,
+      })),
+    }),
+    tool: "SendUserFile",
+  };
+  const ui = await $.ui.mount({
+    plugin: "image-preview",
+    component: "ToolResult",
+    surface: "desktop",
+    viewport,
+    props,
+  });
+  expect(await ui.findAll({ type: "Image" })).toHaveLength(12);
+  expect(await ui.find({ type: "Text", text: "+8 more" })).toBeDefined();
+  expect(new Set(w.reads).size).toBeLessThanOrEqual(12);
+  const first = w.reads.length;
+  await ui.redraw(props);
+  expect(w.reads).toHaveLength(first);
+  await ui.unmount();
+});
+
+test("Desktop falls back to the alt when a tree's pictures pass 2 MiB", async ($, on) => {
+  // The PNG's header, then padding: 1.2 MiB of bytes each, so two pass 2 MiB and one does not.
+  world(on, false, PNG.replace(/=+$/, "") + "A".repeat(1.6 * 1024 * 1024));
+  const ui = await $.ui.mount({
+    plugin: "image-preview",
+    component: "ToolResult",
+    surface: "desktop",
+    viewport,
+    props: sent("big"),
+  });
+  expect(await ui.findAll({ type: "Image" })).toHaveLength(0);
+  expect(await ui.find({ type: "Text", text: "[image] one.png" })).toBeDefined();
+  expect(await ui.find({ type: "Text", text: "[image] two.png" })).toBeDefined();
+  await ui.unmount();
 });
 
 test("folded Read keeps the native summary, one thumbnail and the remaining image count", async ($, on) => {

@@ -109,3 +109,32 @@ export async function loadLocal(
     return null;
   }
 }
+
+/**
+ * A preview drawn from a local file, as the png bytes Claude Desktop needs: it draws only the
+ * `alt` for a file source. A file that is not a PNG, or passes 2 MiB, or cannot be read, keeps
+ * its preview as it was and so is drawn as its `alt`.
+ */
+export async function withBytes(
+  $: Engine,
+  preview: Preview,
+  cache: PreviewCache,
+): Promise<Preview> {
+  const source = preview.source;
+  if (!source || !("file" in source)) return preview;
+  // The key names the file, its size and its time, so a changed file is a new key.
+  let pending = cache.get(preview.key);
+  if (!pending) {
+    pending = (async () => {
+      // The size is asked before the bytes are: a file past the bound is never read.
+      const stat = await $.fs.stat(source.file).catch(() => null);
+      if (!stat || stat.size > MAX_INLINE_BYTES) return preview;
+      const bytes = await $.fs.read(source.file, { as: "bytes" }).catch(() => null);
+      return bytes && base64ByteLength(bytes.base64) <= MAX_INLINE_BYTES && pngSize(bytes.base64)
+        ? { ...preview, source: { png: bytes.base64 } }
+        : preview;
+    })();
+    remember(cache, preview.key, pending, 16);
+  }
+  return (await pending) ?? preview;
+}
