@@ -19,41 +19,20 @@ export async function hasLinear($: EngineInterface): Promise<boolean> {
   return (await linearServers($)).some((s) => s.state === "connected" || s.state === "needs-auth");
 }
 
-/** The connected Linear-named servers, as /mcp names them, waiting for one: they connect after the session starts. */
+/** The connected Linear-named servers, as /mcp names them. */
 async function connectedLinearServers($: EngineInterface): Promise<string[]> {
-  for (let attempt = 0; attempt < SERVER_WAIT_S; attempt++) {
-    const found = (await linearServers($)).filter((s) => s.state === "connected");
-    if (found.length > 0) return found.map((s) => s.name);
-    await $.clock.sleep(1000);
-  }
-  return [];
+  return (await linearServers($)).filter((s) => s.state === "connected").map((s) => s.name);
 }
 
 /**
- * What `$.mcp.call` says when the server is not taking calls yet: the engine's state can list it
- * as connected a moment before its client does.
+ * What `$.mcp.call` says when no connected server of that name lists the tool. The engine says it
+ * before the server is asked, and for three cases alike: the server is not taking calls yet (the
+ * state can list it as connected a moment before its client does), it is signed out and lists
+ * only the tool that signs in, or it never had the tool.
  */
-const NOT_CONNECTED = /no connected server/i;
+const NOT_LISTED = /no connected (MCP tool|server)/i;
 
-/** Calls `tool` on `server`, asking again while the server is not taking calls yet. */
-async function callServer(
-  $: EngineInterface,
-  server: string,
-  tool: string,
-  args: Record<string, unknown>,
-) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await $.mcp.call(server, tool, args);
-    } catch (error) {
-      const said = error instanceof Error ? error.message : String(error);
-      if (!NOT_CONNECTED.test(said) || attempt >= SERVER_WAIT_S) throw error;
-      await $.clock.sleep(1000);
-    }
-  }
-}
-
-/** What a server says when it has no such tool, as a `linear-docs` server would for `save_issue`. */
+/** What a server itself says when it has no such tool, as a `linear-docs` server would for `save_issue`. */
 const NO_SUCH_TOOL = /unknown tool|no such tool|tool \S+ (was )?not (found|exist)|tool not found/i;
 
 /**
@@ -76,30 +55,38 @@ async function rememberLast(
 /**
  * Calls a Linear tool and parses its JSON answer; throws with the server's text on an error. The
  * state lists no tools, so the Linear-named servers are tried in order until one has the tool.
+ * While none is connected, or one that is does not list the tool, they are asked again once a
+ * second: servers connect after the session starts. When that brings none, no server can file.
  */
 async function call($: EngineInterface, tool: string, args: Record<string, unknown>) {
-  const names = await connectedLinearServers($);
-  if (names.length === 0) throw new Error(NO_LINEAR);
-  let missing = "";
-  for (const server of names) {
-    let text: string;
-    try {
-      const result = await callServer($, server, tool, args);
-      text = result.content.map((c) => ("text" in c ? c.text : "")).join("\n");
-      if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
-    } catch (error) {
-      const said = error instanceof Error ? error.message : String(error);
-      if (!NO_SUCH_TOOL.test(said)) throw error;
-      missing = said;
-      continue;
+  for (let attempt = 0; attempt < SERVER_WAIT_S; attempt++) {
+    const names = await connectedLinearServers($);
+    let missing = "";
+    let isWaiting = names.length === 0;
+    for (const server of names) {
+      let text: string;
+      try {
+        const result = await $.mcp.call(server, tool, args);
+        text = result.content.map((c) => ("text" in c ? c.text : "")).join("\n");
+        if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
+      } catch (error) {
+        const said = error instanceof Error ? error.message : String(error);
+        if (NOT_LISTED.test(said)) isWaiting = true;
+        else if (NO_SUCH_TOOL.test(said)) missing = said;
+        else throw error;
+        continue;
+      }
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        return text;
+      }
     }
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      return text;
-    }
+    // Every server answered for itself that it has no such tool: waiting brings none.
+    if (!isWaiting) throw new Error(missing);
+    await $.clock.sleep(1000);
   }
-  throw new Error(missing);
+  throw new Error(NO_LINEAR);
 }
 
 async function gitBranch($: EngineInterface, cwd: string): Promise<string> {

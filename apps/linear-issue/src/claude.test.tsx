@@ -630,7 +630,7 @@ test("a server the state lists as connected before it takes calls is asked again
   on("mcp.call", { server: "claude.ai Linear" }, (_$, e, next) => {
     if (isRefused) return next(e);
     isRefused = true;
-    return { deny: 'no connected server named "claude.ai Linear"' };
+    return { deny: `no connected MCP tool "${e.tool}" on a server named "claude.ai Linear"` };
   });
   const w = world(on);
   await startSession($, on);
@@ -640,6 +640,26 @@ test("a server the state lists as connected before it takes calls is asked again
   await w.clock.settle();
   expect(isRefused).toBe(true);
   expect(w.calls.some((c) => c.tool === "get_user")).toBe(true);
+});
+
+test("a connected server that lists no tool that files ends in the mod's own message", async ($, on) => {
+  // Before the world's hooks: signed out, the server lists only the tool that signs in, and the
+  // engine refuses every other call before the server is asked.
+  on("mcp.call", { server: "claude.ai Linear" }, (_$, e) => ({
+    deny: `no connected MCP tool "${e.tool}" on a server named "claude.ai Linear"`,
+  }));
+  const w = world(on);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.settle();
+  const pane = await $.ui.mount(PANE);
+  // The draft waits for a server that can file, as it does for one still connecting.
+  expect(await shows(pane, /Reading your teams/)).toBe(true);
+  await w.clock.advance(11_000);
+  expect(await shows(pane, /Linear MCP unavailable or signed out/)).toBe(true);
+  expect(await shows(pane, /no connected MCP tool/)).toBe(false);
+  expect(w.calls).toEqual([]);
+  await pane.unmount();
 });
 
 test("a Linear-named server's own error is not taken for a missing tool", async ($, on) => {
