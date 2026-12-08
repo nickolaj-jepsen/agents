@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - Tab then Enter pressed quickly in the band now press the control Tab moved to, not the one before.
 - Claude Code: an Enter read together with a Tab or an arrow in the band, as on a busy machine, is no longer lost.
