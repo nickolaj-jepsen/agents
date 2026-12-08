@@ -29,9 +29,10 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   // A short crop, centred in the plate, so it is the stash and the editor and not black.
   "claude-compat": { pi: { still: "stashed.png", rect: R(0, 586, 640, 120) } },
   // Panes start at their own left rule (x 680), so no neighbouring pane shows; pi's sidebar starts
-  // at its own (x 660), with nothing but the empty transcript to its left.
+  // at its own (x 660), with nothing but the empty transcript to its left. Claude's ends under
+  // the card the keyboard is on, which is two rows and would be cut through at the default height.
   docfix: {
-    claude: { rect: R(686, 30, 546) },
+    claude: { rect: R(686, 30, 546, 286) },
     pi: { still: "pi.png", rect: R(664, 16, 560, 250) },
   },
   exa: { pi: { rect: R(16, 84, 620, 280) } },
