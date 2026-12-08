@@ -125,7 +125,7 @@ export const surfaces = {
     svg: fact(
       false,
       "pi draws cells; there is no vector element",
-      "pi-tui has no image or vector component",
+      "pi-tui has no vector component",
     ),
     textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
     boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
@@ -133,7 +133,11 @@ export const surfaces = {
       "a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane",
     ),
     transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-    images: fact(false, "pi-tui has no image component", "pi-tui exports (no Image)"),
+    images: fact(
+      true,
+      "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture",
+      "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close",
+    ),
     cells: fact(
       true,
       "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw",

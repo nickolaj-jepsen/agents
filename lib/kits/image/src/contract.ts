@@ -48,8 +48,8 @@ export type ImageGallery = {
 
 /**
  * What a gallery needs of a host: `images`, which a graphical client does not give a mod (it
- * shows the image itself), and pi has no terminal image component for. No field is gated, so a
- * terminal draws pi's alt text from the same props.
+ * shows the image itself). pi has it through pi-tui's `Image`. No field is gated, so a terminal
+ * that cannot draw a picture shows its alt text from the same props.
  */
 export const imageNeeds = {} as const;
 
