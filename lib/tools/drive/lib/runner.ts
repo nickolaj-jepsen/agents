@@ -261,6 +261,7 @@ async function runChain<T>(
     for (const [i, item] of chain.next.entries()) {
       const r = resolveScenario(set, item.name);
       try {
+        session.masks = r.mask;
         // Back on the screen the next scenario starts from: its size, and what undoes the last one.
         const size = await session.size();
         const want = item.resizeTo ?? r.size;

@@ -141,6 +141,8 @@ export class Session {
   readonly cwd: string;
   readonly harness: HarnessName;
   private ownsRun: boolean;
+  /** The masks of the scenario being played: `settle` ignores a change inside what they hide. */
+  masks: Mask[] = [];
   /** Where a demo's `poster` step writes its picture. */
   poster?: { path: string; opts: ImageOptions };
 
@@ -281,14 +283,23 @@ export class Session {
   text = () => this.term.text();
   size = () => this.term.size();
 
-  /** Waits until the screen stops changing, or gives up quietly after `max`: a spinner never settles. */
+  /** The screen as `settle` compares it: the raw text, or with the scenario's masks applied. */
+  private async still(): Promise<string> {
+    if (this.masks.length === 0) return this.term.text();
+    return gridLines(applyMasks(await this.term.grid(), this.masks)).join("\n");
+  }
+
+  /**
+   * Waits until the screen stops changing, or gives up quietly after `max`: a spinner never
+   * settles. Text the scenario's masks hide does not count as a change (a masked spinner is still).
+   */
   async settle(quiet = SETTLE.quiet, max = 8000) {
     const start = Date.now();
-    let last = await this.term.text();
+    let last = await this.still();
     let since = Date.now();
     while (Date.now() - since < quiet && Date.now() - start < max) {
       await sleep(SETTLE.poll);
-      const now = await this.term.text();
+      const now = await this.still();
       if (now !== last) {
         last = now;
         since = Date.now();

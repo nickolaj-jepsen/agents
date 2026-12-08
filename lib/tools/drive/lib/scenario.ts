@@ -303,6 +303,7 @@ export async function reach(
     name,
     runDir,
   });
+  session.masks = r.mask;
   try {
     await play(session, r.steps);
     await session.settle();
