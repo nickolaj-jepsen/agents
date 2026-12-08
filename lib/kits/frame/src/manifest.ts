@@ -10,6 +10,10 @@ export default defineComponent({
   contract: { fields: frameFields, needs: frameNeeds },
   parts: {
     captionFrame: {},
+    captionFrameParts: {
+      drawings: ["terminal"],
+      none: { gui: "the host scrolls the pane, so there is no body to cut out of it" },
+    },
     frameTop: {},
     captionRule: {},
     captionParts: {},
@@ -53,6 +57,14 @@ export default defineComponent({
         desktop: "the caption's spans are text, not controls; pass `head` for controls",
         mobile: "the caption's spans are text, not controls; pass `head` for controls",
       },
+    },
+    {
+      id: "scroll",
+      label:
+        "A body taller than the pane scrolls between the head and the buttons, which stay put: `captionFrameParts` painted by `scrollPane`; the engine draws the one count row",
+      fields: ["body"],
+      needs: ["scrollBody"],
+      story: "caption-frame/scroll",
     },
     {
       id: "confirm",

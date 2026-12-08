@@ -1,0 +1,54 @@
+{
+  "pi, claude-terminal": {
+    "head": {
+      "title": "Storage",
+      "caption": "",
+      "close": "control"
+    },
+    "footer": {
+      "lead": "",
+      "rows": [
+        [
+          {
+            "label": "Choose",
+            "hit": "choose",
+            "key": "↵",
+            "tone": "lit"
+          },
+          {
+            "label": "Note",
+            "hit": "note",
+            "key": "[n]",
+            "tone": "plain"
+          }
+        ]
+      ]
+    },
+    "notice": ""
+  },
+  "vscode, desktop, mobile": {
+    "head": {
+      "title": "Storage",
+      "caption": "",
+      "close": "host"
+    },
+    "footer": {
+      "lead": "",
+      "rows": [
+        [
+          {
+            "label": "Choose",
+            "hit": "choose",
+            "tone": "lit"
+          },
+          {
+            "label": "Note",
+            "hit": "note",
+            "tone": "quiet"
+          }
+        ]
+      ]
+    },
+    "notice": ""
+  }
+}

@@ -116,8 +116,8 @@ What a record holds, one named value each: a row per field, or side by side.
 
 A form between two rules: a caption and Close in the top one, buttons above the bottom one.
 
-- pi: exists: `captionFrame`, `frameTop`, `captionRule`, `captionParts`, `captionRoom`, `closeSpans`
-- claude: exists: `captionFrame`, `frameTop`, `captionRule`, `captionParts`, `captionRoom`, `closeSpans`
+- pi: exists: `captionFrame`, `captionFrameParts`, `frameTop`, `captionRule`, `captionParts`, `captionRoom`, `closeSpans`
+- claude: exists: `captionFrame`, `captionFrameParts`, `frameTop`, `captionRule`, `captionParts`, `captionRoom`, `closeSpans`
 - gui: exists: `captionFrame`, `frameTop`, `captionRule`, `captionParts`
 - status: pi system; claude system; gui system
 
@@ -127,6 +127,7 @@ A form between two rules: a caption and Close in the top one, buttons above the 
 | Laid out in cells, to the width it is given | **yes** | **yes** | **no** — the host lays out and wraps; the kit sets no width in cells |
 | The top rule alone, `captionRule`: a caption after its first cell, a short rule between its parts, a control at its end; what a detail's section rule is | **yes** | **yes** | **yes** |
 | A caption drawn in the room the rule has, such as the steps of a form | **yes** | **yes** | **partial** — the caption's spans are text, not controls; pass `head` for controls |
+| A body taller than the pane scrolls between the head and the buttons, which stay put: `captionFrameParts` painted by `scrollPane`; the engine draws the one count row | **no** — pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more | **yes** | **no** — scrollBody has not been checked on vscode (the types say `overflowY: 'scroll'` is the terminal's only); desktop: no, scrollBody has not been checked on desktop (the types say `overflowY: 'scroll'` is the terminal's only); mobile: no, scrollBody has not been checked on mobile (the types say `overflowY: 'scroll'` is the terminal's only) |
 | Close asks before it throws the answers away, in the place it stood | **yes** | **yes** | **yes** |
 | Buttons above the bottom rule, and a notice above them | **yes** | **yes** | **yes** |
 | The pane's own title, left out where the head would repeat it | **no** — the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw | **no** — the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw | **yes** |

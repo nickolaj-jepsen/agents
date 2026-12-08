@@ -40,6 +40,12 @@ export type CapValues = {
   window: boolean;
   /** The host frames a pane, with its own Close, so the kit draws no edges. */
   framesPane: boolean;
+  /**
+   * A Box with `overflowY="scroll"` in a pane: the host scrolls it between a head and a foot that
+   * stay put, and draws its own count row under it. The kit then gives the drawing all its lines
+   * and cuts no window of its own.
+   */
+  scrollBody: boolean;
   /** How many rows a text field has: one line, or several. */
   inputRows: 1 | "many";
   /** An `Input` is drawn. */
@@ -103,6 +109,11 @@ export const surfaces = {
       "the kit draws a sheet's edges",
       "lib/kits/sheet/src/manifest.ts, feature `edges`",
     ),
+    scrollBody: fact(
+      false,
+      "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more",
+      "lib/kits/list/src/manifest.ts, feature `window`",
+    ),
     inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
     input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
     select: unverified(
@@ -155,6 +166,11 @@ export const surfaces = {
       true,
       "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body",
       README + ", A panel over the screen",
+    ),
+    scrollBody: fact(
+      true,
+      'a Box with `overflowY="scroll"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short',
+      TYPES + ", BoxProps.overflowY (terminal only)",
     ),
     inputRows: fact(
       "many",
@@ -213,6 +229,7 @@ export const surfaces = {
       "the host frames the pane and owns its Close",
       "lib/kits/sheet/src/manifest.ts, feature `edges`",
     ),
+    scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
     inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
     input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
     select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
@@ -256,6 +273,7 @@ export const surfaces = {
     hotkeys: unverified(),
     window: unverified(),
     framesPane: unverified(),
+    scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
     inputRows: unverified(),
     input: fact(
       true,
@@ -298,6 +316,7 @@ export const surfaces = {
     hotkeys: unverified(),
     window: unverified(),
     framesPane: unverified(),
+    scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
     inputRows: unverified(),
     input: fact(
       false,

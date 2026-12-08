@@ -21,8 +21,8 @@ import {
 import type { Card } from "@agents/kit-card/contract.ts";
 import type { CardModel } from "@agents/kit-card/model.ts";
 import type { TerminalExt as CardExt } from "@agents/kit-card/stories.ts";
-import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
-import { captionFrame, captionRule } from "@agents/kit-frame/terminal.ts";
+import { captionFrameLayout, type CaptionFrame } from "@agents/kit-frame/contract.ts";
+import { captionFrame, captionFrameParts, captionRule } from "@agents/kit-frame/terminal.ts";
 import type { FrameModel } from "@agents/kit-frame/model.ts";
 import type { TerminalExt as FrameExt } from "@agents/kit-frame/stories.ts";
 import { fieldHit } from "@agents/kit-fields/contract.ts";
@@ -62,13 +62,12 @@ const buttons = (story: Story, width: number): Line[] => {
   return buttonRows({ rows: m.rows, lead: m.lead, confirming: m.confirming, wrap: m.wrap }, w);
 };
 
-const frame = (story: Story, width: number): Line[] => {
+const frameOf = (story: Story, width: number): CaptionFrame => {
   const m = story.model as FrameModel;
-  if (story.state === "section")
-    return [captionRule({ width, caption: [...(m.caption ?? [])], end: [...(m.end ?? [])] })];
   const inner = width - 2 * captionFrameLayout.x;
   const stepsOf = ext<FrameExt>(story).steps;
-  return captionFrame({
+  const rows = ext<FrameExt>(story).scroll?.rows ?? 0;
+  return {
     width,
     title: m.title,
     caption: stepsOf
@@ -79,10 +78,33 @@ const frame = (story: Story, width: number): Line[] => {
           )?.spans
       : m.caption,
     close: m.close,
-    body: heading({ active: true, label: m.body.label, title: m.body.question }, inner),
+    body: [
+      ...heading({ active: true, label: m.body.label, title: m.body.question }, inner),
+      // Past the question, rows to scroll through: a few are controls, to see where focus lands.
+      ...Array.from({ length: rows }, (_, i) =>
+        (i + 1) % 20 === 0
+          ? line([span(`Open source ${i + 1}`, { role: "accent", hit: `source:${i + 1}` })])
+          : line([span(`Evidence line ${i + 1} of ${rows}`, { role: "dim" })]),
+      ),
+    ],
     footer: buttonRows({ rows: m.footer ?? [], confirming: m.close?.confirming }, inner)[0],
-  });
+  };
 };
+
+const frame = (story: Story, width: number): Line[] => {
+  const m = story.model as FrameModel;
+  if (story.state === "section")
+    return [captionRule({ width, caption: [...(m.caption ?? [])], end: [...(m.end ?? [])] })];
+  return captionFrame(frameOf(story, width));
+};
+
+/** The parts a scrolling story is painted in, by the component's id; the others have none. */
+export const scrollOf = (
+  story: Story,
+): ((width: number) => { head: Line[]; body: Line[]; foot: Line[] }) | undefined =>
+  story.component === "caption-frame" && ext<FrameExt>(story).scroll
+    ? (width) => captionFrameParts(frameOf(story, width))
+    : undefined;
 
 const sheetBody = (m: SheetModelOf, width: number): Line[] => {
   const inner = width - 2 * CARD_INSET.length;

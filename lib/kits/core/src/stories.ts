@@ -19,6 +19,11 @@ export type KitStory = {
   width?: "reading" | "dialog";
   /** The component at `width` cells, as it first stands. */
   lines(width: number): Line[];
+  /**
+   * For a story whose body the engine scrolls (`scrollBody`): the same lines in the three parts
+   * `scrollPane` paints. `lines` is the whole of it in one.
+   */
+  scroll?(width: number): { head: Line[]; body: Line[]; foot: Line[] } | undefined;
   /** The surfaces that draw this story, derived from its manifest in the catalogue. */
   surfaces: readonly Surface[];
   /** Keys and clicks change it: each catalogue wires it by hand, from the same first state. */
@@ -26,6 +31,9 @@ export type KitStory = {
 };
 
 export const storyId = (s: Pick<KitStory, "component" | "state">) => `${s.component}/${s.state}`;
+
+/** A story whose body the engine scrolls: Claude's own, with the engine's count row in it. */
+export const hasScrollStory = (s: Pick<KitStory, "scroll">) => s.scroll !== undefined;
 
 /** Keep the shared terminal story set for the terminal parity check. */
 export const hasTerminalStory = (s: Pick<KitStory, "surfaces">) =>

@@ -12,7 +12,7 @@ import {
 } from "@agents/kit-card/contract.ts";
 import { liveChoices, liveStart } from "@agents/kit-card/stories.ts";
 import { choiceList } from "@agents/kit-card/terminal.ts";
-import { paintLines, ring } from "@agents/kit-core/paint/claude.tsx";
+import { paintLines, ring, scrollPane } from "@agents/kit-core/paint/claude.tsx";
 import { storyId } from "@agents/kit-core/stories.ts";
 import { catalogueStories } from "../registry.ts";
 
@@ -52,6 +52,8 @@ export const renders: Record<string, Render> = Object.fromEntries(
     storyId(s),
     (els, width, live) => {
       const { Box } = els;
+      const parts = s.scroll?.(width);
+      if (parts) return scrollPane(els, parts, { width });
       if (!s.isLive || !live) return paintLines(els, s.lines(width));
       const state = (live.state as ChoiceListState | null) ?? liveStart();
       const send: ChoiceSend = (intent) =>

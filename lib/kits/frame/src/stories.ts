@@ -8,7 +8,11 @@ import type { FrameModel } from "./model.ts";
 export type StepData = { short: string; name?: string; done?: true; current?: true; hit: string };
 
 /** What the terminal adds: the stage, and steps to draw as the caption in the room the rule has. */
-export type TerminalExt = StageExt & { steps?: readonly StepData[] };
+export type TerminalExt = StageExt & {
+  steps?: readonly StepData[];
+  /** Paint the body as the engine's scrolling box, with this many rows of text after the question. */
+  scroll?: { rows: number };
+};
 
 const FOOTER: readonly (readonly Button[])[] = [
   [
@@ -72,6 +76,14 @@ export const frameStories: Story<FrameModel, TerminalExt, GuiExt>[] = [
     about: "Close asks before it throws the answers away, in the place it stood",
     settings: "captionFrame({close: {confirming: true}})",
     model: { title: "Storage", close: { confirming: true }, body: BODY, footer: FOOTER },
+  },
+  {
+    component: "caption-frame",
+    state: "scroll",
+    about: "A body taller than the pane scrolls; the head and the buttons stay, the engine counts",
+    settings: "scrollPane(captionFrameParts({title, close: {}, body, footer}))",
+    model: { title: "Storage", close: {}, body: BODY, footer: FOOTER },
+    ext: { terminal: { scroll: { rows: 60 } } },
   },
   {
     component: "caption-frame",

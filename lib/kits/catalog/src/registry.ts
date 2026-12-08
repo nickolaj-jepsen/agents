@@ -28,7 +28,7 @@ import type { ComponentV2 } from "@agents/kit-core/manifest.ts";
 import type { KitStory, StageExt, Story } from "@agents/kit-core/stories.ts";
 import { foundationStories } from "./foundation.ts";
 import { drawnOn } from "./schema2.ts";
-import { terminal2 } from "./terminal2.ts";
+import { scrollOf, terminal2 } from "./terminal2.ts";
 
 /**
  * The stories of components on schema 2: plain data (`<component>/src/stories.ts`), drawn by every
@@ -78,6 +78,7 @@ const asKit = (s: Story): KitStory => {
     width: t.stage,
     surfaces,
     lines: (width) => terminal2[s.component]?.(s, width) ?? [],
+    scroll: scrollOf(s),
   };
 };
 

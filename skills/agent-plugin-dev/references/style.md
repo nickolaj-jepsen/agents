@@ -16,7 +16,7 @@ These hold on both clients. A kit component already follows them; they matter wh
 - **Shades:** words are `text` or `dim`. Rows told apart by slightly different whites read as noise.
 - **Rules** carry a section's heading the way the frame's top carries its caption (`captionRule`: `─ Evidence ── 9 days ago ──── Read [e] ─`). Parts of a heading are set apart by a short rule, not by `·`.
 - **Rails** down the left of a card or a group mean "answer each of these", as in Answer. A list nobody has to finish, such as docfix's queue, goes without (`rail: false`).
-- **Windows** say how many rows they hide and nothing else: `↑ 3 more  ↓ 14 more`. Every kit window does (`scrolled`).
+- **Windows** say how many rows they hide and nothing else: `↑ 3 more  ↓ 14 more`. Every kit window does (`scrolled`). A scrolling body on Claude's terminal (`scrollPane`) takes the engine's own count row instead, `↑ 38 more · ↓ 10 more`.
 
 ## Rules for every screen
 

@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { cellWidth, textOf, type Line } from "@agents/kit-core/lines.ts";
-import { hasTerminalStory, storyId } from "@agents/kit-core/stories.ts";
+import { hasScrollStory, hasTerminalStory, storyId } from "@agents/kit-core/stories.ts";
 import { kitStories } from "./registry.ts";
 
 const kits = join(import.meta.dirname, "../..");
@@ -62,38 +62,64 @@ const cellStyles = (l: Line) =>
     ),
   );
 
-describe.each(kitStories.filter(hasTerminalStory).map((s) => ({ id: storyId(s), story: s })))(
-  "$id",
+describe.each(
+  kitStories
+    .filter((s) => hasTerminalStory(s) && !hasScrollStory(s))
+    .map((s) => ({ id: storyId(s), story: s })),
+)("$id", ({ story }) => {
+  test.each(clients)("%s holds the shared drawing at every size", (client) => {
+    const snaps = read(client, story.component, story.state);
+    expect(
+      snaps.length,
+      "no snapshot: run `pnpm turbo run e2e:update --filter=@agents/kit-<component>`",
+    ).toBeGreaterThan(0);
+    for (const snap of snaps) {
+      const lines = story.lines(snap.width);
+      expect(snap.text, `${client} ${snap.size}`).toEqual(lines.map((l) => textOf(l).trimEnd()));
+      // Whatever the client's colours are, it paints one style in one way.
+      const painted = new Map<string, string>();
+      lines.forEach((l, row) =>
+        cellStyles(l).forEach((style, cell) => {
+          if (!style) return;
+          const drawn = snap.styles[row]?.[cell] ?? ".";
+          expect(painted.get(style) ?? drawn, `${client} ${snap.size}: ${style}`).toBe(drawn);
+          painted.set(style, drawn);
+        }),
+      );
+    }
+  });
+
+  test("pi and Claude Code draw the same cells at the same width", () => {
+    const [pi, claude] = clients.map((c) => read(c, story.component, story.state));
+    const pairs = (pi ?? []).flatMap((a) =>
+      (claude ?? []).filter((b) => b.width === a.width).map((b) => [a, b] as const),
+    );
+    expect(pairs.length, "no size where both clients have the same width").toBeGreaterThan(0);
+    for (const [a, b] of pairs) expect(a.text, `${a.size} and ${b.size}`).toEqual(b.text);
+  });
+});
+
+/** The engine scrolls these on Claude's terminal alone, so pi has no drawing to compare with. */
+describe.each(kitStories.filter(hasScrollStory).map((s) => ({ id: storyId(s), story: s })))(
+  "$id (scrolled by the engine)",
   ({ story }) => {
-    test.each(clients)("%s holds the shared drawing at every size", (client) => {
-      const snaps = read(client, story.component, story.state);
-      expect(
-        snaps.length,
-        "no snapshot: run `pnpm turbo run e2e:update --filter=@agents/kit-<component>`",
-      ).toBeGreaterThan(0);
+    test("claude keeps the head put, and the buttons and the count row in view", () => {
+      const snaps = read("claude", story.component, story.state);
+      expect(snaps.length, "no snapshot: run the story's `e2e:update`").toBeGreaterThan(0);
       for (const snap of snaps) {
-        const lines = story.lines(snap.width);
-        expect(snap.text, `${client} ${snap.size}`).toEqual(lines.map((l) => textOf(l).trimEnd()));
-        // Whatever the client's colours are, it paints one style in one way.
-        const painted = new Map<string, string>();
-        lines.forEach((l, row) =>
-          cellStyles(l).forEach((style, cell) => {
-            if (!style) return;
-            const drawn = snap.styles[row]?.[cell] ?? ".";
-            expect(painted.get(style) ?? drawn, `${client} ${snap.size}: ${style}`).toBe(drawn);
-            painted.set(style, drawn);
-          }),
-        );
+        const parts = story.scroll?.(snap.width);
+        const head = parts?.head.map((l) => textOf(l).trimEnd());
+        expect(snap.text.slice(0, head?.length), snap.size).toEqual(head);
+        const foot = parts?.foot.map((l) => textOf(l).trimEnd());
+        expect(snap.text.slice(snap.text.length - (foot?.length ?? 0)), snap.size).toEqual(foot);
+        expect(
+          snap.text.filter((row) => /↓ \d+ more/.test(row)),
+          snap.size,
+        ).toHaveLength(1);
       }
     });
-
-    test("pi and Claude Code draw the same cells at the same width", () => {
-      const [pi, claude] = clients.map((c) => read(c, story.component, story.state));
-      const pairs = (pi ?? []).flatMap((a) =>
-        (claude ?? []).filter((b) => b.width === a.width).map((b) => [a, b] as const),
-      );
-      expect(pairs.length, "no size where both clients have the same width").toBeGreaterThan(0);
-      for (const [a, b] of pairs) expect(a.text, `${a.size} and ${b.size}`).toEqual(b.text);
+    test("pi draws no such story", () => {
+      expect(story.surfaces).not.toContain("pi");
     });
   },
 );

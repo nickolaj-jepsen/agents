@@ -115,8 +115,15 @@ export function frameTop(f: Pick<CaptionFrame, "width" | "title" | "caption" | "
   return captionRule({ width, caption: label, end: action, tail: 1 });
 }
 
-/** An inline form between two rules: a caption and Close in the top one, the body set in. */
-export function captionFrame(f: CaptionFrame): Line[] {
+/** A frame's rows in the three parts a scrolling body needs: the head and foot stay put. */
+export type FrameParts = { head: Line[]; body: Line[]; foot: Line[] };
+
+/**
+ * `captionFrame` cut where a scrolling body goes: the top rule and its blank row, the body, and
+ * the notice, the buttons and the bottom rule. Where `can(ctx, "scrollBody")`, paint the three
+ * with `scrollPane` and the engine scrolls the middle; `captionFrame` is the same rows in one.
+ */
+export function captionFrameParts(f: CaptionFrame): FrameParts {
   const { width } = f;
   const inner = Math.max(0, width - 2 * captionFrameLayout.x);
   const pad = span(" ".repeat(captionFrameLayout.x));
@@ -124,12 +131,15 @@ export function captionFrame(f: CaptionFrame): Line[] {
     l && (l.spans.length || l.slot)
       ? { ...l, spans: [pad, ...truncateSpans(l.spans, inner)] }
       : blank();
-  return [
-    frameTop(f),
-    blank(),
-    ...f.body.map(row),
-    row(f.notice),
-    row(f.footer),
-    line([ruleSpan(width)]),
-  ];
+  return {
+    head: [frameTop(f), blank()],
+    body: f.body.map(row),
+    foot: [row(f.notice), row(f.footer), line([ruleSpan(width)])],
+  };
+}
+
+/** An inline form between two rules: a caption and Close in the top one, the body set in. */
+export function captionFrame(f: CaptionFrame): Line[] {
+  const { head, body, foot } = captionFrameParts(f);
+  return [...head, ...body, ...foot];
 }

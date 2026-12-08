@@ -66,6 +66,8 @@ export type PaintOptions = {
   indent?: number;
   /** The `hit` of the control that takes the engine's focus ring when it mounts. */
   autoFocus?: string;
+  /** Internal: the addresses already given out, shared by the parts of one pane (`scrollPane`). */
+  addresses?: Map<string, number>;
 };
 
 /** Consecutive lines of one row-wide control, or one line of none. */
@@ -93,7 +95,7 @@ const runsOf = (spans: readonly Span[]) => {
 export function paintLines(
   k: Els,
   lines: readonly Line[],
-  { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus }: PaintOptions = {},
+  { press: pressed, ctx, width = 0, input, indent: setIn, autoFocus, addresses }: PaintOptions = {},
 ): JSX.Element {
   const press = pressed ?? ctx?.press;
   const { Box, Text, Button, Markdown, Image, Link } = k;
@@ -121,7 +123,7 @@ export function paintLines(
     </Text>
   );
   // A Button's address must be its own: the same control drawn again further down is told apart.
-  const seen = new Map<string, number>();
+  const seen = addresses ?? new Map<string, number>();
   const address = (hit: string) => {
     const n = seen.get(hit) ?? 0;
     seen.set(hit, n + 1);
@@ -243,6 +245,33 @@ export function paintLines(
           </Box>
         );
       })}
+    </Box>
+  );
+}
+
+/**
+ * A pane's lines with a middle the engine scrolls: `head` and `foot` stay put and `body` is a
+ * Box with `overflowY="scroll"`, under which the engine draws its own one count row. One scrolling
+ * box a tree and no fixed height around it, so call it for the whole pane, and only where
+ * `can(ctx, "scrollBody")`: give the body all its lines, and cut no window of its own. A control
+ * has one address space for the whole pane, so a `hit` used again in any of the parts is numbered
+ * (`#1`) as it would be inside one `paintLines` call.
+ */
+export function scrollPane(
+  k: Els,
+  parts: { head?: readonly Line[]; body: readonly Line[]; foot?: readonly Line[] },
+  o: PaintOptions = {},
+): JSX.Element {
+  const { Box } = k;
+  const { head = [], body, foot = [] } = parts;
+  const opts = { ...o, addresses: o.addresses ?? new Map<string, number>() };
+  return (
+    <Box flexDirection="column">
+      {head.length ? paintLines(k, head, opts) : null}
+      <Box key="scroll-body" overflowY="scroll" flexDirection="column">
+        {paintLines(k, body, opts)}
+      </Box>
+      {foot.length ? paintLines(k, foot, opts) : null}
     </Box>
   );
 }

@@ -1,7 +1,7 @@
 /**
  * The pi catalogue's stories: the kit's own, one per component per state, as data (`registry.ts`).
  */
-import { hasTerminalStory } from "@agents/kit-core/stories.ts";
+import { hasScrollStory, hasTerminalStory } from "@agents/kit-core/stories.ts";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
   Key,
@@ -50,18 +50,21 @@ export const storyId = (s: Pick<Story, "component" | "state">) => `${s.component
 
 const pure = (render: Live["render"]): Live => ({ render });
 
-export const stories: Story[] = kitStories.filter(hasTerminalStory).map((s): Story => ({
-  component: s.component,
-  state: s.state,
-  about: s.about,
-  settings: s.settings,
-  extreme: s.extreme,
-  width: s.width ?? "reading",
-  make: () =>
-    s.isLive
-      ? choiceLive()
-      : pure((theme, width) => paintLines(theme, s.lines(width), width).lines),
-}));
+// A story whose body the engine scrolls is Claude's alone: pi cuts a window of its own instead.
+export const stories: Story[] = kitStories
+  .filter((s) => hasTerminalStory(s) && !hasScrollStory(s))
+  .map((s): Story => ({
+    component: s.component,
+    state: s.state,
+    about: s.about,
+    settings: s.settings,
+    extreme: s.extreme,
+    width: s.width ?? "reading",
+    make: () =>
+      s.isLive
+        ? choiceLive()
+        : pure((theme, width) => paintLines(theme, s.lines(width), width).lines),
+  }));
 
 /** The live choice story: arrows move the focus, space, enter, a letter or a click pick. */
 function choiceLive(): Live {
