@@ -1,7 +1,8 @@
 import { region } from "@agents/drive/lib/screen.ts";
-import { scenarios, slashCommand } from "@agents/drive/lib/scenario.ts";
+import { barOn, scenarios, slashCommand } from "@agents/drive/lib/scenario.ts";
 import { checkout, LONG_BASE, start, withConfig, withCrowd } from "./fixture.ts";
 
+const pane = region.any(region.sidebar, region.box());
 const git = [slashCommand("git", "Open the git menu"), { press: "Enter" }];
 const folder = [slashCommand("open", "Open the folder menu"), { press: "Enter" }];
 
@@ -11,7 +12,7 @@ export default scenarios({
   // Hermetic: its own config with this plugin alone, so nothing of the person's setup shows.
   start: { hermetic: true, plugins: ["open"], args: ["--model", "haiku"] },
   // Below 110 columns the pane is a box above the prompt, from 110 a column beside it.
-  region: region.any(region.sidebar, region.box()),
+  region: pane,
   scenarios: {
     git: {
       about: "/git on a pushed branch that has an open pull request",
@@ -51,6 +52,21 @@ export default scenarios({
       start: start("pr"),
       steps: [...folder, { wait: "Open folder" }],
       extreme: true,
+    },
+    "git-move": {
+      about: "/git: the focus bar is on the pull request, moves up a row, and is the only mark",
+      test: "steps",
+      setup: checkout,
+      start: start("pr"),
+      steps: [
+        ...git,
+        { wait: "Open pull request" },
+        barOn(pane, "Open pull request"),
+        { press: "Up" },
+        barOn(pane, "Open branch"),
+        { press: "Up" },
+        barOn(pane, "Open repository"),
+      ],
     },
     chord: {
       about: "ctrl+x g and ctrl+x o at the prompt open the menus /git and /open do",

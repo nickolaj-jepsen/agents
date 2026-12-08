@@ -13,3 +13,4 @@
 - Works in pi as well as Claude Code.
 - Licensed under GPL-3.0-or-later. It stated no licence before.
 - Clicking the footer's folder or branch opens a compact dropdown in pi and supported fullscreen Claude terminals. Typing `/open` or `/git` still opens the usual sheet or pane.
+- Claude Code: each row of the `/open` and `/git` menus is one card, and the row the keyboard is on is a bar in place of the `❯` pointer.

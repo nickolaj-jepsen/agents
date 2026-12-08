@@ -40,8 +40,15 @@ export const detailOf = (m: Menu): string | undefined => m.context;
  * The menu's rows as the list takes them. A note on a row (a host, a state, why it cannot run)
  * is the dim aside when it is short, else part of the row's text, which wraps.
  * @param hover The row under the pointer, where the host leaves hover to the drawing (pi).
+ * @param isCards Each row that can run is one card control (`ListRow.card`), the keyboard's drawn
+ * as an inverse bar by the list kit: Claude's terminal. A row that cannot run is never a card.
  */
-export function menuRows(rows: readonly Row[], focus?: string, hover?: string): ListRow[] {
+export function menuRows(
+  rows: readonly Row[],
+  focus?: string,
+  hover?: string,
+  isCards = false,
+): ListRow[] {
   return rows.map((row, i) => {
     const note = row.unavailable ?? row.description;
     const isAside = note !== undefined && cellWidth(note) <= ASIDE_MAX;
@@ -56,6 +63,7 @@ export function menuRows(rows: readonly Row[], focus?: string, hover?: string): 
       // A row that cannot run keeps its place and its key, and says why when pressed.
       disabled: row.action === undefined,
       hit: row.action ? hitOf(row) : undefined,
+      ...(isCards && row.action ? { card: true } : {}),
       action: row.action?.kind === "copy" ? "Copy" : "Open",
     };
   });
@@ -76,11 +84,13 @@ export type Look = {
   top: number;
   /** The control under the pointer, where the drawing shows it: a row's `hit`. */
   hover?: string;
+  /** The rows are cards: see `menuRows`. */
+  isCards?: boolean;
 };
 
 /** The menu's list, as a window `height` rows tall when it is given. */
 export function menuList(rows: readonly Row[], look: Look, height?: number): List {
-  const items = menuRows(rows, look.focus, look.hover);
+  const items = menuRows(rows, look.focus, look.hover, look.isCards);
   const aside = Math.max(0, ...items.map((r) => cellWidth(r.aside ?? "")));
   return {
     groups: [{ label: "", active: look.held, rows: items }],

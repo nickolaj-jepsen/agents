@@ -380,6 +380,23 @@ test("/open Terminal is unavailable without a launcher", async ($, on) => {
   expect(w.launched).toEqual([]);
 });
 
+type Inked = { type?: string; props?: { inverse?: boolean }; children?: unknown[] };
+
+const inverseIn = (n: unknown): number =>
+  typeof n !== "object" || n === null
+    ? 0
+    : ((n as Inked).props?.inverse ? 1 : 0) +
+      ((n as Inked).children ?? []).reduce<number>((sum, c) => sum + inverseIn(c), 0);
+
+/**
+ * The row buttons that draw the kit's focus bar. In the terminal each row that can run is one card
+ * Button: the list kit draws the keyboard's row inverse, there is no pointer.
+ */
+const marked = async (ui: Pick<Mounted, "findAll">) =>
+  (await ui.findAll({ type: "Button" }))
+    .filter((b) => !String(b.key).startsWith("kit-") && b.key !== "frame:close" && inverseIn(b) > 0)
+    .map((b) => String(b.key));
+
 test("the terminal pane keeps its rows' keys, the keyboard on the pull request, and Close", async ($, on) => {
   const w = world(on);
   await start($, on);
@@ -391,7 +408,9 @@ test("the terminal pane keeps its rows' keys, the keyboard on the pull request, 
   // the branch's pull request, and the way to close.
   expect(said).toContain("Git");
   expect(said).toContain("me/repo");
-  expect(said).toMatch(/❯ 3 Open pull request #12/);
+  expect(said).toMatch(/ 3 Open pull request #12/);
+  expect(said).not.toContain("❯");
+  expect(await marked(pane)).toEqual(["pr"]);
   expect(said).toContain("Close ×");
   for (const key of ["kit-key-1", "kit-key-6"])
     expect(await pane.find({ type: "Button", key })).toBeDefined();
@@ -430,8 +449,12 @@ test("/open plan is gone: the folder menu opens as for a bare /open", async ($, 
 // open.json: the person's own apps, laid over the built-in ones.
 
 /** The row the keyboard starts on, as the terminal draws it. */
-const pointed = async ($: Engine) => /❯ (\d+) (.+?)(?:\s{2,}|$)/m.exec(await paneText($))?.[2];
-
+const pointed = async ($: Engine) => {
+  const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
+  const keys = await marked(pane);
+  await pane.unmount();
+  return keys;
+};
 test("open.json puts its apps first, and the first installed one is preselected", async ($, on) => {
   const w = world(on, {
     // Zed first, though it is not installed; then the file manager, then Code.
@@ -451,7 +474,7 @@ test("open.json puts its apps first, and the first installed one is preselected"
   expect(text.indexOf("Zed")).toBeLessThan(text.indexOf("Files"));
   expect(text.indexOf("Files")).toBeLessThan(text.indexOf("VS Code"));
   expect(text.indexOf("VS Code")).toBeLessThan(text.indexOf("Sublime Merge"));
-  expect(await pointed($)).toMatch(/^Files/);
+  expect(await pointed($)).toEqual(["files"]);
   expect(w.toasts).toEqual([]);
 });
 

@@ -231,7 +231,7 @@ async function focusRow($: EngineInterface, id: string) {
   const m = await read($, menu);
   if (!m?.rows) return;
   await update($, focus, () => id);
-  const look: Look = { focus: id, held: true, top: await read($, top) };
+  const look: Look = { focus: id, held: true, top: await read($, top), isCards: true };
   const next = followTop(m.rows, look, drawn.width, drawn.height);
   await update($, top, () => next);
 }
@@ -525,6 +525,7 @@ export const register: Register = (on) => {
           focus: focusOf(m, await read($, focus)),
           held: isHeld,
           top: await read($, top),
+          isCards: true,
         };
         const screen = drawMenu(m, look, width, drawn.height);
         const rows = m?.rows ?? [];

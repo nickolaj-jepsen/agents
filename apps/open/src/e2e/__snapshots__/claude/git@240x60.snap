@@ -3,7 +3,7 @@
 │ ─ Git ── acme/orders-api ───────────────────────────────────────────────────── Close × ─
 │     1 Open repository                                                         github.com
 │     2 Open branch
-│   ❯ 3 Open pull request #12                                                         open
+│     3 Open pull request #12                                                         open
 │     4 Create pull request                                                 PR #12 is open
 │     5 Copy branch name
 │     6 Copy PR URL
@@ -60,7 +60,7 @@
 1 . 2 . 3x3 . 2x2 . 2x15 . 2x53 .x9 2
 1 .x5 4 .x69 2x14
 1 .x5 4
-1 .x3 5 . 4 . 5x21 .x47 2x14
+1 .x3 5x4 6x21 5x61
 1 .x5 2 . 2x19 .x49 2x14
 1 .x5 4
 1 .x5 4
@@ -117,4 +117,5 @@
 2 fg=#999999
 3 fg=#d77757 bold
 4 fg=#d77757
-5 bold
+5 inverse
+6 bold inverse
