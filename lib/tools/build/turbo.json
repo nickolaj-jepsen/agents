@@ -11,6 +11,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/*.md",
         "$TURBO_ROOT$/.claude-plugin/**",
+        "$TURBO_ROOT$/products.json",
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/apps/*/README.md",

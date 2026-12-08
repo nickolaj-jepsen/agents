@@ -261,11 +261,17 @@
       "command": ["node", "lib/tools/build/readme.ts"],
       "cache": false
     },
+    // Writes products.json, the discovery index, from the apps' package.json and the
+    // skills' SKILL.md; the build tool's spec fails when it is stale.
+    "//#products": {
+      "command": ["node", "lib/tools/build/products.ts"],
+      "cache": false
+    },
     // `pnpm turbo run build`: every package's build, those files, the media and the site built from
     // them (`@agents/site#build` depends on every package and its `media`).
     "//#build": {
       "command": null,
-      "dependsOn": ["//#readme", "//#catalog:docs", "@agents/site#build"]
+      "dependsOn": ["//#readme", "//#products", "//#catalog:docs", "@agents/site#build"]
     },
     "//#skills:refresh": {
       "command": ["node", "skills/agent-plugin-dev/scripts/refresh-docs.ts"],
