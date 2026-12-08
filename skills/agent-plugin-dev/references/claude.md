@@ -1,6 +1,6 @@
 # Claude Code mods
 
-Use `plugin-authoring` for the installed version or the [offline mod manuals](upstream.md#claude-code). For the app layout, manifest and the API types (`pnpm turbo run types`), see [Development](../../../docs/development.md#change-or-add-a-plugin).
+Use `plugin-authoring` for the installed version or the [offline mod manuals](upstream.md#claude-code). For the app layout, manifest and the API types (`pnpm turbo run types`), see [Authoring](../../../docs/authoring.md#change-or-add-a-plugin).
 
 ## Panes, bands, and focus
 

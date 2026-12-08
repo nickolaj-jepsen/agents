@@ -1,6 +1,6 @@
 # pi extensions
 
-For the API use the installed pi's `docs/extensions.md` and `docs/tui.md`, or the [offline manuals](upstream.md#pi). For plugin wiring and types, see [Development](../../../docs/development.md#change-or-add-a-plugin).
+For the API use the installed pi's `docs/extensions.md` and `docs/tui.md`, or the [offline manuals](upstream.md#pi). For plugin wiring and types, see [Authoring](../../../docs/authoring.md#change-or-add-a-plugin).
 
 ## Debug a session
 

@@ -4,6 +4,7 @@
 
 - The guides it points to are where they now are: the kit guide at `packages/ui/README.md` and the driver guide at `tools/drive/README.md`.
 - The harness notes link the example plugins where they now are, under `plugins/<name>/`.
+- The harness notes link the plugin-authoring guide where it now is, `docs/authoring.md`, after the contributor guide was split by task.
 
 ## [0.3.0] - 2026-12-08
 
