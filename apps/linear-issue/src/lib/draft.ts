@@ -78,11 +78,15 @@ export type Host = {
    * words on an error, and with `NO_LINEAR` when no server that can file is connected.
    */
   linear(tool: string, args: Record<string, unknown>): Promise<unknown>;
-  /** One model call beside the conversation: no tools, no turn. */
+  /**
+   * One model call beside the conversation: no tools, no turn. `signal` aborts when its draft is
+   * discarded; the call then gives an `error`, which nobody reads any more.
+   */
   complete(ask: {
     system: string;
     prompt: string;
     maxTokens: number;
+    signal?: AbortSignal;
   }): Promise<{ text: string } | { error: string }>;
   origin(): Promise<Origin>;
   last(): Promise<Last | undefined>;
@@ -228,6 +232,32 @@ const blankForm = (draftId: string, seed: Seed): Form => ({
   settledAt: 0,
 });
 
+/**
+ * One controller per open draft, shared by every `drafter` of the session (a client makes a new
+ * one for each verb): Discard aborts the draft's model calls through it.
+ */
+const aborts = new Map<string, AbortController>();
+
+/** The signal of draft `draftId`, made when first asked for. */
+function signalOf(draftId: string): AbortSignal {
+  let c = aborts.get(draftId);
+  if (!c) aborts.set(draftId, (c = new AbortController()));
+  return c.signal;
+}
+
+/**
+ * Discard: cuts the model calls of draft `draftId`, the draft and the duplicate check, so
+ * nothing is paid for once it is thrown away. A result that still arrives finds no draft of
+ * its own and is dropped.
+ */
+export function cutDraft(draftId: string) {
+  // Kept, aborted: a model call about to start for a draft cut a moment ago gets a signal that
+  // is already aborted, where a fresh one would let it run and be paid for.
+  const cut = aborts.get(draftId) ?? new AbortController();
+  cut.abort();
+  aborts.set(draftId, cut);
+}
+
 /** A team's statuses, labels and projects by its key: fetched once, kept by the client. */
 export type TeamCache = Map<string, Promise<TeamOptions>>;
 
@@ -325,9 +355,11 @@ export function drafter(host: Host, teamOptions: TeamCache = new Map()) {
       const terms = (draft.search ?? []).filter((t) => t.trim() !== "").slice(0, 3);
       const candidates = await searchOpen(terms.length > 0 ? terms : [draft.title]);
       if (candidates.length === 0) return await settle(null);
+      if ((await host.read())?.draftId !== draftId) return;
       const reply = await host.complete({
         system: DUPLICATE_SYSTEM,
         maxTokens: 1000,
+        signal: signalOf(draftId),
         prompt: [
           `<draft>\n${draft.title}\n\n${draft.description}\n</draft>`,
           `<candidates>\n${candidates
@@ -368,6 +400,7 @@ export function drafter(host: Host, teamOptions: TeamCache = new Map()) {
     };
     try {
       const b = brief(seed, await host.origin());
+      if (!(await mine())) return;
       await patch({ source: b.source });
       type User = { teams: { name: string; key: string }[] };
       const user = await call<User>("get_user", { query: "me" });
@@ -385,6 +418,7 @@ export function drafter(host: Host, teamOptions: TeamCache = new Map()) {
       const reply = await host.complete({
         system: SYSTEM,
         maxTokens: 4000,
+        signal: signalOf(draftId),
         prompt: [
           b.text,
           `<defaults>\nteam: ${fallback}\npriority: ${usual}\n</defaults>`,

@@ -108,8 +108,11 @@ export function hostFor($: EngineInterface, draft: Draft): Host {
   return {
     now: () => $.clock.now(),
     linear: (tool, args) => call($, tool, args),
-    async complete({ system, prompt, maxTokens }) {
-      const reply = await $.model.complete({ model: "sonnet", system, maxTokens, prompt });
+    async complete({ system, prompt, maxTokens, signal }) {
+      const reply = await $.model.complete(
+        { model: "sonnet", system, maxTokens, prompt },
+        { signal },
+      );
       return reply.isAnswered ? { text: reply.text } : { error: reply.reason };
     },
     async origin() {

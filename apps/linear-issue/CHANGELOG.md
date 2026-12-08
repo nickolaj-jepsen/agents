@@ -5,6 +5,7 @@
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - Claude Code: in the draft pane Left and Right step through the rows as Up and Down do, instead of Left leaving the pane for the agents view, and Up on the description's first line stays in it. Escape in the title's or the description's field leaves it as Cancel does, as on pi, instead of keeping what was typed for the next Enter.
 - Claude Code: a Linear server that is signed out, or listed as connected before it takes calls, no longer fails the draft at once with the engine's `no connected MCP tool` error. The draft waits up to ten seconds for a server that can file, then says to re-authenticate with `/mcp`.
+- Discard cuts the model calls still running for the draft, the draft itself and the duplicate check, and a reply that arrives later brings nothing back.
 
 ## [0.2.1] - 2026-12-01
 

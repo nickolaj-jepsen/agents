@@ -1,7 +1,7 @@
 import { atom, read, update } from "claude-code";
 import type { ElementTable, EngineInterface, Register, RenderElement } from "claude-code";
 
-import { drafter, type Form as CoreForm, type TeamCache } from "./lib/draft.ts";
+import { cutDraft, drafter, type Form as CoreForm, type TeamCache } from "./lib/draft.ts";
 import {
   act,
   startView,
@@ -144,6 +144,8 @@ async function start($: EngineInterface, kind: "insight" | "note", seed: string)
 }
 
 async function discard($: EngineInterface) {
+  const open = await read($, form);
+  if (open) cutDraft(open.draftId);
   await update($, isDiscardArmed, () => false);
   await update($, isDuplicateOpen, () => false);
   await update($, editing, () => CLOSED_EDITING);

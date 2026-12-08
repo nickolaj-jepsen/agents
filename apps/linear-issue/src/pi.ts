@@ -5,7 +5,6 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { contentText } from "@earendil-works/pi-ai";
 import {
   getAgentDir,
   type ExtensionAPI,
@@ -17,6 +16,7 @@ import { line, span, truncate, type Line } from "@agents/kit-core/lines.ts";
 import { draw as paint } from "@agents/kit-core/paint/pi.ts";
 import { tokens } from "@agents/kit-core/tokens.ts";
 import {
+  cutDraft,
   drafter,
   errorText,
   repoName,
@@ -28,6 +28,7 @@ import {
   type TeamCache,
 } from "./lib/draft.ts";
 import { CHIP } from "./lib/chip.ts";
+import { piComplete } from "./pi/complete.ts";
 import { act, startView, type Drawn, type Effect, type Intent, type View } from "./lib/screen.ts";
 import { DraftChip, rowsFromPrompt } from "./pi/chip.ts";
 import { linearBridge } from "./pi/linear.ts";
@@ -97,6 +98,7 @@ export default function linearIssue(pi: ExtensionAPI) {
   };
 
   const discard = () => {
+    if (form) cutDraft(form.draftId);
     form = null;
     view = startView(view.opens);
     arm(false);
@@ -161,29 +163,7 @@ export default function linearIssue(pi: ExtensionAPI) {
   const hostFor = (ctx: ExtensionContext): Host => ({
     now: () => Date.now(),
     linear: (tool, args) => linear.call(ctx, tool, args),
-    async complete({ system, prompt, maxTokens }) {
-      const model = ctx.model;
-      if (!model) return { error: "no model is selected" };
-      try {
-        const reply = await ctx.modelRegistry
-          .streamSimple(
-            model,
-            {
-              systemPrompt: system,
-              messages: [
-                { role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() },
-              ],
-            },
-            { maxTokens, sessionId: ctx.sessionManager.getSessionId() },
-          )
-          .result();
-        if (reply.stopReason === "error" || reply.stopReason === "aborted")
-          return { error: reply.errorMessage ?? reply.stopReason };
-        return { text: contentText(reply.content) };
-      } catch (error) {
-        return { error: errorText(error) };
-      }
-    },
+    complete: (ask) => piComplete(ctx, ask),
     origin: () => origin(ctx),
     last: async () => readLast(),
     async remember(change) {
