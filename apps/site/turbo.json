@@ -25,7 +25,7 @@
       "inputs": [],
       "outputs": []
     },
-    // The loaders also read the skills, the docs and the marketplace, which are no package, and the
+    // The loaders also read the skills, the docs and the discovery index, which are no package, and the
     // READMEs, which a package's `topo` leaves out (they change no build, test or recording). The
     // recorded media are not an input (media/ is generated, and turbo hashes inputs before the
     // recordings run): the build is keyed on the recordings' own hashes, through `media`.
@@ -35,7 +35,9 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.claude-plugin/marketplace.json",
+        "$TURBO_ROOT$/products.json",
         "$TURBO_ROOT$/lib/tools/build/content.ts",
+        "$TURBO_ROOT$/lib/tools/build/products.ts",
         "$TURBO_ROOT$/lib/tools/build/version.ts",
         "$TURBO_ROOT$/lib/tools/build/bundles.ts",
         "$TURBO_ROOT$/lib/tools/build/frontmatter.ts",

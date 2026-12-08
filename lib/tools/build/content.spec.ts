@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { CATEGORIES, loadContent, repoRoot } from "./content.ts";
+import { reindex } from "./fixtures.ts";
 import { SEMVER, tierOf } from "./version.ts";
 
 const content = loadContent();
@@ -188,6 +189,7 @@ function checkout(files: Record<string, string>): string {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
+  reindex(root);
   return root;
 }
 
@@ -250,6 +252,7 @@ describe("page fields", () => {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), text);
     }
+    reindex(root);
     return root;
   }
 
@@ -275,6 +278,7 @@ describe("page fields", () => {
   const SKILL: Record<string, string> = {
     "skills/demo/SKILL.md": [
       "---",
+      "name: demo",
       "description: A demo skill",
       "metadata:",
       "  category: utilities",
@@ -306,7 +310,10 @@ describe("page fields", () => {
         ...SKILL,
         "package.json": JSON.stringify({ license: "GPL-3.0-or-later" }),
         LICENSE: "GNU GENERAL PUBLIC LICENSE\n",
-        "skills/borrowed/SKILL.md": SKILL["skills/demo/SKILL.md"]!,
+        "skills/borrowed/SKILL.md": SKILL["skills/demo/SKILL.md"]!.replace(
+          "name: demo",
+          "name: borrowed",
+        ),
         "skills/borrowed/LICENSE": "MIT License\n\nCopyright (c) someone\n",
       }),
     );

@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { firstChangelog } from "./changelog.ts";
+import { renderProducts, scanProducts } from "./products.ts";
 
 // Set for the whole spec process, so the code under test and a spawned CLI run git the same way. A
 // repository's own `core.hooksPath` is not enough: a hook named in a person's config (`hook.<name>.
@@ -57,12 +58,25 @@ export function folder(): string {
 export function write(root: string, file: string, text: string): void {
   mkdirSync(dirname(join(root, file)), { recursive: true });
   writeFileSync(join(root, file), text);
+  // A file that makes or changes a unit's discovery facts keeps the fixture's index current.
+  if (/^(apps\/[^/]+\/package\.json|skills\/[^/]+\/SKILL\.md|bundles\/[^/]+\/.*)$/.test(file))
+    reindex(root);
 }
 
 export function commit(root: string, message: string): string {
   execFileSync("git", ["-C", root, "add", "-A"]);
   execFileSync("git", ["-C", root, "commit", "-q", "-m", message]);
   return execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+}
+
+/**
+ * Writes the discovery index the fixture's units make, as `pnpm turbo run products` would; the
+ * helpers below call it, so a fixture is a checkout whose index is current. (What the index says
+ * of the sources is products.spec.ts's to prove, against hand-written expectations.)
+ */
+export function reindex(root: string): void {
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "products.json"), renderProducts(scanProducts(root).products));
 }
 
 /** A plugin's package.json at a version, with a changelog whose newest section is that version. */

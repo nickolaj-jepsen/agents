@@ -14,9 +14,10 @@
  * A bundle has no version of its own: its version is made from its skills' versions (`versionOf`),
  * so it is published when one of them is released or its set changes, and never bumped by hand.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { frontmatter } from "./frontmatter.ts";
+import { readProducts } from "./products.ts";
 import { tierOf, versionOf } from "./version.ts";
 
 /** What a bundle needs to know of a skill. */
@@ -48,22 +49,12 @@ export type Bundle = {
   path: string;
 };
 
-const dirs = (dir: string): string[] =>
-  existsSync(dir)
-    ? readdirSync(dir, { withFileTypes: true })
-        .filter((e) => e.isDirectory())
-        .map((e) => e.name)
-        .sort()
-    : [];
-
 const LINK = /\]\(\.\.\/([a-z0-9-]+)\//g;
 const LOAD = /the `([a-z0-9-]+)` skill/g;
 
 /** Every released skill's facts: what is under `skills/`. */
 export function readSkillFacts(root: string): SkillFacts[] {
-  const names = dirs(join(root, "skills")).filter((name) =>
-    existsSync(join(root, "skills", name, "SKILL.md")),
-  );
+  const names = Object.keys(readProducts(root).skills);
   const known = new Set(names);
   return names.map((name) => {
     const file = `skills/${name}/SKILL.md`;
@@ -130,7 +121,7 @@ export function readBundles(
   const categories = new Set(skills.map((s) => s.category));
   const problems: string[] = [];
   const bundles: Bundle[] = [];
-  for (const name of dirs(join(root, "bundles"))) {
+  for (const name of Object.keys(readProducts(root).bundles)) {
     const file = `bundles/${name}/README.md`;
     if (!existsSync(join(root, file))) {
       problems.push(`bundles/${name}: has no README.md`);

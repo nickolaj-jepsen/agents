@@ -1,8 +1,9 @@
 // The units that carry a version: a plugin (`apps/<name>` with a Claude or pi half) and a skill
 // (`skills/<name>/SKILL.md`). Shared by `pnpm release`, the release plan and the specs.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { frontmatter } from "./frontmatter.ts";
+import { readProducts } from "./products.ts";
 import { isSemver } from "./version.ts";
 
 export type Unit = {
@@ -18,14 +19,6 @@ export type Unit = {
   /** False for a plugin whose package.json sets `"private": true`: built and run, on no list. */
   released: boolean;
 };
-
-const dirs = (dir: string): string[] =>
-  existsSync(dir)
-    ? readdirSync(dir, { withFileTypes: true })
-        .filter((e) => e.isDirectory())
-        .map((e) => e.name)
-        .sort()
-    : [];
 
 function semver(file: string, value: unknown, field: string): string {
   if (!isSemver(value)) throw new Error(`${file}: ${field} must be a semver version`);
@@ -71,17 +64,22 @@ function skillUnit(root: string, name: string): Unit | undefined {
 }
 
 /** The plugin or skill `<name>`, with the version it carries now. */
-export const findUnit = (root: string, name: string): Unit | undefined =>
-  pluginUnit(root, name) ?? skillUnit(root, name);
+export function findUnit(root: string, name: string): Unit | undefined {
+  const products = readProducts(root);
+  if (name in products.plugins) return pluginUnit(root, name);
+  if (name in products.skills) return skillUnit(root, name);
+  return undefined;
+}
 
 /**
- * Every unit a release can publish: the plugins that are not private, then the skills under
- * `skills/`. An unreleased skill sits under `unreleased/skills/`, which nothing here reads. A name
+ * Every unit a release can publish, as the discovery index lists them: the plugins that are not
+ * private, then the skills under `skills/`. An unreleased skill sits under `unreleased/skills/`, which nothing here reads. A name
  * that is both a plugin and a skill is listed twice, for the plan to refuse.
  */
 export function releasedUnits(root: string): Unit[] {
-  const plugins = dirs(join(root, "apps")).flatMap((name) => pluginUnit(root, name) ?? []);
-  const skills = dirs(join(root, "skills")).flatMap((name) => skillUnit(root, name) ?? []);
+  const products = readProducts(root);
+  const plugins = Object.keys(products.plugins).flatMap((name) => pluginUnit(root, name) ?? []);
+  const skills = Object.keys(products.skills).flatMap((name) => skillUnit(root, name) ?? []);
   return [...plugins.filter((unit) => unit.released), ...skills];
 }
 

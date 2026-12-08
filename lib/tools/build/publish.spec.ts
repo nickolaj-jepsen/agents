@@ -2,7 +2,18 @@ import { chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Ledger, skillsVersion } from "./dist.ts";
-import { bare, bundle, cleanup, commit, folder, plugin, repo, skill, write } from "./fixtures.ts";
+import {
+  bare,
+  bundle,
+  cleanup,
+  commit,
+  folder,
+  plugin,
+  reindex,
+  repo,
+  skill,
+  write,
+} from "./fixtures.ts";
 import { git } from "./git.ts";
 import { planRelease } from "./plan.ts";
 import { publish, type PublishOptions } from "./publish.ts";
@@ -396,6 +407,7 @@ describe("publish bundles", () => {
     const w = bundled();
     publish(planRelease(w.root, undefined), w.options);
     git(w.root, ["rm", "-rq", "bundles"]);
+    reindex(w.root);
     commit(w.root, "no bundles");
     const plan = planRelease(w.root, ledgerOf(w.remote));
     expect(plan.retire).toEqual([

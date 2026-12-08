@@ -1,11 +1,11 @@
 // The repo's content, read from its sources; shared by the README generator and the site. Run by
 // node as it stands: no enums or other syntax Node's type stripping can't erase.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, relative } from "node:path";
 import { parse } from "yaml";
 import { type Bundle as BundleSpec, membersOf, readBundles } from "./bundles.ts";
 import { parseChangelog, type Section } from "./changelog.ts";
+import { readProducts, repoRoot } from "./products.ts";
 import { isSemver, tagName, tierOf, type Tier } from "./version.ts";
 
 export type { Section, Tier };
@@ -181,7 +181,7 @@ export const SKILLS_SOURCE = `'${SKILLS_REPO}#dist'`;
 /** Adds the marketplace once per machine; a plugin's Claude install runs it first. */
 export const MARKETPLACE_ADD = "claude plugin marketplace add nickolaj-jepsen/agents";
 
-export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+export { repoRoot };
 
 function frontmatter(file: string): { data: Record<string, any>; body: string; lines: number } {
   const text = readFileSync(file, "utf8");
@@ -193,14 +193,6 @@ function frontmatter(file: string): { data: Record<string, any>; body: string; l
     body: text.slice(m[0].length).replace(/^\n+/, ""),
     lines: text.trimEnd().split("\n").length,
   };
-}
-
-function dirs(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
-    .map((e) => e.name)
-    .sort();
 }
 
 function str(file: string, data: Record<string, any>, key: string): string {
@@ -281,14 +273,9 @@ function readMedia(root: string, name: string): Media | undefined {
 }
 
 function loadPlugins(root: string): Plugin[] {
-  const marketplace = existsSync(join(root, ".claude-plugin/marketplace.json"))
-    ? (JSON.parse(readFileSync(join(root, ".claude-plugin/marketplace.json"), "utf8")) as {
-        plugins: { name: string }[];
-      })
-    : { plugins: [] };
-  const listed = new Set(marketplace.plugins.map((p) => p.name));
   const repo = repoLicense(root);
-  return dirs(join(root, "apps"))
+  // The plugins the discovery index lists: `private` ones are dropped below.
+  return Object.keys(readProducts(root).plugins)
     .flatMap((name): Plugin[] => {
       const dir = join(root, "apps", name);
       const pkgFile = join(dir, "package.json");
@@ -327,7 +314,8 @@ function loadPlugins(root: string): Plugin[] {
           `${pkgFile}: \`description\` must be a non-empty string: it is the plugin's one line`,
         );
       const install: Plugin["install"] = {};
-      if (harness.claude && listed.has(name))
+      // A released Claude half is on the marketplace (marketplace.ts), which is written from the same facts.
+      if (harness.claude)
         install.claude = `${MARKETPLACE_ADD} && claude plugin install ${name}@nickolaj-jepsen`;
       // The built package on dist, at its released version: an app's source imports the workspace.
       if (harness.pi)
@@ -379,7 +367,7 @@ function loadSkills(root: string): Skill[] {
   const repo = repoLicense(root);
   // Only `skills/` is read. An unreleased skill sits under `unreleased/skills/`, which no path here
   // touches: its folder is the state, so moving it into `skills/` is what lists it.
-  return dirs(join(root, "skills")).map((name): Skill => {
+  return Object.keys(readProducts(root).skills).map((name): Skill => {
     const dir = join(root, "skills", name);
     const file = join(dir, "SKILL.md");
     const { data, body, lines } = frontmatter(file);

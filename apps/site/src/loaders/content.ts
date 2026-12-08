@@ -1,7 +1,7 @@
 /**
  * The repo's content as collections, read from the sources by `lib/tools/build/content.ts`, the
  * model the README generator reads too: the plugins (an app's package.json and README), skills,
- * bundles, docs, the marketplace and the media manifests the recorders leave under `apps/site/media/`.
+ * bundles, docs, the discovery index (products.json) and the media manifests the recorders leave under `apps/site/media/`.
  * One loader per collection; each reads the model whole and keeps its part. Nothing here fails a
  * build for missing media: it is warned about, and the pages show what there is.
  */
@@ -76,7 +76,7 @@ const sources = [
   /^skills\//,
   /^bundles\//,
   /^docs\/[^/]+\.md$/,
-  /^\.claude-plugin\/marketplace\.json$/,
+  /^products\.json$/,
 ];
 
 export function contentLoader(part: Part): Loader {
@@ -84,7 +84,7 @@ export function contentLoader(part: Part): Loader {
     name: `agents-content:${part}`,
     async load(ctx) {
       await readAndWatch(ctx, {
-        dirs: ["apps", "skills", "bundles", "docs", ".claude-plugin"].map((d) => join(repoRoot, d)),
+        dirs: ["apps", "skills", "bundles", "docs", "products.json"].map((d) => join(repoRoot, d)),
         relevant: (file) => sources.some((re) => re.test(relative(repoRoot, file))),
         read: async () => {
           const content = loadContent(repoRoot);
