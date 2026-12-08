@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/linear-issue",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Drafts a Linear issue from a thought or the conversation, for you to approve before it is filed.",
   "keywords": [
     "pi-package"

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - Claude Code: a Linear server's own error is shown as it is and never sent on to another server, so a write cannot be filed twice.
 - Claude Code: `ctrl+x l` at the prompt starts a draft and opens the draft pane, as `/linear` does.
