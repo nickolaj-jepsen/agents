@@ -1,5 +1,12 @@
 /** The notice and the empty state as styled lines: the one drawing both terminals paint. */
-import { clamp, line, truncateSpans, wrapSpans, type Line } from "@agents/kit-core/lines.ts";
+import {
+  clamp,
+  line,
+  textOf,
+  truncateSpans,
+  wrapSpans,
+  type Line,
+} from "@agents/kit-core/lines.ts";
 import type { EmptyStateProps, NoticeTerminal } from "./contract.ts";
 
 /** The cells a moving state keeps for its mark, ahead of its words. */
@@ -21,15 +28,16 @@ export function notice({
   // holds a `spinner` slot, which the painter draws moving and whose spans stand where it cannot.
   const role = status === "pending" ? "dim" : status;
   if (isMoving && status === "pending") {
-    const words = typeof text === "string" ? text : text.map((s) => s.text).join("");
-    const [row] = notice({ text, width, status, isWrapped: false });
-    // Two cells stand ahead of the words for the mark, which the painter sets in them.
+    // Two cells stand ahead of the words for the mark, which the painter sets in them: the words
+    // are cut to the room that leaves, and the spinner's label is the words as they are drawn.
+    const room = Math.max(1, width - MARK_CELLS.length);
+    const [row] = notice({ text, width: room, status, isWrapped: false });
     return row
       ? [
           {
             ...row,
             spans: [{ text: MARK_CELLS }, ...row.spans],
-            slot: { kind: "spinner", label: words },
+            slot: { kind: "spinner", label: textOf(row) },
           },
         ]
       : [];

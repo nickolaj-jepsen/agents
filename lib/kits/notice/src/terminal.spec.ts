@@ -16,6 +16,21 @@ describe("a pending notice that moves", () => {
     expect(row?.spans[1]?.role).toBe("dim");
   });
 
+  test("is no wider than its room, mark and all, and labels the spinner with the words drawn", () => {
+    const [row] = notice({ text: "x".repeat(60), width: 40, status: "pending", isMoving: true });
+    expect(widthOf(row!)).toBe(40);
+    expect(textOf(row!)).toBe(`  ${"x".repeat(37)}…`);
+    expect(row?.slot).toEqual({ kind: "spinner", label: `${"x".repeat(37)}…` });
+    const [spans] = notice({
+      text: [span("Writing ", { role: "dim" }), span("the issue ".repeat(8))],
+      width: 20,
+      status: "pending",
+      isMoving: true,
+    });
+    expect(widthOf(spans!)).toBeLessThanOrEqual(20);
+    expect(spans?.slot).toMatchObject({ label: textOf(spans!).slice(2) });
+  });
+
   test("stays still words unless it asks to move, and only while pending", () => {
     expect(notice({ text: "a", width: 30, status: "pending" })[0]?.slot).toBeUndefined();
     expect(
