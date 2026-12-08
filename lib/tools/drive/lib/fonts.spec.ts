@@ -1,9 +1,18 @@
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { layFontHome } from "./fonts.ts";
 
 it("publishes one complete font home when two processes start with a cold cache", async () => {
   const root = mkdtempSync(join(tmpdir(), "drive-fonts-"));
@@ -63,4 +72,48 @@ printf '%s\\n' "$XDG_CACHE_HOME/one.ttf" "$XDG_CACHE_HOME/two.otf"
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+describe("a font home that outlived its fonts", () => {
+  const seed = (root: string, targets: string[]) => {
+    const dir = join(root, "fonthome-v3", ".local", "share", "fonts");
+    mkdirSync(dir, { recursive: true });
+    for (const target of targets) symlinkSync(target, join(dir, target.split("/").pop() ?? ""));
+    return dir;
+  };
+  const resolves = (dir: string) => readdirSync(dir).every((name) => existsSync(join(dir, name)));
+
+  it("is laid again when a link dangles", () => {
+    const base = mkdtempSync(join(tmpdir(), "drive-fonts-"));
+    try {
+      const font = join(base, "live.ttf");
+      writeFileSync(font, "font");
+      const dir = seed(join(base, "cache"), [join(base, "gone.ttf")]);
+      const home = layFontHome(join(base, "cache"), () => [font]);
+      const fonts = join(home ?? "", ".local", "share", "fonts");
+      expect(home).toBe(join(base, "cache", "fonthome-v3"));
+      expect(dir).toBe(fonts);
+      expect(readdirSync(fonts)).toEqual(["live.ttf"]);
+      expect(resolves(fonts)).toBe(true);
+      expect(readdirSync(join(base, "cache"))).toEqual(["fonthome-v3"]);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("is returned as it was when every link resolves", () => {
+    const base = mkdtempSync(join(tmpdir(), "drive-fonts-"));
+    try {
+      const font = join(base, "live.ttf");
+      writeFileSync(font, "font");
+      const dir = seed(join(base, "cache"), [font]);
+      const home = layFontHome(join(base, "cache"), () => {
+        throw new Error("fonts listed for an intact home");
+      });
+      expect(home).toBe(join(base, "cache", "fonthome-v3"));
+      expect(readdirSync(dir)).toEqual(["live.ttf"]);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
 });

@@ -38,28 +38,45 @@ const cacheRoot = () =>
 
 let fontHome: string | undefined;
 
+/** The outline font files fontconfig knows for a family, one path each. */
+function fcList(family: string): string[] {
+  try {
+    const out = execFileSync("fc-list", [family, "file"], { encoding: "utf8" });
+    return out.split("\n").map((line) => line.split(":")[0]?.trim() ?? "");
+  } catch {
+    return [];
+  }
+}
+
+/** Whether every font link of a home still reaches its file; Nix garbage collection cuts them. */
+function intact(home: string): boolean {
+  const dir = join(home, ".local", "share", "fonts");
+  try {
+    const names = readdirSync(dir);
+    return names.length > 0 && names.every((name) => existsSync(join(dir, name)));
+  } catch {
+    return false;
+  }
+}
+
 /** A `HOME` whose `.local/share/fonts` holds the wanted fonts; undefined when fontconfig has none. */
 export function fakeFontHome(): string | undefined {
-  if (fontHome) return fontHome;
-  const root = cacheRoot();
+  return (fontHome ??= layFontHome(cacheRoot(), fcList));
+}
+
+/** The home under `root`, laid if it is missing or holds a link to a font that is gone. */
+export function layFontHome(root: string, list: (family: string) => string[]): string | undefined {
   // The name changes with the list above, so a home laid for an older list is not taken for this
   // one. A home is published whole: one a writer left half-filled is never used.
   const home = join(root, "fonthome-v3");
-  if (existsSync(home)) return (fontHome = home);
+  if (intact(home)) return home;
   mkdirSync(root, { recursive: true });
   const stage = mkdtempSync(join(root, "fonts-"));
   try {
     const dir = join(stage, ".local", "share", "fonts");
     mkdirSync(dir, { recursive: true });
     for (const family of WANTED) {
-      let out = "";
-      try {
-        out = execFileSync("fc-list", [family, "file"], { encoding: "utf8" });
-      } catch {
-        continue;
-      }
-      for (const line of out.split("\n")) {
-        const file = line.split(":")[0]?.trim();
+      for (const file of list(family)) {
         // Collections and bitmap-only formats aside, link every outline file.
         if (!file || !/\.(ttf|otf|ttc)$/i.test(file)) continue;
         const target = join(dir, file.split("/").pop() ?? "");
@@ -67,14 +84,24 @@ export function fakeFontHome(): string | undefined {
       }
     }
     if (readdirSync(dir).length === 0) return undefined;
+    // A stale home is moved aside first (rename cannot replace a full folder). Whoever loses a race
+    // for the name finds the winner's intact home and uses that.
+    if (existsSync(home) && !intact(home)) {
+      try {
+        const old = mkdtempSync(join(root, "stale-"));
+        renameSync(home, join(old, "home"));
+        rmSync(old, { recursive: true, force: true });
+      } catch {
+        // Another process moved it first.
+      }
+    }
     try {
       renameSync(stage, home);
     } catch (error) {
-      // Another writer finished first. Its non-empty directory cannot be replaced by rename.
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== "EEXIST" && code !== "ENOTEMPTY") throw error;
     }
-    return (fontHome = home);
+    return home;
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
