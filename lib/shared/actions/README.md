@@ -1,6 +1,6 @@
 # @agents/actions
 
-The checkout actions a plugin can offer without owning them: `/open`, `/git` and `/notes` are each registered once, by the plugin that draws the experience (`apps/open` and `apps/notes`), and a plugin that draws a control for one invokes that command instead of registering a second copy.
+The checkout actions a plugin can offer without owning them: `/open`, `/git` and `/notes` are each registered once, by the plugin that draws the experience (`plugins/open` and `plugins/notes`), and a plugin that draws a control for one invokes that command instead of registering a second copy.
 
 ```ts
 import { ACTIONS, invokeAction, type ActionHost } from "@agents/actions/invoke.ts";
@@ -18,4 +18,4 @@ The experience behind the name is the owner's: the rows, the apps `open.json` al
 pnpm turbo run test --filter=@agents/actions   # the specs
 ```
 
-An app's `src/lib` may not import it (the lint rule there allows only the kit and `@agents/launch`); a half that has pi calls it, and the driver's `assets/invoke-action.ts` stands in for such a caller in the screen tests of `apps/open` and `apps/notes`.
+An app's `src/lib` may not import it (the lint rule there allows only the kit and `@agents/launch`); a half that has pi calls it, and the driver's `assets/invoke-action.ts` stands in for such a caller in the screen tests of `plugins/open` and `plugins/notes`.

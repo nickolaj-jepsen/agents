@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The harness notes link the example plugins where they now are, under `plugins/<name>/`.
+
 ## [0.3.0] - 2026-12-08
 
 - The Claude Code focus notes keep the ring on nothing and take a site's keys through `ui.key`, punctuation marks included, instead of parking the ring on a button that draws nothing.

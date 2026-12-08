@@ -4,7 +4,7 @@ Run from the repository root after [dev setup](../../../docs/development.md#set-
 
 Claude is provided by `nix develop .#full` through `CLAUDE_BIN`, pinned by nixpkgs in `flake.lock` (currently 2.1.337). Hermetic runs and `drive types` use that binary, never `node_modules/.bin/claude`; outside the shell they require an explicit `CLAUDE_BIN` pointing to an immutable, version-specific binary (the path is hashed by Turbo). They fail rather than silently using a different Claude on PATH. `nix run .#media` supplies the same pinned binary for recordings. Pi remains npm-pinned. Non-hermetic terminal sessions still use your own `claude` on PATH and your config.
 
-A **package** is an app (`docfix`) or a kit component (`kit-card`); `kit` is every kit package and `apps` every app. A **scenario** is a named screen of a package, written for one harness in `src/e2e/` (apps) or `e2e/` (kit packages). A **session** is a parked agent on a scenario's screen.
+A **package** is a plugin (`docfix`), an app (`claude-footer`) or a kit component (`kit-card`); `kit` is every kit package and `apps` every plugin and app. A **scenario** is a named screen of a package, written for one harness in `src/e2e/` (plugins and apps) or `e2e/` (kit packages). A **session** is a parked agent on a scenario's screen.
 
 | Harness   | What it is                                                 | Scenario file          | Verbs                                                                                        |
 | --------- | ---------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------- |
@@ -82,7 +82,7 @@ Saving doesn't reload a parked session; `reload` does, at the session's current 
 
 ## Write a scenario
 
-Copy the pattern in [docfix's Claude scenarios](../../../apps/docfix/src/e2e/claude.scenarios.ts) to `apps/<plugin>/src/e2e/claude.scenarios.ts` or `pi.scenarios.ts`. [The scenario types](lib/scenario.ts) document the steps, defaults, and how one screen can continue from another.
+Copy the pattern in [docfix's Claude scenarios](../../../plugins/docfix/src/e2e/claude.scenarios.ts) to `plugins/<plugin>/src/e2e/claude.scenarios.ts` or `pi.scenarios.ts`. [The scenario types](lib/scenario.ts) document the steps, defaults, and how one screen can continue from another.
 
 - Start with `start: { hermetic: true, plugins: ["<plugin>"], turns: [] }` on the set. `start.mcp` names stand-in MCP servers: Claude gets them as its config, and a hermetic pi gets them in its `mcp.json` for a plugin that reads it (pi's own MCP support stays off). A hermetic Claude is told it runs in Ghostty whatever terminal started the run, so the key its editors name for a new line (Shift+Enter, not `\` Enter) and the width their hints need are the same on every machine. Add [canned turns](lib/harness.ts) when the screen needs a model response. A non-hermetic run uses your own config; don't send a real prompt just to reach a screen.
 - Use `setup` to create a fixture, never your real repository or notes store. A driver must carry the [fixture environment](lib/setup.ts) into git and the agent so neither reaches your hooks, notes or worktrees. Run folders are under `/tmp` by default so a user's longer `TMPDIR` doesn't change line wrapping.
@@ -138,8 +138,8 @@ pnpm drive stop                                                # close the windo
 
   ```bash
   git worktree add --detach ../agents-main origin/main
-  (cd ../agents-main && pnpm install && pnpm turbo run build --filter=./apps/docfix)   # the base must be built
-  pnpm turbo run build --filter=./apps/docfix                                          # and this checkout
+  (cd ../agents-main && pnpm install && pnpm turbo run build --filter=./plugins/docfix)   # the base must be built
+  pnpm turbo run build --filter=./plugins/docfix                                          # and this checkout
   pnpm drive compare docfix --base ../agents-main                  # prints <folder>/index.html; --out DIR, --scale N
   ```
 
@@ -147,7 +147,7 @@ pnpm drive stop                                                # close the windo
 
 - `reload` can replay a different scenario of the same package. Use `goto` when launch options change; the extension's own **New session** doesn't reload code. For parallel windows give each its own `--session`.
 - `wait` can't match an input placeholder. Wait for a label instead.
-- A mod that reads the prompt while rendering doesn't redraw on typing. If testing it requires a redraw, resize below the prompt's maximum width, then back; see [spellfix's recording](../../../apps/spellfix/src/e2e/site.scenarios.ts).
+- A mod that reads the prompt while rendering doesn't redraw on typing. If testing it requires a redraw, resize below the prompt's maximum width, then back; see [spellfix's recording](../../../plugins/spellfix/src/e2e/site.scenarios.ts).
 - Headless `goto` gives each compositor a private Wayland runtime directory. If the launcher exits before startup, the error prints a saved startup log path that survives run cleanup. Pass `--keep` to retain the rest of the failed run as well. If the installed VS Code exits before opening the workbench, try the pinned build: `nix run .#media -- goto docfix queue --harness vscode`.
 - `sweep --out <dir>` keeps PNGs outside the run folder. Without `--out`, `stop` removes them with the run. See [graphical screen inspection](../../../skills/agent-plugin-dev/references/claude.md#looking-at-a-graphical-screen) for narrow, wide, and full-height screenshots.
 
@@ -185,7 +185,7 @@ pnpm turbo run media --filter=@nickolaj-jepsen/docfix   # one package's terminal
 pnpm turbo run media:vscode --filter=@nickolaj-jepsen/docfix
 ```
 
-Write `apps/<plugin>/src/e2e/site.scenarios.ts` for a demo tour, its stills, and any VS Code pictures. [docfix's recording](../../../apps/docfix/src/e2e/site.scenarios.ts) is a working example; [the types](lib/site.ts) describe what the runner reads. Keep tours short and inspect the video for unintended account details, private paths, or distractions. If a capture is over budget, shorten the tour before changing the limits; a tour that has to be long sets its own `budget`, as docfix's does. Name the plugin in `start.plugins`: a hermetic Claude left without it loads every mod the checkout has built, and another plugin's row or band ends up in the picture. Match side calls to their own canned turn with `match` rather than relying on their order. Use the [fake Linear server](lib/linear-mcp.ts) for Linear scenarios, not a logged-in account. The terminal's colours and geometry are in [`tui-test.toml`](tui-test.toml).
+Write `plugins/<plugin>/src/e2e/site.scenarios.ts` for a demo tour, its stills, and any VS Code pictures. [docfix's recording](../../../plugins/docfix/src/e2e/site.scenarios.ts) is a working example; [the types](lib/site.ts) describe what the runner reads. Keep tours short and inspect the video for unintended account details, private paths, or distractions. If a capture is over budget, shorten the tour before changing the limits; a tour that has to be long sets its own `budget`, as docfix's does. Name the plugin in `start.plugins`: a hermetic Claude left without it loads every mod the checkout has built, and another plugin's row or band ends up in the picture. Match side calls to their own canned turn with `match` rather than relying on their order. Use the [fake Linear server](lib/linear-mcp.ts) for Linear scenarios, not a logged-in account. The terminal's colours and geometry are in [`tui-test.toml`](tui-test.toml).
 
 ### Capture inline graphics
 

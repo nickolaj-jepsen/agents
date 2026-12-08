@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Points publication work at the updater's guide where it now is, `apps/agents-updates/README.md`.
+
 ## [0.1.1] - 2026-12-01
 
 - Licensed under GPL-3.0-or-later. It stated no licence before.

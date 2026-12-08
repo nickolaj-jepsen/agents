@@ -84,7 +84,7 @@ return paintLines(els, choiceList(props, width), { press: (hit) => pick(hit), wi
 
 A mod can't import outside its folder, and pi's loader resolves no aliases, so `pnpm turbo run build` bundles what an app imports into its `dist/`: there are no copies of the kit to keep in step. Add the package to the app's `devDependencies` as `workspace:*`.
 
-A screen both halves of a plugin draw is written once, in the plugin's `src/lib/`, and imports the kit packages. [linear-issue's screen](../../apps/linear-issue/src/lib/screen.ts) is the example: it returns lines and decides what a key does, and each half only paints and delivers keys.
+A screen both halves of a plugin draw is written once, in the plugin's `src/lib/`, and imports the kit packages. [linear-issue's screen](../../plugins/linear-issue/src/lib/screen.ts) is the example: it returns lines and decides what a key does, and each half only paints and delivers keys.
 
 The kit keeps no state and registers no hooks. A plugin holds the state (what is chosen, where the keyboard is) and passes it in, the same way on both clients. [The catalogue mod](catalog/src/claude.tsx) shows the hooks a Claude Code site needs for the kit's own focus.
 
