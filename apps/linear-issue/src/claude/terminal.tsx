@@ -17,9 +17,16 @@ import {
 } from "../lib/screen.ts";
 import { CARD_INSET } from "@agents/kit-card/terminal.ts";
 import { blank, line, span, type Line } from "@agents/kit-core/lines.ts";
-import { hotkeys, keysHint, paintLines, ring, stack } from "@agents/kit-core/paint/claude.tsx";
+import {
+  hotkeys,
+  keysHint,
+  paintLines,
+  ring,
+  scrollPane,
+  stack,
+} from "@agents/kit-core/paint/claude.tsx";
 import { sheetHead } from "@agents/kit-sheet/terminal.ts";
-import { ctxOf } from "@agents/kit-core/surfaces.ts";
+import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
 import { tokens } from "@agents/kit-core/tokens.ts";
 
 type Els = ElementTable<"terminal">;
@@ -75,8 +82,11 @@ export function terminalPane(k: Els, p: PaneProps): { tree: JSX.Element; drawn: 
     // from 2.1.325, not re-probed on 2.1.335; a body Input inside `paddingLeft` cutting lines was.
     fieldRows: 2,
     isFieldFlush: true,
+    // The engine scrolls the description between the head and the buttons.
+    scrolls: can(ctxOf("claude-terminal", {}), "scrollBody"),
   });
   const head = sheetHead({ width: p.width - CARD_INSET.length, title: TITLE, close: drawn.close });
+  const lead = hasHead ? 2 : 0;
   const lines: Line[] = [
     ...(hasHead ? [{ ...head, spans: [span(CARD_INSET), ...head.spans] }, blank()] : []),
     ...drawn.body,
@@ -110,51 +120,63 @@ export function terminalPane(k: Els, p: PaneProps): { tree: JSX.Element; drawn: 
       () => p.send({ enter: true }, drawn),
       keysOf(p.form, p.view).map((key) => ({ key, press: () => p.send({ key }, drawn) })),
     ),
-    paintLines(k, lines, {
-      width: p.width,
-      press: g.press,
-      input: !hit ? undefined : typing === "body" ? (
-        // The description as the Markdown it is filed as, between two rules that mark the
-        // field: the engine's own draws none. It stands at the pane's left edge, as the drawing
-        // has it: the engine measures a field of several lines by its pane, and set in at all
-        // it cuts each line instead of wrapping it (probed on 2.1.335 at 100 columns: inside a
-        // `paddingLeft={2}` Box the `**Where:** …` line ended in `…`; at the edge it wrapped).
-        stack(
+    // The engine scrolls the description's rows between the head and the buttons; the field
+    // is never inside it, as a field is open only where the description is not scrolled.
+    drawn.scroll
+      ? scrollPane(
           k,
-          rule(),
-          <Input
-            key={hit}
-            value={p.form?.description ?? ""}
-            // The key that opened it: with a label the rows hang under the first one's words.
-            label={BODY_KEY.toUpperCase()}
-            rows={Math.max(2, fieldRows - RULES)}
-            // The engine's own hint names Enter and the key for a new line.
-            submitLabel=""
-            autoFocus
-            onInput={(text) => g.input(hit, text)}
-            onSubmit={(text) => g.submit(hit, text)}
-          />,
-          rule(),
+          {
+            head: lines.slice(0, lead + drawn.scroll.from),
+            body: lines.slice(lead + drawn.scroll.from, lead + drawn.scroll.to),
+            foot: lines.slice(lead + drawn.scroll.to),
+          },
+          { width: p.width, press: g.press },
         )
-      ) : (
-        // Enter empties an Input unless the hook draws a different value, so each submit remounts it.
-        <Input
-          key={hit}
-          value={p.form?.title ?? ""}
-          // Two rows: a field of one shows a long title's start and hides what is typed past
-          // it (probed on 2.1.335, see above); one of several keeping the cursor in sight is
-          // from 2.1.325, not re-probed.
-          // The key that opened it, where the drawing has it: the field stands alone on its
-          // rows, so its label is the only place for it.
-          label="E"
-          rows={fieldRows}
-          // The buttons under the draft say what Enter does; the field's own hint stays short.
-          submitLabel=""
-          autoFocus
-          onSubmit={(text) => g.submit(hit, text)}
-        />
-      ),
-    }),
+      : paintLines(k, lines, {
+          width: p.width,
+          press: g.press,
+          input: !hit ? undefined : typing === "body" ? (
+            // The description as the Markdown it is filed as, between two rules that mark the
+            // field: the engine's own draws none. It stands at the pane's left edge, as the drawing
+            // has it: the engine measures a field of several lines by its pane, and set in at all
+            // it cuts each line instead of wrapping it (probed on 2.1.335 at 100 columns: inside a
+            // `paddingLeft={2}` Box the `**Where:** …` line ended in `…`; at the edge it wrapped).
+            stack(
+              k,
+              rule(),
+              <Input
+                key={hit}
+                value={p.form?.description ?? ""}
+                // The key that opened it: with a label the rows hang under the first one's words.
+                label={BODY_KEY.toUpperCase()}
+                rows={Math.max(2, fieldRows - RULES)}
+                // The engine's own hint names Enter and the key for a new line.
+                submitLabel=""
+                autoFocus
+                onInput={(text) => g.input(hit, text)}
+                onSubmit={(text) => g.submit(hit, text)}
+              />,
+              rule(),
+            )
+          ) : (
+            // Enter empties an Input unless the hook draws a different value, so each submit remounts it.
+            <Input
+              key={hit}
+              value={p.form?.title ?? ""}
+              // Two rows: a field of one shows a long title's start and hides what is typed past
+              // it (probed on 2.1.335, see above); one of several keeping the cursor in sight is
+              // from 2.1.325, not re-probed.
+              // The key that opened it, where the drawing has it: the field stands alone on its
+              // rows, so its label is the only place for it.
+              label="E"
+              rows={fieldRows}
+              // The buttons under the draft say what Enter does; the field's own hint stays short.
+              submitLabel=""
+              autoFocus
+              onSubmit={(text) => g.submit(hit, text)}
+            />
+          ),
+        }),
     keysHint(k, p.held, false, CARD_INSET.length),
   );
   return { tree, drawn };

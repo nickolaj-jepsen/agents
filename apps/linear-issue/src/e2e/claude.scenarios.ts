@@ -2,7 +2,17 @@ import { fileURLToPath } from "node:url";
 import { linearMcp } from "@agents/drive/lib/linear-mcp.ts";
 import { scenarios, slashCommand, type Step } from "@agents/drive/lib/scenario.ts";
 import { region } from "@agents/drive/lib/screen.ts";
-import { DRAFT, DUPLICATE, EXTREME, LINEAR_UP, NONE, NOTE, drafting, repo } from "./fixture.ts";
+import {
+  DRAFT,
+  DUPLICATE,
+  EXTREME,
+  LINEAR_UP,
+  LONG,
+  NONE,
+  NOTE,
+  drafting,
+  repo,
+} from "./fixture.ts";
 
 /** /linear with a note, until the draft is on screen. */
 const drafted: Step[] = [
@@ -26,6 +36,16 @@ const signedOut = {
     args: [fileURLToPath(new URL("./signed-out-mcp.ts", import.meta.url))],
   },
 };
+
+/** The driver has no wheel call: an SGR mouse report, button 65 down, at a cell. */
+const wheel = (x: number, y: number, times = 3) => ({
+  run: async (s: { term: { write(data: string): unknown } }) => {
+    for (let i = 0; i < times; i++) {
+      await s.term.write(`\x1b[<65;${x};${y}M`);
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  },
+});
 
 const start = (verdict: string, draft: object = DRAFT) => ({
   hermetic: true,
@@ -134,6 +154,35 @@ export default scenarios({
       start: start(DUPLICATE, EXTREME),
       steps: [...drafted, { wait: "may already cover this", timeout: 30_000 }],
       extreme: true,
+    },
+    reviewScroll: {
+      about: "the wheel over a long description moves it; the title and the buttons stay",
+      setup: repo,
+      start: start(NONE, LONG),
+      sizes: [[160, 45]],
+      steps: [
+        ...drafted,
+        { wait: /Scroll line 1(?!\d)/ },
+        wheel(130, 22),
+        { wait: /Scroll line 1(?!\d)/, gone: true },
+        { wait: "↑ " },
+        { wait: "Create" },
+      ],
+    },
+    reviewPage: {
+      about: "PageDown over a long description moves it, as the wheel does",
+      test: "steps",
+      setup: repo,
+      start: start(NONE, LONG),
+      sizes: [[160, 45]],
+      steps: [
+        ...drafted,
+        { wait: /Scroll line 1(?!\d)/ },
+        { press: "PageDown" },
+        { wait: /Scroll line 1(?!\d)/, gone: true },
+        { wait: "↑ " },
+        { wait: "Create" },
+      ],
     },
     chip: {
       about: "esc: the draft put aside, a line above the prompt with its digits",

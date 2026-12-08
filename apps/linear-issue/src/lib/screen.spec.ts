@@ -416,6 +416,25 @@ describe("keys and clicks", () => {
     expect(end.text.join("\n")).not.toMatch(/↓ \d+ more/);
   });
 
+  test("a room whose client scrolls gets the whole description, and says which rows it is", () => {
+    const form: Form = {
+      ...FORM,
+      description: Array.from({ length: 40 }, (_, i) => `Row ${i}`).join("\n"),
+    };
+    const room: Room = { width: 68, rows: 20, scrolls: true };
+    const drawn = draw(form, startView(), room);
+    const text = drawn.body.map(textOf);
+    expect(text.join("\n")).toContain("Row 39");
+    expect(text.join("\n")).not.toMatch(/(↑|↓) \d+ more/);
+    const { from, to } = drawn.scroll!;
+    expect(text.slice(from, to)[0]).toContain("Row 0");
+    expect(text.slice(from, to).join("\n")).toContain("Row 39");
+    // Without the flag it is the window with its markers, as pi has it.
+    const cut = draw(form, startView(), { ...room, scrolls: false });
+    expect(cut.scroll).toBeUndefined();
+    expect(cut.body.map(textOf).join("\n")).toMatch(/↓ \d+ more/);
+  });
+
   test("Escape puts the draft aside; a failed draft can be tried again", () => {
     expect(play([{ escape: true }]).effects).toEqual([{ do: "hide" }]);
     expect(play([{ hit: "frame:close" }]).effects).toEqual([{ do: "hide" }]);

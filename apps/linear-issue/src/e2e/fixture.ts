@@ -29,6 +29,12 @@ export const DRAFT = {
   search: ["Retry-After", "429 backoff"],
 };
 
+/** A draft whose description is far longer than the pane: its tail is only reached by scrolling. */
+export const LONG = {
+  ...DRAFT,
+  description: Array.from({ length: 70 }, (_, i) => `Scroll line ${i + 1}`).join("\n"),
+};
+
 /** A draft with everything too long: wide characters, a table, code, more rows than fit. */
 export const EXTREME = {
   ...DRAFT,

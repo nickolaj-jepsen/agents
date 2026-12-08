@@ -554,7 +554,7 @@ test("a pasted multi-line title is filed as one line, without a removed label", 
   await pane.unmount();
 });
 
-test("a description taller than its room scrolls and is filed whole", async ($, on) => {
+test("a description taller than its room is given whole to the engine's scroll and filed whole", async ($, on) => {
   const w = world(on);
   const long = Array.from({ length: 60 }, (_, i) => `Line ${i}`).join("\n");
   w.draft = { ...DRAFT, description: long };
@@ -563,11 +563,10 @@ test("a description taller than its room scrolls and is filed whole", async ($, 
   await w.clock.settle();
 
   const pane = await $.ui.mount(PANE);
-  expect(await shows(pane, /↓ \d+ more/)).toBe(true);
-  expect(await shows(pane, /Line 59/)).toBe(false);
-  // The row that counts what is below steps the window; an arrow does too.
-  await pane.press({ key: "scroll:down" });
-  expect(await shows(pane, /↑ \d+ more/)).toBe(true);
+  // All of it is drawn, in a box the engine scrolls: no marker rows of the drawing's own.
+  expect(await shows(pane, /Line 59/)).toBe(true);
+  expect(await shows(pane, /(↑|↓) \d+ more/)).toBe(false);
+  expect(await pane.find({ key: "scroll:down" })).toBeUndefined();
   expect(await pane.find({ key: "act:create" })).toBeDefined();
   await w.clock.advance(700);
   await pane.press({ key: "act:create" });

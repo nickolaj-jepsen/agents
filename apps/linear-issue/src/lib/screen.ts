@@ -108,6 +108,11 @@ export type Room = {
   isFieldFlush?: boolean;
   /** The control under the pointer, where the client reports it. */
   hover?: string;
+  /**
+   * The client scrolls the description itself: it is given whole, with no window and no marker
+   * rows, and `Drawn.scroll` says which rows of the body it is.
+   */
+  scrolls?: boolean;
 };
 
 export type Drawn = {
@@ -122,6 +127,8 @@ export type Drawn = {
   close: { confirming: boolean; question: string; keep: string };
   /** The description's window as drawn, for the next step of it. */
   window: { top: number; max: number; page: number };
+  /** The rows of `body` the client scrolls, where the room `scrolls`: from, up to but not to. */
+  scroll?: { from: number; to: number };
 };
 
 /** What a step draws: the screen less the head, which `draw` adds. */
@@ -639,6 +646,11 @@ function review(f: Form, view: View, room: Room): Screen {
     hovered: room.hover === HIT.up ? "up" : room.hover === HIT.down ? "down" : undefined,
   });
 
+  // The client moves a description taller than its rows itself: all of it, given whole. Its box
+  // fills the pane, so a short one stays as drawn, which fits and keeps the pane its height.
+  const isScrolled =
+    Boolean(room.scrolls) && !open && !isTyping && textRows >= 2 && text.length > textRows;
+
   if (isTyping) {
     // The client's own field stands where the title did, over a rule that marks it as one.
     const lead = [span(MARGIN), span(TITLE_KEY, { role: keyRole(room.isActive) }), span(GAP)];
@@ -654,6 +666,22 @@ function review(f: Form, view: View, room: Room): Screen {
   }
   // The choices stand under their own field's row, the fields after it below them.
   const at = open ? head.map((l) => l.hit).lastIndexOf(fieldHit(open)) + 1 : head.length;
+  if (isScrolled) {
+    const before = [
+      ...head.slice(0, at),
+      ...list,
+      ...head.slice(at),
+      ...(layout.isTight ? [] : [blank()]),
+    ];
+    const shown = setAll(text);
+    return {
+      body: [...before, ...shown, ...(layout.isTight ? [] : [blank()])],
+      notice: hasNotice ? noticeOf(f, room) : undefined,
+      footer,
+      window: { top: 0, max: 0, page: 1 },
+      scroll: { from: before.length, to: before.length + shown.length },
+    };
+  }
   const body = [
     ...head.slice(0, at),
     ...list,

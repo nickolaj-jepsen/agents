@@ -6,7 +6,7 @@
 │                                                                                                  │
 │   The sync worker doubles its delay after every 429 and never reads Retry-After, so it retries   │
 │   sooner than the shop API allows and gets limited again.                                        │
-│   ↓ 10 more                                                                                      │
+│ ↓ 10 more                                                                                        │
 │                                                                                                  │
 │   No open issue seems to cover this                                                              │
 │   Create ↵  Edit text [x]  Discard [d]  □ Then open in Linear [o]                                │
@@ -19,7 +19,7 @@
 -
 .x50 4x3 .x17 4x11
 -
-.x4 1x9
+.x2 1x9
 -
 .x4 1x33
 .x4 5x6 . 1 .x12 1x3 .x10 1x3 .x24 1x3
