@@ -8,10 +8,10 @@
       "command": ["node", "../../tools/build/build.ts"]
     },
     "e2e": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "questions"]
+      "command": ["node", "../../tools/drive/drive.ts", "test"]
     },
     "e2e:update": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "questions", "--update"]
+      "command": ["node", "../../tools/drive/drive.ts", "test", "--update"]
     },
     "media": {
       "command": [
@@ -22,7 +22,6 @@
         "node",
         "../../tools/drive/drive.ts",
         "record",
-        "questions",
         "--harness",
         "terminal"
       ],

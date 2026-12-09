@@ -12,7 +12,7 @@
     },
     // The scenarios load chrome, open, notes and spellfix beside the footer, from their builds.
     "e2e": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "footer"],
+      "command": ["node", "../../tools/drive/drive.ts", "test"],
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "@nickolaj-jepsen/chrome#build",
@@ -22,7 +22,7 @@
       ]
     },
     "e2e:update": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "footer", "--update"],
+      "command": ["node", "../../tools/drive/drive.ts", "test", "--update"],
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "@nickolaj-jepsen/chrome#build",
@@ -32,7 +32,7 @@
       ]
     },
     "types": {
-      "command": ["node", "../../tools/drive/drive.ts", "types", "footer"]
+      "command": ["node", "../../tools/drive/drive.ts", "types"]
     },
     "check-types": {
       "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json", "tsconfig.claude.json"]
@@ -46,7 +46,6 @@
         "node",
         "../../tools/drive/drive.ts",
         "record",
-        "footer",
         "--harness",
         "terminal"
       ],

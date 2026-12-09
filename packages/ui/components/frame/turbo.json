@@ -2,11 +2,11 @@
   "extends": ["//"],
   "tasks": {
     "e2e": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test", "kit-frame"],
+      "command": ["node", "../../../../tools/drive/drive.ts", "test"],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     },
     "e2e:update": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test", "kit-frame", "--update"],
+      "command": ["node", "../../../../tools/drive/drive.ts", "test", "--update"],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     },
     "media": {
@@ -17,8 +17,7 @@
         "--",
         "node",
         "../../../../tools/drive/drive.ts",
-        "record",
-        "kit-frame"
+        "record"
       ],
       "outputs": [
         "$TURBO_ROOT$/apps/site/media/kit/frame/**",
@@ -36,7 +35,6 @@
         "node",
         "../../../../tools/drive/drive.ts",
         "record",
-        "kit-frame",
         "--harness",
         "vscode"
       ],

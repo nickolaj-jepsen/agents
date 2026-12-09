@@ -7,14 +7,11 @@
     "test": {
       "command": ["./node_modules/.bin/vitest", "run"]
     },
-    "check-types": {
-      "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json"]
-    },
     "e2e": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "claude-peers"]
+      "command": ["node", "../../tools/drive/drive.ts", "test"]
     },
     "e2e:update": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "claude-peers", "--update"]
+      "command": ["node", "../../tools/drive/drive.ts", "test", "--update"]
     },
     "media": {
       "command": [
@@ -25,7 +22,6 @@
         "node",
         "../../tools/drive/drive.ts",
         "record",
-        "claude-peers",
         "--harness",
         "terminal"
       ],

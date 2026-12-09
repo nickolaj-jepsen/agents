@@ -53,11 +53,11 @@ const files: Record<string, string> = {
     tasks: {
       test: { command: ["./node_modules/.bin/vitest", "run"] },
       e2e: {
-        command: ["node", "../../../../tools/drive/drive.ts", "test", `kit-${name}`],
+        command: ["node", "../../../../tools/drive/drive.ts", "test"],
         dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
       },
       "e2e:update": {
-        command: ["node", "../../../../tools/drive/drive.ts", "test", `kit-${name}`, "--update"],
+        command: ["node", "../../../../tools/drive/drive.ts", "test", "--update"],
         dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
       },
       "media:vscode": {
@@ -69,7 +69,6 @@ const files: Record<string, string> = {
           "node",
           "../../../../tools/drive/drive.ts",
           "record",
-          `kit-${name}`,
           "--harness",
           "vscode",
         ],
@@ -88,7 +87,6 @@ const files: Record<string, string> = {
           "node",
           "../../../../tools/drive/drive.ts",
           "record",
-          `kit-${name}`,
         ],
         outputs: [
           `$TURBO_ROOT$/apps/site/media/kit/${name}/**`,

@@ -22,7 +22,7 @@ import {
 import { compare } from "./lib/compare.ts";
 import { loadTypes } from "./lib/mod-types.ts";
 import { setOptions } from "./lib/options.ts";
-import { e2ePackages } from "./lib/packages.ts";
+import { e2ePackageAt, e2ePackages } from "./lib/packages.ts";
 import { record } from "./lib/record.ts";
 import { parseJobs } from "./lib/runner.ts";
 import { loadSet, reach, resolveScenario } from "./lib/scenario.ts";
@@ -108,6 +108,12 @@ program.hook("preAction", () => {
 });
 
 const session = () => sessionName(program.opts<{ session?: string }>().session);
+
+/**
+ * The package a verb was given, or the one whose folder it was started in: a package's turbo tasks
+ * run in its folder and name none, so the same command serves every package.
+ */
+const here = (pkg?: string) => pkg ?? e2ePackageAt(process.cwd())?.name;
 
 /** A verb's failure is its message, and the exit code says so. */
 function die(err: unknown): never {
@@ -492,7 +498,10 @@ program
   .description(
     "play a package's scenarios in the real agents and compare each screen with its snapshot",
   )
-  .argument("[package]", "a plugin, app, kit-<component>, kit or apps; all when left out")
+  .argument(
+    "[package]",
+    "a plugin, app, kit-<component>, kit or apps; left out, the package whose folder this is, else all",
+  )
   .option("-t, --testNamePattern <pattern>", "only the tests whose name matches, as vitest's -t")
   .option("--update", "accept the screens as the new snapshots")
   .option("--png", "also write a PNG beside every snapshot")
@@ -510,7 +519,7 @@ program
           tmp?: string;
         },
       ) => {
-        const ok = await runTests(pkg, {
+        const ok = await runTests(here(pkg), {
           filter: o.testNamePattern,
           update: o.update,
           png: o.png,
@@ -525,9 +534,12 @@ program
 program
   .command("record")
   .description(
-    "play a package's site scenarios and write its media to apps/site/media/<package>/, emptying what it wrote before; all packages when none is named. Run it in `nix run .#media -- ...`",
+    "play a package's site scenarios and write its media to apps/site/media/<package>/, emptying what it wrote before. Run it in `nix run .#media -- ...`",
   )
-  .argument("[package]", "a plugin, app, kit-<component>, kit or apps; all when left out")
+  .argument(
+    "[package]",
+    "a plugin, app, kit-<component>, kit or apps; left out, the package whose folder this is, else all",
+  )
   .addOption(
     new Option("--harness <harness>", "only the terminal's media or only VS Code's").choices([
       "terminal",
@@ -537,7 +549,7 @@ program
   .option("--jobs <n>", "scenarios of a package at once", count)
   .action(
     verb(async (pkg: string | undefined, o: { harness?: "terminal" | "vscode"; jobs?: number }) => {
-      const bad = await record(pkg, o);
+      const bad = await record(here(pkg), o);
       process.exit(bad > 0 ? 1 : 0);
     }),
   );
@@ -561,9 +573,11 @@ program
   .description(
     "snapshot Claude API declarations from an isolated app build into .claude-types/ for type checks",
   )
-  .argument("<package>")
+  .argument("[package]", "left out, the package whose folder this is")
   .action(
-    verb(async (app: string) => {
+    verb(async (pkg?: string) => {
+      const app = here(pkg);
+      if (!app) throw new Error("name a package, or run this in a package's folder");
       console.log(await loadTypes(app));
     }),
   );

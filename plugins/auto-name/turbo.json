@@ -6,9 +6,6 @@
     },
     "test": {
       "command": ["./node_modules/.bin/vitest", "run"]
-    },
-    "check-types": {
-      "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json"]
     }
   }
 }

@@ -16,7 +16,6 @@
         "node",
         "../../tools/drive/drive.ts",
         "record",
-        "exa",
         "--harness",
         "terminal"
       ],

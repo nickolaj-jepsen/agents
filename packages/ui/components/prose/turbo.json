@@ -5,11 +5,11 @@
       "command": ["./node_modules/.bin/vitest", "run"]
     },
     "e2e": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test", "kit-prose"],
+      "command": ["node", "../../../../tools/drive/drive.ts", "test"],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     },
     "e2e:update": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test", "kit-prose", "--update"],
+      "command": ["node", "../../../../tools/drive/drive.ts", "test", "--update"],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     },
     "media": {
@@ -20,8 +20,7 @@
         "--",
         "node",
         "../../../../tools/drive/drive.ts",
-        "record",
-        "kit-prose"
+        "record"
       ],
       "outputs": [
         "$TURBO_ROOT$/apps/site/media/kit/prose/**",
@@ -39,7 +38,6 @@
         "node",
         "../../../../tools/drive/drive.ts",
         "record",
-        "kit-prose",
         "--harness",
         "vscode"
       ],

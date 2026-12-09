@@ -11,13 +11,13 @@
       "command": ["sh", "../../tools/build/claude-plugin-test.sh"]
     },
     "e2e": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "docfix"]
+      "command": ["node", "../../tools/drive/drive.ts", "test"]
     },
     "e2e:update": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "docfix", "--update"]
+      "command": ["node", "../../tools/drive/drive.ts", "test", "--update"]
     },
     "types": {
-      "command": ["node", "../../tools/drive/drive.ts", "types", "docfix"]
+      "command": ["node", "../../tools/drive/drive.ts", "types"]
     },
     "check-types": {
       "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json", "tsconfig.claude.json"]
@@ -31,7 +31,6 @@
         "node",
         "../../tools/drive/drive.ts",
         "record",
-        "docfix",
         "--harness",
         "terminal"
       ],
@@ -50,7 +49,6 @@
         "node",
         "../../tools/drive/drive.ts",
         "record",
-        "docfix",
         "--harness",
         "vscode"
       ],

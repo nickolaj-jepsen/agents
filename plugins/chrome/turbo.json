@@ -7,12 +7,9 @@
     "test": {
       "command": ["./node_modules/.bin/vitest", "run"]
     },
-    "check-types": {
-      "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json"]
-    },
     // The scenarios load open, notes and spellfix beside the frame, from their builds.
     "e2e": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "chrome"],
+      "command": ["node", "../../tools/drive/drive.ts", "test"],
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "@nickolaj-jepsen/open#build",
@@ -21,7 +18,7 @@
       ]
     },
     "e2e:update": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "chrome", "--update"],
+      "command": ["node", "../../tools/drive/drive.ts", "test", "--update"],
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "@nickolaj-jepsen/open#build",
@@ -39,7 +36,6 @@
         "node",
         "../../tools/drive/drive.ts",
         "record",
-        "chrome",
         "--harness",
         "terminal"
       ],

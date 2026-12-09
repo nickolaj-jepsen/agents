@@ -27,13 +27,13 @@
       "command": ["sh", "../../../tools/build/claude-plugin-test.sh"]
     },
     "e2e": {
-      "command": ["node", "../../../tools/drive/drive.ts", "test", "kit-catalog"]
+      "command": ["node", "../../../tools/drive/drive.ts", "test"]
     },
     "e2e:update": {
-      "command": ["node", "../../../tools/drive/drive.ts", "test", "kit-catalog", "--update"]
+      "command": ["node", "../../../tools/drive/drive.ts", "test", "--update"]
     },
     "types": {
-      "command": ["node", "../../../tools/drive/drive.ts", "types", "kit-catalog"]
+      "command": ["node", "../../../tools/drive/drive.ts", "types"]
     },
     // The export assertions and the fixture's types read the capability table and the manifests'
     // literals: a change to one reruns this, whichever package it is in.
@@ -60,7 +60,6 @@
         "node",
         "../../../tools/drive/drive.ts",
         "record",
-        "kit-catalog",
         "--harness",
         "vscode"
       ],

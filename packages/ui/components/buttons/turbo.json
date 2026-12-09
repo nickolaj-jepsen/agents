@@ -2,11 +2,11 @@
   "extends": ["//"],
   "tasks": {
     "e2e": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test", "kit-buttons"],
+      "command": ["node", "../../../../tools/drive/drive.ts", "test"],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     },
     "e2e:update": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test", "kit-buttons", "--update"],
+      "command": ["node", "../../../../tools/drive/drive.ts", "test", "--update"],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     },
     "media": {
@@ -17,8 +17,7 @@
         "--",
         "node",
         "../../../../tools/drive/drive.ts",
-        "record",
-        "kit-buttons"
+        "record"
       ],
       "outputs": [
         "$TURBO_ROOT$/apps/site/media/kit/buttons/**",
@@ -36,7 +35,6 @@
         "node",
         "../../../../tools/drive/drive.ts",
         "record",
-        "kit-buttons",
         "--harness",
         "vscode"
       ],

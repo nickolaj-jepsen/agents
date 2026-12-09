@@ -17,9 +17,6 @@
         "$TURBO_ROOT$/plugins/notes/src/lib/**",
         "$TURBO_ROOT$/packages/runtime/launch/src/**"
       ]
-    },
-    "check-types": {
-      "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json"]
     }
   }
 }
