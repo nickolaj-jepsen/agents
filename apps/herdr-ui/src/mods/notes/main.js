@@ -19,8 +19,8 @@ import {
   watchFolder,
   checking,
 } from "herdr";
-import { age } from "./shelf.js";
-import { clean } from "./clean.js";
+import { age } from "@agents/notes/shelf.ts";
+import { clean } from "@agents/notes/clean.ts";
 import { createNotes, followKey, followOf, pathOf } from "./work.js";
 import { createController, createPanel, store } from "./controller.js";
 import { matchRanges } from "./mark.js";

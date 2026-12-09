@@ -7,7 +7,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, hc, props, closeOverlay, terminals, notify, theme } from "herdr";
-import { answerKey, letterIndex, questionText } from "./answer.js";
+import { answerKey, letterIndex, questionText } from "../../shared/answer.js";
 
 export default class Answer extends View {
   init(_props, cx) {
@@ -38,7 +38,7 @@ export default class Answer extends View {
     });
   }
 
-  render(cx) {
+  render() {
     const t = theme();
     const p = props() ?? {};
     const ask = p.ask ?? { header: "", question: "", options: [] };

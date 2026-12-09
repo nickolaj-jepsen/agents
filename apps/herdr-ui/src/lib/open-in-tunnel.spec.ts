@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { readConfig } from "../mods/open-in/launch.js";
+import { readConfig } from "@agents/launch/apps.ts";
 import {
   browserArgv,
   liveTunnel,

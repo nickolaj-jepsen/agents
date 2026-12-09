@@ -1,10 +1,12 @@
+import { AGENT_NAME, AGENT_NAME_MAX, AGENT_STATE, MONITOR } from "@agents/herdr/labels.ts";
+
 export const clean = (value) =>
   typeof value === "string"
     ? value
         .replace(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_][\s\S]*?(?:\x07|\x1b\\)/g, " ")
         .replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ")
         .trim()
-        .slice(0, 160)
+        .slice(0, AGENT_NAME_MAX)
     : "";
 const STATES = new Map([
   ["working", { label: "Working", tone: "working" }],
@@ -18,11 +20,10 @@ const STATES = new Map([
 /** Monitor rows are agent identities, never duplicate Git checkout summaries. */
 export function monitorRow(agent, terminal) {
   const labels = terminal?.labels ?? agent?.labels;
-  if (labels?.["fireproof.pi-agent-monitor"] !== "true") return undefined;
+  if (labels?.[MONITOR] !== "true") return undefined;
   const title = clean(terminal?.title || agent?.title);
-  const name =
-    clean(labels["fireproof.pi-agent-name"]) || title.replace(/^Pi agent:\s*/, "") || "Pi agent";
-  const state = STATES.get(labels["fireproof.pi-agent-state"]) ?? {
+  const name = clean(labels[AGENT_NAME]) || title.replace(/^Pi agent:\s*/, "") || "Pi agent";
+  const state = STATES.get(labels[AGENT_STATE]) ?? {
     label: "Monitor",
     tone: "idle",
   };

@@ -3,7 +3,7 @@
 // The link is whatever a program printed, so only its port, checked to be a number, reaches ssh.
 // The host is the clicked terminal's machine, never anything the link says.
 
-import { choices, preferred } from "./launch.js";
+import { choices, preferred } from "@agents/launch/apps.ts";
 import { hostOf } from "./link-plan.js";
 
 // The whole URL: scheme, one of three loopback names, then an optional port and the rest. Anything

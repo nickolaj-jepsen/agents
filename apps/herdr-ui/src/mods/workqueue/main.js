@@ -617,7 +617,7 @@ export default class WorkQueue extends View {
     if (this.busy) return;
     this.busy = id;
     cx.notify();
-    cx.spawn(async (cx) => {
+    cx.spawn(async () => {
       try {
         await work();
       } catch (e) {

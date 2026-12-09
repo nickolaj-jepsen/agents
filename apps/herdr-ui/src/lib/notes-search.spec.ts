@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { MAX_READ_BYTES } from "../mods/notes/hand.js";
+import { MAX_READ_BYTES } from "@agents/notes/hand.ts";
 import { matchRanges } from "../mods/notes/mark.js";
-import { shelve } from "../mods/notes/shelf.js";
+import { shelve } from "@agents/notes/shelf.ts";
 import { MAX_SCAN, pathOf, searchNotes } from "../mods/notes/work.js";
 
 // The search over a repository's store: a note is found by its path without being read, and by its

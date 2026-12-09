@@ -7,9 +7,11 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { monitorRow, clean } from "./monitor-row.js";
 import { agentName } from "./agent-name.js";
-import { dropIndex, moved, SLOP } from "./drop.js";
+import { dropIndex, moved, SLOP } from "../../shared/drop.js";
 import { repoNames } from "./repo-names.js";
-import { ASK, answerAction, plainText, readAsk } from "./answer.js";
+import { plainText, readAsk } from "@agents/herdr/ask.ts";
+import { AGENT_STATE, ASK, MONITOR } from "@agents/herdr/labels.ts";
+import { answerAction } from "../../shared/answer.js";
 import {
   isArray,
   isObject,
@@ -87,7 +89,7 @@ const HUES = ["#7F9A96", "#A48E9A", "#8E96AB", "#A3967E", "#8FA27F"];
 
 // bg tasks and Pi's child monitors are helpers: a chip on the agent that started them.
 const isBg = (k) => (k?.report?.app ?? k?.app ?? k?.agent) === "bg";
-const isMonitor = (k) => k?.labels?.["fireproof.pi-agent-monitor"] === "true";
+const isMonitor = (k) => k?.labels?.[MONITOR] === "true";
 const isHelper = (k) => isBg(k) || isMonitor(k);
 // A bg task's monitor stays open after the task ends. Finished (exit 0: done,
 // stopped or already seen: idle), it has nothing left to show; failures (error) stay.
@@ -768,7 +770,8 @@ export default class Spaces extends View {
   }
 
   toggle(set, storageKey, key) {
-    set.has(key) ? set.delete(key) : set.add(key);
+    if (set.has(key)) set.delete(key);
+    else set.add(key);
     if (storageKey) localStorage.setItem(storageKey, JSON.stringify([...set]));
   }
 
@@ -781,7 +784,7 @@ export default class Spaces extends View {
     });
   }
 
-  dropTarget(el, kind, scope, id, ids, t) {
+  dropTarget(el, kind, scope, id, ids) {
     const d = this.drag?.kind === kind && this.drag.scope === scope ? this.drag : null;
     return el
       .when(Boolean(d) && d.id === id && Boolean(d.over) && d.over !== id, (el) => el.opacity(0.5))
@@ -931,7 +934,7 @@ export default class Spaces extends View {
       };
       for (const k of children.get(a.address) ?? []) {
         if (visited.has(k.address)) continue;
-        const kid = { ...k, ...(listed.get(k.address) ?? {}), labels: k.labels };
+        const kid = { ...k, ...listed.get(k.address), labels: k.labels };
         if (isHelper(kid)) {
           visited.add(k.address);
           node.helpers.push(kid);
@@ -1480,9 +1483,9 @@ export default class Spaces extends View {
           .child(svg(ICON("plus")).size(11)),
       );
     const handle = this.dragSource(header, "repo", scope, r.id);
-    if (folded) return this.dropTarget(handle, "repo", scope, r.id, ids, t);
+    if (folded) return this.dropTarget(handle, "repo", scope, r.id, ids);
     const keys = r.checkouts.map((c) => c.key);
-    return this.dropTarget(v_flex(), "repo", scope, r.id, ids, t)
+    return this.dropTarget(v_flex(), "repo", scope, r.id, ids)
       .id(`repo-box-${r.id}`)
       .flex_none()
       .gap(2)
@@ -1647,7 +1650,7 @@ export default class Spaces extends View {
         ...(open ? items() : []),
       ];
     };
-    return this.dropTarget(v_flex(), "checkout", r.id, c.key, keys, t)
+    return this.dropTarget(v_flex(), "checkout", r.id, c.key, keys)
       .id(id)
       .flex_none()
       .px(4)
@@ -1684,11 +1687,9 @@ export default class Spaces extends View {
       { blocked: "Needs you", done: "Finished", working: "Working", idle: "Idle" }[status];
     const since = waitingSince(a, this.since[a.address]);
     const showAge = !n.settled && (status === "blocked" || status === "done") && since !== null;
-    const failed = helpers.filter(
-      (k) => failedBg(k) || k.labels?.["fireproof.pi-agent-state"] === "failed",
-    );
+    const failed = helpers.filter((k) => failedBg(k) || k.labels?.[AGENT_STATE] === "failed");
     const running = helpers.some(
-      (k) => k.status === "working" || k.labels?.["fireproof.pi-agent-state"] === "working",
+      (k) => k.status === "working" || k.labels?.[AGENT_STATE] === "working",
     );
     const bgs = helpers.filter(isBg).length;
     const mons = helpers.length - bgs;

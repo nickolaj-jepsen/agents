@@ -13,10 +13,10 @@ import { loadApps } from "@agents/launch/load.ts";
 
 `host` is the whole seam: `run(argv, timeoutMs)`, which resolves to a status and what the command printed, and `config()`. The probe gets `times.probeMs`, and each check `times.readyMs`; a caller that names none gets `LOAD_TIMES`, 3000 ms and 1500 ms. A harness that starts its commands with an options object wraps `run` in one line (as `plugins/notes` does). What `config.problems` holds is the caller's to say: a menu's rows and a hand-off's notice word it differently.
 
-Ids that a menu's own rows and controls use (`isReservedId`) are refused for an app of `open.json`. A Claude mod and a pi extension share one table that way, and `plugins/open` and `plugins/notes` are its users. The format of `open.json` is in [its README](../../../plugins/open/README.md).
+Ids that a menu's own rows and controls use (`isReservedId`) are refused for an app of `open.json`. A Claude mod and a pi extension share one table that way, and `plugins/open`, `plugins/notes`, `@agents/notes` and Herdr's UI (`apps/herdr-ui`) are its users. The format of `open.json` is in [its README](../../../plugins/open/README.md).
 
 ```bash
 pnpm turbo run test --filter=@agents/launch   # the specs
 ```
 
-An app's `src/lib` may import it; the lint rule in `.oxlintrc.json` allows the kit packages and the pure shared libraries (`@agents/launch`, `@agents/status`) and nothing else from outside the lib. `@agents/actions` is not one of them: it dispatches through pi's command path, so only a pi half may call it.
+An app's `src/lib` may import it; the lint rule in `.oxlintrc.json` allows the kit packages and the pure shared libraries (`@agents/launch`, `@agents/status`, `@agents/notes`, `@agents/herdr`) and nothing else from outside the lib. `@agents/actions` is not one of them: it dispatches through pi's command path, so only a pi half may call it.

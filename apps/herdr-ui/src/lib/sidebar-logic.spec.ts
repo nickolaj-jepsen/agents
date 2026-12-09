@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "vitest";
-import { dropIndex } from "../mods/nested-spaces/drop.js";
+import { dropIndex } from "../shared/drop.js";
 import {
   activeChild,
   afterFailedCheck,
@@ -115,11 +113,6 @@ test("the active space's child of the list counts New space, headers, notes and 
   expect(activeChild(hosts, "e")).toBe(7);
   expect(activeChild(hosts, "f")).toBe(11);
   expect(activeChild(hosts, "gone")).toBe(-1);
-});
-
-test("the sidebar's drag helper is the tab strip's, with y where the strip has x", () => {
-  const read = (mod: string) => readFileSync(join(__dirname, "..", "mods", mod, "drop.js"), "utf8");
-  expect(read("nested-spaces")).toBe(read("nested-header"));
 });
 
 test("a held agent row lands where the pointer is, by the heights of the blocks", () => {

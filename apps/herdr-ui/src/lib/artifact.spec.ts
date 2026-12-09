@@ -1,15 +1,19 @@
-// The folder Herdr loads, as `nix/herdr-ui.nix` publishes it: `src/mods/` and `src/layouts/` and
-// nothing else. A file that is not runtime UI (a spec, a generated `gpui-kit.d.ts` or `jsconfig.json`,
-// a README) must not be there, or it would ride along into the artifact and into a NixOS generation.
+// The folder Herdr loads, as `scripts/build.ts` writes it and `nix/herdr-ui.nix` publishes it:
+// `dist/mods/` and `dist/layouts/`, with the deployer's manifest beside them and nothing else. A
+// file that is not runtime UI (a spec, a helper's source, a generated `gpui-kit.d.ts` or
+// `jsconfig.json`, a README) must not be there, or it would ride along into a NixOS generation.
+// The `test` task builds first (turbo.json), so this reads the build of these sources.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-const src = fileURLToPath(new URL("..", import.meta.url));
+const app = fileURLToPath(new URL("../..", import.meta.url));
+const src = join(app, "src");
+const dist = join(app, "dist");
 
-/** What the artifact copies: the two folders, by name, from the app's `src/`. */
-const RUNTIME = ["mods", "layouts"];
+/** What Herdr hands a mod, and so what a bundle may still import. */
+const SUPPLIED = ["herdr", "gpui-kit", "gpui-base", "fs/promises"];
 
 function files(dir: string, base = dir): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -18,19 +22,19 @@ function files(dir: string, base = dir): string[] {
 }
 
 /** Every file the artifact holds, relative to its root, sorted. */
-const runtime = (): string[] =>
-  RUNTIME.flatMap((name) => files(join(src, name)).map((f) => `${name}/${f}`)).sort();
+const runtime = (): string[] => files(dist).sort();
 
 test("the package declares the Herdr UI artifact, which is what publishes it", () => {
   // `agents update herdr-ui` finds this app by this field alone (`herdr: {ui: true}`), with no
   // flag to pass, and builds `packages.<system>.herdr-ui` from it. An app with neither this nor
   // a claude or pi half is no plugin and nothing to publish (see apps/agents-updates/README.md).
-  const pkg = JSON.parse(readFileSync(join(src, "..", "package.json"), "utf8")) as {
-    herdr?: { ui?: boolean };
+  const pkg = JSON.parse(readFileSync(join(app, "package.json"), "utf8")) as {
+    herdr?: { ui?: boolean; minVersion?: string };
     claude?: unknown;
     pi?: unknown;
   };
   expect(pkg.herdr?.ui).toBe(true);
+  expect(pkg.herdr?.minVersion).toMatch(/^\d+\.\d+\.\d+$/);
   // It stays no plugin: those fields are what the bundler and the marketplace look for.
   expect(pkg.claude).toBeUndefined();
   expect(pkg.pi).toBeUndefined();
@@ -38,93 +42,64 @@ test("the package declares the Herdr UI artifact, which is what publishes it", (
 
 test("the artifact is the mods and the layout, and the files Herdr needs to load them", () => {
   expect(runtime()).toEqual([
+    "herdr-ui.json",
     "layouts/nested.json",
-    "mods/nested-answer/answer.js",
     "mods/nested-answer/main.js",
     "mods/nested-answer/mod.json",
-    "mods/nested-header/drop.js",
     "mods/nested-header/main.js",
     "mods/nested-header/mod.json",
-    "mods/nested-header/tab-label.js",
-    "mods/nested-header/wheel.js",
-    "mods/nested-pane/jump.js",
     "mods/nested-pane/main.js",
     "mods/nested-pane/mod.json",
-    "mods/nested-spaces/agent-name.js",
-    "mods/nested-spaces/answer.js",
-    "mods/nested-spaces/drop.js",
     "mods/nested-spaces/main.js",
     "mods/nested-spaces/mod.json",
-    "mods/nested-spaces/monitor-row.js",
     "mods/nested-spaces/open.svg",
-    "mods/nested-spaces/repo-names.js",
-    "mods/nested-spaces/sidebar-logic.js",
-    "mods/nested-status/count.js",
     "mods/nested-status/main.js",
     "mods/nested-status/mod.json",
     "mods/new-space/main.js",
     "mods/new-space/mod.json",
-    // The Notes tab: the view and the host, and the notes plugin's own steps beside them as
-    // `scripts/notes-core.js` writes them (types stripped, nothing else changed).
-    "mods/notes/clean.js",
-    "mods/notes/controller.js",
-    "mods/notes/gather.js",
-    "mods/notes/hand.js",
-    "mods/notes/host.js",
     "mods/notes/html.svg",
-    "mods/notes/launch-load.js",
-    "mods/notes/launch.js",
-    "mods/notes/listing.js",
     "mods/notes/main.js",
-    "mods/notes/mark.js",
     "mods/notes/mod.json",
     "mods/notes/note.svg",
-    "mods/notes/present.js",
-    "mods/notes/shelf.js",
-    "mods/notes/store.js",
-    "mods/notes/tree.js",
-    "mods/notes/walk.js",
-    "mods/notes/work.js",
     "mods/open-from/main.js",
     "mods/open-from/mod.json",
-    "mods/open-in/launch-load.js",
-    "mods/open-in/launch.js",
-    "mods/open-in/link-plan.js",
+    // The one mod with two entries: the overlay, and the terminal link handler Herdr loads apart.
     "mods/open-in/link.js",
     "mods/open-in/main.js",
     "mods/open-in/mod.json",
-    "mods/open-in/tunnel-plan.js",
     "mods/repo-agent-menu/main.js",
     "mods/repo-agent-menu/mod.json",
     "mods/workqueue/inbox.svg",
     "mods/workqueue/main.js",
     "mods/workqueue/message.svg",
     "mods/workqueue/mod.json",
-    "mods/workqueue/pause.js",
-    "mods/workqueue/queue.js",
   ]);
 });
 
-test("nothing an editor or a test leaves is runtime UI", () => {
-  // A mod is code and its manifest; the one other file is the sidebar's open mark.
-  expect(runtime().filter((file) => !/\.(js|json|svg)$/.test(file))).toEqual([]);
-  // What a mod run writes for an editor's sake, and what a spec would be if it were put beside a mod.
-  expect(
-    runtime().filter((file) => /(^|\/)(gpui-kit\.d\.ts|jsconfig\.json)$|\.spec\./.test(file)),
-  ).toEqual([]);
+test("every source mod and layout is built, and nothing else is", () => {
+  const built = (top: string) => readdirSync(join(dist, top)).sort();
+  expect(built("mods")).toEqual(readdirSync(join(src, "mods")).sort());
+  expect(built("layouts")).toEqual(readdirSync(join(src, "layouts")).sort());
+  // The layout is copied, not rewritten: Herdr's layout editor and this file agree byte for byte.
+  expect(readFileSync(join(dist, "layouts", "nested.json"))).toEqual(
+    readFileSync(join(src, "layouts", "nested.json")),
+  );
 });
 
 test("every mod is a manifest and an entry, and the layout is one JSON document", () => {
-  for (const dir of readdirSync(join(src, "mods"), { withFileTypes: true })) {
+  for (const dir of readdirSync(join(dist, "mods"), { withFileTypes: true })) {
     expect(dir.isDirectory(), `${dir.name} is a folder`).toBe(true);
-    const mod = JSON.parse(readFileSync(join(src, "mods", dir.name, "mod.json"), "utf8")) as {
+    const mod = JSON.parse(readFileSync(join(dist, "mods", dir.name, "mod.json"), "utf8")) as {
       place?: string;
+      requires?: unknown;
     };
     // `place: none` is the mod drawn where the layout puts it: this UI is a whole window, not a panel.
     expect(mod.place, `${dir.name}/mod.json`).toBe("none");
-    expect(readFileSync(join(src, "mods", dir.name, "main.js"), "utf8").length).toBeGreaterThan(0);
+    // What a mod requires is the deployer's to read, in `herdr-ui.json`: Herdr is handed its own keys.
+    expect(mod.requires, `${dir.name}/mod.json`).toBeUndefined();
+    expect(readFileSync(join(dist, "mods", dir.name, "main.js"), "utf8").length).toBeGreaterThan(0);
   }
-  const layout = JSON.parse(readFileSync(join(src, "layouts", "nested.json"), "utf8")) as {
+  const layout = JSON.parse(readFileSync(join(dist, "layouts", "nested.json"), "utf8")) as {
     id?: string;
     type?: string;
   };
@@ -132,14 +107,47 @@ test("every mod is a manifest and an entry, and the layout is one JSON document"
   expect(layout.type).toBe("column");
 });
 
-test("a mod's own imports are files that ship beside it", () => {
+test("a bundle imports what Herdr supplies and the chunks beside it, and nothing else", () => {
+  // A mod loads only files that ship beside it: a workspace package or the shared folder left
+  // unbundled would fail in Herdr, when the mod loads, and not here.
   for (const file of runtime().filter((f) => f.endsWith(".js"))) {
-    const code = readFileSync(join(src, file), "utf8");
-    for (const [, specifier] of code.matchAll(/from\s+"(\.\.?\/[^"]+)"/g)) {
-      expect(
-        existsSync(join(src, dirname(file), specifier as string)),
-        `${file} → ${specifier}`,
-      ).toBe(true);
+    const code = readFileSync(join(dist, file), "utf8");
+    const specifiers = [
+      ...code.matchAll(/^(?:import|export)\s[^"']*?from\s+["']([^"']+)["']/gm),
+      ...code.matchAll(/^import\s+["']([^"']+)["']/gm),
+      ...code.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g),
+    ].map((m) => m[1] as string);
+    for (const specifier of specifiers) {
+      if (specifier.startsWith("./"))
+        expect(existsSync(join(dist, dirname(file), specifier)), `${file}: ${specifier}`).toBe(
+          true,
+        );
+      else expect(SUPPLIED, `${file} imports ${specifier}`).toContain(specifier);
     }
   }
+});
+
+test("the manifest names every mod and layout the artifact holds", () => {
+  const manifest = JSON.parse(readFileSync(join(dist, "herdr-ui.json"), "utf8")) as {
+    version: string;
+    herdr?: string;
+    mods: Record<string, { programs: string[]; mods: string[] }>;
+    layouts: Record<string, { mods: string[] }>;
+    shipped: string[];
+  };
+  const pkg = JSON.parse(readFileSync(join(app, "package.json"), "utf8")) as {
+    version: string;
+    herdr: { minVersion: string };
+  };
+  expect(manifest.version).toBe(pkg.version);
+  expect(manifest.herdr).toBe(pkg.herdr.minVersion);
+  expect(Object.keys(manifest.mods)).toEqual(readdirSync(join(dist, "mods")).sort());
+  expect(Object.keys(manifest.layouts)).toEqual(["nested"]);
+  // What a layout or a mod names is in the artifact, or is one Herdr ships.
+  const held = new Set(Object.keys(manifest.mods));
+  const named = [
+    ...Object.values(manifest.mods).flatMap((m) => m.mods),
+    ...Object.values(manifest.layouts).flatMap((l) => l.mods),
+  ];
+  expect([...new Set(named.filter((name) => !held.has(name)))].sort()).toEqual(manifest.shipped);
 });

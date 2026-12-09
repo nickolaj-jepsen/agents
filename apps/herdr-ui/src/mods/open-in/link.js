@@ -4,8 +4,8 @@
 // A `localhost` URL printed on another machine is reached through an ssh tunnel from this one, and
 // the browser is pointed at this end; `tunnel-plan.js` decides that.
 import { exec, hc, home, notify, readTextFile, run, spaces, terminals, window } from "herdr";
-import { configPath, DETACH } from "./launch.js";
-import { loadApps } from "./launch-load.js";
+import { configPath, DETACH } from "@agents/launch/apps.ts";
+import { loadApps } from "@agents/launch/load.ts";
 import { hostOf, openArgv, target } from "./link-plan.js";
 import {
   browserArgv,

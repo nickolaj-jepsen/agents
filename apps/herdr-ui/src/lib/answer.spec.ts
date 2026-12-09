@@ -1,17 +1,7 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { plainText, readAsk } from "@agents/herdr/ask.ts";
+import { ASK } from "@agents/herdr/labels.ts";
 import { describe, expect, test } from "vitest";
-import {
-  ASK,
-  answerAction,
-  answerKey,
-  letterIndex,
-  plainText,
-  questionText,
-  readAsk,
-} from "../mods/nested-answer/answer.js";
-
-const mods = join(__dirname, "..", "mods");
+import { answerAction, answerKey, letterIndex, questionText } from "../shared/answer.js";
 
 const option = (label: string, description = "") => ({ label, description });
 const question = (over: Record<string, unknown> = {}) => ({
@@ -29,11 +19,6 @@ const term = (over: Record<string, unknown> = {}, value: string | null = label()
   report: { app: "pi", kind: "question", msg: "", state: "blocked" },
   labels: value === null ? {} : { [ASK]: value },
   ...over,
-});
-
-test("the sidebar's copy is the popup's", () => {
-  const read = (mod: string) => readFileSync(join(mods, mod, "answer.js"), "utf8");
-  expect(read("nested-spaces")).toBe(read("nested-answer"));
 });
 
 describe("readAsk", () => {

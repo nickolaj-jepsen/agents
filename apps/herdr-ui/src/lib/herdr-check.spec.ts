@@ -12,7 +12,7 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, test } from "vitest";
 
-const mods = fileURLToPath(new URL("../mods", import.meta.url));
+const mods = fileURLToPath(new URL("../../dist/mods", import.meta.url));
 
 /** The Herdr app to check with: `HERDR_APP`, or the one on `PATH`. */
 const app =

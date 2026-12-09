@@ -3,7 +3,7 @@ import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout } from "herdr";
 import { label } from "./tab-label.js";
 import { newSwipe, wheelStep, readPanels } from "./wheel.js";
-import { dropIndex, moved, SLOP } from "./drop.js";
+import { dropIndex, moved, SLOP } from "../../shared/drop.js";
 
 function find(node, id) {
   if (node?.id === id) return node;

@@ -1,22 +1,16 @@
 {
   "extends": ["//"],
   "tasks": {
-    // The mods are the files Herdr loads, as they are: there is no bundle to build. The one thing
-    // written is the Notes tab's copy of the notes plugin's steps, from `plugins/notes/src/lib` and
-    // the launcher's table; it is committed, and `notes-core.spec.ts` fails when it is stale.
-    "notes-core": {
-      "command": ["node", "scripts/notes-core.js"],
-      "cache": false
+    // The mods are bundled into `dist/`, the folder Herdr loads: each with the shared folder and the
+    // runtime packages it imports (`^topo`), and the manifest the deployer reads beside them.
+    "build": {
+      "command": ["node", "scripts/build.ts"]
     },
+    // The specs of the helpers run on the sources. Those of the artifact, of Herdr's own check and
+    // of the test instance read the build.
     "test": {
       "command": ["./node_modules/.bin/vitest", "run"],
-      // `notes-core.spec.ts` reads the notes plugin's sources and the launcher's table, which this
-      // package does not import: without them in the key, a cached pass would hide a stale copy.
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/runtime/notes/src/**",
-        "$TURBO_ROOT$/packages/runtime/launch/src/**"
-      ]
+      "dependsOn": ["topo", "build"]
     }
   }
 }

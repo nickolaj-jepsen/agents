@@ -2,7 +2,7 @@
 // The link's text is whatever a program printed, so it only ever becomes one argument of a
 // command the app table names: never a shell string, and never first (an option) in its argument.
 
-import { choices, preferred } from "./launch.js";
+import { choices, preferred } from "@agents/launch/apps.ts";
 
 // What Herdr's own opener keeps: pictures and PDFs open better there than in an editor.
 const KEPT = /\.(?:png|jpe?g|gif|webp|bmp|ico|svg|avif|heic|tiff?|pdf)$/i;

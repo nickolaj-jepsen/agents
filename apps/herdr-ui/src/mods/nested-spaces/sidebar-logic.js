@@ -59,7 +59,10 @@ export function afterFailedCheck(previous, notARepo) {
 export function dropGone(keys, ...tables) {
   for (const table of tables)
     for (const k of table instanceof Set ? [...table] : Object.keys(table))
-      if (!keys.has(k)) table instanceof Set ? table.delete(k) : delete table[k];
+      if (!keys.has(k)) {
+        if (table instanceof Set) table.delete(k);
+        else delete table[k];
+      }
 }
 
 // Removes the watched repos (a Map from repo to its pending watch) that no fact uses, and

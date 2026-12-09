@@ -90,7 +90,11 @@
         fileset = fileset.unions ([rootFiles] ++ map sources names);
       };
 
-    allNames = lib.unique (lib.concatMap closure (lib.attrNames plugins));
+    # What is bundled here and is no plugin: Herdr's own UI (nix/herdr-ui.nix), an app with its own
+    # build script. Its dependencies come from the same fetch, so it is named where the fetch is.
+    bundledApps = ["@nickolaj-jepsen/herdr-ui"];
+
+    allNames = lib.unique (lib.concatMap closure (lib.attrNames plugins ++ bundledApps));
 
     pnpmDeps = fetchPnpmDeps {
       # A fixed-output fetch whose name and hash stay the same is taken from the store as it is,
@@ -104,11 +108,19 @@
       pnpmWorkspaces = allNames;
     };
 
-    mkPlugin = name: w: let
+    # One workspace package bundled into its `dist/`, which is the output: `command` is run at the
+    # root of a source that holds the package and the workspace packages it imports, installed
+    # offline from the shared fetch.
+    bundle = {
+      name,
+      pname,
+      command,
+    }: let
+      w = workspace.${name};
       names = closure name;
     in
       stdenvNoCC.mkDerivation {
-        pname = "agents-${baseNameOf w.dir}";
+        inherit pname;
         version = w.pkg.version or "0";
         src = sourceOf names;
         nativeBuildInputs = [nodejs_24 pnpm_12 pnpmConfigHook];
@@ -118,7 +130,7 @@
         dontFixup = true;
         buildPhase = ''
           runHook preBuild
-          node tools/build/build.ts ${w.dir}
+          ${command}
           runHook postBuild
         '';
         installPhase = ''
@@ -128,10 +140,20 @@
         '';
       };
 
+    mkPlugin = name: w:
+      bundle {
+        inherit name;
+        pname = "agents-${baseNameOf w.dir}";
+        command = "node tools/build/build.ts ${w.dir}";
+      };
+
     # Every plugin, unreleased ones (`"private": true`) included, by folder name. Which
     # of them the `dist` branch holds is the release's to say (tools/build/plan.ts), not nix's.
     builds = lib.mapAttrs' (name: w: lib.nameValuePair (baseNameOf w.dir) (mkPlugin name w)) plugins;
   in {
+    # For the modules that bundle something that is no plugin.
+    _module.args.bundleWorkspace = bundle;
+
     packages =
       # One per plugin: its `dist/`, the folder Claude Code and pi load. `pnpm drive live
       # <name>` and `claude --plugin-dir plugins/<name>/dist` run it.

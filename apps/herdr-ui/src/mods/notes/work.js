@@ -2,7 +2,7 @@
 // follows, the store that folder gets (the plugin's own script, with its safeguards), what the
 // store holds, a search over it, and the session's badge for notes written since the repository
 // was first seen.
-import { clean } from "./clean.js";
+import { clean } from "@agents/notes/clean.ts";
 import {
   createLinks,
   ensureAt,
@@ -13,11 +13,11 @@ import {
   placeOf,
   readBody,
   shelfOf,
-} from "./gather.js";
-import { MAX_READ_BYTES } from "./hand.js";
+} from "@agents/notes/gather.ts";
+import { MAX_READ_BYTES } from "@agents/notes/hand.ts";
 import { baseName } from "./present.js";
-import { LOOSE, written } from "./shelf.js";
-import { storeRoot } from "./store.js";
+import { LOOSE, written } from "@agents/notes/shelf.ts";
+import { storeRoot } from "@agents/notes/store.ts";
 
 /** Files whose text a search reads: a store can hold thousands, and each read is a file. */
 export const MAX_SCAN = 300;

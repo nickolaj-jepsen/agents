@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { readConfig } from "../mods/open-in/launch.js";
+import { readConfig } from "@agents/launch/apps.ts";
 import { hostOf, openArgv } from "../mods/open-in/link-plan.js";
 
 // A Ctrl-click on a file link: the link is text a program printed, so it must end as one argument

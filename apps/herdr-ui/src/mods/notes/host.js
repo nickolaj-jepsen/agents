@@ -2,7 +2,7 @@
 // `exec` for a command, `readTextFile` for a note, and a listing with each file's time. Notes are
 // local, so nothing here names a machine.
 import { exec, home, readTextFile, window } from "herdr";
-import { configPath } from "./launch.js";
+import { configPath } from "@agents/launch/apps.ts";
 import { parseListing } from "./listing.js";
 
 // One line per entry: its kind, the second it was written, and its name. GNU find does it in one

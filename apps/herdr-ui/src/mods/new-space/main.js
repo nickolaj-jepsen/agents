@@ -64,7 +64,7 @@ export default class NewSpace extends View {
       this.at = 0;
       cx.notify();
     });
-    this.input.on("submit", (_e, cx) => {
+    this.input.on("submit", () => {
       const item = this.shown()[this.at];
       if (item) this.open(item);
     });

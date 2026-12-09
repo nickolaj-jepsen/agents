@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A Herdr of its own, apart from the one you work in: the installed `herdr-app` on this
-# checkout's `src/mods` and `src/layouts`, in a headless sway with its own home, runtime folder
+# checkout's build (`dist/mods` and `dist/layouts`), in a headless sway with its own home, runtime folder
 # and herdr-core, driven from outside. One instance per checkout, in
 # /tmp/herdr-instance/<hash of the checkout's path>, or in $HERDR_INSTANCE.
 #
@@ -9,8 +9,10 @@
 #   instance.sh down                  end every process it started and leave the instance unusable
 #                                     until the next `up` (shot PNGs and logs stay); non-zero if
 #                                     any process survives
-#   instance.sh sync                  copy src/mods and src/layouts in again (Herdr reloads them);
-#                                     what an earlier copy put there and the checkout lost is removed
+#   instance.sh sync [--build]        copy the build's mods and layouts in again (Herdr reloads
+#                                     them); what an earlier copy put there and the build lost is
+#                                     removed. --build bundles the sources first: without it, an
+#                                     edit under src/ is not in what is copied
 #   instance.sh app <args>            herdr-app <args> against the instance: status, do …, commands
 #   instance.sh run <command>         a command in the instance's environment (hc, swaymsg, …)
 #   instance.sh key <wtype args>      keys, e.g. `key -M ctrl -k Tab -m ctrl` or `key hello`
@@ -37,7 +39,7 @@
 set -euo pipefail
 
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-src="$(cd "$scripts/../src" && pwd)"
+dist="$scripts/../dist"
 checkout="$(cd "$scripts/../../.." && pwd)"
 root=/tmp/herdr-instance
 base="${HERDR_INSTANCE:-$root/$(printf '%s' "$checkout" | sha1sum | cut -c1-8)}"
@@ -183,16 +185,24 @@ claim() {
   die "$base is not empty and was not made by instance.sh up, refusing to wipe it"
 }
 
+# The mods are bundled before Herdr can load them (scripts/build.ts). Nothing here builds on its
+# own: a spec that reads the build runs beside one that starts an instance.
+built() {
+  [ -d "$dist/mods" ] && [ -d "$dist/layouts" ] ||
+    die "no build in $dist: run \`node $scripts/build.ts\` (or \`instance.sh sync --build\`)"
+}
+
 # Touch only what comes from the checkout: Herdr keeps folders of its own under mods/ (a shipped
 # mod's `pane` holds just what it wrote there), and a touched file in one makes it reload that mod
 # from disk, and fail. What an earlier copy put there is listed in $base/synced; a file on that
-# list that the checkout no longer has is removed, and nothing else ever is.
+# list that the build no longer has is removed, and nothing else ever is.
 copy_ui() {
   local home=$1 list="$base/synced" now="$base/synced.now" file dir
   mkdir -p "$home/mods" "$home/layouts"
-  (cd "$src/.." && find -L src/mods src/layouts -type f | sed 's|^src/||' | LC_ALL=C sort) >"$now"
+  built
+  (cd "$dist" && find -L mods layouts -type f | LC_ALL=C sort) >"$now"
   if [ -s "$now" ]; then
-    (cd "$src" && xargs -d '\n' cp --parents -L --remove-destination -t "$home" <"$now")
+    (cd "$dist" && xargs -d '\n' cp --parents -L --remove-destination -t "$home" <"$now")
     (cd "$home" && xargs -d '\n' chmod u+w <"$now")
   fi
   find "$home/mods" "$home/layouts" -type d -exec chmod u+w {} +
@@ -212,6 +222,7 @@ copy_ui() {
 
 up() {
   local size=1600x1000 real_home=$HOME app tools var socket
+  built
   while [ $# -gt 0 ]; do
     case "$1" in
     --size)
@@ -311,6 +322,11 @@ down)
   ;;
 sync)
   enter
+  case "${1:-}" in
+  --build) node "$scripts/build.ts" >&2 ;;
+  "") ;;
+  *) die "usage: instance.sh sync [--build]" ;;
+  esac
   copy_ui "$base/home/.config/herdr-app"
   ;;
 app)

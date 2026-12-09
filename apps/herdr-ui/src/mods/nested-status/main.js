@@ -6,7 +6,7 @@ import { formatShortcut, agentCount, needCount, badge } from "./count.js";
 export default class WorkspaceStatus extends View {
   // The palette key as actually bound, not a hardcoded one; without a
   // binding the hint stays useful ("commands") instead of lying.
-  hint(t) {
+  hint() {
     const b = keys().find((k) => k.section === "global" && k.action === "app.palette");
     const key = formatShortcut(b?.keys, window()?.platform === "macos");
     return key ? `${key}  commands` : "commands";
@@ -74,7 +74,7 @@ export default class WorkspaceStatus extends View {
           .id("palette")
           .text_color(t.dim)
           .on_click(() => run("app.palette"))
-          .child(this.hint(t)),
+          .child(this.hint()),
       );
   }
 }
