@@ -197,16 +197,16 @@
         };
       };
 
-    # Every build as `checks.<name>`, and each Claude half through `lib.mkClaudePlugin` too
-    # (`checks.claude-<name>`), against this flake's own claude-code: `nix flake check` builds,
-    # validates and tests everything the marketplace serves, and what is not released yet.
+    # Every build as `checks.<name>`, and each Claude half as `lib.pluginsFor` hands it to a
+    # consumer (`checks.claude-<name>`), against this flake's own claude-code: `nix flake check`
+    # builds, validates and tests everything the marketplace serves, and what is not released yet.
     checks =
       builds
-      // lib.mapAttrs' (name: _:
-        lib.nameValuePair "claude-${name}" (self.lib.mkClaudePlugin {
-            inherit pkgs;
-            inherit (pkgs) claude-code;
-          }
-          name)) (lib.filterAttrs (_: p: p.claude) self.lib.plugins);
+      // lib.concatMapAttrs (name: plugin:
+        lib.optionalAttrs (plugin.claude != null) {"claude-${name}" = plugin.claude;})
+      (self.lib.pluginsFor {
+        inherit pkgs;
+        inherit (pkgs) claude-code;
+      });
   };
 }

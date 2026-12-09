@@ -30,14 +30,13 @@ test("update detects the UI artifact without a flag and deploys it", async () =>
   const expression = f.expr();
   assert.match(expression, /flake\.packages\.\$\{system\}/);
   assert.match(expression, /name = "ui\/herdr-ui"/);
-  assert.equal(expression.replace("pluginsFor pkgs", "").includes("pluginsFor"), false);
+  assert.equal(expression.includes("pluginsFor"), false);
   assert.equal(uiState(f)["herdr-ui"].path, join(f.store, "out-ui-herdr-ui"));
   assert.equal(uiState(f)["herdr-ui"].baseline, REVISION);
   assert.equal(deployedText(f, "mods/demo/main.js"), "// main\n");
   assert.equal(deployedText(f, "layouts/nested.json"), '{"id":"root"}\n');
   assert.equal(fs.existsSync(join(deployedRoot(f), "shared.json")), false);
-  // No claude half in the plan, so the expression must not wire mkClaudePlugin at all.
-  assert.equal(expression.includes("mkClaude"), false);
+  // No plugin in the plan, so the expression names no claude-code at all.
   assert.equal(expression.includes("claude-code"), false);
 });
 

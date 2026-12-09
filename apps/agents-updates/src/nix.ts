@@ -109,31 +109,30 @@ export function buildExpression(
   skills: readonly string[],
   uiNames: readonly string[] = [],
 ): string {
-  const halves = pluginTargets.map((target) => target.variant);
   const lines = [
     "let",
     `  flake = builtins.getFlake ${nixString(`path:${snapshot}`)};`,
     `  system = ${nixString(context.system)};`,
     `  pkgs = import ${nixPath(context.nixpkgs)} { inherit system; config.allowUnfree = true; };`,
-    "  plugins = flake.lib.pluginsFor pkgs;",
   ];
   if (uiNames.length > 0) {
     // A UI artifact is the flake's own package, not plugin packaging: the checkout builds `mods/`
     // and `layouts/` at the artifact's root (nix/herdr-ui.nix).
     lines.push("  packages = flake.packages.${system} or {};");
   }
-  if (halves.includes("claude")) {
-    // mkClaudePlugin runs the supplied claude-code; the wrapper Nix installs injects
-    // --plugin-dir and breaks `claude plugin validate`, so the package (not finalPackage) is the
-    // right path.
+  if (pluginTargets.length > 0) {
+    // `lib.pluginsFor` validates a Claude half with the supplied claude-code; the wrapper Nix
+    // installs injects --plugin-dir and breaks `claude plugin validate`, so the package (not
+    // finalPackage) is the right path. Nix is lazy: a publication of pi halves alone names the
+    // package here and never realises it.
     lines.push(`  claude-code = builtins.storePath ${nixPath(context.claude)};`);
-    lines.push("  mkClaude = flake.lib.mkClaudePlugin { inherit pkgs claude-code; };");
+    lines.push("  plugins = flake.lib.pluginsFor { inherit pkgs claude-code; };");
   }
   lines.push("in", '  pkgs.linkFarm "agents-update-built" [');
   for (const { name, variant } of pluginTargets) {
     const target = `plugins/${name}/${variant}`;
-    const source =
-      variant === "claude" ? `mkClaude ${nixString(name)}` : `plugins.${nixString(name)}.path`;
+    // Each entry of `pluginsFor` holds its halves by the harness's name: `pi` and `claude`.
+    const source = `plugins.${nixString(name)}.${variant}`;
     lines.push(`    { name = ${nixString(target)}; path = ${source}; }`);
   }
   if (skills.length > 0) {

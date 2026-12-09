@@ -32,7 +32,7 @@ test("an update builds both halves and commits the state", async () => {
   assert.ok(fs.readlinkSync(join(root, "build")).startsWith(join(f.store, "farm")));
 });
 
-test("the expression wires mkClaudePlugin to the supplied claude package", async () => {
+test("the expression hands pluginsFor the supplied claude package", async () => {
   const f = set();
   await f.update("answer");
   const expression = f.expr();
@@ -40,11 +40,9 @@ test("the expression wires mkClaudePlugin to the supplied claude package", async
     expression,
     new RegExp(`builtins\\.storePath ${escapeRegExp(join(f.store, "claude-code-2.0"))}`),
   );
-  assert.ok(
-    expression.includes("mkClaude = flake.lib.mkClaudePlugin { inherit pkgs claude-code; }"),
-  );
-  assert.ok(expression.includes('mkClaude "answer"'));
-  assert.ok(expression.includes('plugins."answer".path'));
+  assert.ok(expression.includes("plugins = flake.lib.pluginsFor { inherit pkgs claude-code; }"));
+  assert.ok(expression.includes('plugins."answer".claude'));
+  assert.ok(expression.includes('plugins."answer".pi'));
   assert.ok(expression.includes('builtins.getFlake "path:'));
   assert.ok(expression.includes(`import ${join(f.store, "nixpkgs-source")}`));
   assert.ok(expression.includes('name = "plugins/answer/pi"'));
@@ -62,9 +60,11 @@ test("--harness builds only that half and leaves the other to the baseline", asy
   const raw = f.readState();
   assert.equal(raw.plugins.answer.pi, join(f.store, "out-answer-pi"));
   assert.equal(raw.plugins.answer.claude, null);
+  // The Claude half is not a link of the farm, so nothing asks nix for it.
   const expression = f.expr();
-  assert.equal(expression.includes("mkClaude"), false);
-  assert.equal(expression.includes("claude-code"), false);
+  assert.ok(expression.includes('plugins."answer".pi'));
+  assert.equal(expression.includes('plugins."answer".claude'), false);
+  assert.equal(expression.includes('name = "plugins/answer/claude"'), false);
 });
 
 test("a skill update snapshots the whole tree", async () => {

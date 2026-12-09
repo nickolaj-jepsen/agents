@@ -22,7 +22,7 @@
  *                                "skills": {name: path}}
  *   AGENTS_CHECKOUT  the agents checkout
  *   AGENTS_NIXPKGS   nixpkgs source store path
- *   AGENTS_CLAUDE    the claude-code package store path (unwrapped: mkClaudePlugin runs
+ *   AGENTS_CLAUDE    the claude-code package store path (unwrapped: `lib.pluginsFor` runs
  *                    `claude plugin validate`, which a wrapper's injected --plugin-dir breaks)
  *   AGENTS_SYSTEM    e.g. x86_64-linux
  * Optional:

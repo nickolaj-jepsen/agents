@@ -26,10 +26,9 @@
   };
 in {
   flake.lib = {
-    # Every plugin in the index, unreleased ones too: its halves (a `claude` field, a `pi`
+    # Every plugin in the index, unreleased ones too: which halves it has (a `claude` field, a `pi`
     # manifest in its package.json), and `subagents`, which loads the pi half in subagents too.
-    # What a plugin is built to depends on the system, which `lib` does not know: `path` throws
-    # here, and `lib.pluginsFor pkgs` has it.
+    # Facts alone: what a plugin is built to depends on a system, and is `pluginsFor`'s to say.
     plugins = lib.mapAttrs' (key: p: let
       name = id "plugin" key;
     in
@@ -37,18 +36,58 @@ in {
         claude = flag name "claude" p.claude;
         pi = flag name "pi" p.pi;
         subagents = flag name "subagents" p.subagents;
-        path = throw "lib.plugins.${name}.path needs a system: use (inputs.agents.lib.pluginsFor pkgs).${name}.path";
       })
     products.plugins;
 
-    # `lib.plugins` for one system: each `path` is the app built for `pkgs` (its `dist/`, a store
-    # path), the folder pi loads as a package.
-    pluginsFor = pkgs:
-      lib.mapAttrs (name: plugin:
-        plugin
-        // {
-          path = "${self.packages.${pkgs.stdenv.hostPlatform.system}.${name}}";
-        })
+    # The plugins as a harness loads them, for `pkgs`' system and one Claude Code: `pi` is the
+    # plugin's build (its `dist/`, the folder pi loads as a package) and `claude` its Claude half,
+    # validated and tested against the `claude-code` that will run it, so a bump that breaks its
+    # API (or drops a keybinding action a plugin borrows) fails the build. A half the plugin does
+    # not have is null. Nix is lazy, so a consumer that reads `pi` alone never builds `claude-code`.
+    pluginsFor = {
+      pkgs,
+      claude-code,
+    }:
+      lib.mapAttrs (name: facts: let
+        # The folder `tools/build/build.ts` wrote, built with this flake's own nixpkgs.
+        dist = self.packages.${pkgs.stdenv.hostPlatform.system}.${name};
+      in {
+        inherit (facts) subagents;
+        pi =
+          if facts.pi
+          then dist
+          else null;
+        claude =
+          if facts.claude
+          then
+            pkgs.stdenvNoCC.mkDerivation {
+              name = "claude-code-${name}";
+              dontUnpack = true;
+              dontFixup = true;
+              nativeBuildInputs = [claude-code];
+              buildPhase = ''
+                runHook preBuild
+                export HOME="$TMPDIR"
+                cp -r ${dist} plugin
+                chmod -R u+w plugin
+                cd plugin
+                claude plugin validate --strict .
+                claude plugin test .
+                cd ..
+                runHook postBuild
+              '';
+              # What a mod loads, with the API types the engine laid while it was tested (a store
+              # path is not writable at load time). The pi half, its manifest and the tests are
+              # the repo's own.
+              installPhase = ''
+                runHook preInstall
+                mv plugin $out
+                rm -rf $out/pi $out/package.json $out/*.test.ts
+                runHook postInstall
+              '';
+            }
+          else null;
+      })
       self.lib.plugins;
 
     # One folder per skill, each with a SKILL.md: a string, `<skillsTree>/<name>`, that sits
@@ -62,40 +101,5 @@ in {
         else throw "products.json: the skill ${name} is in ${builtins.toJSON s.dir}, not skills/${name}"
       ))
     products.skills;
-
-    # One plugin's Claude half, validated and tested against the claude-code that runs it, so a
-    # bump that breaks its API (or drops a keybinding action a plugin borrows) fails the build.
-    mkClaudePlugin = {
-      pkgs,
-      claude-code,
-    }: name: let
-      # The plugin's build: the folder `tools/build/build.ts` wrote.
-      dist = self.packages.${pkgs.stdenv.hostPlatform.system}.${name};
-    in
-      pkgs.stdenvNoCC.mkDerivation {
-        name = "claude-code-${name}";
-        dontUnpack = true;
-        dontFixup = true;
-        nativeBuildInputs = [claude-code];
-        buildPhase = ''
-          runHook preBuild
-          export HOME="$TMPDIR"
-          cp -r ${dist} plugin
-          chmod -R u+w plugin
-          cd plugin
-          claude plugin validate --strict .
-          claude plugin test .
-          cd ..
-          runHook postBuild
-        '';
-        # What a mod loads, with the API types the engine laid while it was tested (a store path is
-        # not writable at load time). The pi half, its manifest and the tests are the repo's own.
-        installPhase = ''
-          runHook preInstall
-          mv plugin $out
-          rm -rf $out/pi $out/package.json $out/*.test.ts
-          runHook postInstall
-        '';
-      };
   };
 }

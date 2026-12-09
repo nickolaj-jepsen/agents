@@ -87,7 +87,7 @@ The flake exports the tool and the flake's own plugin and skill builds; a consum
 | `AGENTS_BASELINE` | the manifest above, as a file path                                                                                                                        |
 | `AGENTS_CHECKOUT` | the agents checkout `update` publishes from                                                                                                               |
 | `AGENTS_NIXPKGS`  | a nixpkgs source store path (`pkgs.path`): what a published snapshot is built against                                                                     |
-| `AGENTS_CLAUDE`   | the `claude-code` package store path, **unwrapped**: `mkClaudePlugin` runs `claude plugin validate`, and a wrapper's injected `--plugin-dir` breaks it    |
+| `AGENTS_CLAUDE`   | the `claude-code` package store path, **unwrapped**: `lib.pluginsFor` runs `claude plugin validate`, and a wrapper's injected `--plugin-dir` breaks it    |
 | `AGENTS_SYSTEM`   | the system to build for, e.g. `x86_64-linux`                                                                                                              |
 | `XDG_CONFIG_HOME` | where a UI artifact is deployed (default `~/.config`): `$XDG_CONFIG_HOME/herdr-app` is Herdr's config directory                                           |
 | `AGENTS_UI_DIR`   | deploy a UI artifact here instead of `$XDG_CONFIG_HOME/<target>`: a test, or a second window whose config lives elsewhere. One directory, so one artifact |
@@ -97,23 +97,17 @@ A minimal consumer: `agents`'s flake exports the tool and the flake's own plugin
 ```nix
 let
   updates = agents.packages.${system}.agents-updates;
-  # `lib.pluginsFor` needs a system: `path` is that plugin's build (the folder pi loads), and
-  # its Claude half is validated and tested against the claude-code that runs it.
-  plugins = agents.lib.pluginsFor pkgs;
-  claudePlugin = name:
-    agents.lib.mkClaudePlugin {inherit pkgs; claude-code = pkgs.claude-code;} name;
+  # Each plugin as a harness loads it: `pi` is its build (the folder pi loads) and `claude` its
+  # Claude half, validated and tested against the claude-code that runs it. A half the plugin
+  # does not have is null.
+  plugins = agents.lib.pluginsFor {
+    inherit pkgs;
+    inherit (pkgs) claude-code;
+  };
   baseline = pkgs.writeText "agents-baseline.json" (builtins.toJSON {
     revision = agents.rev or "";
-    plugins = builtins.mapAttrs (name: plugin: {
-      pi =
-        if plugin.pi
-        then "${plugin.path}"
-        else null;
-      claude =
-        if plugin.claude
-        then "${claudePlugin name}"
-        else null;
-    }) plugins;
+    # A build is written as its store path, a missing half as null.
+    plugins = builtins.mapAttrs (_: plugin: {inherit (plugin) pi claude;}) plugins;
     skills = agents.lib.skills;
     # Herdr's UI is a folder the app loads from its writable config dir; the deployer puts it there.
     ui = {herdr-ui = "''${agents.packages.''${system}.herdr-ui}";};

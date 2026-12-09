@@ -33,7 +33,7 @@
 
   inputs = {
     # master: the newest VS Code and Claude extension for the media shell; a consumer's own nixpkgs
-    # supplies the claude-code that `lib.mkClaudePlugin` checks against.
+    # supplies the claude-code that `lib.pluginsFor` checks a Claude half against.
     nixpkgs.url = "github:nixos/nixpkgs/master";
 
     flake-parts.url = "github:hercules-ci/flake-parts";
