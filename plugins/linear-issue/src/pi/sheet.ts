@@ -10,7 +10,6 @@ import {
   matchesKey,
   type Component,
   type Focusable,
-  type OverlayOptions,
   type TUI,
   type TuiMouseEvent,
   type TuiMouseEventResult,
@@ -55,25 +54,6 @@ export const sheetWidth = (columns: number) =>
       ),
     ),
   );
-
-/**
- * Where the sheet stands: centred, its foot `below()` rows over the bottom edge, as wide as a
- * Claude Code pane is, so both clients draw the draft in the same room. pi asks an extension
- * for an overlay's options once and reads them at every render, so each is read as it is asked
- * for: the terminal's size and the prompt's height change under an open sheet.
- */
-export const sheetOptions = (tui: TUI, below: () => number): OverlayOptions => ({
-  anchor: "bottom-center",
-  get width() {
-    return sheetWidth(tui.terminal.columns);
-  },
-  get maxHeight() {
-    return Math.max(1, tui.terminal.rows - ABOVE - below());
-  },
-  get margin() {
-    return { bottom: below() };
-  },
-});
 
 /** The terminal height at which pi's editor shows exactly `lines` lines of what it holds. */
 const rowsShowing = (lines: number) => {

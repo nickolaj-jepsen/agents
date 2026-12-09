@@ -59,16 +59,21 @@ import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
 import { chordKey } from "@agents/kit-core/chords.ts";
 import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
 import { blank, cellWidth } from "@agents/kit-core/lines.ts";
-import { guiOf, isGui, paneOptions } from "@agents/kit-core/paint/host.tsx";
 import {
-  keysHint,
-  paintLines,
-  ring,
-  ringKey,
-  ringLanding,
-  scrollPane,
-  stack,
-} from "@agents/kit-core/paint/claude.tsx";
+  guiOf,
+  holdKeys,
+  isGui,
+  isPaneUp,
+  paneFocus,
+  paneKey,
+  paneOpened,
+  paneOptions,
+  paneScrollBy,
+  reclaimAfterRefusal,
+  reclaimPane,
+  type PaneKeys,
+} from "@agents/kit-core/paint/host.tsx";
+import { keysHint, paintLines, ring, scrollPane, stack } from "@agents/kit-core/paint/claude.tsx";
 import { statusBand as statusBandGui } from "@agents/kit-band/gui.tsx";
 import { queuePane, readHit, SUBMIT } from "./claude/queue.tsx";
 
@@ -259,43 +264,9 @@ const openArgs = (list: readonly Suggestion[]) =>
     columns: WANTED_COLUMNS,
   });
 
-/**
- * Takes the keyboard back for the pane after an Escape it refused to close on: the engine hands
- * the keys to the prompt either way, and asking to open the open pane with focus brings them back
- * while the prompt is empty.
- */
-async function reclaim($: EngineInterface) {
-  await $.ui.open(openArgs(await read($, queue))).catch(() => undefined);
-  await holdIfFocused($);
-}
-
-/** Says the pane holds the keyboard once the engine records that it does. */
-async function holdIfFocused($: EngineInterface) {
-  if (await isPaneFocused($)) await hold($, true);
-}
-
-/**
- * How long after an open the pane's focus is read again. The engine can record the focus an open
- * gave a frame or more after the open resolves, later on a busy machine, and no `ui.focus` says so
- * then: read once, the pane says "Keys here" while it holds them.
- */
-const REREAD_MS = [100, 300, 1000];
-
-/** Reads the pane's focus again after an open: whatever moved the keyboard since, the engine says. */
-function holdOnceFocused($: EngineInterface) {
-  for (const ms of REREAD_MS) $.clock.after(ms, () => void holdIfFocused($));
-}
-
-/** Whether the pane is drawn, as the engine records it: the band steps aside for it. */
-async function isPaneUp($: EngineInterface) {
-  const panes = await $.ui.panes().catch(() => []);
-  return panes.some((p) => p.id === PANE && p.isPlaced);
-}
-
-/** Whether the pane holds the keyboard, as the engine records it. */
-async function isPaneFocused($: EngineInterface) {
-  const panes = await $.ui.panes().catch(() => []);
-  return panes.some((p) => p.id === PANE && p.isFocused);
+/** The pane's keyboard, as the kit's helpers ask for it: whether it holds the keys is `keys`. */
+function paneKeys($: EngineInterface): PaneKeys {
+  return { id: PANE, isHeld: () => read($, keys), hold: (held) => update($, keys, () => held) };
 }
 
 /**
@@ -329,13 +300,7 @@ async function openPane($: EngineInterface, known?: readonly Suggestion[]) {
     dismissed,
   }));
   const opened = await opening;
-  // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt. The
-  // engine's record of it can come after the open, so it is read again then.
-  if (opened.isPlaced) {
-    await hold($, await isPaneFocused($));
-    holdOnceFocused($);
-    return;
-  }
+  if (opened.isPlaced) return paneOpened($, paneKeys($));
   $.ui.toast(`The doc suggestions pane can't show yet: ${opened.reason}`);
 }
 
@@ -346,8 +311,8 @@ async function openPane($: EngineInterface, known?: readonly Suggestion[]) {
  */
 async function showPane($: EngineInterface) {
   // Both asked at once: one wait before the pane is asked for.
-  const [isUp, list] = await Promise.all([isPaneUp($), read($, queue)]);
-  if (isUp) await reclaim($);
+  const [isUp, list] = await Promise.all([isPaneUp($, PANE), read($, queue)]);
+  if (isUp) await reclaimPane($, paneKeys($), () => openArgs(list));
   else await openPane($, list);
 }
 
@@ -476,10 +441,6 @@ async function act($: EngineInterface, intent: Intent | undefined) {
 /** A hotkey of the screen's, read against the state as it is when it lands. */
 async function press($: EngineInterface, key: string) {
   await act($, keyIntent(key, await screenState($), drawnAt));
-}
-
-async function hold($: EngineInterface, held: boolean) {
-  if ((await read($, keys)) !== held) await update($, keys, () => held);
 }
 
 /** The keys the screen binds besides Enter and the arrows: one lowercase letter each. */
@@ -618,8 +579,7 @@ export const register: Register = (on) => {
         const s = await screenState($);
         if (s.reader !== undefined || s.confirming || s.queue.some((q) => s.set[q.id])) {
           await act($, { do: "escape" });
-          // After the close is refused, once the engine has moved the keys to the prompt.
-          $.clock.after(50, () => void reclaim($));
+          reclaimAfterRefusal($, paneKeys($), async () => openArgs(await read($, queue)));
           return { value: undefined };
         }
       } else if (!(await settle($))) return { value: undefined };
@@ -633,15 +593,12 @@ export const register: Register = (on) => {
     // it would invert, and a click on a row puts the screen's focus there. The ring's landing
     // says the pane has the keyboard.
     if (paneSurface === "terminal") {
-      // A control drawn twice is told apart by `#n` after its hit.
-      const hit = e.element?.replace(/#\d+$/, "");
-      // A key read with others, which no `ui.key` hook hears, moves the ring itself.
-      const isStep = ringLanding(e.element, await read($, keys), (by) =>
-        act($, { do: "move", by }),
+      await paneFocus(
+        paneKeys($),
+        e,
+        (by) => act($, { do: "move", by }),
+        (hit) => (isScreenHit(hit) ? act($, { do: "focus", hit }) : undefined),
       );
-      if (!isStep && hit && isScreenHit(hit) && e.origin.kind === "person")
-        await act($, { do: "focus", hit });
-      await hold($, true);
       return {};
     }
     const element = e.element ?? null;
@@ -654,42 +611,37 @@ export const register: Register = (on) => {
   }).catch((_$, e, next) => next(e));
 
   // The screen's keys move its focus or run its main action (`ring` and `ringKey` in the kit);
-  // the letters are the ring's Buttons, and the rest go on.
+  // the letters are the ring's Buttons, and the rest go on. The engine scrolls the evidence.
   on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
-    if (isScrolling) {
-      // The engine scrolls the evidence with these.
-      if (["up", "down", "pageup", "pagedown"].includes(e.key)) return next(e);
-      // And with these once they are its scroll's: a letter passed on as it is is no key of the
-      // pane's, and is typed into the prompt, which takes the keyboard with it.
-      if (e.key === "j") return next({ ...e, action: "pane:scrollDown" });
-      if (e.key === "k") return next({ ...e, action: "pane:scrollUp" });
-    }
-    if (!ringKey(e, paneEls, (by) => act($, { do: "move", by }))) return next(e);
-    void hold($, true);
-    return {};
+    const passed = paneKey(
+      paneKeys($),
+      e,
+      paneEls,
+      (by) => act($, { do: "move", by }),
+      isScrolling,
+    );
+    return passed ? next(passed) : {};
   }).catch((_$, e, next) => next(e));
 
   // The wheel over the queue moves its window, over the focused suggestion or the reader their
   // rows; the page keys move those. The screen fits its pane, so the engine has nothing to move.
   on("ui.scroll", { requestId: PANE }, async ($, e, next) => {
     if (paneSurface !== "terminal") return next(e);
-    // The engine scrolls the evidence's body itself, and a move the mod asked for is the engine's
-    // to make: the reader going back to its top.
-    if (isScrolling || e.origin.kind === "plugin") return next(e);
+    const by = paneScrollBy(e, WHEEL_ROWS, isScrolling);
+    if (by === undefined) return next(e);
     const reading = (await read($, view)).reader !== null;
     const zone = e.pointer ? zoneAt(drawnScreen.zones, e.pointer.row) : reading ? "detail" : "list";
-    const by = e.pointer ? WHEEL_ROWS * Math.sign(e.by) : e.by;
     if (zone) await act($, { do: "scroll", zone, by });
     return {};
   }).catch((_$, e, next) => next(e));
 
   // What the person types goes to the prompt, which then has the keyboard.
   on("prompt.edit", async ($, e, next) => {
-    await hold($, false);
+    await holdKeys(paneKeys($), false);
     return next(e);
   });
   on("prompt.change", async ($, e, next) => {
-    if (e.origin.kind !== "plugin") await hold($, false);
+    if (e.origin.kind !== "plugin") await holdKeys(paneKeys($), false);
     return next(e);
   });
 
@@ -698,7 +650,7 @@ export const register: Register = (on) => {
     if (e.props.hasSurvey) return next(e);
     const below = await next(e);
     const n = (await read($, queue)).length;
-    if (n === 0 || (await isPaneUp($))) return below;
+    if (n === 0 || (await isPaneUp($, PANE))) return below;
     const els = $.ui.resolve(e);
     const open = () => openPane($);
     const band = isGui(e)

@@ -91,6 +91,11 @@ function world(
     noGh = false,
     /** Holds every detached start until it is called. */
     hold = undefined as { release?: () => void } | undefined,
+    /**
+     * With a number, the engine keeps a record of the panes it has up, and of the keyboard: the
+     * focus an open gave is recorded this long after the open resolved. Without, it lists none.
+     */
+    focusLateMs = undefined as number | undefined,
   } = {},
 ): World {
   const w: World = {
@@ -107,15 +112,27 @@ function world(
   on("env.get", (_, e) => ({
     value: ({ HOME, USER: "me" } as Record<string, string>)[e.name],
   }));
+  // The engine's record of the panes it has up, and of when each took the keyboard.
+  const focusFrom = new Map<string, number>();
   on("ui.open", (_, e) => {
     w.opened.push(e.id);
+    focusFrom.set(e.id, e.focus ? clock.now() + (focusLateMs ?? 0) : Number.POSITIVE_INFINITY);
     return { value: { isPlaced: true } };
   });
   on("ui.close", (_, e) => {
     w.closed.push(e.id);
+    focusFrom.delete(e.id);
     return { value: undefined };
   });
-  on("ui.panes", () => ({ value: [] }));
+  on("ui.panes", () => ({
+    value: (focusLateMs === undefined ? [] : [...focusFrom]).map(([id, from]) => ({
+      id,
+      title: id,
+      isShown: true,
+      isFocused: clock.now() >= from,
+      isPlaced: true,
+    })),
+  }));
   on("ui.toast", (_, e) => {
     w.toasts.push(e.text);
     w.toastOptions.push({ place: e.place, key: e.key, priority: e.priority });
@@ -418,6 +435,20 @@ test("the terminal pane keeps its rows' keys, the keyboard on the pull request, 
   await pane.unmount();
   expect(w.closed).toEqual(["open"]);
   expect(w.launched).toEqual([]);
+});
+
+test("the engine records the pane's focus after the open resolved: the pane still holds the keys", async ($, on) => {
+  world(on, { focusLateMs: 200 });
+  await start($, on);
+  await $.command.run({ ...RUN, command: "git" });
+  await clock.settle();
+  const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
+  // Read as the open resolved, the pane does not hold them yet: the hint offers them.
+  expect(await pane.find({ type: "Text", text: /Keys here/ })).toBeDefined();
+  // No `ui.focus` says so once the engine records it; read again, the pane holds them.
+  await clock.advance(1000);
+  expect(await pane.find({ type: "Text", text: /Keys here/ })).toBeUndefined();
+  await pane.unmount();
 });
 
 test("bare /open shows the folder menu, with a row to copy the path", async ($, on) => {

@@ -14,15 +14,23 @@ import {
 } from "./claude/popover.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { chordKey } from "@agents/kit-core/chords.ts";
-import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
+import {
+  forSurface,
+  guiOf,
+  holdKeys,
+  paneFocus,
+  paneKey,
+  paneOpened,
+  paneOptions,
+  paneScrollBy,
+  type PaneKeys,
+} from "@agents/kit-core/paint/host.tsx";
 import {
   besideCell,
   clientHit,
   keysHint,
   paintLines,
   ring,
-  ringKey,
-  ringLanding,
   stack,
 } from "@agents/kit-core/paint/claude.tsx";
 import { configPath, DETACH } from "@agents/launch/apps.ts";
@@ -190,6 +198,19 @@ function pressHost($: EngineInterface, surface: RenderSurface): PressHost {
  */
 const FLOAT_WAIT_MS = 500;
 
+/** The pane's keyboard, as the kit's helpers ask for it: whether it holds the keys is `held`. */
+function paneKeys($: EngineInterface): PaneKeys {
+  return { id: PANE, isHeld: () => read($, held), hold: (isHeld) => update($, held, () => isHeld) };
+}
+
+/**
+ * The event as a person's: the kit's focus and scroll steps single that origin out, and this
+ * mod's hooks have always taken the others the same way.
+ */
+const asPerson = <E extends { origin: object }>(e: E) => ({ ...e, origin: { kind: "person" } });
+
+// Not the kit's `isPaneUp`: this one counts a pane the engine lists but did not place, and has
+// no `catch` for a failed read.
 const isOpen = async ($: EngineInterface) => (await $.ui.panes()).some((p) => p.id === PANE);
 
 async function reset($: EngineInterface) {
@@ -279,7 +300,8 @@ async function show($: EngineInterface, kind: MenuKind, { isFloat = false } = {}
     const opened = await $.ui.open(
       paneOptions({ id: PANE, title, focus: true, closeOnEscape: true, rows: 10 }),
     );
-    if (!opened.isPlaced)
+    if (opened.isPlaced) await paneOpened($, paneKeys($));
+    else
       $.ui.toast(`The ${title} menu can't show yet: ${opened.reason}`, {
         place: "bar",
         key: "open",
@@ -464,22 +486,22 @@ export const register: Register = (on) => {
     // invert. Its landing says the pane has the keyboard, is a step of the menu's focus, or is
     // a click that puts the focus on the row clicked.
     if (paneSurface !== "terminal") return next(e);
-    // A control drawn twice is told apart by `#n` after its hit.
-    const hit = e.element?.replace(/#\d+$/, "");
-    // A key read with others, which no `ui.key` hook hears, moves the ring itself.
-    const isHeld = await read($, held);
-    if (!ringLanding(e.element, isHeld, (by) => moveFocus($, by)) && hit && hits.has(hit))
-      await focusRow($, hit);
-    if (!isHeld) await update($, held, () => true);
+    // A key read with others, which no `ui.key` hook hears, moves the ring itself; a click on a
+    // row puts the focus on it.
+    await paneFocus(
+      paneKeys($),
+      asPerson(e),
+      (by) => moveFocus($, by),
+      (hit) => hits.has(hit) && focusRow($, hit),
+    );
     return {};
   }).catch((_$, e, next) => next(e));
 
   // The pane's keys move the menu's focus, press it or press a row by its digit (`ring` and
   // `ringKey` in the kit); the rest go on.
   on("ui.key", { component: "Pane", requestId: PANE }, async ($, e, next) => {
-    if (!ringKey(e, paneEls, (by) => moveFocus($, by))) return next(e);
-    void read($, held).then((isHeld) => isHeld || update($, held, () => true));
-    return {};
+    const passed = paneKey(paneKeys($), e, paneEls, (by) => moveFocus($, by));
+    return passed ? next(passed) : {};
   }).catch((_$, e, next) => next(e));
 
   // The wheel moves the terminal list's window.
@@ -487,7 +509,7 @@ export const register: Register = (on) => {
     if (paneSurface !== "terminal") return next(e);
     const rows = (await read($, menu))?.rows;
     if (rows) {
-      const by = e.pointer ? WHEEL_ROWS * Math.sign(e.by) : e.by;
+      const by = paneScrollBy(asPerson(e), WHEEL_ROWS) ?? 0;
       const max = maxTop(rows, await read($, held), drawn.width, drawn.height);
       await update($, top, (t) => clamp(t + by, 0, max));
     }
@@ -496,11 +518,11 @@ export const register: Register = (on) => {
 
   // What the person types goes to the prompt, which then has the keyboard.
   on("prompt.edit", async ($, e, next) => {
-    if (await read($, held)) await update($, held, () => false);
+    await holdKeys(paneKeys($), false);
     return next(e);
   });
   on("prompt.change", async ($, e, next) => {
-    if (e.origin.kind !== "plugin" && (await read($, held))) await update($, held, () => false);
+    if (e.origin.kind !== "plugin") await holdKeys(paneKeys($), false);
     return next(e);
   });
 

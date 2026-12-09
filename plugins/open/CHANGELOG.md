@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Claude Code: the menu pane's "keys here" hint is right after it opens on a busy machine, instead of staying wrong until you press a key.
+
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - Claude Code: `ctrl+x g` and `ctrl+x o` at the prompt open the `/git` and `/open` menus.
 - Claude Code: what `/open` says on the notification line now replaces the last message instead of stacking, and a failure takes precedence over a notice.

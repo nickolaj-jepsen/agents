@@ -9,7 +9,6 @@ import {
   Key,
   matchesKey,
   type Component,
-  type OverlayOptions,
   type TUI,
   type TuiMouseEvent,
   type TuiMouseEventResult,
@@ -58,55 +57,6 @@ export type SheetDeps = {
 /** The sheet's width: the dialog class's cap, a cell short of each edge on a narrow terminal. */
 export const sheetWidth = (columns: number) =>
   Math.max(1, Math.min(columns - 2, widthCap("dialog", columns)));
-
-/**
- * Where the sheet stands: centred, its sides running down to the prompt's rule `below()` rows
- * over the bottom edge. pi asks for the options once and reads them at each render, so each is
- * read as it is asked for: a resize or a taller prompt moves the rule while the sheet is open.
- */
-export const sheetOptions = (tui: TUI, below: () => number): OverlayOptions => ({
-  anchor: "bottom-center",
-  get width() {
-    return sheetWidth(tui.terminal.columns);
-  },
-  get maxHeight() {
-    return Math.max(1, tui.terminal.rows - ABOVE - below());
-  },
-  get margin() {
-    return { bottom: below() };
-  },
-});
-
-/**
- * Mounted above the prompt while a menu is open, drawing nothing: the mark the prompt is found by.
- * linear-issue and spellfix stand their sheets the same way; an app cannot import another's file.
- */
-export class PromptMark implements Component {
-  invalidate(): void {}
-
-  render(): readonly string[] {
-    return [];
-  }
-}
-
-/** A component that holds others under each other, as pi's screen and its parts do. */
-type Stacked = { children?: Component[] };
-
-/**
- * Rows from the prompt's top rule to the bottom of the terminal: the prompt, and whatever pi
- * draws under it. pi stacks its screen as one list, with the widgets above the prompt as the
- * entry before it, so everything after the entry holding `mark` is counted. Undefined when pi's
- * screen is not laid out that way: the caller then keeps to the bottom edge.
- */
-export function rowsFromPrompt(tui: TUI, mark: Component): number | undefined {
-  const stack = (tui as Stacked).children;
-  if (!Array.isArray(stack)) return undefined;
-  const at = stack.findIndex((entry) => (entry as Stacked).children?.includes(mark));
-  if (at < 0 || at === stack.length - 1) return undefined;
-  let rows = 0;
-  for (const entry of stack.slice(at + 1)) rows += entry.render(tui.terminal.columns).length;
-  return rows;
-}
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 

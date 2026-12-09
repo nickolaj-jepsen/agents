@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Claude Code: the draft pane's "keys here" hint is right after it opens on a busy machine, instead of staying wrong until you press a key.
+
 ## [0.3.0] - 2026-12-08
 
 - **Breaking:** needs Claude Code 2.1.337 or later.

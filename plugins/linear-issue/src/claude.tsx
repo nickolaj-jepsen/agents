@@ -13,8 +13,17 @@ import {
 import type { Editing, Form, Last, View } from "./claude/types.d.ts";
 import { guiBand, guiPane } from "./claude/gui.tsx";
 import { chordKey } from "@agents/kit-core/chords.ts";
-import { ringKey, ringLanding } from "@agents/kit-core/paint/claude.tsx";
-import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
+import {
+  forSurface,
+  guiOf,
+  holdKeys,
+  isPaneUp,
+  paneFocus,
+  paneKey,
+  paneOpened,
+  paneOptions,
+  type PaneKeys,
+} from "@agents/kit-core/paint/host.tsx";
 import { hasLinear, hostFor, openUrl } from "./claude/linear.ts";
 import { fieldKey, terminalBand, terminalPane, typingOf } from "./claude/terminal.tsx";
 import {
@@ -99,14 +108,9 @@ function host($: EngineInterface) {
 const patchForm = ($: EngineInterface, patch: Partial<Form>) =>
   update($, form, (cur) => cur && { ...cur, ...patch });
 
-async function hold($: EngineInterface, held: boolean) {
-  if ((await read($, keys)) !== held) await update($, keys, () => held);
-}
-
-/** Whether the pane is drawn, as the engine records it: the chip steps aside for it. */
-async function isPaneUp($: EngineInterface) {
-  const panes = await $.ui.panes().catch(() => []);
-  return panes.some((p) => p.id === PANE && p.isPlaced);
+/** The pane's keyboard, as the kit's helpers ask for it: whether it holds the keys is `keys`. */
+function paneKeys($: EngineInterface): PaneKeys {
+  return { id: PANE, isHeld: () => read($, keys), hold: (held) => update($, keys, () => held) };
 }
 
 async function openPane($: EngineInterface) {
@@ -119,13 +123,16 @@ async function openPane($: EngineInterface) {
       rows: 30,
     }),
   );
-  await hold($, opened.isPlaced);
-  if (!opened.isPlaced) $.ui.toast(`The Linear draft pane can't show yet: ${opened.reason}`);
+  if (opened.isPlaced) await paneOpened($, paneKeys($));
+  else {
+    await holdKeys(paneKeys($), false);
+    $.ui.toast(`The Linear draft pane can't show yet: ${opened.reason}`);
+  }
 }
 
 /** Closes the pane and leaves the draft for the chip. A mod's own close skips its `ui.close` hook. */
 async function hidePane($: EngineInterface) {
-  await hold($, false);
+  await holdKeys(paneKeys($), false);
   await $.ui.close({ id: PANE });
 }
 
@@ -277,7 +284,7 @@ export const register: Register = (on) => {
 
   // Closing only hides the pane: the draft stays for the chip or /linear to reopen.
   on("ui.close", { id: PANE }, async ($, e, next) => {
-    await hold($, false);
+    await holdKeys(paneKeys($), false);
     isRingInField = false;
     // Escape is also the answer to Discard's question, and the way out of a text field, which
     // has no key of its own for it: the draft comes back as it stood.
@@ -296,16 +303,19 @@ export const register: Register = (on) => {
   on("ui.focus", { requestId: PANE }, async ($, e, next) => {
     const typing = typingOf(await read($, view));
     const field = typing ? fieldKey(await read($, form), typing) : undefined;
-    const isHeld = await read($, keys);
-    await hold($, true);
+    const pane = paneKeys($);
     if (field && e.element === field) {
+      await holdKeys(pane, true);
       isRingInField = true;
       return next(e);
     }
-    if (field && isRingInField) return {};
+    if (field && isRingInField) {
+      await holdKeys(pane, true);
+      return {};
+    }
     // A key read with others, which no `ui.key` hook hears, moves the ring itself; a click on a
     // control is its press's.
-    ringLanding(e.element, isHeld, (by) => step($, by));
+    await paneFocus(pane, e, (by) => step($, by));
     return {};
   }).catch((_$, e, next) => next(e));
 
@@ -319,19 +329,18 @@ export const register: Register = (on) => {
       void send($, { escape: true });
       return {};
     }
-    if (!ringKey(e, paneEls, (by) => step($, by))) return next(e);
-    void hold($, true);
-    return {};
+    const passed = paneKey(paneKeys($), e, paneEls, (by) => step($, by));
+    return passed ? next(passed) : {};
   }).catch((_$, e, next) => next(e));
 
   // What the person types in the prompt went to the prompt, and a letter the pane does not
   // bind takes the keyboard there with it.
   on("prompt.edit", async ($, e, next) => {
-    await hold($, false);
+    await holdKeys(paneKeys($), false);
     return next(e);
   });
   on("prompt.change", async ($, e, next) => {
-    if (e.origin.kind !== "plugin") await hold($, false);
+    if (e.origin.kind !== "plugin") await holdKeys(paneKeys($), false);
     return next(e);
   });
 
@@ -427,7 +436,7 @@ export const register: Register = (on) => {
     const els = $.ui.resolve(e);
 
     const issues = await read($, filed);
-    const draft = (await isPaneUp($)) ? null : await read($, form);
+    const draft = (await isPaneUp($, PANE)) ? null : await read($, form);
     const isArmed = await read($, isDiscardArmed);
     if (issues.length === 0 && !draft) return next(e);
     const handlers = {

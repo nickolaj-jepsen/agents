@@ -15,6 +15,7 @@ import type { Component, TUI, TuiMouseEvent, TuiMouseEventResult } from "@earend
 import { buttonRows } from "@agents/kit-buttons/terminal.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { cellAt, paintLines, type Painted } from "@agents/kit-core/paint/pi.ts";
+import { promptStand } from "@agents/kit-core/paint/pi-host.ts";
 import { sheetRoom } from "@agents/kit-sheet/contract.ts";
 import { sheet } from "@agents/kit-sheet/terminal.ts";
 
@@ -37,6 +38,7 @@ import {
 } from "./lib/spellfix.ts";
 import type { Extra, Found, Miss, Splice, Verdict } from "./lib/spellfix.ts";
 import {
+  ABOVE,
   markOfHit,
   reviewBody,
   reviewButtons,
@@ -46,13 +48,13 @@ import {
   reviewWindow,
   rowsAbovePrompt,
   REVIEW_HIT,
+  reviewWidth,
   rowOfHit,
   toFindings,
   type Finding,
   type ReviewView,
 } from "./lib/review.ts";
 import { type Bridge, type Draft, followEditor } from "./pi/editor.ts";
-import { PromptMark, rowsFromPrompt, sheetOptions } from "./pi/prompt.ts";
 import { sideCall } from "./pi/side-call.ts";
 
 const HUNSPELL = process.env.PI_SPELLFIX_HUNSPELL || "hunspell";
@@ -823,34 +825,20 @@ async function openReview(ctx: ExtensionContext) {
   const cursor = focused ? cursorOffset(focused) : text.length;
   suspended = true;
   if (timer) clearTimeout(timer);
-  // The mark above the prompt: the sheet finds the rule it stands on by it. Mounted only while
-  // open, and drawing no row, so a session without the review is unchanged.
-  let mark: PromptMark | undefined;
-  ctx.ui.setWidget(WIDGET, () => {
-    mark = new PromptMark();
-    return mark;
-  });
+  // The sheet stands on the prompt's rule, found by a mark above the prompt. The mark is mounted
+  // only while open, and draws no row, so a session without the review is unchanged.
   let surface: TUI | undefined;
-  // The prompt and what is under it are measured once for a render, which asks several times.
-  let measured: number | undefined;
-  const below = () => {
-    if (measured === undefined) {
-      measured = (surface && mark && rowsFromPrompt(surface, mark)) || 0;
-      queueMicrotask(() => {
-        measured = undefined;
-      });
-    }
-    return measured;
-  };
+  const stand = promptStand(() => surface, { width: reviewWidth, above: ABOVE });
+  ctx.ui.setWidget(WIDGET, () => stand.mark);
   try {
     await ctx.ui.custom<void>(
       (tui, _theme, _kb, done) => {
         surface = tui;
-        const review = new Review(tui, gen, ctx, ctx.ui, text, cursor, below, done);
+        const review = new Review(tui, gen, ctx, ctx.ui, text, cursor, stand.below, done);
         void review.start();
         return review;
       },
-      { overlay: true, overlayOptions: () => sheetOptions(surface!, below) },
+      { overlay: true, overlayOptions: stand.overlayOptions },
     );
   } finally {
     ctx.ui.setWidget(WIDGET, undefined);

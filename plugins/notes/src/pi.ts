@@ -9,6 +9,7 @@
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
+import { OneLineBand } from "@agents/kit-core/paint/pi-host.ts";
 import { clean } from "@agents/notes/clean.ts";
 import {
   createLinks,
@@ -20,17 +21,18 @@ import {
   placeOf,
   readBody,
 } from "@agents/notes/gather.ts";
-import { BAND, readingState, startState, type Band } from "./lib/screen.ts";
+import { BAND, bandLine, readingState, startState, type Band } from "./lib/screen.ts";
 import { notesOf } from "@agents/notes/shelf.ts";
 import { beginTurn, endTurn, markLooked, news, startSession, type Session } from "./lib/session.ts";
 import { CONTEXT, hasStore, isShared, storeRoot, type Ensured } from "@agents/notes/store.ts";
-import { NotesBand } from "./pi/band.ts";
 import { nodeHost } from "./pi/host.ts";
 import { NotesPanel, sidebarOptions } from "./pi/panel.ts";
 
 /** The system prompt's section that tells the agent where its files go. */
 const SECTION = "agents_store";
 const WIDGET = "notes";
+/** How /notes is typed: the band's way in for the keyboard. */
+const OPEN_KEY = "/notes";
 
 export default function notes(pi: ExtensionAPI) {
   const host = nodeHost();
@@ -139,9 +141,10 @@ export default function notes(pi: ExtensionAPI) {
     if (ctx.mode !== "tui") return;
     ctx.ui.setWidget(WIDGET, (tui, theme) => {
       widget = tui;
-      return new NotesBand(
+      return new OneLineBand(
         theme,
-        () => (isOpen ? undefined : band),
+        ({ width, hover }) =>
+          isOpen || !band ? undefined : bandLine({ text: band.text, hint: OPEN_KEY, width, hover }),
         (hit) => {
           if (hit === BAND.dismiss) return looked();
           if (hit !== BAND.read || !band) return;

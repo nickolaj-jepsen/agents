@@ -13,7 +13,19 @@ import type { EngineInterface, Register } from "claude-code";
 import { captionFrameLayout } from "@agents/kit-frame/contract.ts";
 import { chordKey } from "@agents/kit-core/chords.ts";
 import { blank } from "@agents/kit-core/lines.ts";
-import { forSurface, guiOf, paneOptions } from "@agents/kit-core/paint/host.tsx";
+import {
+  forSurface,
+  guiOf,
+  holdKeys,
+  isPaneUp,
+  paneFocus,
+  paneKey,
+  paneOpened,
+  paneOptions,
+  paneScrollBy,
+  reclaimAfterRefusal,
+  type PaneKeys,
+} from "@agents/kit-core/paint/host.tsx";
 import { can, ctxOf } from "@agents/kit-core/surfaces.ts";
 import {
   keysHint,
@@ -270,44 +282,16 @@ const openArgs = (isFull = false) =>
     ...(isFull ? { placement: "full" as const } : {}),
   });
 
-/**
- * Takes the keyboard back for the pane after an Escape it refused to close on: the engine hands
- * the keys to the prompt either way, and opening the open pane with focus brings them back while
- * the prompt is empty.
- */
-async function reclaim($: EngineInterface) {
-  await $.ui.open(openArgs()).catch(() => undefined);
-  await holdIfFocused($);
-}
-
-/** Says the pane holds the keyboard once the engine records that it does. */
-async function holdIfFocused($: EngineInterface) {
-  if (await isPaneFocused($)) await hold($, true);
+/** The pane's keyboard, as the kit's helpers ask for it: whether it holds the keys is `keys`. */
+function paneKeys($: EngineInterface): PaneKeys {
+  return { id: PANE, isHeld: () => read($, keys), hold: (held) => update($, keys, () => held) };
 }
 
 /**
- * How long after an open the pane's focus is read again. The engine can record the focus an open
- * gave a frame or more after the open resolves, later on a busy machine, and no `ui.focus` says so
- * then: read once, the pane says "Keys here" while it holds them.
+ * The event as a person's: the kit's scroll step singles that origin out, and this mod's hook
+ * has always taken the others the same way.
  */
-const REREAD_MS = [100, 300, 1000];
-
-/** Reads the pane's focus again after an open: whatever moved the keyboard since, the engine says. */
-function holdOnceFocused($: EngineInterface) {
-  for (const ms of REREAD_MS) $.clock.after(ms, () => void holdIfFocused($));
-}
-
-/** Whether the pane is drawn, as the engine records it: the band steps aside for it. */
-async function isPaneUp($: EngineInterface) {
-  const panes = await $.ui.panes().catch(() => []);
-  return panes.some((p) => p.id === PANE && p.isPlaced);
-}
-
-/** Whether the pane holds the keyboard, as the engine records it. */
-async function isPaneFocused($: EngineInterface) {
-  const panes = await $.ui.panes().catch(() => []);
-  return panes.some((p) => p.id === PANE && p.isFocused);
-}
+const asPerson = <E extends { origin: object }>(e: E) => ({ ...e, origin: { kind: "person" } });
 
 /**
  * Opens /notes: the list, or with `id` the reader on that note. The list's pane is asked for
@@ -352,10 +336,7 @@ async function openPane($: EngineInterface, id?: string) {
     $.ui.toast(`The notes pane can't show yet: ${opened.reason}`);
     return;
   }
-  // Opened with `focus`, the pane takes the keyboard, unless a click left it in the prompt. The
-  // engine's record of it can come after the open, so it is read again then.
-  await hold($, await isPaneFocused($));
-  holdOnceFocused($);
+  await paneOpened($, paneKeys($));
   if (wanted)
     await act($, { do: "loaded", id: wanted.id, body: await readBody(engineHost($), wanted) });
 }
@@ -473,10 +454,6 @@ async function act($: EngineInterface, intent: Intent | undefined) {
 /** A hotkey of the screen's, read against the state as it is when it lands. */
 async function press($: EngineInterface, key: string) {
   await act($, keyIntent(key, await screenState($), drawnAt));
-}
-
-async function hold($: EngineInterface, held: boolean) {
-  if ((await read($, keys)) !== held) await update($, keys, () => held);
 }
 
 /** The keys the screen binds besides Enter and the arrows: one lowercase letter each. */
@@ -608,8 +585,7 @@ export const register: Register = (on) => {
     const isReading = isReaderLive((await read($, shelf)).groups, (await read($, view)).reader);
     if (e.origin.kind !== "unload" && paneSurface === "terminal" && isReading) {
       await act($, { do: "escape" });
-      // After the close is refused, once the engine has moved the keys to the prompt.
-      $.clock.after(50, () => void reclaim($));
+      reclaimAfterRefusal($, paneKeys($), () => openArgs());
       return { value: undefined };
     }
     await update($, keys, () => false);
@@ -623,16 +599,16 @@ export const register: Register = (on) => {
     if (paneSurface !== "terminal") return next(e);
     // The ring Enter is handed with, and the full seat's resting place, are the engine's to draw.
     if ((isGivingEnter && e.origin.kind === "plugin") || isSeatRest(e.element)) {
-      await hold($, true);
+      await holdKeys(paneKeys($), true);
       return next(e);
     }
-    // A control drawn twice is told apart by `#n` after its hit.
-    const hit = e.element?.replace(/#\d+$/, "");
     // A key read with others, which no `ui.key` hook hears, moves the ring itself.
-    const isStep = ringLanding(e.element, await read($, keys), (by) => act($, { do: "move", by }));
-    if (!isStep && hit && isScreenHit(hit) && e.origin.kind === "person")
-      await act($, { do: "focus", hit });
-    await hold($, true);
+    await paneFocus(
+      paneKeys($),
+      e,
+      (by) => act($, { do: "move", by }),
+      (hit) => isScreenHit(hit) && act($, { do: "focus", hit }),
+    );
     return {};
   }).catch((_$, e, next) => next(e));
 
@@ -656,17 +632,16 @@ export const register: Register = (on) => {
         if (moved.deny === undefined) return next(e);
       }
     }
-    if (drawnScreen.parts) {
-      // The engine scrolls the reader's text with these.
-      if (["up", "down", "pageup", "pagedown"].includes(e.key)) return next(e);
-      // And with these once they are its scroll's: a letter passed on as it is is no key of the
-      // pane's, and is typed into the prompt, which takes the keyboard with it.
-      if (e.key === "j") return next({ ...e, action: "pane:scrollDown" });
-      if (e.key === "k") return next({ ...e, action: "pane:scrollUp" });
-    }
-    if (!ringKey(e, paneEls, (by) => act($, { do: "move", by }))) return next(e);
-    void hold($, true);
-    return {};
+    // The engine scrolls the reader's text with the arrows and the page keys, and with j and k
+    // once they are its scroll's.
+    const passed = paneKey(
+      paneKeys($),
+      e,
+      paneEls,
+      (by) => act($, { do: "move", by }),
+      !!drawnScreen.parts,
+    );
+    return passed ? next(passed) : {};
   }).catch((_$, e, next) => next(e));
 
   // The band draws its own focus too: the ring landing on one of its controls puts the band's
@@ -711,7 +686,7 @@ export const register: Register = (on) => {
       : isReading
         ? "reader"
         : "list";
-    const by = e.pointer ? WHEEL_ROWS * Math.sign(e.by) : e.by;
+    const by = paneScrollBy(asPerson(e), WHEEL_ROWS) ?? 0;
     if (zone) await act($, { do: "scroll", zone, by });
     return {};
   }).catch((_$, e, next) => next(e));
@@ -719,14 +694,14 @@ export const register: Register = (on) => {
   // What the person types goes to the prompt, which then has the keyboard.
   on("prompt.edit", async ($, e, next) => {
     hasBandKeys = false;
-    await hold($, false);
+    await holdKeys(paneKeys($), false);
     if (await read($, bandFocus)) await update($, bandFocus, () => null);
     return next(e);
   });
   on("prompt.change", async ($, e, next) => {
     if (e.origin.kind !== "plugin") {
       hasBandKeys = false;
-      await hold($, false);
+      await holdKeys(paneKeys($), false);
       if (await read($, bandFocus)) await update($, bandFocus, () => null);
     }
     return next(e);
@@ -739,7 +714,7 @@ export const register: Register = (on) => {
     const shown = await read($, band);
     const isFullNow = e.surface === "terminal" ? e.viewport?.isFullscreen : undefined;
     if (isFullNow !== undefined) isFullscreen = isFullNow;
-    if (!shown || (await isPaneUp($))) return below;
+    if (!shown || (await isPaneUp($, PANE))) return below;
     const els = $.ui.resolve(e);
     bandEls = els;
     const pressed = (hit: string) => pressBand($, hit);

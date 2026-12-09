@@ -15,6 +15,7 @@ import {
   type ClickAnchor,
 } from "@agents/actions/invoke.ts";
 import type { TUI } from "@earendil-works/pi-tui";
+import { promptStand } from "@agents/kit-core/paint/pi-host.ts";
 import {
   buildMenu,
   COMMANDS,
@@ -29,14 +30,7 @@ import {
 import { withNotesRow, type MenuKind, type Menu, type Row } from "./lib/menus.ts";
 import { nodeHost, nodePressHost } from "./pi/host.ts";
 import { dropdownOptions, dropdownSize, MenuDropdown } from "./pi/dropdown.ts";
-import {
-  MenuSheet,
-  PromptMark,
-  rowsFromPrompt,
-  sheetOptions,
-  type Pressed,
-  type Said,
-} from "./pi/sheet.ts";
+import { MenuSheet, sheetWidth, type Pressed, type Said } from "./pi/sheet.ts";
 
 /** The widget's key: the empty mark above the prompt that the menu stands on, while one is open. */
 const WIDGET = "open";
@@ -90,12 +84,9 @@ export default function open(pi: ExtensionAPI) {
     if (closeOpen) return;
     // The mark above the prompt: the menu finds the rule it stands on by it. Mounted only while the
     // menu is open, and drawing no row, so a session without one is unchanged.
-    let mark: PromptMark | undefined;
-    ctx.ui.setWidget(WIDGET, () => {
-      mark = new PromptMark();
-      return mark;
-    });
     let surface: TUI | undefined;
+    const stand = promptStand(() => surface, { width: sheetWidth });
+    ctx.ui.setWidget(WIDGET, () => stand.mark);
     // A row that names another plugin's command: taken here, run once the menu is out of the way.
     let pending: Action | undefined;
     // The menu as it is: no rows until they are found, which is what the dropdown's width follows.
@@ -106,17 +97,7 @@ export default function open(pi: ExtensionAPI) {
       const text = problemsText(problems);
       if (text) drawing?.say({ text, tone: "warning" });
     };
-    // The prompt and what is under it are measured once for a render, which asks several times.
-    let measured: number | undefined;
-    const below = () => {
-      if (measured === undefined) {
-        measured = (surface && mark && rowsFromPrompt(surface, mark)) || 0;
-        queueMicrotask(() => {
-          measured = undefined;
-        });
-      }
-      return measured;
-    };
+    const { below } = stand;
     const pressed = async (row: Row): Promise<Pressed> => {
       const said: Said[] = [];
       const host = nodePressHost(
@@ -169,7 +150,7 @@ export default function open(pi: ExtensionAPI) {
               overlayOptions: () =>
                 dropdownOptions(surface!, clicked, () => dropdownSize(current, clicked)),
             }
-          : { overlay: true, overlayOptions: () => sheetOptions(surface!, below) },
+          : { overlay: true, overlayOptions: () => stand.overlayOptions() },
       );
       // What a press that closed the menu said, now that the transcript is in sight.
       for (const { text, tone } of said ?? []) ctx.ui.notify(text, tone);

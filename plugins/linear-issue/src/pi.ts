@@ -27,15 +27,17 @@ import {
   type Origin,
   type TeamCache,
 } from "./lib/draft.ts";
-import { CHIP } from "./lib/chip.ts";
+import { CHIP, draftChip } from "./lib/chip.ts";
 import { motion } from "./pi/motion.ts";
 import { piComplete } from "./pi/complete.ts";
 import { act, startView, type Drawn, type Effect, type Intent, type View } from "./lib/screen.ts";
-import { DraftChip, rowsFromPrompt } from "./pi/chip.ts";
+import { OneLineBand, promptStand } from "@agents/kit-core/paint/pi-host.ts";
 import { linearBridge } from "./pi/linear.ts";
-import { DONE_MARK, DraftSheet, sheetOptions } from "./pi/sheet.ts";
+import { DONE_MARK, DraftSheet, sheetWidth } from "./pi/sheet.ts";
 
 const WIDGET = "linear-issue";
+/** How /linear is typed: the line's way back for the keyboard. */
+const OPEN_KEY = "/linear";
 const FILED = "linear-issue-filed";
 const GAP = " ".repeat(tokens.gutter);
 /** How long a first press on the line's Discard waits for the second, which discards. */
@@ -84,7 +86,7 @@ export default function linearIssue(pi: ExtensionAPI) {
   /** The open sheet's way to close it. */
   let open: { close: () => void } | undefined;
   /** The widget above the prompt and the surface it is on, once a session has mounted it. */
-  let chip: { tui: TUI; widget: DraftChip } | undefined;
+  let chip: { tui: TUI; widget: OneLineBand } | undefined;
   /** The line's Discard was pressed once, and the timer that forgets it. */
   let isArmed = false;
   let disarm: ReturnType<typeof setTimeout> | undefined;
@@ -119,9 +121,18 @@ export default function linearIssue(pi: ExtensionAPI) {
   const mount = (ctx: ExtensionContext) => {
     if (ctx.mode !== "tui") return;
     ctx.ui.setWidget(WIDGET, (tui, theme) => {
-      const widget = new DraftChip(
+      const widget = new OneLineBand(
         theme,
-        () => (form && !open ? { form, isArmed } : undefined),
+        ({ width, hover }) =>
+          form && !open
+            ? draftChip(form, width, {
+                openKey: OPEN_KEY,
+                // Discard is the mouse's here: a key typed at the prompt is the prompt's.
+                discardKey: "",
+                isArmed,
+                hover,
+              })
+            : undefined,
         (hit) => {
           if (hit === CHIP.open) {
             arm(false);
@@ -244,17 +255,8 @@ export default function linearIssue(pi: ExtensionAPI) {
     if (open) return;
     if (!chip) mount(ctx);
     let surface: TUI | undefined;
-    // The prompt and what is under it are measured once for a render, which asks several times.
-    let measured: number | undefined;
-    const below = () => {
-      if (measured === undefined) {
-        measured = (surface && chip && rowsFromPrompt(surface, chip.widget)) || 0;
-        queueMicrotask(() => {
-          measured = undefined;
-        });
-      }
-      return measured;
-    };
+    // The chip is the mark the prompt is found by.
+    const stand = promptStand(() => surface, { mark: () => chip?.widget, width: sheetWidth });
     void ctx.ui
       .custom<void>(
         (tui, theme, _keys, done) => {
@@ -272,10 +274,10 @@ export default function linearIssue(pi: ExtensionAPI) {
                   ctx.ui.notify(`linear-issue: ${errorText(error)}`, "error"),
                 );
             },
-            below,
+            stand.below,
           );
         },
-        { overlay: true, overlayOptions: () => sheetOptions(surface!, below) },
+        { overlay: true, overlayOptions: () => stand.overlayOptions() },
       )
       .finally(() => {
         open = undefined;

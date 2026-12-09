@@ -140,6 +140,8 @@ type World = {
   servers: Server[];
   /** How many times the session's tool list was asked for. */
   toolLists: number;
+  /** Whether the engine records the pane as holding the keyboard, as `ui.panes` would say. */
+  isFocused: (id: string) => boolean;
 };
 
 const usage = {
@@ -154,6 +156,8 @@ function world(
   on: On,
   servers: Server[] = LINEAR_SERVERS,
   env: Record<string, string> = {},
+  /** The engine records an open's focus this long after the open resolved; by default at once. */
+  lateMs = 0,
 ): World {
   const w: World = {
     clock: mock.clock(on),
@@ -166,7 +170,9 @@ function world(
     verdict: { duplicate: null },
     servers,
     toolLists: 0,
+    isFocused: (id) => focus.pane === id && w.clock.now() >= focus.from,
   };
+  const focus = { pane: null as string | null, from: 0 };
   mock.store(on);
   mock.env(on, env);
   // The engine's own record of the session's MCP servers.
@@ -185,6 +191,10 @@ function world(
   const up = new Set<string>();
   on("ui.open", (_$, e) => {
     up.add(e.id);
+    if (e.focus) {
+      focus.pane = e.id;
+      focus.from = w.clock.now() + lateMs;
+    }
     return { value: { isPlaced: true } };
   });
   on("ui.close", (_$, e) => {
@@ -192,7 +202,13 @@ function world(
     return { value: undefined };
   });
   on("ui.panes", () => ({
-    value: [...up].map((id) => ({ id, title: id, isShown: true, isFocused: true, isPlaced: true })),
+    value: [...up].map((id) => ({
+      id,
+      title: id,
+      isShown: true,
+      isFocused: w.isFocused(id),
+      isPlaced: true,
+    })),
   }));
   on("ui.copy", () => ({ value: { isCopied: true } }));
   on("session.cwd", () => ({ value: "/repo" }));
@@ -530,6 +546,22 @@ test("an open draft is reopened by /linear until Discard drops it", async ($, on
   await w.clock.settle();
   expect(w.prompts).toHaveLength(2);
   expect(w.prompts[1]).toContain("something else");
+});
+
+test("the engine records the pane's focus after the open resolved: the pane still holds the keys", async ($, on) => {
+  const w = world(on, LINEAR_SERVERS, {}, 200);
+  await startSession($, on);
+  await $.command.run({ ...RUN, args: "rates" });
+  await w.clock.settle();
+  const pane = await $.ui.mount(PANE);
+  // Read as the open resolved, the pane does not hold them yet: the hint offers them.
+  expect(w.isFocused("linear-draft")).toBe(false);
+  expect(await shows(pane, /Keys here/)).toBe(true);
+  // No `ui.focus` says so once the engine records it; read again, the pane holds them.
+  await w.clock.advance(1000);
+  expect(w.isFocused("linear-draft")).toBe(true);
+  expect(await shows(pane, /Keys here/)).toBe(false);
+  await pane.unmount();
 });
 
 test("a pasted multi-line title is filed as one line, without a removed label", async ($, on) => {

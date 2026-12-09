@@ -236,6 +236,21 @@ export default scenarios({
       fresh: true,
       steps: [{ sleep: 300 }, { press: "Escape" }, { wait: "Read [e]" }],
     },
+    readerBackKeys: {
+      about:
+        "Escape in the reader, a close the pane refuses: the engine hands the keys to the prompt, and the pane takes them back, so a sets the row",
+      test: "steps",
+      from: "reader",
+      fresh: true,
+      steps: [
+        { sleep: 300 },
+        { press: "Escape" },
+        { wait: "Read [e]" },
+        { sleep: 300 },
+        { press: "a" },
+        { wait: "● 1 ·" },
+      ],
+    },
     many: {
       about:
         "28 suggestions in 8 docs, more than fit: the keyboard's doc row on top of the window, the last row counting the suggestions above and below",

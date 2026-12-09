@@ -4,12 +4,13 @@
  * What closing carries out needs a person's close, which only a session has (the scenarios in `src/e2e/`).
  */
 import type { On } from "claude-code";
-import { expect, test } from "claude-code/testing";
-import type { Engine, Mounted } from "claude-code/testing";
+import { expect, mock, test } from "claude-code/testing";
+import type { Engine, MockClock, Mounted } from "claude-code/testing";
 import { expectNative } from "@agents/kit-core/paint/checks.tsx";
 
 const ROOT = "/repo";
 const DIR = `${ROOT}/.agents/store/docfix`;
+const NOW = Date.parse("2026-11-15T10:00:00Z");
 
 const PANE = {
   plugin: "docfix",
@@ -25,8 +26,16 @@ const PANE = {
   },
 } as const;
 
-/** An engine with a repo at ROOT tracking AGENTS.md, its files in a Map. */
-function engine(on: On, refuse?: { register: number }) {
+/**
+ * An engine with a repo at ROOT tracking AGENTS.md, its files in a Map.
+ * @param keys With a clock the test moves, the engine keeps a record of which pane holds the
+ * keyboard: an open with `focus` gives it, `lateMs` after the open resolves.
+ */
+function engine(
+  on: On,
+  refuse?: { register: number },
+  keys?: { clock: MockClock; lateMs: number },
+) {
   const files = new Map<string, string>();
   const fills: { text: string; mode?: string }[] = [];
   const toasts: string[] = [];
@@ -47,7 +56,7 @@ function engine(on: On, refuse?: { register: number }) {
   on("command.register", (_$, e) => ({ value: { command: e.name } }));
   on("session.cwd", () => ({ value: ROOT }));
   on("session.id", () => ({ value: "s1" }));
-  on("clock.now", () => ({ value: Date.parse("2026-11-15T10:00:00Z") }));
+  if (!keys) on("clock.now", () => ({ value: NOW }));
   on("fs.exists", (_$, e) => ({ value: e.path === `${ROOT}/.agents/store` || files.has(e.path) }));
   on("fs.list", (_$, e) => ({
     value: [...files.keys()]
@@ -124,18 +133,30 @@ function engine(on: On, refuse?: { register: number }) {
       },
     };
   });
-  // The engine's record of the panes it has up.
+  // The engine's record of the panes it has up, and of the one holding the keyboard from when.
   const up = new Set<string>();
+  const focus = { pane: null as string | null, from: 0 };
   on("ui.open", (_$, e) => {
     up.add(e.id);
+    if (keys && e.focus) {
+      focus.pane = e.id;
+      focus.from = keys.clock.now() + keys.lateMs;
+    }
     return { value: { isPlaced: true } };
   });
   on("ui.close", (_$, e) => {
     up.delete(e.id);
     return { value: undefined };
   });
+  const isFocused = (id: string) => !keys || (focus.pane === id && keys.clock.now() >= focus.from);
   on("ui.panes", () => ({
-    value: [...up].map((id) => ({ id, title: id, isShown: true, isFocused: true, isPlaced: true })),
+    value: [...up].map((id) => ({
+      id,
+      title: id,
+      isShown: true,
+      isFocused: isFocused(id),
+      isPlaced: true,
+    })),
   }));
   on("ui.focus", () => ({}));
   on("ui.toast", (_$, e) => {
@@ -152,7 +173,7 @@ function engine(on: On, refuse?: { register: number }) {
     files.set(path, text);
     versions.set(path, ++tick);
   };
-  return { files, fills, toasts, tools, draft, world, elsewhere };
+  return { files, fills, toasts, tools, draft, world, elsewhere, isFocused };
 }
 
 const SUGGEST = {
@@ -375,6 +396,23 @@ test("the ring's landing is the screen's: a click puts the keyboard on a row", a
   // A click on a footer button moves nothing: its press acts on the keyboard's row.
   await move("apply");
   expect(await marked(ui)).toEqual([`row:${ID}`]);
+  await ui.unmount();
+});
+
+test("the engine records the pane's focus after the open resolved: the pane still holds the keys", async ($, on) => {
+  const clock = mock.clock(on, { now: NOW });
+  const world = engine(on, undefined, { clock, lateMs: 200 });
+  await $.session.start({ cwd: ROOT, surface: "terminal", isInteractive: true });
+  await $.tool.call(SUGGEST);
+  await $.command.run(COMMAND);
+  const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
+  // Read as the open resolved, the pane does not hold them yet: the hint offers them.
+  expect(world.isFocused("docfix")).toBe(false);
+  expect(await shows(ui, /Keys here/)).toBe(true);
+  // No `ui.focus` says so once the engine records it; read again, the pane holds them.
+  await clock.advance(1000);
+  expect(world.isFocused("docfix")).toBe(true);
+  expect(await shows(ui, /Keys here/)).toBe(false);
   await ui.unmount();
 });
 

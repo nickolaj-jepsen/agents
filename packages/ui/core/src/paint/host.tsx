@@ -1,13 +1,15 @@
 /**
  * What a Claude Code mod needs around the kit's drawings: guessing nothing about the surface,
- * choosing a drawing by it, opening a pane in the house style, and the band's shell. The kit
- * keeps no state and registers no hooks; a mod's hooks call these.
+ * choosing a drawing by it, opening a pane in the house style, the band's shell, and the keyboard
+ * of a pane that draws its own focus. The kit keeps no state and registers no hooks; a mod's
+ * hooks call these.
  */
-import type { ElementTable, RenderNode } from "claude-code";
+import type { ElementTable, EngineInterface, RenderNode } from "claude-code";
 import { cellWidth } from "../lines.ts";
 import { tokens } from "../tokens.ts";
 import { ctxOf, type Events } from "../surfaces.ts";
 import type { Gui, GuiEls, GuiSurface } from "./gui.tsx";
+import { ringKey, ringLanding } from "./keys.ts";
 
 /** The parts of a render event the kit reads, whichever component it is for. */
 export type HostEvent = {
@@ -66,6 +68,161 @@ export const paneOptions = <T extends object>(extra: T) => ({
   ...extra,
   backgroundColor: tokens.pane.backgroundColor,
 });
+
+// ---- a pane that draws its own focus
+
+/**
+ * A pane whose terminal drawing shows its own focus, so the mod tracks whether it holds the
+ * keyboard and keeps the engine's ring off its rows. The engine reads `$` handed only to a
+ * function named at the top of the module, and state only through an atom it can name there, so
+ * the mod makes this in each hook, with `$` inside its closures, over its own atom:
+ * @example
+ * function paneKeys($: EngineInterface): PaneKeys {
+ *   return { id: PANE, isHeld: () => read($, keys), hold: (held) => update($, keys, () => held) };
+ * }
+ */
+export type PaneKeys = {
+  /** What `$.ui.open` names the pane. */
+  id: string;
+  /** Whether the pane holds the keyboard, as far as the engine says: what lights the keys hint. */
+  isHeld: () => Promise<boolean>;
+  hold: (isHeld: boolean) => unknown;
+};
+
+/** What `$.ui.open` takes. */
+type PaneArgs = Parameters<EngineInterface["ui"]["open"]>[0];
+
+/** Says whether the pane holds the keyboard. */
+export async function holdKeys(pane: PaneKeys, isHeld: boolean) {
+  if ((await pane.isHeld()) !== isHeld) await pane.hold(isHeld);
+}
+
+/** Whether the pane `id` is drawn, as the engine records it: a band steps aside for it. */
+export async function isPaneUp($: EngineInterface, id: string) {
+  const panes = await $.ui.panes().catch(() => []);
+  return panes.some((p) => p.id === id && p.isPlaced);
+}
+
+/** Whether the pane `id` holds the keyboard, as the engine records it. */
+export async function isPaneFocused($: EngineInterface, id: string) {
+  const panes = await $.ui.panes().catch(() => []);
+  return panes.some((p) => p.id === id && p.isFocused);
+}
+
+/** Says the pane holds the keyboard once the engine records that it does. */
+async function holdIfFocused($: EngineInterface, pane: PaneKeys) {
+  if (await isPaneFocused($, pane.id)) await holdKeys(pane, true);
+}
+
+/**
+ * How long after an open the pane's focus is read again. The engine can record the focus an open
+ * gave a frame or more after the open resolves, later on a busy machine, and no `ui.focus` says so
+ * then: read once, the pane says "Keys here" while it holds them.
+ */
+const REREAD_MS = [100, 300, 1000];
+
+/**
+ * After an open with `focus` was placed: the pane takes the keyboard, unless a click left it in
+ * the prompt, and the engine's record of it, which can come after the open, is read again then.
+ * A key's hook has 50 ms to ask for the pane, and past that the engine opens it as unasked, which
+ * below 144 columns is not drawn: ask for the pane first, read what it shows while it opens, and
+ * call this once the open resolved.
+ */
+export async function paneOpened($: EngineInterface, pane: PaneKeys) {
+  await holdKeys(pane, await isPaneFocused($, pane.id));
+  for (const ms of REREAD_MS) $.clock.after(ms, () => void holdIfFocused($, pane));
+}
+
+/**
+ * Takes the keyboard back for the pane: asking to open the open pane with focus brings it back
+ * while the prompt is empty.
+ * @param args The open's arguments, `paneOptions` with `focus`.
+ */
+export async function reclaimPane(
+  $: EngineInterface,
+  pane: PaneKeys,
+  args: () => PaneArgs | Promise<PaneArgs>,
+) {
+  await $.ui.open(await args()).catch(() => undefined);
+  await holdIfFocused($, pane);
+}
+
+/** How long after a refused close the keys are taken back: once the engine has moved them to the prompt. */
+const RECLAIM_MS = 50;
+
+/**
+ * For a `ui.close` hook that refuses the close (an Escape the screen takes as its own): the
+ * engine hands the keys to the prompt either way, so the pane takes them back once it has.
+ * @param args As `reclaimPane`'s, read when the keys are taken back.
+ */
+export function reclaimAfterRefusal(
+  $: EngineInterface,
+  pane: PaneKeys,
+  args: () => PaneArgs | Promise<PaneArgs>,
+) {
+  $.clock.after(RECLAIM_MS, () => void reclaimPane($, pane, args));
+}
+
+/**
+ * The terminal's step in the pane's `ui.focus` hook, after any of the mod's own: the hook then
+ * answers `{}`, which keeps the engine's ring off the rows it would invert. A landing that is a
+ * step of the keys read with others, which no `ui.key` hook hears, is `move`; a person's click
+ * on a control is `hit`, with the `#n` that tells a control drawn twice apart cut off. Either
+ * way the pane now holds the keyboard.
+ * @param move A step of the screen's focus: -1 back, 1 on.
+ */
+export async function paneFocus(
+  pane: PaneKeys,
+  e: { element?: string; origin: { kind: string } },
+  move: (by: -1 | 1) => unknown,
+  hit?: (hit: string) => unknown,
+) {
+  const at = e.element?.replace(/#\d+$/, "");
+  const isStep = ringLanding(e.element, await pane.isHeld(), move);
+  if (!isStep && at && e.origin.kind === "person") await hit?.(at);
+  await holdKeys(pane, true);
+}
+
+/**
+ * The terminal's step in the pane's `ui.key` hook, after any of the mod's own: the event to pass
+ * on (`next`), or `undefined` when the screen took the key and the hook answers `{}`.
+ * @param els The elements the pane's `ring` was drawn with last.
+ * @param move A step of the screen's focus: -1 back, 1 on.
+ * @param isScrolled Whether the engine scrolls the pane's body: the arrows and page keys are
+ * passed on to it, and j and k as its scroll's.
+ */
+export function paneKey<E extends Parameters<typeof ringKey>[0] & { action?: string }>(
+  pane: PaneKeys,
+  e: E,
+  els: object | undefined,
+  move: (by: -1 | 1) => unknown,
+  isScrolled = false,
+): E | undefined {
+  if (isScrolled) {
+    if (["up", "down", "pageup", "pagedown"].includes(e.key)) return e;
+    // A letter passed on as it is is no key of the pane's, and is typed into the prompt, which
+    // takes the keyboard with it.
+    if (e.key === "j") return { ...e, action: "pane:scrollDown" };
+    if (e.key === "k") return { ...e, action: "pane:scrollUp" };
+  }
+  if (!ringKey(e, els, move)) return e;
+  void holdKeys(pane, true);
+  return undefined;
+}
+
+/**
+ * The rows a `ui.scroll` on the terminal's screen moves what it shows by: `rows` a notch of the
+ * wheel, else the engine's `by` (a page key). `undefined` when the move is the engine's to make:
+ * a body it scrolls (`isScrolled`), or a move a mod asked for.
+ */
+export function paneScrollBy(
+  e: { by: number; pointer?: unknown; origin: { kind: string } },
+  rows: number,
+  isScrolled = false,
+): number | undefined {
+  if (isScrolled || e.origin.kind === "plugin") return undefined;
+  return e.pointer ? rows * Math.sign(e.by) : e.by;
+}
 
 // ---- band
 
