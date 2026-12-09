@@ -150,4 +150,35 @@ test("the manifest names every mod and layout the artifact holds", () => {
     ...Object.values(manifest.layouts).flatMap((l) => l.mods),
   ];
   expect([...new Set(named.filter((name) => !held.has(name)))].sort()).toEqual(manifest.shipped);
+  // Herdr's own mods, by name: a misspelt `requires.mods` would otherwise pass as one of them.
+  expect(manifest.shipped).toEqual([
+    "changes",
+    "files",
+    "machine-add",
+    "menu",
+    "new-menu",
+    "picker",
+  ]);
+});
+
+test("each mod says which commands it runs and which mods it opens", () => {
+  const manifest = JSON.parse(readFileSync(join(dist, "herdr-ui.json"), "utf8")) as {
+    mods: Record<string, { programs: string[]; mods: string[] }>;
+  };
+  // Every `exec("<name>", ...)` and `sh("<name>", ...)` a bundle makes with a literal name is a
+  // command its mod requires, and the manifest names it. `sh` is every machine's, and the tools a
+  // mod only tries (an editor, a browser) are named in the app table, not in code.
+  const EVERYWHERE = new Set(["sh", "bash", "sleep"]);
+  const TRIED = new Set(["smerge", "zeditor"]);
+  for (const [name, mod] of Object.entries(manifest.mods)) {
+    const code = readdirSync(join(dist, "mods", name))
+      .filter((file) => file.endsWith(".js"))
+      .map((file) => readFileSync(join(dist, "mods", name, file), "utf8"))
+      .join("\n");
+    const run = [...code.matchAll(/\b(?:exec|sh)\(\s*"([a-z][a-z0-9-]*)"/g)].map((m) => m[1]!);
+    const needed = [...new Set(run)].filter((c) => !EVERYWHERE.has(c) && !TRIED.has(c)).sort();
+    expect(mod.programs, `${name} runs ${needed.join(", ")}`).toEqual(
+      expect.arrayContaining(needed),
+    );
+  }
 });

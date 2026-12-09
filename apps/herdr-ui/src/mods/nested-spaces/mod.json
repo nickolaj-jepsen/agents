@@ -6,8 +6,16 @@
     "version": "0.1.15"
   },
   "palette": [
-    { "title": "New space", "command": "nested-spaces.new-space", "words": "folder repo worktree" },
-    { "title": "Open from…", "command": "nested-spaces.open-from", "words": "worktree branch pr" },
+    {
+      "title": "New space",
+      "command": "nested-spaces.new-space",
+      "words": "folder repo worktree"
+    },
+    {
+      "title": "Open from…",
+      "command": "nested-spaces.open-from",
+      "words": "worktree branch pr"
+    },
     {
       "title": "Work queue",
       "command": "nested-spaces.work-queue",
@@ -18,5 +26,17 @@
       "command": "nested-spaces.next-needs",
       "words": "blocked waiting"
     }
-  ]
+  ],
+  "requires": {
+    "programs": ["gh", "git"],
+    "mods": [
+      "machine-add",
+      "menu",
+      "nested-answer",
+      "new-space",
+      "open-from",
+      "open-in",
+      "repo-agent-menu"
+    ]
+  }
 }

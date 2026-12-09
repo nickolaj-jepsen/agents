@@ -54,9 +54,34 @@ node scripts/build.ts --watch                             # and again on every s
 
 `dist/` is gitignored. No copy of shared code is committed: there is one `drop.js`, one `answer.js`, and the notes tab imports the plugin's steps instead of carrying them.
 
-A `mod.json` is Herdr's own manifest (its title, where it sits, what it was cloned from) with one key more, `requires`, which the build takes out again and writes into `herdr-ui.json`. Running `herdr-app check` on a mod writes `gpui-kit.d.ts` and `jsconfig.json` beside it for an editor's sake; they are gitignored, and the build leaves them out.
+A `mod.json` is Herdr's own manifest (its title, where it sits, what it was cloned from) with one key more, `requires` (see What a mod requires), which the build takes out again and writes into `herdr-ui.json`. Running `herdr-app check` on a mod writes `gpui-kit.d.ts` and `jsconfig.json` beside it for an editor's sake; they are gitignored, and the build leaves them out.
 
 The work queue keeps its cards in `queue.js` beside its `main.js`, and its two marks, `inbox.svg` and `message.svg`, beside those. The layout places it twice: in the panel (`panel-body`), and as a `workqueue-feed` block of `0px` whose `feed` props make it the copy that fetches, so the tab strip's count is there before the panel first opens. Both copies read one module-level store, and the feed publishes it as `shared("workqueue")`. Its Linear half reads the key home-manager writes to `~/.config/workqueue/linear-api-key`, and without one it simply has no Linear section. The feeds (GitHub every 2 minutes, Linear every 5, the clones every 10) do nothing while `window()?.visible` is false: a tick that lands then is remembered, and a 2-second poll refreshes that feed once when the window is seen again (`pause.js`).
+
+## What a mod requires
+
+The mods are one artifact, deployed together, but they are three kinds of thing, and what each needs from the machine differs:
+
+| Kind             | Mods                                                                              | Needs                                                                               |
+| ---------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The layout's own | `nested-header`, `nested-pane`, `nested-spaces`, `nested-status`, `nested-answer` | Each other, the layout, and the overlays the sidebar opens.                         |
+| The panel's tabs | `notes`, `workqueue`                                                              | Nothing of the other mods: either works in any layout that places it.               |
+| Overlays to open | `new-space`, `open-from`, `open-in`, `repo-agent-menu`                            | Nothing of the layout: any mod or key can open one, and they open Herdr's own mods. |
+
+A mod says what it needs that the artifact does not bring, in `requires` of its `mod.json`:
+
+```json
+{
+  "place": "none",
+  "overlay": { "width": 300, "height": 380 },
+  "requires": { "programs": ["gh", "git", "wt"], "mods": ["machine-add"] }
+}
+```
+
+- `programs` are the commands the mod runs with `exec`, by the name looked up on `PATH`. Name one the mod cannot do its work without; a command it only tries (an editor from the app table, say) is not one.
+- `mods` are the mods it opens or reads by name (`openOverlay`, a palette entry, `shared`). One the artifact does not hold is taken to be Herdr's own and listed under `shipped`; `artifact.spec.ts` names those six, so a misspelt name fails there.
+
+The build collects these into `herdr-ui.json` at the root of the artifact, with the mods each layout places and, as `herdr`, the lowest Herdr the mods are tested on (`herdr.minVersion` in this `package.json`: raise it when a mod starts using an API a newer Herdr brought). `agents update herdr-ui` and `agents status` read that file and name what the machine lacks: a command not on `PATH`, one of Herdr's own mods not on disk, a Herdr older than `herdr`. They warn and deploy anyway, since a missing command costs one mod's feature and not the window. See [the updates tool](../agents-updates/README.md#what-an-artifact-requires).
 
 ## The Notes tab
 

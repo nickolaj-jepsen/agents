@@ -1,1 +1,10 @@
-{ "place": "none", "overlay": { "width": 300, "height": 380 } }
+{
+  "place": "none",
+  "overlay": {
+    "width": 300,
+    "height": 380
+  },
+  "requires": {
+    "programs": ["gh", "git", "wt"]
+  }
+}

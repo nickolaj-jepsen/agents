@@ -68,6 +68,7 @@ import {
   nixBuild,
   planUpdate,
 } from "./nix.ts";
+import { machineProbe, requirementProblems } from "./requires.ts";
 import { type Snapshot, publishSnapshot } from "./snapshot.ts";
 import {
   type DeployConsole,
@@ -260,6 +261,7 @@ export async function cmdUpdate(
   console.say(`root: ${join(generation!, "build")} (kept; older roots stay for running sessions)`);
 
   reportDeployed(console, deployed);
+  reportRequires(console, env, deployed);
 
   if (args.live) {
     throwIfInterrupted();
@@ -444,6 +446,7 @@ export async function cmdReset(
     },
   );
   reportDeployed(console, resetDeployed);
+  reportRequires(console, env, resetDeployed);
   return 0;
 }
 
@@ -494,11 +497,24 @@ export function cmdStatus(env: Environment, console: Console): number {
   console.say(`ui (${uiNames.length}):`);
   for (const name of uiNames) {
     const entry = loaded.ui[name];
+    const pinned = baseline && Object.hasOwn(baseline.ui, name) ? baseline.ui[name] : undefined;
     if (entry?.path) {
       console.say(`  ${name}: ${entry.path} (pinned ${shortRevision(entry.baseline)})`);
     } else {
-      const pinned = baseline && Object.hasOwn(baseline.ui, name) ? baseline.ui[name] : undefined;
       console.say(`  ${name}: baseline ${pinned || "unknown"}`);
+    }
+    // What the effective artifact requires and this machine lacks, where it is deployed.
+    const source = entry?.path || pinned;
+    if (!source) continue;
+    let target: string;
+    try {
+      target = uiDestination(name, env);
+    } catch (error) {
+      expectedMessage(error);
+      continue;
+    }
+    for (const problem of requirementProblems(source, target, machineProbe(env))) {
+      console.say(`    missing: ${problem}`);
     }
   }
   if (uiNames.length === 0) console.say("  none");
@@ -739,6 +755,24 @@ export function reportDeployed(console: Console, results: readonly [string, Depl
           "these writes prove the tree, not that a running app applied it",
       );
     }
+  }
+}
+
+/**
+ * Say what a deployed artifact requires and this machine lacks: a command a mod runs, a mod Herdr
+ * ships, a Herdr new enough. A warning each, and the deploy stands. `update` and `reset` say it,
+ * since a person ran them in a shell whose `PATH` is theirs; `deploy-ui` does not, because an
+ * activation's `PATH` is not the one Herdr's mods run their commands with (`status` says it too).
+ */
+export function reportRequires(
+  console: Console,
+  env: Environment,
+  results: readonly [string, DeployResult][],
+): void {
+  for (const [, result] of results) {
+    if (result.dryRun) continue;
+    const problems = requirementProblems(result.source, result.destination, machineProbe(env));
+    for (const problem of problems) console.warn(`${PROG}: ${result.name}: ${problem}`);
   }
 }
 

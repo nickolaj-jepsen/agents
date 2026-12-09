@@ -168,12 +168,24 @@ What a deploy guarantees:
 - **Only what differs is written.** Every file is compared with the artifact's copy first; an unchanged artifact writes nothing at all, so a switch that changes nothing wakes no file watcher. A changed file is replaced by an atomic rename from a scratch directory inside the destination, so nothing reads a half-written file.
 - **Helpers before entry points, mods before layouts.** A watcher never sees a `main.js` that imports a helper the tree does not have yet, and no mod is behind a layout that places it.
 - **Only its own files are pruned.** `$XDG_STATE_HOME/agents-updates/ui/<name>.json` records what this tool wrote; a file the artifact drops is removed only if that record named it, and the directories it empties are removed unless someone else's files are in them. `shared.json`, `settings.json`, `keys.json`, the mods home-manager links and anything the person added are never touched. The record is written only after every write succeeds, and a record made for a different destination prunes nothing there.
-- **A symlink is never written over, and never pruned.** This tool writes real files, so a link at a deployed path was put there by home-manager or by the person; it is reported and left alone, whether or not an earlier deploy recorded that path, and it stops being this tool's file. A symlinked _directory_ that resolves outside the destination aborts the deploy instead: writing through it would escape the tree, and a tree deployed half-way is worse than a switch that fails loudly and says which path to fix. The same goes for an artifact file outside `mods/` and `layouts/`, since the artifact is the runtime UI and nothing else.
+- **A symlink is never written over, and never pruned.** This tool writes real files, so a link at a deployed path was put there by home-manager or by the person; it is reported and left alone, whether or not an earlier deploy recorded that path, and it stops being this tool's file. A symlinked _directory_ that resolves outside the destination aborts the deploy instead: writing through it would escape the tree, and a tree deployed half-way is worse than a switch that fails loudly and says which path to fix. The same goes for an artifact file outside `mods/` and `layouts/`, since the artifact is the runtime UI and nothing else; the one exception is `herdr-ui.json` at its root, which describes the artifact and is never deployed.
 - **A failure rolls back, and the record is part of the transaction.** Whatever this run had already written, replaced or pruned is put back by a rename (never by a truncating write, which a watcher would see as a half-written file), and the ownership record is written only inside that transaction: a deploy that cannot record itself leaves neither the files nor a stale record. `update` and `reset` write `current.json` first and then deploy, and put the state file back if the deploy fails, so `resolve` never names an artifact the app is not reading.
 
 It restarts nothing. Herdr watches the deployed files and reloads what it sees, so there is no request to send and no acknowledgement to read, and the output says exactly that: the writes prove the tree is in place, not that a running window applied a revision. An empty error log is not evidence of a reload either.
 
 The one case that does not fail is a published snapshot whose store path is gone (someone deleted its GC root by hand): `deploy-ui` warns, deploys the pinned baseline instead, and exits 0, so a switch cannot be taken down by a hand-deleted root. `agents check` still reports the missing snapshot. `deploy-ui --dry-run` says what would be written and pruned, and touches nothing.
+
+### What an artifact requires
+
+An artifact may carry `herdr-ui.json` at its root (Herdr's UI writes one, see [its README](../herdr-ui/README.md#what-a-mod-requires)): the commands each mod runs, the mods of Herdr's own that a layout or a mod names, and the lowest Herdr the mods are tested on. `agents update <name>`, `agents reset <name>` and `agents status` read it and say what this machine lacks, one line each:
+
+```
+agents: herdr-ui: wt is not on PATH; open-from and workqueue run it
+agents: herdr-ui: Herdr's own mod picker is not in ~/.config/herdr-app/mods; nested-header uses it
+agents: herdr-ui: Herdr 0.1.19 is older than 0.1.20, the lowest version these mods are tested on
+```
+
+These are warnings: the tree is deployed either way, and the exit code is unchanged. `status` lists them under the artifact as `missing:` lines. `deploy-ui` says none of it, because home-manager's activation runs it with a `PATH` that is not the one Herdr's mods run their commands with, so a check there would report commands as missing that are not. An artifact with no manifest is deployed with nothing said; a Herdr that is not installed, or does not answer `--version` in two seconds, is not compared.
 
 ## Same-user live reload
 

@@ -30,6 +30,7 @@ import { basename, dirname, isAbsolute, join, relative as relativePath, sep } fr
 import { UpdatesError } from "./core/errors.ts";
 import { readJsonFile, writeJsonAtomic } from "./core/json.ts";
 import type { Environment } from "./core/paths.ts";
+import { MANIFEST_FILE } from "./requires.ts";
 import { inside, realpathLoose } from "./snapshot.ts";
 
 export class DeployError extends UpdatesError {
@@ -168,10 +169,11 @@ function compareOrder(left: string, right: string): number {
 }
 
 /**
- * Every file of `source`, as ordered relative paths. A symlink is followed to the file it names,
- * and refused when it resolves outside the artifact: a deployed copy that pointed back into the
- * store or the checkout could change under the app later, and the app must be able to edit what it
- * reads.
+ * Every file of `source` to deploy, as ordered relative paths. A symlink is followed to the file it
+ * names, and refused when it resolves outside the artifact: a deployed copy that pointed back into
+ * the store or the checkout could change under the app later, and the app must be able to edit what
+ * it reads. The manifest at the root describes the artifact and is not one of its files: Herdr
+ * never reads it, so it is left where it is.
  */
 export function collect(source: string): string[] {
   const real = fs.realpathSync(source);
@@ -186,6 +188,7 @@ export function collect(source: string): string[] {
     for (const name of entries) {
       const entryPath = join(directory, name);
       const relative = relativePath(source, entryPath).split(sep).join("/");
+      if (relative === MANIFEST_FILE) continue;
       const stat = fs.lstatSync(entryPath);
       if (stat.isSymbolicLink()) {
         const resolved = realpathLoose(entryPath);

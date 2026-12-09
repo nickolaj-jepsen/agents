@@ -464,3 +464,53 @@ test("a UI artifact can be published alongside a plugin", async () => {
   assert.ok("answer" in raw.plugins);
   assert.ok("herdr-ui" in raw.ui);
 });
+
+// -- what the artifact requires -------------------------------------------------------------------
+
+/** A manifest at the artifact's root: the demo mod runs a command no machine has. */
+const requireDemo = (f: Fixture): void =>
+  fs.writeFileSync(
+    join(f.checkout, "apps", "herdr-ui", "src", "herdr-ui.json"),
+    JSON.stringify({
+      version: "0.1.0",
+      mods: { demo: { programs: ["no-such-program-e2e"], mods: ["picker"] } },
+      layouts: {},
+      shipped: ["picker"],
+    }),
+  );
+
+test("an update warns about what the artifact requires and the machine lacks, and still deploys", async () => {
+  const f = set();
+  requireDemo(f);
+  const { code, err } = await f.update("herdr-ui");
+  assert.equal(code, 0, err);
+  assert.match(err, /herdr-ui: no-such-program-e2e is not on PATH; demo runs it/);
+  assert.match(err, /herdr-ui: none of Herdr's own mods \(picker\) are in .*herdr-app\/mods yet/);
+  assert.equal(deployedText(f, "mods/demo/main.js"), "// main\n");
+  // The manifest describes the artifact; it is not part of what Herdr loads.
+  assert.equal(fs.existsSync(join(deployedRoot(f), "herdr-ui.json")), false);
+});
+
+test("status lists what is missing under the artifact, and nothing once it is there", async () => {
+  const f = set();
+  requireDemo(f);
+  assert.equal((await f.update("herdr-ui")).code, 0);
+  const missing = await f.runCli("status");
+  assert.match(missing.out, /missing: no-such-program-e2e is not on PATH/);
+  assert.match(missing.out, /missing: none of Herdr's own mods \(picker\)/);
+
+  fs.writeFileSync(join(f.bin, "no-such-program-e2e"), "#!/bin/sh\n", { mode: 0o755 });
+  fs.mkdirSync(join(deployedRoot(f), "mods", "picker"), { recursive: true });
+  fs.writeFileSync(join(deployedRoot(f), "mods", "picker", "mod.json"), "{}\n");
+  const met = await f.runCli("status");
+  assert.equal(met.out.includes("missing:"), false);
+});
+
+test("deploy-ui says nothing about requirements: an activation's PATH is not the app's", async () => {
+  const f = set();
+  requireDemo(f);
+  assert.equal((await f.update("herdr-ui")).code, 0);
+  const { code, err } = await f.runCli("deploy-ui", "herdr-ui");
+  assert.equal(code, 0, err);
+  assert.equal(err.includes("not on PATH"), false);
+});

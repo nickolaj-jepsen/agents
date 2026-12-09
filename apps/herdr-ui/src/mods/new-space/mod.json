@@ -1,1 +1,10 @@
-{ "place": "none", "overlay": { "width": 320, "height": 420 } }
+{
+  "place": "none",
+  "overlay": {
+    "width": 320,
+    "height": 420
+  },
+  "requires": {
+    "mods": ["machine-add"]
+  }
+}
