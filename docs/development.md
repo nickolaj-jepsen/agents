@@ -86,7 +86,7 @@ A release is a version bump merged to `main`; `pnpm release <name> <patch|minor|
 
 ## Build, publish and use the plugins with nix
 
-`nix build .#<name>` is a plugin's `dist/`, and `nix build .#plugins` holds every released one; `nix run .#update-deps-hash` refreshes `nix/pnpm-deps.hash` after a lockfile change. Stage new files before running nix commands. See [Nix](nix.md#build-publish-and-use-the-plugins-with-nix).
+`nix build .#<name>` is a plugin's `dist/`; `nix run .#update-deps-hash` refreshes `nix/pnpm-deps.hash` after a lockfile change. Stage new files before running nix commands. See [Nix](nix.md#build-publish-and-use-the-plugins-with-nix).
 
 ### What CI publishes
 

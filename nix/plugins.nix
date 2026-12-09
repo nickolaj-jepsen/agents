@@ -10,7 +10,6 @@
 # that app alone.
 {self, ...}: {
   perSystem = {
-    config,
     pkgs,
     lib,
     ...
@@ -79,10 +78,6 @@
           else w
       )
       products.commands);
-
-    # An app whose package.json sets `"private": true` is unreleased: built as `packages.<name>` (so
-    # `pnpm drive` and `nix flake check` still run it) but not one the `dist` branch holds.
-    released = lib.filterAttrs (_: w: !(w.pkg.private or false)) plugins;
 
     # The workspace packages a package imports, and what those import in turn, itself included.
     workspaceDeps = pkg:
@@ -154,35 +149,25 @@
         '';
       };
 
-    # Every plugin and command, unreleased ones included, by folder name.
+    # Every plugin and command, unreleased ones (`"private": true`) included, by folder name. Which
+    # of them the `dist` branch holds is the release's to say (tools/build/plan.ts), not nix's.
     builds = lib.mapAttrs' (name: w: lib.nameValuePair (baseNameOf w.dir) (mkApp name w)) (plugins // commands);
-    # The same, minus the private apps: what `packages.plugins` copies, one `<name>/` folder each.
-    releasedBuilds = lib.mapAttrs' (name: w: lib.nameValuePair (baseNameOf w.dir) (mkApp name w)) released;
   in {
     packages =
-      # One per plugin, unreleased ones included: the app's `dist/`, the folder Claude Code and pi
-      # load. `pnpm drive live <name>` and `claude --plugin-dir plugins/<name>/dist` run it.
+      # One per plugin: the app's `dist/`, the folder Claude Code and pi load. `pnpm drive live
+      # <name>` and `claude --plugin-dir plugins/<name>/dist` run it.
       builds
       // {
         # The dependencies alone (what `nix/pnpm-deps.hash` pins), so a stale hash fails without
         # building an app.
         inherit pnpmDeps;
-
-        # Every released plugin, one folder each (`<name>/`): what the `dist` branch holds. An
-        # unreleased app (`"private": true`) is built as `packages.<name>` alone, and no page, README
-        # count or marketplace entry lists it either.
-        plugins = pkgs.runCommand "agents-plugins" {} ''
-          mkdir $out
-          ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: app: "cp -r --no-preserve=mode ${app} $out/${name}") releasedBuilds)}
-        '';
       };
 
-    # Each Claude half through `lib.mkClaudePlugin` too, against this flake's own claude-code, so
-    # `nix flake check` builds, validates and tests everything the marketplace serves.
+    # Every build as `checks.<name>`, and each Claude half through `lib.mkClaudePlugin` too
+    # (`checks.claude-<name>`), against this flake's own claude-code: `nix flake check` builds,
+    # validates and tests everything the marketplace serves, and what is not released yet.
     checks =
-      {
-        inherit (config.packages) plugins;
-      }
+      builds
       // lib.mapAttrs' (name: _:
         lib.nameValuePair "claude-${name}" (self.lib.mkClaudePlugin {
             inherit pkgs;

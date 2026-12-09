@@ -392,7 +392,7 @@
       ]
     },
     // Not part of `check`: the one task that needs nix. `nix flake check` builds every plugin
-    // (`packages.plugins`, and each Claude half through `lib.mkClaudePlugin`), so it keys on the nix
+    // (`checks.<name>`, and each Claude half through `lib.mkClaudePlugin`), so it keys on the nix
     // files, the lockfile and the hash that pins it, the discovery index (products.json) and the
     // sources nix builds from: the plugins, the apps (the updater among them), the kits, the shared runtime packages and the build tool, less what only tests and
     // recordings read. A stale `nix/pnpm-deps.hash` fails it;
