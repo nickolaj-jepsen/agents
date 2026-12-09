@@ -10,6 +10,7 @@
  *   dist/types.d.ts                   the mod's state contract (`src/claude/types.d.ts`)
  *   dist/<name>.js                    each `Client` surface module, bundled alone: the kit's (`kit-lines`) and `src/claude/<name>.client.tsx`
  *   dist/pi/index.ts, dist/package.json   `src/pi.ts`, and the manifest pi reads it from
+ *   dist/pi/<name>.program.mjs        each `src/pi/<name>.program.{ts,mjs}`, bundled alone: a script the extension starts with node
  *   dist/README.md
  *   dist/CHANGELOG.md                 the released versions of the app's changelog, which pi shows
  *
@@ -195,6 +196,23 @@ if (pi)
       ],
     },
   });
+// A pi half's programs: a script the extension starts as a process of its own (`node <path>`),
+// found by its path beside the extension's bundle. Each is one bundle with nothing shared, at
+// `dist/pi/<name>.program.mjs`: node runs it, so nothing of pi's is supplied to it.
+if (pi) {
+  const own = join(dir, "src/pi");
+  for (const file of existsSync(own) ? readdirSync(own) : []) {
+    const name = /^(.+\.program)\.(ts|mjs)$/.exec(file)?.[1];
+    if (!name) continue;
+    configs.push({
+      ...common,
+      name: `program:${name}`,
+      platform: "node",
+      entry: { [`pi/${name}`]: join(own, file) },
+      outputOptions: { entryFileNames: "[name].mjs" },
+    });
+  }
+}
 if (configs.length === 0) {
   console.error(`build: ${dir} has no src/claude.ts(x) or src/pi.ts`);
   process.exit(1);

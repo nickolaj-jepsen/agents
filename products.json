@@ -64,6 +64,13 @@
       "subagents": false,
       "private": false
     },
+    "herdr-bridge": {
+      "dir": "plugins/herdr-bridge",
+      "claude": false,
+      "pi": true,
+      "subagents": false,
+      "private": true
+    },
     "image-preview": {
       "dir": "plugins/image-preview",
       "claude": true,

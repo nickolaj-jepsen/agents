@@ -1,0 +1,29 @@
+{
+  "name": "@nickolaj-jepsen/herdr-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shows pi's child agents and its pending question in Herdr's sidebar, through terminal labels.",
+  "keywords": [
+    "pi-package"
+  ],
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "devDependencies": {
+    "@agents/build": "workspace:*",
+    "@agents/herdr": "workspace:*",
+    "@agents/testkit": "workspace:*",
+    "@earendil-works/pi-coding-agent": "catalog:",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./src/pi.ts"
+    ]
+  }
+}
