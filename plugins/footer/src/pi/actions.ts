@@ -18,6 +18,7 @@ import {
   type Action as CheckoutAction,
   type ClickAnchor,
 } from "@agents/actions/invoke.ts";
+import { appActionFor } from "@agents/status/app-action.ts";
 import type { FooterState } from "./state.ts";
 
 /**
@@ -42,13 +43,11 @@ const promptEditor = (state: FooterState): Keyed | undefined => {
  * Runs one of pi's own keybinding actions, or says what to press when the prompt has no handler
  * for it: `hint` is pi's default key, or the sentence to print for an action pi binds no key to.
  */
-const appAction =
-  (state: FooterState, id: AppKeybinding, hint: string): FooterAction =>
-  (ctx) => {
-    const handler = promptEditor(state)?.actionHandlers?.get(id);
-    if (handler) handler();
-    else ctx.ui.notify(`footer: ${hint}`, "info");
-  };
+const keyAction = (state: FooterState, id: AppKeybinding, hint: string): FooterAction =>
+  appActionFor<AppKeybinding>((key) => promptEditor(state)?.actionHandlers?.get(key), "footer")(
+    id,
+    hint,
+  );
 
 /**
  * Invokes the checkout action another plugin owns, through pi's own command path, saying where the
@@ -82,9 +81,9 @@ export const createActions = (pi: ExtensionAPI, state: FooterState) => ({
       (focus as { handleInput?(data: string): void }).handleInput?.("\x1b");
       return;
     }
-    return appAction(state, "app.model.select", "press ctrl+l")(ctx);
+    return keyAction(state, "app.model.select", "press ctrl+l")(ctx);
   }) as FooterAction,
-  effort: appAction(state, "app.thinking.cycle", "press shift+tab"),
+  effort: keyAction(state, "app.thinking.cycle", "press shift+tab"),
 });
 
 export type Actions = ReturnType<typeof createActions>;

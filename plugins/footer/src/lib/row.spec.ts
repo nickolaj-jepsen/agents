@@ -1,4 +1,5 @@
 import { cellWidth } from "@agents/kit-core/lines.ts";
+import { parseStatus } from "@agents/status/git.ts";
 import { describe, expect, it } from "vitest";
 import { HIT_EFFORT, HIT_GIT, HIT_MODEL, HIT_OPEN, footerRow, footerParts } from "./row.ts";
 
@@ -9,7 +10,7 @@ const host = (over: Partial<Parameters<typeof footerParts>[0]> = {}) => ({
   model: "claude-sonnet-5-5",
   cwd: "/home/me/work/agents",
   home: "/home/me",
-  gitOutput: CLEAN,
+  git: parseStatus(CLEAN),
   ...over,
 });
 
@@ -77,12 +78,12 @@ describe("footerParts", () => {
   });
 
   it("marks the branch dirty from the status it was given, and clean otherwise", () => {
-    expect(footerParts(host({ gitOutput: DIRTY })).git?.("full")?.text).toContain("*");
+    expect(footerParts(host({ git: parseStatus(DIRTY) })).git?.("full")?.text).toContain("*");
     expect(footerParts(host()).git?.("full")?.text).not.toContain("*");
   });
 
   it("says the checkout alone where the folder is no repository", () => {
-    const parts = footerParts(host({ gitOutput: undefined }));
+    const parts = footerParts(host({ git: undefined }));
     expect(parts.git?.("full")).toBeNull();
     expect(parts.path?.text).toBe("~/work/agents");
   });

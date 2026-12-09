@@ -52,19 +52,43 @@ function world(
     env?: Record<string, string>;
     /** What `gh pr view` prints for the branch; absent, it has no pull request. */
     prView?: string;
+    /** The files under `.git`, by path from `/work/orders-api/.git`, as the host reads them. */
+    gitFiles?: Record<string, string>;
+    /** Gates the nth `gh` run waits on before it answers: a lookup the test holds in flight. */
+    ghGates?: Promise<void>[];
   } = {},
 ) {
   const commands: string[] = [];
   /** Every program the mod ran, but git: `gh pr view` and the opener. */
   const runs: (readonly string[])[] = [];
+  /** Every git the mod ran. */
+  const gits: (readonly string[])[] = [];
   const git = { status: gitStatus };
+  let ghRuns = 0;
   const clock = mock.clock(on);
   mock.env(on, { HOME, ...opts.env });
   if (!opts.ownCwd) on("session.cwd", () => ({ value: CWD }));
   if (!opts.ownModel) on("session.model", () => ({ value: MODEL }));
   on("session.usage", () => ({ value: usage }));
-  on("process.run", (_$, e) => {
+  if (opts.gitFiles) {
+    const files = opts.gitFiles;
+    on("fs.exists", (_$, e) => ({ value: e.path in files }));
+    on("fs.read", (_$, e) => ({ value: files[e.path] ?? "" }));
+  }
+  on("process.run", async (_$, e) => {
     if (e.argv[0] !== "git") runs.push(e.argv);
+    else gits.push(e.argv);
+    if (e.argv[0] === "gh") await opts.ghGates?.[ghRuns++];
+    if (e.argv.includes("rev-parse"))
+      return {
+        value: {
+          exitCode: 0,
+          stdout: `${CWD}/.git\n`,
+          stderr: "",
+          isStdoutTruncated: false,
+          isStderrTruncated: false,
+        },
+      };
     const none = e.argv[0] === "gh" && opts.prView === undefined;
     return {
       value: {
@@ -87,7 +111,7 @@ function world(
     on("process.read", () => ({ value: noPr.shift() ?? { exit: { code: 1, signal: null } } }));
   }
   on("session.start", () => ({ cwd: CWD }));
-  return { commands, clock, runs, git };
+  return { commands, clock, runs, git, gits };
 }
 
 test("the row says the model, the effort and the checkout on the terminal", async ($, on) => {
@@ -117,6 +141,34 @@ test("the row says the model, the effort and the checkout on the terminal", asyn
   }
   // The effort chip is absent until a turn reports a level, so nothing is pressed there.
   expect(commands).toEqual(["model", "open", "git"]);
+  await ui.unmount();
+});
+
+test("git is asked without its optional locks, and for its directory once", async ($, on) => {
+  const { gits, clock } = world(on, USAGE, { gitFiles: {} });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  await clock.advance(4000);
+  expect(gits.length).toBeGreaterThan(2);
+  for (const argv of gits)
+    expect(argv.slice(0, 4)).toEqual(["git", "--no-optional-locks", "-C", CWD]);
+  expect(gits.filter((argv) => argv.includes("rev-parse"))).toHaveLength(1);
+});
+
+test("a rebase in progress is drawn on the branch, with its step", async ($, on) => {
+  world(on, USAGE, {
+    gitFiles: {
+      [`${CWD}/.git/rebase-merge`]: "",
+      [`${CWD}/.git/rebase-merge/msgnum`]: "2\n",
+      [`${CWD}/.git/rebase-merge/end`]: "5\n",
+    },
+  });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: /rebase 2\/5/ })).toBeDefined();
   await ui.unmount();
 });
 
@@ -450,6 +502,8 @@ const MACHINE = { CLAUDE_FOOTER_CONFIG: CONFIG_FILE };
 /** What the named file holds: a document, or the text of one that does not parse. */
 const documentFile = (on: On, document: unknown) => {
   on("fs.read", (_$, e) => {
+    // The mod reads its config, and the files git leaves under `.git`, none of which is here.
+    if (e.path.startsWith(`${CWD}/.git/`)) return { value: "" };
     expect(e.path).toBe(CONFIG_FILE);
     return { value: typeof document === "string" ? document : JSON.stringify(document) };
   });
@@ -703,7 +757,7 @@ test("a press on a failed mark opens that check's address, with the opener and n
 
 test("with a pull request the row shows its glyph, and a press on a passing mark opens its checks page", async ($, on) => {
   const { children } = heldChildren(on);
-  const { runs } = world(on, USAGE, {
+  const { runs, git } = world(on, USAGE, {
     ownWatch: true,
     prView: JSON.stringify({
       url: "https://github.com/acme/orders-api/pull/7",
@@ -711,6 +765,8 @@ test("with a pull request the row shows its glyph, and a press on a passing mark
       state: "OPEN",
     }),
   });
+  // A branch that was never pushed has no pull request to look up.
+  git.status = statusAt("1");
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
   await children[0]!.give(table("build\tpass\t9s\thttps://x.invalid/run/1"));
   await children[0]!.asked();
@@ -727,6 +783,36 @@ test("with a pull request the row shows its glyph, and a press on a passing mark
     "xdg-open",
     "https://github.com/acme/orders-api/pull/7/checks",
   ]);
+  await ui.unmount();
+});
+
+test("a pull request's answer that comes back after the branch moved is not drawn on the new branch", async ($, on) => {
+  heldChildren(on);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // The first lookup is held in flight; the second, for the new branch, never answers.
+  const { clock, git } = world(on, USAGE, {
+    ownWatch: true,
+    prView: JSON.stringify({
+      url: "https://github.com/acme/orders-api/pull/7",
+      number: 7,
+      state: "OPEN",
+    }),
+    ghGates: [held, new Promise<void>(() => {})],
+  });
+  git.status = statusAt("1");
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  git.status = statusAt("2").replaceAll("feature/footer-row", "feature/other");
+  await clock.advance(2000);
+  release();
+  await clock.advance(100);
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: /feature\/other/ })).toBeDefined();
+  expect(await ui.find({ type: "Text", text: /\uf407/ })).toBeUndefined();
   await ui.unmount();
 });
 

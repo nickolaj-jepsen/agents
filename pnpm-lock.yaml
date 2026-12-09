@@ -1327,6 +1327,9 @@ importers:
       '@agents/launch':
         specifier: workspace:*
         version: link:../../packages/runtime/launch
+      '@agents/status':
+        specifier: workspace:*
+        version: link:../../packages/runtime/status
       '@agents/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

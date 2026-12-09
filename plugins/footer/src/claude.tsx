@@ -33,16 +33,18 @@
 import type { Child, EngineInterface, Register } from "claude-code";
 import { opener } from "@agents/launch/apps.ts";
 import { paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
-import { parseChecks, parsePrView, parseStatus, pushedCommit } from "@agents/status/git.ts";
-import { NEUTRAL_PLAN, readPlanConfig, type PlanConfig } from "@agents/status/plan.ts";
 import {
-  checksAddress,
-  PR_COMMAND,
-  stepWatch,
-  WATCH_IDLE,
-  type WatchEvent,
-  type WatchState,
-} from "./lib/ci.ts";
+  gatherGit,
+  lookupIsCurrent,
+  lookupPr,
+  type GitFilesAsync,
+  type PrLookup,
+  type Run,
+} from "@agents/status/gather.ts";
+import { pushedCommit } from "@agents/status/git.ts";
+import { NEUTRAL_PLAN, readPlanConfig, type PlanConfig } from "@agents/status/plan.ts";
+import { checksAddress, PR_COMMAND, type WatchEvent, type WatchStep } from "./lib/ci.ts";
+import { createChecksWatch, type ChecksWatch, type Held } from "./lib/checks-watch.ts";
 import { PLAN_MAX_BYTES, planWindows } from "./lib/plan.ts";
 import {
   footerRow,
@@ -67,12 +69,6 @@ const POLL_MS = 2000;
  */
 const RETRY_MS = 1000;
 
-/**
- * How much of the watch's output is kept, in characters: `--watch` prints the whole table again on
- * each interval, so the newest tables say everything and the oldest can go.
- */
-const WATCH_KEEP = 64 * 1024;
-
 /** The command each control runs, by the part id the layout carries: pi's own map, Claude's names. */
 const COMMAND_OF: Record<string, string> = {
   [HIT_MODEL]: "model",
@@ -96,18 +92,17 @@ let loading: Promise<void> | undefined;
  * undefined until the first ask, which is never throttled.
  */
 let askedAt: number | undefined;
-/**
- * The session's one `gh pr checks --watch`: the watch's state (`lib/ci.ts`) and the token of the
- * child held for it, kept here so a later hook can close it. A reload starts from `WATCH_IDLE`, and
- * the engine has ended the old child with the old module.
- */
-let watch: { state: WatchState; token?: Child } = { state: WATCH_IDLE };
-/** The watch's events, one at a time, so a child is closed before the next one is started. */
-let watchQueue: Promise<void> = Promise.resolve();
-/** The wait before a failed watch is tried again, when one is pending (`WatchStep.retryMs`). */
-let retryTimer: { cancel(): void } | undefined;
-/** Bumped per pull request lookup, so only the latest one's answer is kept. */
-let prLookup = 0;
+/** The child closes asked for and not yet done: the next child opens after them. */
+let closing: Promise<void> = Promise.resolve();
+/** The session's one `gh pr checks --watch`, made by `watching` at the first event. */
+let watch: ChecksWatch | undefined;
+/** What the last pull request lookup was made for and said, handed back so a branch is asked once. */
+let prMemory: PrLookup | undefined;
+/** The lookups, one at a time, so a second sees what the first learned and asks nothing twice. */
+let prQueue: Promise<void> = Promise.resolve();
+
+/** The git directory the last reading found, and the folder it was for; handed back to spare asking. */
+let gitDirOf: { cwd: string; dir: string } | undefined;
 
 /** The readings the host has refused, so one failure is one line in the debug log, not a stream. */
 const refused = new Set<string>();
@@ -198,13 +193,46 @@ async function loadMode($: EngineInterface): Promise<void> {
     host = { ...host, mode: read.value.value };
 }
 
-/** The checkout's git state, as pi's footer polls it: branch, dirty mark, operation. */
+/** The engine's `process.run` as the shared gatherer asks for it: nothing when it did not answer. */
+const engineRun =
+  ($: EngineInterface): Run =>
+  async (argv, options) => {
+    try {
+      return await $.process.run(argv, {
+        timeoutMs: options.timeoutMs,
+        ...(options.cwd ? { cwd: options.cwd } : {}),
+      });
+    } catch {
+      return undefined;
+    }
+  };
+
+/** The files under `.git`, as the engine reads them; one it refuses is a file that is not there. */
+const engineFiles = ($: EngineInterface): GitFilesAsync => ({
+  exists: (path) => $.fs.exists(path).catch(() => false),
+  read: (path) => $.fs.read(path).catch(() => ""),
+});
+
+/**
+ * The checkout's git state, as pi's footer polls it: branch, dirty mark, operation. A git that did
+ * not answer leaves the last state; a folder that is no repository has none.
+ */
 async function loadGit($: EngineInterface): Promise<void> {
   if (!host.cwd) return;
-  const ran = await $.process
-    .run(["git", "status", "--porcelain=v2", "--branch"])
-    .catch(() => undefined);
-  host = { ...host, gitOutput: ran && ran.exitCode === 0 ? ran.stdout : undefined };
+  const cwd = host.cwd;
+  const known = gitDirOf?.cwd === cwd ? gitDirOf.dir : undefined;
+  const reading = await gatherGit(engineRun($), cwd, {
+    files: engineFiles($),
+    ...(known ? { gitDir: known } : {}),
+  });
+  gitDirOf = reading.kind === "repo" && reading.gitDir ? { cwd, dir: reading.gitDir } : undefined;
+  if (reading.kind === "silent") return;
+  if (reading.kind === "repo") host = { ...host, git: reading.state };
+  else {
+    const rest = { ...host };
+    delete rest.git;
+    host = rest;
+  }
 }
 
 /**
@@ -212,52 +240,53 @@ async function loadGit($: EngineInterface): Promise<void> {
  * ahead of it, which is what a push changes.
  */
 function gitReading(): { branch: string | null; pushed: string | null } {
-  if (host.gitOutput === undefined) return { branch: null, pushed: null };
-  const state = parseStatus(host.gitOutput);
+  const state = host.git;
+  if (!state) return { branch: null, pushed: null };
   return { branch: state.detached ? null : state.branch, pushed: pushedCommit(state) };
 }
 
 /**
- * Hands the watch one event, after those before it: from a hook or the clock tick, never from a
- * frame. What `stepWatch` answers is done in its order — the held child closed first, the old
- * branch's mark and pull request forgotten, the pull request looked up, a child started, and the
- * wait set for another try of one that failed.
+ * Hands the watch one event, from a hook or the clock tick, never from a frame. `createChecksWatch`
+ * (`lib/checks-watch.ts`) does what `stepWatch` answers in its order: the held child closed, the
+ * old branch's checks forgotten, a child started, and the wait set for another try of one that
+ * failed. What it leaves to this half (`watchStep`) is the pull request: a new branch's is not the
+ * old one's, and a command's is looked up again.
  */
-function feedWatch($: EngineInterface, event: WatchEvent): Promise<void> {
-  watchQueue = watchQueue
-    .then(() => applyWatch($, event))
-    .catch((error: unknown) => {
-      $.ui.log(`footer: checks watch: ${String(error)}`, { to: "debug" });
-    });
-  return watchQueue;
+function sendWatch($: EngineInterface, event: WatchEvent): void {
+  if (!host.cwd) return;
+  watching($).feed(event, host.cwd);
 }
 
-async function applyWatch($: EngineInterface, event: WatchEvent): Promise<void> {
-  if (!host.cwd) return;
-  const step = stepWatch(watch.state, event);
-  const held = watch.token;
-  watch = {
-    state: step.state,
-    ...(held && step.state.running && !step.start ? { token: held } : {}),
-  };
-  if (step.close && held) await $.process.close({ token: held }).catch(() => undefined);
-  if (step.close || step.start) {
-    retryTimer?.cancel();
-    retryTimer = undefined;
-  }
-  const before = JSON.stringify(host);
-  if (step.clear) host = withoutChecks(host);
+/** The session's one watch, made at the first event: a reload starts afresh, as the engine ended the old child. */
+function watching($: EngineInterface): ChecksWatch {
+  watch ??= createChecksWatch({
+    changed: () => void showChecks($),
+    start: (argv, cwd) => engineChild($, argv, cwd),
+    log: (message) => $.ui.log(`footer: ${message}`, { to: "debug" }),
+    later: (ms, fn) => {
+      const wait = $.clock.after(ms, fn);
+      return () => wait.cancel();
+    },
+    onStep: (step, event) => watchStep($, step, event),
+  });
+  return watch;
+}
+
+/** What a step of the watch means for the pull request. */
+function watchStep($: EngineInterface, step: WatchStep, event: WatchEvent): void {
   // A new branch's pull request is not the old one's; a command's lookup keeps the glyph meanwhile.
-  if (step.view && event.kind === "git") host = withoutPr(host);
-  if (step.view) void lookupPr($);
-  if (step.start) await startChild($, step.state.generation, host.cwd);
-  if (step.retryMs !== undefined) {
-    const generation = step.state.generation;
-    retryTimer = $.clock.after(step.retryMs, () => {
-      retryTimer = undefined;
-      void feedWatch($, { kind: "retry", generation });
-    });
+  if (step.view && event.kind === "git") {
+    host = withoutPr(host);
+    void $.ui.invalidate("ui.render");
   }
+  // A branch's own lookup is made by `refreshPr` once the checkout is read; a command's is forced.
+  if (step.view && event.kind === "command") void refreshPr($, true);
+}
+
+/** Puts the watch's checks in the row's readings, and asks for the frame when they differ. */
+async function showChecks($: EngineInterface): Promise<void> {
+  const before = JSON.stringify(host);
+  host = watch?.checks ? { ...host, checks: watch.checks } : withoutChecks(host);
   if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
 }
 
@@ -272,76 +301,88 @@ const withoutPr = (snapshot: HostSnapshot) => without(snapshot, "pr");
 
 /**
  * The branch's pull request, for its glyph and for the checks page a press opens: one `gh pr view`
- * per branch, and one after each `gh pr` command. No `gh`, no pull request or a failing `gh` is no
- * glyph and no error.
+ * per branch, again when its upstream changes (a first push from another terminal), and after each
+ * `gh pr` command (`force`). A `gh` that is missing or fails leaves the glyph as it was.
  */
-async function lookupPr($: EngineInterface): Promise<void> {
-  const lookup = ++prLookup;
-  const ran = await $.process
-    .run(["gh", "pr", "view", "--json", "url,number,state,isDraft"], { timeoutMs: 5000 })
-    .catch(() => undefined);
-  if (lookup !== prLookup) return;
-  const pr = ran && ran.exitCode === 0 ? parsePrView(ran.stdout) : undefined;
-  if (JSON.stringify(pr) === JSON.stringify(host.pr)) return;
-  host = pr ? { ...host, pr } : withoutPr(host);
-  await $.ui.invalidate("ui.render");
-}
-
-/**
- * Opens the watch's child for `generation`; one that cannot start is the watch failing (D7), and
- * not one GitHub was too slow for: no try follows.
- */
-async function startChild($: EngineInterface, generation: number, cwd: string): Promise<void> {
-  try {
-    const { token } = await $.process.open({ argv: ["gh", "pr", "checks", "--watch"], cwd });
-    watch = { ...watch, token };
-    void readWatch($, token, generation);
-  } catch (error) {
-    $.ui.log(`footer: gh pr checks refused: ${String(error)}`, { to: "debug" });
-    if (watch.state.generation === generation)
-      watch = { state: { ...watch.state, running: false, retries: 0 } };
-  }
-}
-
-/**
- * One child's life: each piece of its output joined to what came before, and the row redrawn when
- * the counts change. A piece that arrives after the watch moved on — the child was closed for a new
- * branch or a push — is dropped, and so is the end a close brings: neither is this watch's. Without
- * a pull request, or when `gh` fails, it prints no check and the row draws no mark.
- */
-async function readWatch($: EngineInterface, token: Child, generation: number): Promise<void> {
-  const current = () => watch.state.generation === generation;
-  let text = "";
-  let printed = false;
-  try {
-    for (;;) {
-      const piece = await $.process.read({ token });
-      if (!current()) return;
-      if ("exit" in piece) {
-        void feedWatch($, { kind: printed ? "exited" : "failed", generation });
+function refreshPr($: EngineInterface, force = false): Promise<void> {
+  prQueue = prQueue
+    .then(async () => {
+      const state = host.git;
+      if (!state || !host.cwd) {
+        prMemory = undefined;
+        if (host.pr) {
+          host = withoutPr(host);
+          await $.ui.invalidate("ui.render");
+        }
         return;
       }
-      if (piece.stream !== "stdout" || !("text" in piece)) continue;
-      text += piece.text;
-      if (text.length > WATCH_KEEP) {
-        const cut = text.indexOf("\n", text.length - WATCH_KEEP);
-        text = cut < 0 ? "" : text.slice(cut + 1);
-      }
-      // A piece is not a line: only what ends in a newline is read, so a check cut in two is not
-      // counted with half its address.
-      const checks = parseChecks(text.slice(0, text.lastIndexOf("\n") + 1));
-      if (checks.total === 0) continue;
-      printed = true;
-      if (JSON.stringify(checks) === JSON.stringify(host.checks)) continue;
-      host = { ...host, checks };
+      const lookup = await lookupPr(engineRun($), host.cwd, state, prMemory, { force });
+      // The branch may have moved, or the folder stopped being a repository, while gh answered.
+      if (!lookupIsCurrent(lookup, host.git)) return;
+      prMemory = lookup;
+      if (JSON.stringify(lookup.pr ?? undefined) === JSON.stringify(host.pr)) return;
+      host = lookup.pr ? { ...host, pr: lookup.pr } : withoutPr(host);
       await $.ui.invalidate("ui.render");
-    }
-  } catch (error) {
+    })
+    .catch((error: unknown) => {
+      $.ui.log(`footer: gh pr view: ${String(error)}`, { to: "debug" });
+    });
+  return prQueue;
+}
+
+/**
+ * A held child over the engine's process calls, in the shape `createChecksWatch` holds: its stdout
+ * pieces to `data` listeners, a child that could not start or a read that failed to `error`, its
+ * exit to `close`, and `kill` to close it, also when it is still being opened. Only stdout is
+ * read; the engine keeps stderr apart.
+ */
+function engineChild($: EngineInterface, argv: readonly string[], cwd: string): Held {
+  const data: ((chunk: unknown) => void)[] = [];
+  const errors: ((error: Error) => void)[] = [];
+  const closes: (() => void)[] = [];
+  let killed = false;
+  let token: Child | undefined;
+  const fail = (error: unknown) => {
     // A read the close cut short is the watch moving on, not `gh` refusing.
-    if (!current()) return;
-    $.ui.log(`footer: gh pr checks refused: ${String(error)}`, { to: "debug" });
-    void feedWatch($, { kind: "failed", generation });
-  }
+    if (!killed)
+      errors.forEach((fn) => fn(error instanceof Error ? error : new Error(String(error))));
+  };
+  const pump = async (held: Child) => {
+    for (;;) {
+      const piece = await $.process.read({ token: held });
+      if (killed) return;
+      if ("exit" in piece) return closes.forEach((fn) => fn());
+      if (piece.stream === "stdout" && "text" in piece) data.forEach((fn) => fn(piece.text));
+    }
+  };
+  // Settled once the child is open, or could not be: what a close waits for.
+  const opened = (async () => {
+    // The child the watch closed for this one is closed first.
+    await closing;
+    if (killed) return;
+    try {
+      token = (await $.process.open({ argv: [...argv], cwd })).token;
+    } catch (error) {
+      fail(error);
+    }
+  })();
+  void opened.then(() => (token && !killed ? pump(token).catch(fail) : undefined));
+  return {
+    stdout: { on: (_event, listener) => void data.push(listener) },
+    stderr: { resume: () => undefined },
+    on: ((event: "error" | "close", listener: never) => {
+      if (event === "error") errors.push(listener);
+      else closes.push(listener);
+    }) as Held["on"],
+    kill: () => {
+      killed = true;
+      // The close waits for a child still being opened, and the next child's open waits for it.
+      closing = Promise.all([
+        closing,
+        opened.then(() => (token ? $.process.close({ token }).catch(() => undefined) : undefined)),
+      ]).then(() => undefined);
+    },
+  };
 }
 
 let platformAsked: Promise<string> | undefined;
@@ -425,7 +466,8 @@ async function refresh($: EngineInterface): Promise<void> {
     loadGit($),
     loadMode($),
   ]);
-  await feedWatch($, { kind: "git", ...gitReading() });
+  sendWatch($, { kind: "git", ...gitReading() });
+  void refreshPr($);
 }
 
 /**
@@ -466,7 +508,7 @@ async function forgetConversation($: EngineInterface): Promise<void> {
     model: host.model,
     cwd: host.cwd,
     home: host.home,
-    gitOutput: host.gitOutput,
+    ...(host.git ? { git: host.git } : {}),
     // The checks and the pull request are the branch's, not the conversation's: the watch runs on
     // across a `/clear`.
     ...(host.checks ? { checks: host.checks } : {}),
@@ -506,7 +548,8 @@ export const register: Register = (on) => {
     await loadPlan($);
     await ensureHost($, { seed: e.cwd, force: true });
     await Promise.all([loadReadings($), loadGit($), loadMode($)]);
-    await feedWatch($, { kind: "git", ...gitReading() });
+    sendWatch($, { kind: "git", ...gitReading() });
+    void refreshPr($);
     // The row the engine has already drawn may be the one from before this hook ran: ask for it
     // again, so the model and the checkout reach the screen now and not at the next turn.
     await $.ui.invalidate("ui.render");
@@ -550,7 +593,7 @@ export const register: Register = (on) => {
     const result = await next(e);
     if (typeof e.command === "string" && PR_COMMAND.test(e.command)) {
       await loadGit($);
-      await feedWatch($, { kind: "command", ...gitReading() });
+      sendWatch($, { kind: "command", ...gitReading() });
     }
     return result;
   });

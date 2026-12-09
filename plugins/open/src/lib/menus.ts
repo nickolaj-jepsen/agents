@@ -4,6 +4,7 @@
  * why in a few words.
  */
 import type { Choice } from "@agents/launch/apps.ts";
+import type { GitState, PrRef } from "@agents/status/git.ts";
 
 export type MenuKind = "git" | "folder";
 
@@ -54,20 +55,10 @@ export type Remote = {
   web: string;
 };
 
-export type Status = {
-  branch: string | null;
-  oid: string;
-  upstream: boolean;
-  /** The upstream as git names it, `<remote>/<branch>`; none without one. */
-  upstreamRef?: string;
-};
-
-export type PrKind = "open" | "draft" | "merged" | "closed";
-
-export type Pr = { url: string; number: number; state: PrKind };
+export type Status = Pick<GitState, "branch" | "oid" | "upstream" | "upstreamRef">;
 
 /** The branch's pull request: `null` for none, `unknown` when gh could not say. */
-export type PrAnswer = Pr | null | "unknown" | "no-gh";
+export type PrAnswer = PrRef | null | "unknown" | "no-gh";
 
 const SHORT_SHA = 7;
 
@@ -102,47 +93,6 @@ export function forgesOf(named: Readonly<Record<string, string>>): {
   }
   return { forges, problems };
 }
-
-export const parseStatus = (output: string): Status => {
-  let branch: string | null = null;
-  let oid = "";
-  let upstream = false;
-  let upstreamRef: string | undefined;
-  for (const line of output.split("\n")) {
-    if (line.startsWith("# branch.head ")) {
-      const head = line.slice("# branch.head ".length);
-      branch = head === "(detached)" ? null : head;
-    } else if (line.startsWith("# branch.oid ")) {
-      oid = line.slice("# branch.oid ".length);
-    } else if (line.startsWith("# branch.upstream ")) {
-      upstream = true;
-      upstreamRef = line.slice("# branch.upstream ".length).trim() || undefined;
-    }
-  }
-  return { branch, oid, upstream, ...(upstreamRef ? { upstreamRef } : {}) };
-};
-
-/** A `gh pr view --json` answer as a Pr; undefined when it does not parse. */
-export const parsePr = (stdout: string): Pr | undefined => {
-  try {
-    const data = JSON.parse(stdout) as {
-      url: string;
-      number: number;
-      state: string;
-      isDraft?: boolean;
-    };
-    const state: PrKind = data.isDraft
-      ? "draft"
-      : data.state === "MERGED"
-        ? "merged"
-        : data.state === "CLOSED"
-          ? "closed"
-          : "open";
-    return { url: data.url, number: data.number, state };
-  } catch {
-    return undefined;
-  }
-};
 
 export const parseRemote = (
   name: string,

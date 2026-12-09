@@ -30,7 +30,12 @@ export function run(argv: string[], timeoutMs: number, cwd?: string): Promise<Ra
           if (!error) return resolve({ exitCode: 0, stdout, stderr });
           // A spawn error has a name for a code (`ENOENT`); an exit has its number.
           if (typeof error.code === "string") return resolve(undefined);
-          resolve({ exitCode: typeof error.code === "number" ? error.code : -1, stdout, stderr });
+          resolve({
+            exitCode: typeof error.code === "number" ? error.code : -1,
+            stdout,
+            stderr,
+            ...(error.killed ? { timedOut: true as const } : {}),
+          });
         },
       );
     } catch {

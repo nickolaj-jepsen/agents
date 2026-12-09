@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { builtinApps, choices, type Installed } from "@agents/launch/apps.ts";
+import type { PrRef } from "@agents/status/git.ts";
 import {
   chooseRemote,
   folderMenu,
@@ -8,12 +9,10 @@ import {
   forgesOf,
   gitMenu,
   parseRemote,
-  parseStatus,
   remoteNames,
   upstreamBranch,
   type Forges,
   type Menu,
-  type Pr,
   type Remote,
   type Row,
   type Status,
@@ -28,7 +27,7 @@ const GITHUB: Remote = {
   web: "https://github.com/me/repo",
 };
 const PUSHED: Status = { branch: "feat/x", oid: "abc1234def5678", upstream: true };
-const OPEN: Pr = { url: "https://github.com/me/repo/pull/12", number: 12, state: "open" };
+const OPEN: PrRef = { url: "https://github.com/me/repo/pull/12", number: 12, state: "open" };
 
 const ids = (menu: Menu) => menu.rows?.map((r) => r.id);
 const row = (menu: Menu, id: string): Row | undefined => menu.rows?.find((r) => r.id === id);
@@ -156,12 +155,6 @@ describe("parseRemote, web remotes", () => {
 });
 
 describe("upstream names", () => {
-  it("keeps the upstream's name from the status", () => {
-    const out = "# branch.oid abc\n# branch.head wip\n# branch.upstream origin/feature/real-name\n";
-    expect(parseStatus(out).upstreamRef).toBe("origin/feature/real-name");
-    expect(parseStatus("# branch.head wip\n").upstreamRef).toBeUndefined();
-  });
-
   it("lists every remote's name", () => {
     expect(
       remoteNames("remote.origin.url a\nremote.team/fork.url b\nremote.origin.url c\n"),

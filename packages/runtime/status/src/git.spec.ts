@@ -31,6 +31,11 @@ describe("git status as the footer reads it", () => {
     });
   });
 
+  it("keeps the upstream's name, and none without an upstream", () => {
+    expect(parseStatus(CLEAN).upstreamRef).toBe("origin/feature/frame-extract");
+    expect(parseStatus("# branch.head wip\n").upstreamRef).toBeUndefined();
+  });
+
   it("reads the upstream's commit as the branch's own only once git counted nothing ahead of it", () => {
     const status = (...lines: string[]) =>
       parseStatus(["# branch.oid 1a2b3c4d", "# branch.head feature/x", ...lines, ""].join("\n"));

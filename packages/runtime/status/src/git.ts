@@ -168,6 +168,8 @@ export type GitState = {
   detached: boolean;
   oid: string;
   upstream: boolean;
+  /** The upstream as git names it, `<remote>/<branch>`; none without one. */
+  upstreamRef?: string;
   /**
    * Whether git counted the branch against its upstream (`branch.ab`). It names an upstream and
    * counts nothing once that branch is gone: a merged pull request's, after `git fetch --prune`.
@@ -202,6 +204,7 @@ export const parseStatus = (output: string, operation?: string): GitState => {
   let detached = false;
   let oid = "";
   let upstream = false;
+  let upstreamRef: string | undefined;
   let compared = false;
   let ahead = 0;
   let behind = 0;
@@ -219,6 +222,7 @@ export const parseStatus = (output: string, operation?: string): GitState => {
       oid = line.slice("# branch.oid ".length);
     } else if (line.startsWith("# branch.upstream ")) {
       upstream = true;
+      upstreamRef = line.slice("# branch.upstream ".length).trim() || undefined;
     } else if (line.startsWith("# branch.ab ")) {
       const match = /\+(\d+) -(\d+)/.exec(line);
       if (match) {
@@ -242,6 +246,7 @@ export const parseStatus = (output: string, operation?: string): GitState => {
     detached,
     oid,
     upstream,
+    ...(upstreamRef ? { upstreamRef } : {}),
     compared,
     staged,
     unstaged,

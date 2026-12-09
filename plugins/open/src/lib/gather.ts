@@ -4,6 +4,13 @@
  * pi's is node, and the commands, their order and the words said are the same in both.
  */
 import { BROWSER, choices, type Platform, preferred } from "@agents/launch/apps.ts";
+import {
+  GH_TIMEOUT_MS,
+  GIT_TIMEOUT_MS,
+  gatherGit,
+  lookupPr,
+  type Run,
+} from "@agents/status/gather.ts";
 import { type Loaded, loadApps as loadOver } from "@agents/launch/load.ts";
 import {
   chooseRemote,
@@ -12,17 +19,13 @@ import {
   gitMenu,
   type Menu,
   type MenuKind,
-  parsePr,
-  parseStatus,
   remoteNames,
   type PrAnswer,
   type Row,
-  type Status,
 } from "./menus.ts";
 
 /** How long git, the probe and a start may take; `gh` asks the network, so it gets longer. */
-export const GIT_TIMEOUT_MS = 3000;
-export const GH_TIMEOUT_MS = 5000;
+export { GH_TIMEOUT_MS, GIT_TIMEOUT_MS };
 /** How long an app's readiness check may take. */
 export const READY_TIMEOUT_MS = 1500;
 /**
@@ -60,7 +63,13 @@ export const COMMANDS = [
 ] as const satisfies readonly { name: string; kind: MenuKind; description: string }[];
 
 /** A command run to its end. */
-export type Ran = { exitCode: number; stdout: string; stderr: string };
+export type Ran = {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  /** Set when the command was stopped for its time: a result that is not a success. */
+  timedOut?: true;
+};
 
 /** What a harness gives to fill a menu. */
 export type Host = {
@@ -107,21 +116,17 @@ const git = async (host: Host, cwd: string, args: string[]) => {
   return r?.exitCode === 0 ? r.stdout.trim() : "";
 };
 
-async function lookupPr(host: Host, cwd: string, status: Status): Promise<PrAnswer> {
-  // A branch that was never pushed has no pull request yet, and that is an answer.
-  if (!status.branch || !status.upstream) return null;
-  const r = await host.run(
-    ["gh", "pr", "view", "--json", "url,number,state,isDraft"],
-    GH_TIMEOUT_MS,
-    cwd,
-  );
-  if (!r) return "no-gh";
-  if (r.exitCode !== 0) {
-    // These two are answers; anything else (offline, auth, timeout) is not.
-    return /no pull requests found|no git remotes found/.test(r.stderr) ? null : "unknown";
-  }
-  return parsePr(r.stdout) ?? "unknown";
-}
+/**
+ * The host's `run` as the shared gatherer asks for it. A git that ran out of time did not answer,
+ * which is not a folder that is no repository; a `gh` that did stays a result that is not a
+ * success, so it reads "could not say" and not "not installed".
+ */
+const gatherRun =
+  (host: Host): Run =>
+  async (argv, options) => {
+    const ran = await host.run(argv, options.timeoutMs, options.cwd);
+    return ran?.timedOut && argv[0] === "git" ? undefined : ran;
+  };
 
 /** The remote's default branch, then the local main/master refs, then `main`. */
 async function defaultBranch(host: Host, cwd: string, remote: string) {
@@ -154,22 +159,23 @@ const report = (host: Host, problems: readonly string[]) => {
 };
 
 export async function buildGit(host: Host, cwd: string): Promise<Menu> {
-  const out = await git(host, cwd, [
-    "status",
-    "--porcelain=v2",
-    "--branch",
-    "--untracked-files=no",
-  ]);
-  if (!out) return { kind: "git", title: TITLES.git, rows: [], error: "Not a git repository." };
-  const status = parseStatus(out);
+  const run = gatherRun(host);
+  const reading = await gatherGit(run, cwd, { untracked: false });
+  if (reading.kind === "silent")
+    return { kind: "git", title: TITLES.git, rows: [], error: "Git did not answer." };
+  if (reading.kind === "none")
+    return { kind: "git", title: TITLES.git, rows: [], error: "Not a git repository." };
+  const status = reading.state;
   const branch = status.branch;
-  const [config, branchRemote, mergeBase, pr, apps] = await Promise.all([
+  const [config, branchRemote, mergeBase, found, apps] = await Promise.all([
     git(host, cwd, ["config", "--get-regexp", "^remote\\..*\\.url$"]),
     branch ? git(host, cwd, ["config", "--get", `branch.${branch}.remote`]) : "",
     branch ? git(host, cwd, ["config", "--get", `branch.${branch}.gh-merge-base`]) : "",
-    lookupPr(host, cwd, status),
+    lookupPr(run, cwd, status),
     loadApps(host),
   ]);
+  const pr: PrAnswer =
+    found.status === "silent" ? "no-gh" : found.status === "failed" ? "unknown" : found.pr;
   const { forges, problems } = forgesOf(apps.config.forges);
   report(host, [...apps.config.problems, ...problems]);
   const remote = chooseRemote(config, branchRemote, forges);

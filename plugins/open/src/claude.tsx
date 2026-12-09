@@ -120,10 +120,11 @@ const runProcess = async (
 };
 
 /** What a command that ran out of time is: a result that is not a success. */
-const FAILED: ProcessRunResult = {
+const FAILED: ProcessRunResult & { timedOut: true } = {
   exitCode: 124,
   stdout: "",
   stderr: "timed out",
+  timedOut: true,
   isStdoutTruncated: false,
   isStderrTruncated: false,
 };

@@ -15,7 +15,7 @@
  * | cost | the same, once something is spent | `$.session.usage().cost`, an estimate |
  * | speed | absent | no reading is exposed |
  * | path, dimmed to its last segment | the same | `$.session.cwd()` and `$HOME` |
- * | branch, its glyph and dirty mark | the same | `git status --porcelain=v2 --branch` |
+ * | branch, its glyph and dirty mark | the same | `gatherGit` (`git status`) |
  * | pull-request glyph | the same | one `gh pr view` per branch, and after a `gh pr` command |
  * | absent | the pull request's checks at the end of the branch block: done over total (led by `✗` and the failed count once one failed), then `✓`, or `✗` and the count, a control of its own | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
  *
@@ -39,7 +39,7 @@ import {
   type Part,
 } from "@agents/status/footer.ts";
 import { folderName, formatCost, sanitizeLabel, splitPath } from "@agents/status/format.ts";
-import { branchPart, parseStatus, type Checks, type PrRef } from "@agents/status/git.ts";
+import { branchPart, type Checks, type GitState, type PrRef } from "@agents/status/git.ts";
 import { modelAlias } from "@agents/status/model-names.ts";
 import {
   NEUTRAL_PLAN,
@@ -72,8 +72,8 @@ export type HostSnapshot = {
   cwd: string;
   /** The person's home, which decides how the road to the checkout is shortened. */
   home: string;
-  /** `git status --porcelain=v2 --branch` in `cwd`, or undefined where git did not answer. */
-  gitOutput?: string;
+  /** The checkout's git state in `cwd` (`gatherGit`), or undefined where it is no repository. */
+  git?: GitState;
   /** The live context window's share, from `$.session.usage()`: absent until a reply lands. */
   context?: { percent?: number; window?: number };
   /** What the session has cost, from `$.session.usage().cost`: an estimate, not a bill. */
@@ -102,7 +102,7 @@ export type HostSnapshot = {
  */
 export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLAN): FooterInput {
   const folder = host.cwd ? splitPath(host.cwd, host.home) : undefined;
-  const git = host.gitOutput === undefined ? null : parseStatus(host.gitOutput);
+  const git = host.git ?? null;
   const name = sanitizeLabel(host.model);
   const effort = effortPart(host.effort, { role: "dim", action: HIT_EFFORT });
   const context = contextPart(host.context?.percent, host.context?.window ?? 0);

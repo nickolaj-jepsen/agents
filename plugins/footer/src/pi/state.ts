@@ -1,3 +1,4 @@
+import { hoverSetter } from "@agents/status/hover.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 /** What the row asks of pi's screen: render again, and what holds the keyboard. */
@@ -19,24 +20,14 @@ export type FooterState = {
   setHover(group: string | undefined): void;
 };
 
-// A resting pointer sends nothing, so this also bounds a hover whose exit pi never saw.
-const HOVER_MS = 1500;
-
 export const createState = (): FooterState => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const state: FooterState = {
     ctx: undefined,
     live: false,
     tui: undefined,
     hover: undefined,
-    setHover: (group) => {
-      if (timer) clearTimeout(timer);
-      timer = group ? setTimeout(() => state.setHover(undefined), HOVER_MS) : undefined;
-      timer?.unref?.();
-      if (state.hover === group) return;
-      state.hover = group;
-      state.tui?.requestRender();
-    },
+    setHover: (group) => setHover(group),
   };
+  const setHover = hoverSetter(state);
   return state;
 };

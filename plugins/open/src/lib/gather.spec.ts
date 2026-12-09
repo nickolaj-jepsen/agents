@@ -198,16 +198,64 @@ describe("buildGit", () => {
   });
 
   test("not a repository: the menu says so and nothing else is asked", async () => {
+    // Git's own failure, and `rev-parse --git-dir` failing too.
     const { host, calls } = fakeHost({
       git: { "status --porcelain=v2 --branch --untracked-files=no": "" },
     });
-    expect(await buildGit(host, CWD)).toEqual({
+    const gone: PressHost = {
+      ...host,
+      run: async (argv, timeoutMs, cwd) =>
+        argv[0] === "git"
+          ? (calls.push({ argv, timeoutMs, ...(cwd ? { cwd } : {}) }),
+            { exitCode: 128, stdout: "", stderr: "fatal" })
+          : host.run(argv, timeoutMs, cwd),
+    };
+    expect(await buildGit(gone, CWD)).toEqual({
       kind: "git",
       title: "Git",
       rows: [],
       error: "Not a git repository.",
     });
-    expect(calls).toHaveLength(1);
+    expect(calls.map((c) => c.argv.slice(4).join(" "))).toEqual([
+      "status --porcelain=v2 --branch --untracked-files=no",
+      "rev-parse --git-dir",
+    ]);
+  });
+
+  test("a status that fails in a repository, or prints nothing, is a git that did not answer", async () => {
+    const { host } = fakeHost({
+      git: { "status --porcelain=v2 --branch --untracked-files=no": "" },
+    });
+    expect((await buildGit(host, CWD)).error).toBe("Git did not answer.");
+    const broken: PressHost = {
+      ...host,
+      run: async (argv, timeoutMs, cwd) =>
+        argv[0] !== "git"
+          ? host.run(argv, timeoutMs, cwd)
+          : argv.includes("rev-parse")
+            ? { exitCode: 0, stdout: ".git\n", stderr: "" }
+            : { exitCode: 128, stdout: "", stderr: "dubious ownership" },
+    };
+    expect((await buildGit(broken, CWD)).error).toBe("Git did not answer.");
+  });
+
+  test("a git that ran out of time did not answer: not 'Not a git repository.'", async () => {
+    const { host } = fakeHost();
+    const slow: PressHost = {
+      ...host,
+      run: async (argv, timeoutMs, cwd) =>
+        argv[0] === "git"
+          ? { exitCode: 124, stdout: "", stderr: "timed out", timedOut: true }
+          : host.run(argv, timeoutMs, cwd),
+    };
+    expect(await buildGit(slow, CWD)).toEqual({
+      kind: "git",
+      title: "Git",
+      rows: [],
+      error: "Git did not answer.",
+    });
+    const gone: PressHost = { ...host, run: async () => undefined };
+    expect((await buildGit(gone, CWD)).error).toBe("Git did not answer.");
   });
 
   test("open.json's problems and a forge that is none of the three are reported once", async () => {

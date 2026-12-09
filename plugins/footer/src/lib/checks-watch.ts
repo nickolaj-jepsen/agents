@@ -11,14 +11,21 @@
  */
 import { opener } from "@agents/launch/apps.ts";
 import { parseChecks, type Checks } from "@agents/status/git.ts";
-import { checksAddress, stepWatch, WATCH_IDLE, type WatchEvent, type WatchState } from "./ci.ts";
+import {
+  checksAddress,
+  stepWatch,
+  WATCH_IDLE,
+  type WatchEvent,
+  type WatchState,
+  type WatchStep,
+} from "./ci.ts";
 
 /** How much of the output is kept, in characters: `--watch` prints the whole table each interval. */
 const KEEP = 64 * 1024;
 
 /** The part of a child process this holds, so a spec can stand one in. */
 export type Held = {
-  stdout: { on(event: "data", listener: (chunk: Buffer | string) => void): unknown } | null;
+  stdout: { on(event: "data", listener: (chunk: unknown) => void): unknown } | null;
   stderr: { resume(): unknown } | null;
   on(event: "error", listener: (error: Error) => void): unknown;
   on(event: "close", listener: () => void): unknown;
@@ -34,8 +41,13 @@ export type Later = (ms: number, fn: () => void) => () => void;
 
 /** The process's own timer, which does not keep the process alive for a try. */
 const timeout: Later = (ms, fn) => {
+  // Through `globalThis`: the Claude mod's types have no timers of their own, and hands in its clock.
+  const { setTimeout, clearTimeout } = globalThis as unknown as {
+    setTimeout(fn: () => void, ms: number): { unref?(): unknown };
+    clearTimeout(timer: unknown): void;
+  };
   const timer = setTimeout(fn, ms);
-  (timer as { unref?(): unknown }).unref?.();
+  timer.unref?.();
   return () => clearTimeout(timer);
 };
 
@@ -48,6 +60,11 @@ export const createChecksWatch = (options: {
   log?: (message: string) => void;
   /** The wait before a failed child is tried again; a spec hands in its own clock. */
   later?: Later;
+  /**
+   * Called with each step and its event, after the held child is closed and the checks cleared and
+   * before a child starts: what the step means beyond the watch (Claude's pull request `view`).
+   */
+  onStep?: (step: WatchStep, event: WatchEvent) => void;
 }) => {
   const { start, later = timeout } = options;
   let state: WatchState = WATCH_IDLE;
@@ -120,6 +137,7 @@ export const createChecksWatch = (options: {
     state = step.state;
     if (step.close) closeChild();
     if (step.clear) clear();
+    options.onStep?.(step, event);
     if (step.close || step.start) {
       cancelRetry?.();
       cancelRetry = undefined;

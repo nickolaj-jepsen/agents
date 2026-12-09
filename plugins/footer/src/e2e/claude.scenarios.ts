@@ -14,6 +14,7 @@ import {
   GH_NONE,
   machine,
   PR_VIEW,
+  rebasing,
   withRemote,
 } from "./fixture.ts";
 
@@ -133,14 +134,14 @@ export default scenarios({
     checks: {
       about:
         "a pull request whose checks are running: the branch block ends with how many are done of how many",
-      setup: checkout,
+      setup: pushed,
       start: { bin: { ...machine.bin, gh: GH_CHECKS } },
       steps: [{ wait: MODEL }, { wait: /footer-row \S+ 1\/3/ }],
     },
     checksFailing: {
       about:
         "a failed check among running ones: the mark leads with the cross and the failed count, then done over total",
-      setup: checkout,
+      setup: pushed,
       start: { bin: { ...machine.bin, gh: GH_CHECKS_FAILING } },
       steps: [{ wait: MODEL }, { wait: /footer-row \S+ ✗1 2\/3/ }],
     },
@@ -181,7 +182,7 @@ export default scenarios({
       about:
         "a click on the passed mark opens the pull request's checks page with the platform's opener, one argument",
       test: "steps",
-      setup: checkout,
+      setup: pushed,
       start: { bin: { ...machine.bin, gh: GH_CHECKS } },
       steps: [
         { wait: /footer-row \S+ 1\/3/ },
@@ -212,6 +213,16 @@ export default scenarios({
       about: "a checkout with an uncommitted change: the branch's dirty mark",
       setup: dirty,
       steps: [{ wait: /footer-row\*/ }],
+    },
+    rebasing: {
+      about:
+        "a rebase stopped on a conflict: the detached HEAD, the step it is on and the conflict it stopped at",
+      setup: rebasing,
+      mask: [
+        { pattern: /\uf417 [0-9a-f]{7}/g, with: "\uf417 <sha>" },
+        { pattern: /\d+\/\d+/g, with: "<step>" },
+      ],
+      steps: [{ wait: MODEL }, { wait: /rebase/ }],
     },
     configured: {
       about:

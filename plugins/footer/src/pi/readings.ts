@@ -10,51 +10,22 @@
  * measured twice and no reading is drawn twice: a session with no frame has no asker and the row
  * carries them all.
  *
- * The channels are the contract a frame restates in its own `pi/readings.ts` (as a reader of the
- * editor's hooks restates those), so neither app imports the other:
- *
- * ```ts
- * type ReadingsOffer = {
- *   border(): {
- *     percent?: number;
- *     window: number;
- *     meters: Meter[];
- *     /** The ids it actually drew: `context`, `cost`, `speed`. *\/
- *     drew(ids: readonly string[]): void;
- *   };
- * };
- * ```
+ * The channels and the shape of the offer are the contract the frame shares, in
+ * `@agents/status/channel.ts`, so neither app imports the other.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { formatCost } from "@agents/status/format.ts";
+import {
+  READINGS_OFFER,
+  READINGS_REQUEST,
+  type BorderReadings,
+  type Meter,
+  type ReadingsOffer,
+} from "@agents/status/channel.ts";
 import type { StatsReader } from "./stats.ts";
 import type { FooterState } from "./state.ts";
 
 type ActiveModel = NonNullable<ExtensionContext["model"]>;
-
-/** Emitted by a frame that draws the readings on its editor's top border, carrying its offer. */
-export const READINGS_OFFER = "agents:footer:readings:offer";
-/** Emitted at session start by a frame that may have missed the offer: answered with another. */
-export const READINGS_REQUEST = "agents:footer:readings:request";
-
-/** One reading beside the context, as the session measured it. */
-export type Meter = { id: string; text: string };
-
-/** What an editor's top border draws on its right, as the row measured it. */
-export type BorderReadings = {
-  percent?: number;
-  window: number;
-  meters: Meter[];
-  /**
-   * What of it the border actually drew, by the readings' ids (`context`'s and the meters'): one
-   * frame's worth, and the only claim the row reads. A border that drew nothing calls it with no
-   * ids, so the row is left every reading it has room for.
-   */
-  drew(ids: readonly string[]): void;
-};
-
-/** What a frame may use of the row's readings. */
-export type ReadingsOffer = { border(): BorderReadings };
 
 export type Readings = ReturnType<typeof createReadings>;
 

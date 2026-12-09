@@ -7,7 +7,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Part } from "@agents/status/line.ts";
 import { measurementLevels } from "../lib/measurements.ts";
-import type { BorderReadings } from "./readings.ts";
+import type { BorderReadings } from "@agents/status/channel.ts";
 import type { ChromeState } from "./state.ts";
 
 // The Nerd Font range: present in Hack Nerd Font, where a text glyph like U+2692 would come from

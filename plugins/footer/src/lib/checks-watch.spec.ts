@@ -54,6 +54,33 @@ describe("createChecksWatch", () => {
     expect(watch.running).toBe(false);
   });
 
+  it("tells onStep each step with its event, once the checks are cleared and before the child starts", () => {
+    const { started, start } = fake();
+    const seen: string[] = [];
+    const watch = createChecksWatch({
+      changed: () => seen.push("changed"),
+      start: (argv, cwd) => {
+        seen.push("start");
+        return start(argv, cwd);
+      },
+      onStep: (step, event) => seen.push(`${event.kind} view=${step.view}`),
+    });
+    watch.feed(git("main"), "/work");
+    say(started[0]!.child, table);
+    watch.feed(git("other"), "/work");
+    watch.feed({ kind: "command" }, "/work");
+    expect(seen).toEqual([
+      "git view=true",
+      "start",
+      "changed",
+      "changed",
+      "git view=true",
+      "start",
+      "command view=true",
+      "start",
+    ]);
+  });
+
   it("starts the one child in the checkout, and counts what it prints", () => {
     const { started, start } = fake();
     let changes = 0;
