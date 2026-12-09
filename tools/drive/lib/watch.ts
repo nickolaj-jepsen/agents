@@ -35,7 +35,7 @@ const isSource = (rel: string) => SOURCE.test(rel) && !NOISE.test(rel);
 /** What a session is built from: the package of its scenario and the apps it asks to load. */
 type Buildable = { plugin: string; start: { plugins?: string[] } };
 
-/** The folders of the built plugins and apps a scenario loads: its own, if it is one, and those it names. */
+/** The folders of the built plugins a scenario loads: its own, if it is one, and those it names. */
 const appsOf = (r: Buildable, root = repoRoot) =>
   [...new Set([r.plugin, ...(r.start.plugins ?? [])])]
     .filter((name) => !name.startsWith("kit-"))
@@ -83,10 +83,10 @@ function sourceDirs(r: Buildable): string[] {
   );
 }
 
-/** The other agent's half of a plugin, an app or the catalogue: a pi screen does not read `claude`. */
+/** The other agent's half of a plugin or the catalogue: a pi screen does not read `claude`. */
 const OTHER_HALF: Record<HarnessName, RegExp> = {
-  pi: /^((plugins|apps)\/[^/]+|packages\/ui\/catalog)\/src\/claude(\.|\/)/,
-  claude: /^((plugins|apps)\/[^/]+|packages\/ui\/catalog)\/src\/pi(\.|\/)/,
+  pi: /^(plugins\/[^/]+|packages\/ui\/catalog)\/src\/claude(\.|\/)/,
+  claude: /^(plugins\/[^/]+|packages\/ui\/catalog)\/src\/pi(\.|\/)/,
 };
 
 type WatchHarness = HarnessName | "vscode";

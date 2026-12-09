@@ -288,7 +288,7 @@
       "command": ["node", "tools/build/readme.ts"],
       "cache": false
     },
-    // Writes products.json, the discovery index nix reads, from the plugins' and apps' package.json, the skills'
+    // Writes products.json, the discovery index nix reads, from the plugins' package.json, the skills'
     // SKILL.md and the bundles' folders, then .claude-plugin/marketplace.json; the build tool's specs
     // fail when either is stale.
     "//#products": {

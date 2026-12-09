@@ -88,7 +88,7 @@ export const driveRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
  * Every terminal `<harness>.scenarios.ts` (claude, pi) of the packages `plugin` stands for, or of all
- * packages with e2e scenarios: `kit` is every kit package and `apps` every plugin and app.
+ * packages with e2e scenarios: `kit` is every kit package and `apps` every plugin.
  */
 export function scenarioFiles(
   plugin?: string,

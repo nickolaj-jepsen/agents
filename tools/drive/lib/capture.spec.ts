@@ -12,7 +12,7 @@ import type { Session, Size } from "./session.ts";
 
 // A checkout of our own: `snapshotPath` looks the package up under this root.
 const root = mkdtempSync(join(tmpdir(), "drive-capture-"));
-const snapDir = join(root, "apps", "fake", "src", "e2e", "__snapshots__", "pi");
+const snapDir = join(root, "plugins", "fake", "src", "e2e", "__snapshots__", "pi");
 mkdirSync(snapDir, { recursive: true });
 writeFileSync(join(snapDir, "look@70x24.snap"), "the stored screen");
 const previousRoot = process.env.AGENTS_DRIVE_ROOT;

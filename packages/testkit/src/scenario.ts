@@ -84,7 +84,7 @@ export type Scenario = {
 };
 
 export type ScenarioSet = {
-  /** The package the scenarios belong to: a plugin or app, or `kit-<name>`. */
+  /** The package the scenarios belong to: a plugin, or `kit-<name>`. */
   plugin: string;
   /** What a snapshot's first line calls the plugin, when that is not the package (`kit` for every kit package's). */
   label?: string;

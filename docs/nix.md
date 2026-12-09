@@ -4,7 +4,7 @@ Build, publish and use the plugins with Nix: the build, the binary cache and the
 
 ## Build, publish and use the plugins with nix
 
-Nix builds each plugin and command with the same bundler as `pnpm turbo run build` (`nix/plugins.nix`), so `nix build .#<name>` is its `dist/`, an unreleased plugin's too. The dependencies come from one fixed-output fetch whose hash is in `nix/pnpm-deps.hash`. It covers the plugins and commands, the kit packages they import, the build tool and the root's own dependencies (turbo); a lockfile bump that touches only the site, the drive tool or the linters leaves it alone.
+Nix builds each plugin with the same bundler as `pnpm turbo run build` (`nix/plugins.nix`), so `nix build .#<name>` is its `dist/`, an unreleased plugin's too. The dependencies come from one fixed-output fetch whose hash is in `nix/pnpm-deps.hash`. It covers the plugins and commands, the kit packages they import, the build tool and the root's own dependencies (turbo); a lockfile bump that touches only the site, the drive tool or the linters leaves it alone.
 
 When `pnpm-lock.yaml` changes the hash, `nix run .#update-deps-hash` rewrites it, and `check:nix` fails with that advice while it is stale. On Dependabot's npm PR, [`update-deps-hash.yml`](../.github/workflows/update-deps-hash.yml) pushes the new hash to the branch and starts `ci.yml` on it, because a push made with the workflow's own token starts no workflow. A `DEPS_HASH_TOKEN` secret (a personal access token or App token) makes the push start CI itself. Dependabot opens one PR per ecosystem (nix, npm, uv) on the 1st and 15th.
 

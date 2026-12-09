@@ -68,10 +68,6 @@ Each plugin, skill and bundle has one line, a capitalised verb phrase of at most
 
 A plugin's README is its page on the site: a lead, then `## Use`, `## Configure`, `## Limits` and `## How it works`, in that order and all optional. See [the README's shape](authoring.md#write-the-plugins-readme).
 
-### An app that is a command and no plugin
-
-An app under `apps/` with a `bin`, no `claude` or `pi`, and `"private": true` is a command: it is built like a plugin, as `packages.<system>.<name>`. No app is one at present. See [the details](authoring.md#an-app-that-is-a-command-and-no-plugin).
-
 ## Publish a skill
 
 A skill is `skills/<name>/SKILL.md` with a `CHANGELOG.md` beside it; run `pnpm turbo run products` to list it. An unreleased skill sits under `unreleased/skills/<name>/`. See [Publish a skill](authoring.md#publish-a-skill).

@@ -92,7 +92,6 @@ jobs:
           name: e2e-actual-${{ matrix.part }}
           path: |
             plugins/*/src/e2e/__snapshots__/**/*.actual.*
-            apps/*/src/e2e/__snapshots__/**/*.actual.*
             packages/ui/components/*/e2e/__snapshots__/**/*.actual.*
           if-no-files-found: ignore
 

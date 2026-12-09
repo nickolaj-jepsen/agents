@@ -1,5 +1,5 @@
 /**
- * The packages with scenarios to drive: each plugin (`plugins/<name>`) and app (`apps/<name>`), with
+ * The packages with scenarios to drive: each plugin (`plugins/<name>`), with
  * scenarios in `src/e2e/`, and each kit component and the catalogue (`packages/ui/components/<name>`, `packages/ui/catalog`; scenarios in `e2e/`). A package is named for
  * its folder, kit packages `kit-<name>`; the name is the `plugin` of its scenario sets and what a
  * verb takes to pick it.
@@ -33,9 +33,6 @@ const dirs = (root: string): string[] =>
         .sort()
     : [];
 
-/** Where a package that is no kit component lives: the plugins, then the other apps. */
-const FOLDERS = ["plugins", "apps"];
-
 /** The kit's folders: a component each under `components/`, then `core` and the catalogue. */
 export const KIT_FOLDERS = ["packages/ui/components", "packages/ui"];
 
@@ -50,26 +47,23 @@ export function kitDirIn(root: string, name: string): string {
 
 /**
  * The folder of package `name` in the checkout `root`: `kitDirIn` for `kit-<c>`, else
- * `plugins/<name>`, or `apps/<name>` for an app that is no plugin.
+ * `plugins/<name>`.
  */
 export function packageDirIn(root: string, name: string): string {
   if (name.startsWith("kit-")) return kitDirIn(root, name.slice("kit-".length));
-  const dirs = FOLDERS.map((parent) => join(root, parent, name));
-  return dirs.find((dir) => existsSync(join(dir, "package.json"))) ?? dirs[0]!;
+  return join(root, "plugins", name);
 }
 
 /**
- * Every package with an e2e folder: plugins and apps first, then the kit's. A package.json `private`
+ * Every package with an e2e folder: the plugins first, then the kit's. A package.json `private`
  * flag does not hide it here: an unreleased plugin still plays from its local build.
  */
 export function e2ePackages(): E2EPackage[] {
   const out: E2EPackage[] = [];
-  for (const parent of FOLDERS)
-    for (const name of dirs(join(repoRoot, parent))) {
-      const dir = join(repoRoot, parent, name);
-      if (existsSync(join(dir, "src", "e2e")))
-        out.push({ name, dir, e2e: join(dir, "src", "e2e") });
-    }
+  for (const name of dirs(join(repoRoot, "plugins"))) {
+    const dir = join(repoRoot, "plugins", name);
+    if (existsSync(join(dir, "src", "e2e"))) out.push({ name, dir, e2e: join(dir, "src", "e2e") });
+  }
   for (const parent of KIT_FOLDERS)
     for (const name of dirs(join(repoRoot, parent))) {
       const dir = join(repoRoot, parent, name);
@@ -89,6 +83,6 @@ export const e2ePackageAt = (cwd: string): E2EPackage | undefined =>
 
 /**
  * Where a package's mod and pi extension are built to: `dist/`, which `pnpm turbo run build` writes.
- * A plugin's or app's, or the catalogue's (`kit-catalog`, the one kit package that is a mod).
+ * A plugin's, or the catalogue's (`kit-catalog`, the one kit package that is a mod).
  */
 export const distOf = (name: string): string => join(packageDirIn(repoRoot, name), "dist");

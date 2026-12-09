@@ -75,20 +75,6 @@ Every part is optional and a short README needs no headings. Keep the parts in t
 
 This is a guide and no check enforces it.
 
-### An app that is a command and no plugin
-
-A command is the other shape that is built: under `apps/`, no `claude`, no `pi`, and a `bin` naming the
-program it installs. No app has it at present. Its `package.json` is the manifest, `src/bin.ts` is bundled into `dist/bin.js`
-(one file, its shebang, node runs it) and everything else is the usual `src/lib` with its specs. It
-is on no list — no site page, no README count, no marketplace entry, nothing on `dist`, since `dist`
-holds plugins. It says so the way Herdr's window does, `"private": true`, which the content spec
-reads as "not a plugin's page" — not the unreleased state of a plugin: the source is public and the
-flake is how it is installed. `packages.<system>.<name>` is its `dist/`, whose `bin.js` asks for
-`node` on PATH; wrap it in a `nix/<name>.nix` with a pinned `node` and give it a
-`checks.<system>.<name>` that runs it as its host does, so `nix flake check` covers it and a
-consumer adds no build of its own. A command's `test` task
-depends on its `build`, because its specs run the bundle.
-
 ## Publish a skill
 
 Put the instructions in `skills/<name>/SKILL.md`, with `name: <name>` in its frontmatter, and start a `CHANGELOG.md` beside it; run `pnpm turbo run products` to list it in [the discovery index](#change-or-add-a-plugin). Set `metadata.version` (three numbers; see [releases](releases.md#release-a-plugin-or-skill) for what the number says), `metadata.summary`, `metadata.uses` when it reads or loads other skills (see [bundles](#bundle-skills)) and pick a `metadata.category` from [the content loader](../tools/build/content.ts). The site uses `argument-hint` for invocation help and takes the "Needs" list from bullets under `## Requirements` if present.

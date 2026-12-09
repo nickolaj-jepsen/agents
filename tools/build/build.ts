@@ -1,5 +1,5 @@
 /**
- * `node build.ts <app> [--watch]`: bundles one plugin (`plugins/<name>`), command (`apps/<name>`) or the catalogue's package into
+ * `node build.ts <app> [--watch]`: bundles one plugin (`plugins/<name>`) or the catalogue's package into
  * its gitignored `dist/`, in the shape Claude Code and pi load:
  *
  *   dist/.claude-plugin/plugin.json   the package.json's `claude` field plus its `version` (`types` points at ./types.d.ts)
@@ -10,8 +10,6 @@
  *   dist/types.d.ts                   the mod's state contract (`src/claude/types.d.ts`)
  *   dist/<name>.js                    each `Client` surface module, bundled alone: the kit's (`kit-lines`) and `src/claude/<name>.client.tsx`
  *   dist/pi/index.ts, dist/package.json   `src/pi.ts`, and the manifest pi reads it from
- *   dist/bin.js                       `src/bin.ts`, an app that is a command and no plugin (its
- *                                     package.json `bin` names it): one executable file, node's to run
  *   dist/README.md
  *   dist/CHANGELOG.md                 the released versions of the app's changelog, which pi shows
  *
@@ -25,15 +23,7 @@
  * - `dist/.claude-plugin/types/` (the API types the engine lays when it loads a mod) and the
  *   `tsconfig.json` beside it are the engine's, so a build never wipes them (`clean: false`).
  */
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { build, type InlineConfig } from "tsdown";
 import { shippedDocs } from "./docs.ts";
@@ -59,7 +49,6 @@ const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Pkg;
 const first = (...files: string[]) => files.map((f) => join(dir, f)).find((f) => existsSync(f));
 
 const mod = first("src/claude.tsx", "src/claude.ts");
-const command = first("src/bin.ts");
 const test = first("src/claude.test.tsx", "src/claude.test.ts");
 const pi = first("src/pi.ts");
 
@@ -111,8 +100,6 @@ function writeMetadata() {
       }),
     );
   }
-  // A command is run as it stands, so its shebang needs the executable bit.
-  if (command && existsSync(join(dist, "bin.js"))) chmodSync(join(dist, "bin.js"), 0o755);
   for (const [path, text] of shippedDocs(dir)) put(join(dist, path), text);
 }
 
@@ -208,16 +195,8 @@ if (pi)
       ],
     },
   });
-if (command)
-  configs.push({
-    ...common,
-    name: "cli",
-    platform: "node",
-    entry: { bin: command },
-    banner: { js: "#!/usr/bin/env node" },
-  });
 if (configs.length === 0) {
-  console.error(`build: ${dir} has no src/claude.ts(x), src/pi.ts or src/bin.ts`);
+  console.error(`build: ${dir} has no src/claude.ts(x) or src/pi.ts`);
   process.exit(1);
 }
 
