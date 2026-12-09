@@ -7,8 +7,14 @@
   // CI signs what it uploads with TURBO_REMOTE_CACHE_SIGNATURE_KEY; a machine that reads the remote
   // cache needs the same key.
   "remoteCache": { "signature": true },
-  "globalDependencies": [".node-version", "flake.lock", "patches/**"],
-  "globalEnv": ["CLAUDE_BIN"],
+  // Every task is keyed on the tools it runs with, and not on `flake.lock`, which moves for inputs
+  // no task uses (treefmt-nix, flake-parts): the dev shells export the store paths of node, pnpm,
+  // uv and Python as AGENTS_TOOLCHAIN (devshell.nix) and `.#full` the pinned Claude Code as
+  // CLAUDE_BIN. Outside the shells both are unset and `.node-version` is what names node. The
+  // tasks that read the lock itself list it: the recording environment (`@agents/drive#media-env`)
+  // and `//#check:nix`.
+  "globalDependencies": [".node-version", "patches/**"],
+  "globalEnv": ["AGENTS_TOOLCHAIN", "CLAUDE_BIN"],
   "tasks": {
     // What a package contributes to the tasks of those that import it: its sources, not its tests,
     // its screen scenarios and snapshots or its README. A task that depends on `^topo` is keyed on

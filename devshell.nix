@@ -23,14 +23,20 @@
     # of it is free software a binary cache carries, so a machine whose store is empty and whose only
     # network is the package registries and `cache.nixos.org` can realise the shell: that is what a
     # docs agent in a VM needs, and `default` is what it gets.
+    tools = [
+      pkgs.nodejs_24
+      pkgs.pnpm_12
+      pkgs.uv
+      pkgs.python313
+    ];
     base = {
       inputsFrom = [config.treefmt.build.devShell];
-      packages = [
-        pkgs.nodejs_24
-        pkgs.pnpm_12
-        pkgs.uv
-        pkgs.python313
-      ];
+      packages = tools;
+      # The store paths of the tools a turbo task runs with. Turbo keys every task on this
+      # (`globalEnv` in turbo.json) and not on `flake.lock`, so a bump of an input that changes none
+      # of them (treefmt-nix, flake-parts) runs nothing again. Claude Code is `CLAUDE_BIN`, and the
+      # recording environment is `mediaEnvironment` above.
+      AGENTS_TOOLCHAIN = pkgs.lib.concatMapStringsSep " " toString tools;
       # uv's own Pythons are generic Linux builds, which NixOS cannot run.
       UV_PYTHON_DOWNLOADS = "never";
       # The `pi` in node_modules is a bare one; the system's wrapper is what exports the
