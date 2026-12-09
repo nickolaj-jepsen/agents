@@ -31,8 +31,10 @@ import {
   sameTree,
   skillFiles,
   treeAt,
+  treeFrom,
   treeOf,
 } from "./dist.ts";
+import { DOC_FILES, shippedDocs } from "./docs.ts";
 import * as git from "./git.ts";
 import { fetchState } from "./plan.ts";
 import { type Unit, findUnit, releasedUnits, writeVersion } from "./units.ts";
@@ -136,7 +138,12 @@ function contentOf(root: string, unit: Unit) {
   if (unit.kind === "skill")
     return licensed(root, treeOf(join(root, unit.folder), skillFiles(root, unit.folder)));
   const dir = join(root, unit.folder, "dist");
-  return existsSync(dir) ? licensed(root, treeOf(dir, buildFiles(dir))) : undefined;
+  if (!existsSync(dir)) return undefined;
+  // The README and the changelog as a build made now would copy them, not as `dist/` has them: a
+  // build's key leaves both out, so the cache can restore copies older than their sources.
+  const docs = shippedDocs(join(root, unit.folder));
+  const bundled = buildFiles(dir).filter((path) => !DOC_FILES.includes(path));
+  return licensed(root, new Map([...treeOf(dir, bundled), ...treeFrom(docs)]));
 }
 
 /**

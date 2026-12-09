@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadContent } from "./content.ts";
+import { shippedDocs } from "./docs.ts";
 import { bare, cleanup, commit, folder, note, plugin, repo, skill, write } from "./fixtures.ts";
 import { git } from "./git.ts";
 import { planRelease } from "./plan.ts";
@@ -143,6 +144,13 @@ describe("release", () => {
 });
 
 describe("release --status", () => {
+  /** A plugin's build as nix makes it: its bundle, and the documents the build copies beside it. */
+  function build(root: string, built: string, name: string, bundle: string): void {
+    write(built, `${name}/register.js`, bundle);
+    for (const [path, text] of shippedDocs(join(root, "plugins", name)))
+      write(built, `${name}/${path}`, text.toString());
+  }
+
   /** The checkout published to a remote, with dist's tip fetched as `FETCH_HEAD`. */
   function published(): { root: string; built: string } {
     const root = repo();
@@ -151,8 +159,8 @@ describe("release --status", () => {
     skill(root, "grill-me", "0.1.0");
     const source = commit(root, "start");
     const built = folder();
-    write(built, "answer/register.js", "answer 1\n");
-    write(built, "spellfix/register.js", "spellfix 1\n");
+    build(root, built, "answer", "answer 1\n");
+    build(root, built, "spellfix", "spellfix 1\n");
     const remote = bare();
     git(root, ["remote", "add", "origin", remote]);
     publish(planRelease(root, undefined), { root, built, remote, source, date: "2026-11-25" });
@@ -190,6 +198,20 @@ describe("release --status", () => {
     ]);
   });
 
+  // A turbo build is keyed on neither document, so the cache restores copies as old as the build.
+  it("reads a plugin's README and changelog from their sources, not from its build", () => {
+    const { root } = published();
+    write(root, "plugins/answer/dist/README.md", "An older one.\n");
+    write(root, "plugins/answer/dist/CHANGELOG.md", "An older one.\n");
+    expect(status(root, "FETCH_HEAD")).toEqual([]);
+
+    write(root, "plugins/spellfix/README.md", "# spellfix\n");
+    commit(root, "docs(spellfix): a README");
+    expect(renderStatus(status(root, "FETCH_HEAD"))).toEqual([
+      "spellfix 1.2.0: its build differs from dist",
+    ]);
+  });
+
   it("lists a skill whose folder differs from dist at the same version", () => {
     const { root } = published();
     write(root, "skills/grill-me/reference.md", "More.\n");
@@ -208,7 +230,7 @@ describe("release --status", () => {
     skill(root, "grill-me", "0.1.0");
     const source = commit(root, "start");
     const built = folder();
-    write(built, "answer/register.js", "answer 1\n");
+    build(root, built, "answer", "answer 1\n");
     const remote = bare();
     git(root, ["remote", "add", "origin", remote]);
     publish(planRelease(root, undefined), { root, built, remote, source, date: "2026-11-25" });

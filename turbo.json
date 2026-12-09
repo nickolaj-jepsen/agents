@@ -40,6 +40,10 @@
     // itself, and the scenario API its scenarios import (@agents/testkit, which imports no driver).
     // The driver is no package's dependency, so no edit to it reruns a build: the tasks that run
     // it (`types`, `e2e`, `media`, `media:vscode`) name `@agents/drive#topo` themselves.
+    // The README and the changelog are copied into `dist/` and are no part of the key, or an edit to
+    // one would play every screen test and recording again: a restored `dist/` can hold older
+    // copies, so what compares a build to a release reads the two from the package
+    // (tools/build/docs.ts).
     "build": {
       "dependsOn": ["^topo"],
       "inputs": [

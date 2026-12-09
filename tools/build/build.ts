@@ -36,7 +36,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { build, type InlineConfig } from "tsdown";
-import { publishedChangelog } from "./changelog.ts";
+import { shippedDocs } from "./docs.ts";
 import { engines } from "./engine.ts";
 
 type Pkg = {
@@ -113,14 +113,7 @@ function writeMetadata() {
   }
   // A command is run as it stands, so its shebang needs the executable bit.
   if (command && existsSync(join(dist, "bin.js"))) chmodSync(join(dist, "bin.js"), 0o755);
-  if (existsSync(join(dir, "README.md")))
-    put(join(dist, "README.md"), readFileSync(join(dir, "README.md")));
-  // Without `[Unreleased]`: a line written there changes no build until a version releases it.
-  if (existsSync(join(dir, "CHANGELOG.md")))
-    put(
-      join(dist, "CHANGELOG.md"),
-      publishedChangelog(readFileSync(join(dir, "CHANGELOG.md"), "utf8")),
-    );
+  for (const [path, text] of shippedDocs(dir)) put(join(dist, path), text);
 }
 
 /** Empties `dist/` of what a build writes, keeping what the engine lays there. */

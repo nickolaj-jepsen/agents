@@ -76,6 +76,11 @@ export function treeOf(dir: string, paths: string[]): Tree {
   return new Map(paths.map((path) => [path, blobHash(readFileSync(join(dir, path)))]));
 }
 
+/** Files that are not on disk as they would be published, by the path each would have. */
+export function treeFrom(files: Map<string, Buffer>): Tree {
+  return new Map([...files].map(([path, content]) => [path, blobHash(content)]));
+}
+
 export function sameTree(a: Tree, b: Tree): boolean {
   if (a.size !== b.size) return false;
   for (const [path, hash] of a) if (b.get(path) !== hash) return false;

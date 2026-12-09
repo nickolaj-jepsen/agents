@@ -4,7 +4,9 @@
     // What the plugins, apps and kits import of this package is the bundler, and what it imports: the
     // changelog it copies into a build. `content.ts` and `readme.ts` are the site's and the
     // README's (the site lists content.ts as an input of its own).
-    "topo": { "inputs": ["build.ts", "changelog.ts", "engine.ts", "version.ts", "package.json"] },
+    "topo": {
+      "inputs": ["build.ts", "changelog.ts", "docs.ts", "engine.ts", "version.ts", "package.json"]
+    },
     "test": {
       "command": ["./node_modules/.bin/vitest", "run"],
       "inputs": [

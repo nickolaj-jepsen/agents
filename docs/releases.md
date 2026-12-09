@@ -34,7 +34,7 @@ The version is `version` in `plugins/<name>/package.json` (the build writes it i
 
 **Merge it.** On `main`, CI publishes what the bump released; see [what CI does](#what-ci-publishes). A pull request's `Release plan` job shows what merging it would publish, on the run's summary page.
 
-`pnpm release --status` lists what is waiting on a bump: a unit with lines under `[Unreleased]`, one whose version differs from `dist`'s (it publishes on merge), and one whose content differs from what `dist` holds at the same version. For a skill that is its folder; for a plugin it is the build in `plugins/<name>/dist`, so run `pnpm turbo run build` first, and a change to a kit or a dependency that reached the plugin shows up too. The gate job prints the same list on its summary. It is a report and never a failure.
+`pnpm release --status` lists what is waiting on a bump: a unit with lines under `[Unreleased]`, one whose version differs from `dist`'s (it publishes on merge), and one whose content differs from what `dist` holds at the same version. For a skill that is its folder; for a plugin it is the build in `plugins/<name>/dist`, so run `pnpm turbo run build` first, and a change to a kit or a dependency that reached the plugin shows up too. The plugin's README and changelog are read from its folder, not from the build: a build is keyed on neither, so its copies can be older. The gate job prints the same list on its summary. It is a report and never a failure.
 
 A version is published once. To undo a release, revert the change and release a new version; there is no command that republishes an old one.
 
