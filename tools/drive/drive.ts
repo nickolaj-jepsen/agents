@@ -5,8 +5,8 @@
  * Code) on a scenario's screen and drives it from separate invocations, runs the scenarios as
  * tests, and records the site's media. Run it with `--help` for the verbs.
  */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { Command, InvalidArgumentError, Option } from "commander";
 import { captureCast, playCast } from "./lib/cast.ts";
 import { entries, findOwner, KINDS, loadAny, type Kind } from "./lib/find.ts";
@@ -22,7 +22,7 @@ import {
 import { compare } from "./lib/compare.ts";
 import { loadTypes } from "./lib/mod-types.ts";
 import { setOptions } from "./lib/options.ts";
-import { e2ePackageAt, e2ePackages } from "./lib/packages.ts";
+import { e2ePackageAt, e2ePackages, repoRoot } from "./lib/packages.ts";
 import { record } from "./lib/record.ts";
 import { parseJobs } from "./lib/runner.ts";
 import { loadSet, reach, resolveScenario } from "./lib/scenario.ts";
@@ -111,9 +111,21 @@ const session = () => sessionName(program.opts<{ session?: string }>().session);
 
 /**
  * The package a verb was given, or the one whose folder it was started in: a package's turbo tasks
- * run in its folder and name none, so the same command serves every package.
+ * run in its folder and name none, so the same command serves every package. Nothing, which `test`
+ * and `record` read as every package, only at the checkout's root or outside it: a folder inside
+ * that has no scenarios is a mistake, and must not play them all.
  */
-const here = (pkg?: string) => pkg ?? e2ePackageAt(process.cwd())?.name;
+function here(pkg?: string): string | undefined {
+  if (pkg) return pkg;
+  const cwd = realpathSync(process.cwd());
+  const found = e2ePackageAt(cwd);
+  if (found) return found.name;
+  if (cwd.startsWith(realpathSync(repoRoot) + sep))
+    throw new Error(
+      `${relative(repoRoot, cwd)} is no package with scenarios: name one, or run this at the checkout's root`,
+    );
+  return undefined;
+}
 
 /** A verb's failure is its message, and the exit code says so. */
 function die(err: unknown): never {
@@ -500,7 +512,7 @@ program
   )
   .argument(
     "[package]",
-    "a plugin, app, kit-<component>, kit or apps; left out, the package whose folder this is, else all",
+    "a plugin, app, kit-<component>, kit or apps; left out, the package whose folder this is, or all at the root",
   )
   .option("-t, --testNamePattern <pattern>", "only the tests whose name matches, as vitest's -t")
   .option("--update", "accept the screens as the new snapshots")
@@ -538,7 +550,7 @@ program
   )
   .argument(
     "[package]",
-    "a plugin, app, kit-<component>, kit or apps; left out, the package whose folder this is, else all",
+    "a plugin, app, kit-<component>, kit or apps; left out, the package whose folder this is, or all at the root",
   )
   .addOption(
     new Option("--harness <harness>", "only the terminal's media or only VS Code's").choices([
