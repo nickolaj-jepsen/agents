@@ -1,5 +1,8 @@
 {
   "extends": ["//"],
+  // A kit component's tasks, which are the same in each: the others extend this file, and turn
+  // off (`"extends": false`) the one they have nothing for. No command names the package: the
+  // driver names it from the folder it runs in. The stories load the catalogue's build.
   "tasks": {
     "test": {
       "command": ["./node_modules/.bin/vitest", "run"]

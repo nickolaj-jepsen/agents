@@ -1,21 +1,8 @@
 {
-  "extends": ["//"],
+  // A kit component's tasks are the same in each: the band's (../band/turbo.json).
+  "extends": ["//", "@agents/kit-band"],
   "tasks": {
-    "e2e": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test"],
-      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
-    },
-    "e2e:update": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test", "--update"],
-      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
-    },
-    "media": {
-      "command": ["sh", "../../../../tools/drive/record.sh", "terminal"],
-      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
-    },
-    "media:vscode": {
-      "command": ["sh", "../../../../tools/drive/record.sh", "vscode"],
-      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
-    }
+    // No specs of its own.
+    "test": { "extends": false }
   }
 }

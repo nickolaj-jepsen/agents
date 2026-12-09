@@ -1,20 +1,8 @@
 {
-  "extends": ["//"],
+  // A kit component's tasks are the same in each: the band's (../band/turbo.json).
+  "extends": ["//", "@agents/kit-band"],
   "tasks": {
-    "test": {
-      "command": ["./node_modules/.bin/vitest", "run"]
-    },
-    "e2e": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test"],
-      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
-    },
-    "e2e:update": {
-      "command": ["node", "../../../../tools/drive/drive.ts", "test", "--update"],
-      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
-    },
-    "media": {
-      "command": ["sh", "../../../../tools/drive/record.sh", "terminal"],
-      "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
-    }
+    // No VS Code stories.
+    "media:vscode": { "extends": false }
   }
 }

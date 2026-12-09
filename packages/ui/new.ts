@@ -48,28 +48,8 @@ const files: Record<string, string> = {
     include: ["src", "e2e"],
     exclude: ["src/**/*.tsx"],
   }),
-  "turbo.json": json({
-    extends: ["//"],
-    tasks: {
-      test: { command: ["./node_modules/.bin/vitest", "run"] },
-      e2e: {
-        command: ["node", "../../../../tools/drive/drive.ts", "test"],
-        dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
-      },
-      "e2e:update": {
-        command: ["node", "../../../../tools/drive/drive.ts", "test", "--update"],
-        dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
-      },
-      "media:vscode": {
-        command: ["sh", "../../../../tools/drive/record.sh", "vscode"],
-        dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
-      },
-      media: {
-        command: ["sh", "../../../../tools/drive/record.sh", "terminal"],
-        dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
-      },
-    },
-  }),
+  // A kit component's tasks are the same in each: the band's (components/band/turbo.json).
+  "turbo.json": json({ extends: ["//", "@agents/kit-band"] }),
   "vitest.config.ts": `import { defineConfig } from "vitest/config";
 
 // A string \`tsconfigRaw\` keeps esbuild off the nearest tsconfig.json; tsc owns those.
