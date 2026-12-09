@@ -13,7 +13,7 @@
  * and what it is asked with.
  */
 import { bandOf, type Band } from "./screen.ts";
-import type { Group } from "./shelf.ts";
+import type { Group } from "@agents/notes/shelf.ts";
 
 /** A turn's time: when it started and when it ended. */
 type Span = { from: number; to: number };

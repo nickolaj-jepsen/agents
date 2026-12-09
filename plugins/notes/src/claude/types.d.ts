@@ -1,5 +1,5 @@
 // The mod's state contract. Claude Code wants it self-contained, so it restates the shapes
-// `lib/shelf.ts` and `lib/screen.ts` own; the module assigns the lib's values to these, so `tsc`
+// `@agents/notes/shelf.ts` and `lib/screen.ts` own; the module assigns the lib's values to these, so `tsc`
 // flags a drift.
 
 export type Note = {

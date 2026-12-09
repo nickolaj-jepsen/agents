@@ -26,9 +26,9 @@ import {
   placeOf,
   readBody,
   shelfOf,
-} from "./gather.ts";
-import { notesOf, projectKey, type Note } from "./shelf.ts";
-import type { Ensured } from "./store.ts";
+} from "@agents/notes/gather.ts";
+import { notesOf, projectKey, type Note } from "@agents/notes/shelf.ts";
+import type { Ensured } from "@agents/notes/store.ts";
 
 const base = () => realpathSync(mkdtempSync(join(tmpdir(), "notes-gather-")));
 

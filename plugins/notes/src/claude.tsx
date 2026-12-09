@@ -1,7 +1,7 @@
 /**
  * The Claude Code half of notes: the link from each checkout to its repository's store, the line
  * that tells the agent where its files go, /notes, and the band above the prompt for notes a turn
- * wrote. What the link, the walk and a hand-off do is the lib's (`lib/gather.ts`), the steps pi's
+ * wrote. What the link, the walk and a hand-off do is `@agents/notes/gather.ts`, the steps pi's
  * half runs too, over a host made of the engine's calls.
  *
  * In the terminal the pane is the screen pi draws too (`lib/screen.ts`), painted by the kit with
@@ -40,7 +40,7 @@ import {
   placeOf,
   readBody,
   type Host,
-} from "./lib/gather.ts";
+} from "@agents/notes/gather.ts";
 import {
   BAND,
   bandLine,
@@ -58,10 +58,10 @@ import {
   type ScreenOptions,
   type ScreenState,
 } from "./lib/screen.ts";
-import { notesOf } from "./lib/shelf.ts";
+import { notesOf } from "@agents/notes/shelf.ts";
 import { beginTurn, endTurn, markLooked, news, startSession, type Session } from "./lib/session.ts";
-import { CONTEXT, isShared, storeRoot, type Ensured } from "./lib/store.ts";
-import type { Listed } from "./lib/walk.ts";
+import { CONTEXT, isShared, storeRoot, type Ensured } from "@agents/notes/store.ts";
+import type { Listed } from "@agents/notes/walk.ts";
 import { MORE, notesBand, notesPane } from "./claude/gui.tsx";
 import type { Band, Shelf, View } from "./claude/types.d.ts";
 

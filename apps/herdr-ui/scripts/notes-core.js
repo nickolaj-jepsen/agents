@@ -25,14 +25,14 @@ const config = join(root, ".oxfmtrc.json");
 
 /** The sources, in the order they read: where a file comes from, and what the mod ships it as. */
 const NOTES = [
-  ["plugins/notes/src/lib/clean.ts", "clean.js"],
-  ["plugins/notes/src/lib/shelf.ts", "shelf.js"],
-  ["plugins/notes/src/lib/walk.ts", "walk.js"],
-  ["plugins/notes/src/lib/store.ts", "store.js"],
-  ["plugins/notes/src/lib/hand.ts", "hand.js"],
+  ["packages/runtime/notes/src/clean.ts", "clean.js"],
+  ["packages/runtime/notes/src/shelf.ts", "shelf.js"],
+  ["packages/runtime/notes/src/walk.ts", "walk.js"],
+  ["packages/runtime/notes/src/store.ts", "store.js"],
+  ["packages/runtime/notes/src/hand.ts", "hand.js"],
   ["packages/runtime/launch/src/apps.ts", "launch.js"],
   ["packages/runtime/launch/src/load.ts", "launch-load.js"],
-  ["plugins/notes/src/lib/gather.ts", "gather.js"],
+  ["packages/runtime/notes/src/gather.ts", "gather.js"],
 ];
 
 /** `open-in` opens a file link in the app the table picks, so it carries the same two files. */

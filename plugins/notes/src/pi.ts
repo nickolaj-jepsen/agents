@@ -1,7 +1,7 @@
 /**
  * The pi half of notes: the link from the session's checkout to its repository's store, the
  * section that tells the agent where its files go, /notes, and the widget above the prompt for
- * notes a run wrote. What the link, the walk and a hand-off do is the lib's (`lib/gather.ts`), the
+ * notes a run wrote. What the link, the walk and a hand-off do is `@agents/notes/gather.ts`, the
  * steps Claude Code's mod runs too, over node's processes and files.
  *
  * pi pins a session's folder, and `plugins/worktree` moves a session by starting a new one in the
@@ -9,7 +9,7 @@
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
-import { clean } from "./lib/clean.ts";
+import { clean } from "@agents/notes/clean.ts";
 import {
   createLinks,
   ensureAt,
@@ -19,11 +19,11 @@ import {
   noticeText,
   placeOf,
   readBody,
-} from "./lib/gather.ts";
+} from "@agents/notes/gather.ts";
 import { BAND, readingState, startState, type Band } from "./lib/screen.ts";
-import { notesOf } from "./lib/shelf.ts";
+import { notesOf } from "@agents/notes/shelf.ts";
 import { beginTurn, endTurn, markLooked, news, startSession, type Session } from "./lib/session.ts";
-import { CONTEXT, hasStore, isShared, storeRoot, type Ensured } from "./lib/store.ts";
+import { CONTEXT, hasStore, isShared, storeRoot, type Ensured } from "@agents/notes/store.ts";
 import { NotesBand } from "./pi/band.ts";
 import { nodeHost } from "./pi/host.ts";
 import { NotesPanel, sidebarOptions } from "./pi/panel.ts";

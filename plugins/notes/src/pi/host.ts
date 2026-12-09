@@ -1,12 +1,12 @@
 /**
- * The host pi's half runs the shared steps over (`../lib/gather.ts`): node's processes and files.
+ * The host pi's half runs the shared steps over (`@agents/notes/gather.ts`): node's processes and files.
  */
 import { execFile } from "node:child_process";
 import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { configPath } from "@agents/launch/apps.ts";
-import type { Host, Ran } from "../lib/gather.ts";
-import type { Listed } from "../lib/walk.ts";
+import type { Host, Ran } from "@agents/notes/gather.ts";
+import type { Listed } from "@agents/notes/walk.ts";
 
 /** Most a command may print before it is cut: the ensure script and the probe print a few lines. */
 const MAX_OUTPUT = 4 * 1024 * 1024;

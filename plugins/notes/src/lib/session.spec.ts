@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { beginTurn, endTurn, markLooked, news, SLACK_MS, startSession } from "./session.ts";
-import type { Group, Note } from "./shelf.ts";
+import type { Group, Note } from "@agents/notes/shelf.ts";
 
 const note = (name: string, at: number): Note => ({
   id: `plans:${name}`,

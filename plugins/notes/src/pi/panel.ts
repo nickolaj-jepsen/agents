@@ -17,22 +17,21 @@ import {
 import { cellAt, paintLines, paintText, type Cell } from "@agents/kit-core/paint/pi.ts";
 import { tokens } from "@agents/kit-core/tokens.ts";
 import { blank } from "@agents/kit-core/lines.ts";
-import type { Handing } from "../lib/gather.ts";
-import type { Way } from "../lib/hand.ts";
+import type { Body, Handing } from "@agents/notes/gather.ts";
+import type { Way } from "@agents/notes/hand.ts";
 import {
   drawScreen,
   keyIntent,
   reduce,
   WHEEL_ROWS,
   zoneAt,
-  type Body,
   type Effect,
   type Intent,
   type ScreenOptions,
   type ScreenState,
   type Zones,
 } from "../lib/screen.ts";
-import type { Note } from "../lib/shelf.ts";
+import type { Note } from "@agents/notes/shelf.ts";
 
 export type PanelDeps = {
   read(note: Note): Promise<Body>;

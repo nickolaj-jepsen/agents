@@ -7,10 +7,15 @@ import { DETACH, type Platform } from "@agents/launch/apps.ts";
 import { type LoadHost, loadApps } from "@agents/launch/load.ts";
 import { clean } from "./clean.ts";
 import { handOff, tooLarge, type Way } from "./hand.ts";
-import type { Body, Place } from "./screen.ts";
 import { claudeMemoryDir, memoryGroup, shelve, type Group, type Note } from "./shelf.ts";
 import { ensureArgv, hasStore, LINK, noticeOf, readEnsure, type Ensured } from "./store.ts";
 import { walk, type Lister, type WalkLimits } from "./walk.ts";
+
+/** Whether the folder has a store: it does, it is in no repository, or the store could not be set up. */
+export type Place = "store" | "outside" | "none";
+
+/** What a reader shows of a note: its text, or why it is not read here. */
+export type Body = { text: string } | { problem: string };
 
 /** A command run to its end. */
 export type Ran = { exitCode: number; stdout: string };

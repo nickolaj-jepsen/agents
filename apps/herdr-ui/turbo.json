@@ -14,7 +14,7 @@
       // package does not import: without them in the key, a cached pass would hide a stale copy.
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/plugins/notes/src/lib/**",
+        "$TURBO_ROOT$/packages/runtime/notes/src/**",
         "$TURBO_ROOT$/packages/runtime/launch/src/**"
       ]
     }

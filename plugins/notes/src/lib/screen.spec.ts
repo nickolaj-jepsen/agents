@@ -21,7 +21,7 @@ import {
   type ScreenOptions,
   type ScreenState,
 } from "./screen.ts";
-import { memoryGroup, notesOf, shelve, type Group } from "./shelf.ts";
+import { memoryGroup, notesOf, shelve, type Group } from "@agents/notes/shelf.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 10, 25, 12);

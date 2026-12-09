@@ -84,11 +84,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -163,11 +163,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -244,7 +244,8 @@
     },
     // An override replaces a rule's options whole, so each restates what it keeps of the shared ones.
     // A lib is harness-free (docs/development.md#change-or-add-a-plugin): it imports its own files, the
-    // kit's packages and the pure shared libraries (`@agents/launch`, `@agents/status`), which keeps it
+    // kit's packages and the pure shared libraries (`@agents/launch`, `@agents/status`, `@agents/notes`,
+    // `@agents/herdr`), which keeps it
     // clear of pi-tui, and runs in the mod engine, which has no Node. This is where
     // "no node: imports" is held, in place of a tsconfig without Node types.
     {
@@ -270,11 +271,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 // One gitignore-style list, last match wins: oxlint doesn't combine several groups.
@@ -286,6 +287,8 @@
                   "!@agents/kit-*/**",
                   "!@agents/launch/**",
                   "!@agents/status/**",
+                  "!@agents/notes/**",
+                  "!@agents/herdr/**",
                   "@agents/kit-*/internal.ts",
                   "../pi/**",
                   "../../pi/**",
@@ -294,7 +297,7 @@
                   "../../claude/**",
                   "../claude.*"
                 ],
-                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch) and the status library (@agents/status), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes) and the Herdr labels (@agents/herdr), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
               }
             ]
           }
@@ -368,11 +371,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -431,11 +434,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -481,11 +484,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -525,11 +528,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+(plugins|apps)/",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -563,11 +566,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -618,11 +621,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -662,11 +665,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -698,11 +701,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+(plugins|apps)/",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }
@@ -728,11 +731,11 @@
                   "@agents/site",
                   "@agents/site/**"
                 ],
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
                 "regex": "^(\\.\\./)+(plugins|apps)/",
-                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, @agents/launch, @agents/status). See docs/development.md#import-boundaries."
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
           }

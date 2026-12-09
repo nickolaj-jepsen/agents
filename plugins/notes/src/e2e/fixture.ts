@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import type { SetupContext } from "@agents/testkit/session.ts";
 import type { StartOptions } from "@agents/testkit/harness.ts";
-import { projectKey } from "../lib/shelf.ts";
+import { projectKey } from "@agents/notes/shelf.ts";
 
 /** The store's name, written where the plugin reads it: every scenario's store is this one. */
 export const STORE_ID = "shop-api-1a2b3c4d";

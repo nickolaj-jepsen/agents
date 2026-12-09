@@ -1,0 +1,25 @@
+# @agents/notes
+
+What a repository's notes store is and the steps taken over it: the link from a checkout to its store, the walk, the shelf it is listed as, a note's text, and the hand-off to an app. `plugins/notes` draws it in Claude Code and pi, and the Notes tab of `apps/herdr-ui` in Herdr; all three run these steps, so the safeguards are written once.
+
+```ts
+import { createLinks, ensureAt, loadGroups, readBody, type Host } from "@agents/notes/gather.ts";
+import { age, notesOf, shelve } from "@agents/notes/shelf.ts";
+```
+
+| File        | What it holds                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `store.ts`  | The shell script that links `.agents/store` to the repository's store, its arguments, and what its output means.         |
+| `walk.ts`   | The walk over a store's folders, with its bounds.                                                                        |
+| `shelf.ts`  | The walked entries as groups of notes, their ages, and where the harness keeps its own memory.                           |
+| `hand.ts`   | Which app a note is handed to, and when it is too large to read in place.                                                |
+| `gather.ts` | The steps in order over a `Host`: link, walk, read, hand off. `Place` and `Body` are what a caller shows of the outcome. |
+| `clean.ts`  | A string from a file or a command as text that is safe to draw.                                                          |
+
+Everything here is pure: `Host` is the whole seam (`run`, `list`, `realPath`, `size`, `read` and `config`), and each user supplies its own — the mod engine, node, or Herdr's `exec`. `plugins/notes/src/lib/gather.spec.ts` runs the steps over pi's node host against real repositories; the other specs sit beside their files.
+
+```bash
+pnpm turbo run test --filter=@agents/notes   # the specs
+```
+
+It imports `@agents/launch` for the table of apps and nothing else. A lib may import it: the lint rule in `.oxlintrc.json` names it among the pure shared libraries.

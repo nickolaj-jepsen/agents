@@ -39,16 +39,11 @@ import {
   writtenLabel,
   type Group,
   type Note,
-} from "./shelf.ts";
-import type { Way } from "./hand.ts";
+} from "@agents/notes/shelf.ts";
+import type { Body, Place } from "@agents/notes/gather.ts";
+import type { Way } from "@agents/notes/hand.ts";
 
 export const TITLE = "Notes";
-
-/** Whether the folder has a store: it does, it is in no repository, or the store could not be set up. */
-export type Place = "store" | "outside" | "none";
-
-/** What the reader shows of a note: its text, or why it is not read here. */
-export type Body = { text: string } | { problem: string };
 
 export type Reader = {
   /** The note that is read. */

@@ -1,4 +1,4 @@
-// Generated from plugins/notes/src/lib/gather.ts by apps/herdr-ui/scripts/notes-core.js, with its types stripped:
+// Generated from packages/runtime/notes/src/gather.ts by apps/herdr-ui/scripts/notes-core.js, with its types stripped:
 // that file is the one copy of this logic, and the specs fail when this is out of date.
 // Run `pnpm turbo run notes-core --filter=@nickolaj-jepsen/herdr-ui`; don't edit this.
 /**
@@ -10,10 +10,13 @@ import { DETACH } from "./launch.js";
 import { loadApps } from "./launch-load.js";
 import { clean } from "./clean.js";
 import { handOff, tooLarge } from "./hand.js";
-
 import { claudeMemoryDir, memoryGroup, shelve } from "./shelf.js";
 import { ensureArgv, hasStore, LINK, noticeOf, readEnsure } from "./store.js";
 import { walk } from "./walk.js";
+
+/** Whether the folder has a store: it does, it is in no repository, or the store could not be set up. */
+
+/** What a reader shows of a note: its text, or why it is not read here. */
 
 /** A command run to its end. */
 

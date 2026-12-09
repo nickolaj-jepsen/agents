@@ -23,7 +23,7 @@ import {
   TITLE,
   type Band,
 } from "../lib/screen.ts";
-import { age, notesOf, type Group } from "../lib/shelf.ts";
+import { age, notesOf, type Group } from "@agents/notes/shelf.ts";
 import type { Place, Reader } from "./types.d.ts";
 
 /** The control that shows the rest of a long group. */
