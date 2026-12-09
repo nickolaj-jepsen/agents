@@ -1,0 +1,142 @@
+// What differs from one person's machine to the next, read from a file instead of written into
+// the mods: which GitHub organisation is work, which agents the work queue starts, where the
+// checkouts are, where the Linear key is, and the space the tunnels go in.
+//
+// The file is `$XDG_CONFIG_HOME/agents/herdr-ui.json` (see the README's "The machine's file").
+// It is optional, and so is every key: a missing or wrong one takes its default and, when wrong,
+// is named in `problems`. Pure, so the specs run it without Herdr; `machine-load.js` reads the file.
+
+/** The file's name under `$XDG_CONFIG_HOME/agents/`, beside the app table's `open.json`. */
+export const MACHINE_FILE = "herdr-ui.json";
+
+/** What a machine with no file gets. */
+export const DEFAULTS = Object.freeze({
+  /** Folders that may hold checkouts, as globs under the home folder of each machine. */
+  checkouts: Object.freeze(["dev/*"]),
+  /** The GitHub organisation whose pull requests are Work; none, and every one is. */
+  workOrg: null,
+  /** The agent the work queue starts for a card of each tab, by its key in Herdr's programs. */
+  agents: Object.freeze({ work: "claude", personal: "claude" }),
+  /** The file holding a Linear personal API key; absent, and there is no Linear section. */
+  linearKeyFile: "~/.config/workqueue/linear-api-key",
+  /** The named space this computer's ssh tunnels are tabs of. */
+  tunnelSpace: "tunnels",
+});
+
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const hasControl = (s) => {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return true;
+  }
+  return false;
+};
+
+/** A program's key or a GitHub owner: letters, digits, dot, dash, underscore. */
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/** One segment of a checkout glob: the same, and `*`. Never `.` or `..`. */
+const SEGMENT = /^[A-Za-z0-9._*-]+$/;
+
+/**
+ * A checkout glob as it is safe to put in a shell script: relative to home, of plain segments
+ * and stars. With `~/` in front or a slash behind it is the same glob; anything else is refused.
+ */
+export function checkoutGlob(value) {
+  if (typeof value !== "string") return undefined;
+  const parts = value.replace(/^~\//, "").replace(/\/+$/, "").split("/");
+  if (parts.length === 0 || parts.length > 8) return undefined;
+  if (!parts.every((p) => SEGMENT.test(p) && p !== "." && p !== "..")) return undefined;
+  return parts.join("/");
+}
+
+/**
+ * The words of a `for d in ...` over the checkout folders: each is `"$HOME"/<glob>/`, which
+ * matches folders only. The globs have passed `checkoutGlob`, so nothing in them needs quoting.
+ */
+export const checkoutWords = (checkouts) => checkouts.map((glob) => `"$HOME"/${glob}/`).join(" ");
+
+/** `~` and `~/x` under `home`; any other path as it is. */
+export const underHome = (path, home) =>
+  path === "~" ? home : path.startsWith("~/") ? `${home}${path.slice(1)}` : path;
+
+/** Where the file is: `$XDG_CONFIG_HOME/agents/`, or `~/.config/agents/`. */
+export function machinePath({ HOME, XDG_CONFIG_HOME }) {
+  const base = XDG_CONFIG_HOME || (HOME ? `${HOME}/.config` : undefined);
+  return base ? `${base}/agents/${MACHINE_FILE}` : undefined;
+}
+
+/**
+ * The machine's facts from the file's text: every key of `DEFAULTS`, plus `problems`, one line
+ * for each thing in the file that was not taken. No text (no file) is the defaults and no problem.
+ */
+export function machineFacts(text) {
+  const facts = {
+    checkouts: [...DEFAULTS.checkouts],
+    workOrg: DEFAULTS.workOrg,
+    agents: { ...DEFAULTS.agents },
+    linearKeyFile: DEFAULTS.linearKeyFile,
+    tunnelSpace: DEFAULTS.tunnelSpace,
+    problems: [],
+  };
+  if (text === undefined || text === null || String(text).trim() === "") return facts;
+  let file;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    facts.problems.push(`${MACHINE_FILE} is not JSON`);
+    return facts;
+  }
+  if (!isRecord(file)) {
+    facts.problems.push(`${MACHINE_FILE} is not an object`);
+    return facts;
+  }
+  const bad = (key, want) => facts.problems.push(`${key} is not ${want}`);
+
+  if (file.checkouts !== undefined) {
+    const globs = Array.isArray(file.checkouts) ? file.checkouts.map(checkoutGlob) : [undefined];
+    if (globs.length > 32 || globs.some((g) => g === undefined))
+      bad("checkouts", "a list of folders under home, such as dev/*");
+    else facts.checkouts = [...new Set(globs)];
+  }
+
+  const queue = file.workqueue;
+  if (queue !== undefined && !isRecord(queue)) bad("workqueue", "an object");
+  else if (queue) {
+    if (queue.workOrg !== undefined && queue.workOrg !== null) {
+      if (typeof queue.workOrg === "string" && NAME.test(queue.workOrg))
+        facts.workOrg = queue.workOrg;
+      else bad("workqueue.workOrg", "a GitHub organisation's name");
+    }
+    if (queue.agents !== undefined) {
+      if (!isRecord(queue.agents)) bad("workqueue.agents", "an object");
+      else
+        for (const tab of ["work", "personal"]) {
+          const key = queue.agents[tab];
+          if (key === undefined) continue;
+          if (typeof key === "string" && NAME.test(key)) facts.agents[tab] = key;
+          else bad(`workqueue.agents.${tab}`, "a program's key");
+        }
+    }
+    if (queue.linearKeyFile !== undefined) {
+      const path = queue.linearKeyFile;
+      const ok =
+        typeof path === "string" &&
+        path.length <= 1024 &&
+        !hasControl(path) &&
+        (path.startsWith("/") || path.startsWith("~/"));
+      if (ok) facts.linearKeyFile = path;
+      else bad("workqueue.linearKeyFile", "an absolute path, or one under ~/");
+    }
+  }
+
+  const tunnels = file.tunnels;
+  if (tunnels !== undefined && !isRecord(tunnels)) bad("tunnels", "an object");
+  else if (tunnels?.space !== undefined) {
+    const name = tunnels.space;
+    const ok =
+      typeof name === "string" && name.trim() === name && name.length > 0 && name.length <= 40;
+    if (ok && !hasControl(name)) facts.tunnelSpace = name;
+    else bad("tunnels.space", "a space's name");
+  }
+  return facts;
+}

@@ -36,7 +36,7 @@ const pr = (over: Record<string, unknown> = {}) => ({
   deletions: 0,
   mergeable: "MERGEABLE",
   reviewDecision: null,
-  repository: { nameWithOwner: "Digital-Udvikling/r", owner: { login: "Digital-Udvikling" } },
+  repository: { nameWithOwner: "acme/r", owner: { login: "acme" } },
   author: { login: "me" },
   reviewRequests: { nodes: [] },
   latestReviews: { totalCount: 0, nodes: [] },
@@ -101,12 +101,32 @@ test("PRs split into Work and Personal by owner, old ones fold as dormant", () =
     },
     null,
     wed,
+    "acme",
   ) as Tabs;
   expect(tabs.personal.mine.length).toBe(1);
   expect(tabs.work.dormant.length).toBe(1);
   expect(tabs.work.review.length).toBe(1);
   expect(at(tabs.work.review).team).toBe(false);
   expect(needs(tabs.work)).toBe(1);
+});
+
+test("with no work organisation named, every PR is Work", () => {
+  const other = pr({
+    number: 2,
+    mergeable: "CONFLICTING",
+    repository: { nameWithOwner: "me/x", owner: { login: "me" } },
+  });
+  const gh = {
+    viewer: { login: "me" },
+    mine: { nodes: [pr({ number: 1, mergeable: "CONFLICTING" }), other] },
+  };
+  const none = build(gh, null, wed) as Tabs;
+  expect(none.work.mine.length + none.work.dormant.length).toBe(2);
+  expect(none.personal.mine.length + none.personal.dormant.length).toBe(0);
+  // Named, the split is by owner, whoever the organisation is.
+  const mine = build(gh, null, wed, "me") as Tabs;
+  expect(mine.personal.mine.length + mine.personal.dormant.length).toBe(1);
+  expect(mine.work.mine.length + mine.work.dormant.length).toBe(1);
 });
 
 test("Linear issues sort started first, then by priority, and pick up an open PR", () => {

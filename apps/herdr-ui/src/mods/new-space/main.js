@@ -18,11 +18,14 @@ import {
   panes,
   checking,
 } from "herdr";
+import { checkoutWords } from "../../shared/machine.js";
+import { loadMachine } from "../../shared/machine-load.js";
 
 const LIMIT = 40;
-// Folders worth offering on every host, as globs under its home.
-const LISTING = `printf '%s\\n' "$HOME"
-for d in "$HOME/nixos" "$HOME"/dev/*/ "$HOME"/dev/devenv-tilt/projects/*/; do
+// Folders worth offering on every host: its home, then the machine's `checkouts`, which are
+// globs under each host's home (`shared/machine.js`).
+const listing = (checkouts) => `printf '%s\\n' "$HOME"
+for d in ${checkoutWords(checkouts)}; do
   [ -d "$d" ] && printf '%s\\n' "\${d%/}"
 done`;
 const HEADS = { home: "", recent: "Recent", dir: "Projects", path: "" };
@@ -80,7 +83,8 @@ export default class NewSpace extends View {
     cx.spawn(async (cx) => {
       const entry = this.listed[host ?? ""];
       try {
-        const r = await exec("sh", ["-c", LISTING], { on: host, timeout: 10000 });
+        const { checkouts } = await loadMachine();
+        const r = await exec("sh", ["-c", listing(checkouts)], { on: host, timeout: 10000 });
         if (r.code === 0) {
           const [h, ...dirs] = r.stdout.split("\n").filter(Boolean);
           entry.home = h;

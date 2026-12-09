@@ -2,7 +2,6 @@
 // can run it without Herdr. Cards share one shape, so the panel lines every
 // type's elements up: a highlight line, the title, then where/who and signals.
 
-export const WORK_ORG = "Digital-Udvikling";
 const DAY = 86400000;
 // A review or a quiet PR is "long" after this many working days.
 export const LONG = 3 * DAY;
@@ -36,7 +35,14 @@ export function ago(ms) {
 
 const time = (s) => (s ? Date.parse(s) : 0);
 const repoName = (pr) => pr.repository.nameWithOwner.split("/").pop();
-export const tabOf = (owner) => (owner === WORK_ORG ? "work" : "personal");
+/**
+ * The tab a repository owner's pull requests are in. With no work organisation named
+ * (`workOrg` null) every one is Work.
+ * @param {string} owner
+ * @param {string | null} [workOrg]
+ */
+export const tabOf = (owner, workOrg = null) =>
+  workOrg === null || owner === workOrg ? "work" : "personal";
 
 function ci(pr) {
   const state = pr.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
@@ -83,11 +89,11 @@ function signals(pr, own) {
   return out;
 }
 
-function prCard(pr, kind) {
+function prCard(pr, kind, workOrg) {
   return {
     key: `${kind}-${pr.url}`,
     kind,
-    tab: tabOf(pr.repository.owner.login),
+    tab: tabOf(pr.repository.owner.login, workOrg),
     title: pr.title,
     url: pr.url,
     repo: pr.repository.nameWithOwner,
@@ -110,11 +116,12 @@ function requestedAt(pr, login, direct) {
   return time(last?.createdAt) || time(pr.createdAt);
 }
 
-export function reviewCard(pr, login, now) {
+/** @param {string | null} [workOrg] */
+export function reviewCard(pr, login, now, workOrg = null) {
   const direct = (pr.reviewRequests?.nodes ?? []).some((n) => n.requestedReviewer?.login === login);
   const since = requestedAt(pr, login, direct);
   const waited = now - since;
-  const card = prCard(pr, "review");
+  const card = prCard(pr, "review", workOrg);
   // Everything here was requested of you: lead with who is waiting, and for how long.
   card.highlight = {
     text: `${pr.author?.login ?? "?"} · ${ago(waited)}`,
@@ -163,10 +170,11 @@ export function mineReason(pr, now) {
   return null;
 }
 
-export function mineCard(pr, now) {
+/** @param {string | null} [workOrg] */
+export function mineCard(pr, now, workOrg = null) {
   const reason = mineReason(pr, now);
   if (!reason) return null;
-  const card = prCard(pr, "mine");
+  const card = prCard(pr, "mine", workOrg);
   const idle = now - time(pr.updatedAt);
   card.highlight = { text: reason.text, tone: reason.tone };
   card.why = reason.why;
@@ -225,8 +233,10 @@ export function linearCard(issue, openPrs, now) {
 const empty = () => ({ review: [], mine: [], dormant: [], linear: [] });
 
 // Every card, by tab and section, in display order. `gh`: the GraphQL `data`
-// (viewer, review, direct, mine); `linear`: the issue nodes, or null without Linear.
-export function build(gh, linear, now) {
+// (viewer, review, direct, mine); `linear`: the issue nodes, or null without Linear;
+// `workOrg`: the GitHub organisation whose pull requests are Work, or null for all of them.
+/** @param {string | null} [workOrg] */
+export function build(gh, linear, now, workOrg = null) {
   const tabs = { work: empty(), personal: empty() };
   const open = new Map();
   if (gh) {
@@ -235,13 +245,13 @@ export function build(gh, linear, now) {
     for (const pr of [...(gh.direct?.nodes ?? []), ...(gh.review?.nodes ?? [])]) {
       if (!pr?.url || seen.has(pr.url) || pr.author?.login === login) continue;
       seen.add(pr.url);
-      const card = reviewCard(pr, login, now);
+      const card = reviewCard(pr, login, now, workOrg);
       tabs[card.tab].review.push(card);
     }
     for (const pr of gh.mine?.nodes ?? []) {
       if (!pr?.url) continue;
       open.set(pr.url, pr);
-      const card = mineCard(pr, now);
+      const card = mineCard(pr, now, workOrg);
       if (card) tabs[card.tab][card.dormant ? "dormant" : "mine"].push(card);
     }
   }

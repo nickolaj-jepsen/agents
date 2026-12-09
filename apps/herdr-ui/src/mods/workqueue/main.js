@@ -1,6 +1,6 @@
 // The work queue: GitHub reviews asked of you, your own PRs that need you and your
 // Linear issues, as cards in the right panel, split into Work (Linear and
-// Digital-Udvikling) and Personal. Click a card to open it in the browser;
+// the machine's `workqueue.workOrg`) and Personal. Click a card to open it in the browser;
 // right-click for worktree, agent and copy actions.
 //
 // One copy fetches (the layout's 0px `feed` block, so the header's count is there
@@ -29,15 +29,14 @@ import {
   window,
 } from "herdr";
 import { startFeeds } from "./pause.js";
-import { WORK_ORG, agentCalls, ago, build, needs, parseClones, task } from "./queue.js";
+import { agentCalls, ago, build, needs, parseClones, task } from "./queue.js";
+import { checkoutWords, machineFacts, underHome } from "../../shared/machine.js";
+import { loadMachine } from "../../shared/machine-load.js";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
 const OWN = (name) => `mods/workqueue/${name}.svg`;
 const CAP = 6;
 const EVERY = { gh: 120000, linear: 300000, clones: 600000 };
-// Written by home-manager from the linear-api-key secret.
-const KEY_FILE = () => `${home()}/.config/workqueue/linear-api-key`;
-const AGENT = { work: "claude-work", personal: "claude" };
 
 const PR = `
   number title url isDraft createdAt updatedAt headRefName additions deletions mergeable reviewDecision
@@ -65,7 +64,7 @@ const LINEAR_QUERY = `query {
   } }
 }`;
 // Clones worth matching a PR to, as `folder<TAB>origin` (the folders New space offers).
-const CLONES = `for d in "$HOME/nixos" "$HOME"/dev/*/ "$HOME"/dev/devenv-tilt/projects/*/; do
+const clonesScript = (checkouts) => `for d in ${checkoutWords(checkouts)}; do
   d=\${d%/}; [ -e "$d/.git" ] || continue
   u=$(git -C "$d" remote get-url origin 2>/dev/null) && printf '%s\\t%s\\n' "$d" "$u"
 done`;
@@ -82,13 +81,19 @@ const store = {
   errors: {},
   at: {}, // kind -> when it last loaded
   busy: {},
+  // The machine's file, read again before each load (`shared/machine.js`).
+  machine: machineFacts(),
   tabs: build(null, null, Date.now()),
   rev: null,
   feeding: false,
 };
 
+// The machine's file as it is now: a change to it shows at the next load, with no restart.
+const machine = async () => (store.machine = await loadMachine());
+
 const LOADERS = {
   async gh() {
+    await machine();
     const r = await exec("gh", ["api", "graphql", "-f", `query=${GH_QUERY}`], { timeout: 90000 });
     if (r.code !== 0) throw new Error(lastLine(r, "gh api"));
     const j = JSON.parse(r.stdout);
@@ -96,7 +101,9 @@ const LOADERS = {
     store.gh = j.data;
   },
   async linear() {
-    const key = (await readTextFile(KEY_FILE()).catch(() => null))?.trim();
+    const { linearKeyFile } = await machine();
+    const file = underHome(linearKeyFile, home());
+    const key = (await readTextFile(file).catch(() => null))?.trim();
     if (!key) {
       store.linear = null;
       return;
@@ -112,7 +119,8 @@ const LOADERS = {
     store.linear = j.data.viewer.assignedIssues.nodes;
   },
   async clones() {
-    const r = await exec("sh", ["-c", CLONES], { timeout: 20000 });
+    const { checkouts } = await machine();
+    const r = await exec("sh", ["-c", clonesScript(checkouts)], { timeout: 20000 });
     store.clones = parseClones(r.stdout);
   },
 };
@@ -126,13 +134,13 @@ function hash(text) {
 // Rebuilds the cards and, when anything shown changed, tells every mod (the header's
 // count, the panel) through shared state.
 function publish() {
-  store.tabs = build(store.gh, store.linear, Date.now());
+  store.tabs = build(store.gh, store.linear, Date.now(), store.machine.workOrg);
   const shown = Object.values(store.tabs).flatMap((t) =>
     Object.values(t)
       .flat()
       .map((c) => [c.key, c.highlight, c.who, c.signals, c.title]),
   );
-  const rev = hash(JSON.stringify([shown, store.errors]));
+  const rev = hash(JSON.stringify([shown, store.errors, store.machine.problems]));
   if (rev === store.rev) return;
   store.rev = rev;
   setShared("workqueue", {
@@ -205,9 +213,13 @@ async function worktree(card, repo) {
   return r.stdout.trim().split("\n").pop();
 }
 
+// The clones a Linear issue may belong to: the work organisation's, or all with none named.
 const workClones = () =>
   Object.entries(store.clones ?? {})
-    .filter(([repo]) => repo.startsWith(`${WORK_ORG}/`))
+    .filter(([repo]) => {
+      const org = store.machine.workOrg;
+      return org === null || repo.startsWith(`${org}/`);
+    })
     .map(([repo, paths]) => ({ repo, path: paths[0] }))
     .sort((a, b) => a.repo.localeCompare(b.repo));
 
@@ -330,6 +342,9 @@ export default class WorkQueue extends View {
     // Over cards from an earlier load: say they may be stale, quietly.
     if (store.errors.gh && store.gh)
       body.unshift(this.problem("gh", `GitHub: ${store.errors.gh}`, t));
+    // A key of the machine's file that was not taken: its default is in use, and this says which.
+    const [ignored] = store.machine.problems;
+    if (ignored) body.unshift(this.problem("machine", `herdr-ui.json: ${ignored}`, t));
     return v_flex()
       .id("wq-root")
       .size_full()
@@ -643,7 +658,8 @@ export default class WorkQueue extends View {
       else run("space.new", { folder });
       return;
     }
-    const key = AGENT[props()?.tab] ?? AGENT.work;
+    const agents = store.machine.agents;
+    const key = agents[props()?.tab] ?? agents.work;
     const known = await knownAgents().catch(() => []);
     const found = known.find((a) => a.key === key);
     const argv = found?.run ?? [key];

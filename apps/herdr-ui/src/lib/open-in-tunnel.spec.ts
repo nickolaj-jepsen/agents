@@ -168,6 +168,20 @@ describe("the tunnel", () => {
     expect(localPorts(3000)).toHaveLength(20);
   });
 
+  test("the space is the one the machine's file names", () => {
+    const argv = ["ssh", "-N"];
+    const tunnels = { id: "sp9", machine: null, named: true, name: "tunnels" };
+    const ports = { id: "sp4", machine: null, named: true, name: "ports" };
+    expect(tunnelCall([tunnels, ports], argv, "tunnel box:3000", "/home/me", "ports")).toEqual([
+      "tab.new",
+      { space: "sp4", name: "tunnel box:3000", folder: "/home/me", argv, focus: false },
+    ]);
+    expect(tunnelCall([tunnels], argv, "tunnel box:3000", "/home/me", "ports")).toMatchObject([
+      "space.new",
+      { name: "ports" },
+    ]);
+  });
+
   test("starts in the background, in this computer's tunnels space, at home", () => {
     const argv = tunnelArgv(3000, 3000, "box");
     const remote = { id: "box/sp1", machine: "box", named: true, name: "tunnels" };

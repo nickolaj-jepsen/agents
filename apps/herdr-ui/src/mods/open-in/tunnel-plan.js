@@ -4,6 +4,7 @@
 // The host is the clicked terminal's machine, never anything the link says.
 
 import { choices, preferred } from "@agents/launch/apps.ts";
+import { DEFAULTS } from "../../shared/machine.js";
 import { hostOf } from "./link-plan.js";
 
 // The whole URL: scheme, one of three loopback names, then an optional port and the rest. Anything
@@ -12,8 +13,8 @@ const LOOPBACK = /^(https?):\/\/(localhost|127\.0\.0\.1|\[::1\])(?::([^/?#]*))?(
 // What has no place in a URL a browser is handed: whitespace, control characters, a backslash.
 // oxlint-disable-next-line no-control-regex
 const ODD = /[\s\\\u0000-\u001f\u007f]/;
-/** The space the tunnels of this computer go in. */
-export const SPACE = "tunnels";
+/** The space the tunnels of this computer go in, unless the machine's file names another. */
+export const SPACE = /** @type {string} */ (DEFAULTS.tunnelSpace);
 // How many local ports are tried, from the first candidate up, before giving up.
 const TRIES = 20;
 
@@ -141,17 +142,19 @@ export function tunnelVerdict(up, state) {
 }
 
 /**
- * The command that starts a tunnel: a background tab in this computer's `tunnels` space, or that
- * space, made in the background, when there is none. Not in the clicked terminal's space: that
- * space's terminals run on the other machine, and the tunnel must listen on this one.
+ * The command that starts a tunnel: a background tab in this computer's tunnels space (`into`,
+ * by name), or that space, made in the background, when there is none. Not in the clicked
+ * terminal's space: that space's terminals run on the other machine, and the tunnel must listen
+ * on this one.
+ * @param {string} [into]
  */
-export function tunnelCall(spaces, argv, name, home) {
+export function tunnelCall(spaces, argv, name, home, into = SPACE) {
   const space = (Array.isArray(spaces) ? spaces : []).find(
-    (s) => s && s.machine === null && s.named && s.name === SPACE,
+    (s) => s && s.machine === null && s.named && s.name === into,
   );
   return space
     ? ["tab.new", { space: space.id, name, folder: home, argv, focus: false }]
-    : ["space.new", { name: SPACE, machine: "", folder: home, tab: name, argv, focus: false }];
+    : ["space.new", { name: into, machine: "", folder: home, tab: name, argv, focus: false }];
 }
 
 /** The clicked URL with this computer's end of the tunnel as its port. */

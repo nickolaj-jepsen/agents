@@ -29,8 +29,9 @@ src/mods/notes           the panel's notes: the shown repository's store, search
                          (`controller.js` is what it does; `main.js` is what it draws)
 src/mods/workqueue        the panel's work queue: GitHub reviews and your PRs, and Linear issues
 src/shared/               what two mods import: `drop.js` (where a dragged item lands, for the tab
-                         strip and the sidebar) and `answer.js` (what a blocked row offers and the
-                         letter a popup sends, for the sidebar and the answer popup)
+                         strip and the sidebar), `answer.js` (what a blocked row offers and the
+                         letter a popup sends, for the sidebar and the answer popup) and
+                         `machine.js` (what the machine's file says, see The machine's file)
 scripts/build.ts          bundles the mods and copies the layouts into `dist/` (see The build)
 scripts/instance.sh       a Herdr of its own on the build, to drive and photograph (see below)
 src/lib/                  the specs of the mods' helpers, and the artifact's manifest
@@ -56,7 +57,7 @@ node scripts/build.ts --watch                             # and again on every s
 
 A `mod.json` is Herdr's own manifest (its title, where it sits, what it was cloned from) with one key more, `requires` (see What a mod requires), which the build takes out again and writes into `herdr-ui.json`. Running `herdr-app check` on a mod writes `gpui-kit.d.ts` and `jsconfig.json` beside it for an editor's sake; they are gitignored, and the build leaves them out.
 
-The work queue keeps its cards in `queue.js` beside its `main.js`, and its two marks, `inbox.svg` and `message.svg`, beside those. The layout places it twice: in the panel (`panel-body`), and as a `workqueue-feed` block of `0px` whose `feed` props make it the copy that fetches, so the tab strip's count is there before the panel first opens. Both copies read one module-level store, and the feed publishes it as `shared("workqueue")`. Its Linear half reads the key home-manager writes to `~/.config/workqueue/linear-api-key`, and without one it simply has no Linear section. The feeds (GitHub every 2 minutes, Linear every 5, the clones every 10) do nothing while `window()?.visible` is false: a tick that lands then is remembered, and a 2-second poll refreshes that feed once when the window is seen again (`pause.js`).
+The work queue keeps its cards in `queue.js` beside its `main.js`, and its two marks, `inbox.svg` and `message.svg`, beside those. The layout places it twice: in the panel (`panel-body`), and as a `workqueue-feed` block of `0px` whose `feed` props make it the copy that fetches, so the tab strip's count is there before the panel first opens. Both copies read one module-level store, and the feed publishes it as `shared("workqueue")`. Its Linear half reads a personal API key from the file the machine's file names (`~/.config/workqueue/linear-api-key` unless it says otherwise), and without one it simply has no Linear section. The feeds (GitHub every 2 minutes, Linear every 5, the clones every 10) do nothing while `window()?.visible` is false: a tick that lands then is remembered, and a 2-second poll refreshes that feed once when the window is seen again (`pause.js`).
 
 ## What a mod requires
 
@@ -82,6 +83,34 @@ A mod says what it needs that the artifact does not bring, in `requires` of its 
 - `mods` are the mods it opens or reads by name (`openOverlay`, a palette entry, `shared`). One the artifact does not hold is taken to be Herdr's own and listed under `shipped`; `artifact.spec.ts` names those six, so a misspelt name fails there.
 
 The build collects these into `herdr-ui.json` at the root of the artifact, with the mods each layout places and, as `herdr`, the lowest Herdr the mods are tested on (`herdr.minVersion` in this `package.json`: raise it when a mod starts using an API a newer Herdr brought). `agents update herdr-ui` and `agents status` read that file and name what the machine lacks: a command not on `PATH`, one of Herdr's own mods not on disk, a Herdr older than `herdr`. They warn and deploy anyway, since a missing command costs one mod's feature and not the window. See [the updates tool](../agents-updates/README.md#what-an-artifact-requires).
+
+## The machine's file
+
+What differs from one person's machine to the next is not in the mods. They read it from `$XDG_CONFIG_HOME/agents/herdr-ui.json` (`~/.config/agents/herdr-ui.json`), beside the app table's `open.json`:
+
+```json
+{
+  "checkouts": ["nixos", "dev/*", "dev/mono/projects/*"],
+  "workqueue": {
+    "workOrg": "acme",
+    "agents": { "work": "claude-work", "personal": "claude" },
+    "linearKeyFile": "~/.config/workqueue/linear-api-key"
+  },
+  "tunnels": { "space": "tunnels" }
+}
+```
+
+| Key                       | What it is                                                                                                                                        | Without it                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `checkouts`               | Folders that may hold checkouts, as globs under home. New space offers them on every machine, and the work queue matches a PR to a clone in them. | `["dev/*"]`                          |
+| `workqueue.workOrg`       | The GitHub organisation whose pull requests are the Work tab; the rest are Personal. A Linear issue is offered that organisation's clones.        | Every pull request is Work.          |
+| `workqueue.agents`        | The agent a card starts, per tab, by its key in Herdr's programs.                                                                                 | `claude` for both                    |
+| `workqueue.linearKeyFile` | The file holding a Linear personal API key: an absolute path, or one under `~/`.                                                                  | `~/.config/workqueue/linear-api-key` |
+| `tunnels.space`           | The named space this computer's ssh tunnels are tabs of.                                                                                          | `tunnels`                            |
+
+The file is optional and so is each key. It is read again before each use (a queue refresh, an opened New space, a clicked link), so an edit needs no restart. A key that is wrong takes its default, and the work queue says which in a dim line at its top. A checkout glob is plain names and `*` only, since it is put in a shell script that also runs on other machines: `~/dev/*` and `dev/*` are the same, and anything with `..`, a space or a shell character is refused.
+
+`src/shared/machine.js` holds the defaults and the reading, and is pure; `machine-load.js` asks Herdr for the file. Home-manager, or the person, writes the file: nothing in this repository does.
 
 ## The Notes tab
 

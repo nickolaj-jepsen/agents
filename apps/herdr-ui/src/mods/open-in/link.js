@@ -6,6 +6,7 @@
 import { exec, hc, home, notify, readTextFile, run, spaces, terminals, window } from "herdr";
 import { configPath, DETACH } from "@agents/launch/apps.ts";
 import { loadApps } from "@agents/launch/load.ts";
+import { loadMachine } from "../../shared/machine-load.js";
 import { hostOf, openArgv, target } from "./link-plan.js";
 import {
   browserArgv,
@@ -134,6 +135,7 @@ async function tunnelUrl(click, mine) {
       tunnelArgv(local, plan.port, plan.host),
       tunnelName(plan.host, plan.port),
       home(),
+      (await loadMachine()).tunnelSpace,
     );
     try {
       run(method, params);
