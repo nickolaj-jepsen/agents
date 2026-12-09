@@ -160,7 +160,41 @@
       // {
         # The dependencies alone (what `nix/pnpm-deps.hash` pins), so a stale hash fails without
         # building an app.
-        inherit pnpmDeps;
+        pnpm-deps = pnpmDeps;
+
+        # `nix run .#update-deps-hash` recomputes `nix/pnpm-deps.hash` after a lockfile change: the
+        # hash of the fetch, which nix reports when it differs from the one written there.
+        update-deps-hash = pkgs.writeShellApplication {
+          name = "update-deps-hash";
+          runtimeInputs = [pkgs.nix pkgs.git pkgs.coreutils pkgs.gnused pkgs.gnugrep];
+          text = ''
+            root=$(git rev-parse --show-toplevel)
+            file=$root/nix/pnpm-deps.hash
+            old=$(cat "$file")
+            log=$(mktemp)
+            trap 'rm -f "$log"' EXIT
+
+            if nix build "$root#pnpm-deps" --no-link 2>"$log"; then
+              echo "nix/pnpm-deps.hash is current: $old"
+              exit 0
+            fi
+            if ! grep -q 'hash mismatch' "$log"; then
+              cat "$log" >&2
+              echo "update-deps-hash: the fetch failed, but not on its hash" >&2
+              exit 1
+            fi
+
+            # A fetch whose hash differs fails with the hash it got.
+            new=$(sed -n 's/^ *got: *//p' "$log" | head -n 1)
+            if [ -z "$new" ]; then
+              cat "$log" >&2
+              echo "update-deps-hash: nix reported no hash" >&2
+              exit 1
+            fi
+            printf '%s\n' "$new" >"$file"
+            echo "nix/pnpm-deps.hash: $old -> $new"
+          '';
+        };
       };
 
     # Every build as `checks.<name>`, and each Claude half through `lib.mkClaudePlugin` too
@@ -174,42 +208,5 @@
             inherit (pkgs) claude-code;
           }
           name)) (lib.filterAttrs (_: p: p.claude) self.lib.plugins);
-
-    # Recomputes `nix/pnpm-deps.hash` after a lockfile change: the hash of the fetch, which nix
-    # reports when it differs from the one written there.
-    apps.update-deps-hash = {
-      type = "app";
-      program = lib.getExe (pkgs.writeShellApplication {
-        name = "update-deps-hash";
-        runtimeInputs = [pkgs.nix pkgs.git pkgs.coreutils pkgs.gnused pkgs.gnugrep];
-        text = ''
-          root=$(git rev-parse --show-toplevel)
-          file=$root/nix/pnpm-deps.hash
-          old=$(cat "$file")
-          log=$(mktemp)
-          trap 'rm -f "$log"' EXIT
-
-          if nix build "$root#pnpmDeps" --no-link 2>"$log"; then
-            echo "nix/pnpm-deps.hash is current: $old"
-            exit 0
-          fi
-          if ! grep -q 'hash mismatch' "$log"; then
-            cat "$log" >&2
-            echo "update-deps-hash: the fetch failed, but not on its hash" >&2
-            exit 1
-          fi
-
-          # A fetch whose hash differs fails with the hash it got.
-          new=$(sed -n 's/^ *got: *//p' "$log" | head -n 1)
-          if [ -z "$new" ]; then
-            cat "$log" >&2
-            echo "update-deps-hash: nix reported no hash" >&2
-            exit 1
-          fi
-          printf '%s\n' "$new" >"$file"
-          echo "nix/pnpm-deps.hash: $old -> $new"
-        '';
-      });
-    };
   };
 }

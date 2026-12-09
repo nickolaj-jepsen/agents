@@ -139,7 +139,7 @@
     // this file is an input to every task of the root: as `//#media-env`, any edit here, a comment
     // too, recorded everything again.
     "@agents/drive#media-env": {
-      "command": ["nix", "build", "../..#mediaEnvironment", "--no-link"],
+      "command": ["nix", "build", "../..#media", "--no-link"],
       "inputs": ["$TURBO_ROOT$/nix/media.nix", "$TURBO_ROOT$/flake.nix", "$TURBO_ROOT$/flake.lock"],
       "outputs": [],
       "passThroughEnv": [

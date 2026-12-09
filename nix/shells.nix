@@ -21,7 +21,7 @@
       # The store paths of the tools a turbo task runs with. Turbo keys every task on this
       # (`globalEnv` in turbo.json) and not on `flake.lock`, so a bump of an input that changes none
       # of them (treefmt-nix, flake-parts) runs nothing again. Claude Code is `CLAUDE_BIN`, and the
-      # recording environment is `mediaEnvironment` in media.nix.
+      # recording environment is `packages.media` (media.nix).
       AGENTS_TOOLCHAIN = pkgs.lib.concatMapStringsSep " " toString tools;
       # uv's own Pythons are generic Linux builds, which NixOS cannot run.
       UV_PYTHON_DOWNLOADS = "never";

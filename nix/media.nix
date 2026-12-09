@@ -1,5 +1,6 @@
-# The recording environment of `nix run .#media -- <command>`, which the media tasks of turbo run
-# in: the tools, fonts and VS Code the recorders call. The agents themselves come from node_modules.
+# The recording environment, `nix run .#media -- <command>`, which the media tasks of turbo run in:
+# the tools, fonts and VS Code the recorders call, and nothing of the machine's. pi comes from
+# node_modules.
 {
   perSystem = {
     pkgs,
@@ -10,6 +11,7 @@
       (pkgs)
       buildEnv
       cage
+      claude-code
       dejavu_fonts
       fd
       ffmpeg-full
@@ -20,13 +22,13 @@
       inter
       kitty
       mesa
-      stdenv
       makeFontsConf
       nerd-fonts
       nodejs_24
       noto-fonts-cjk-sans
       oxipng
       pngquant
+      pnpm_12
       ripgrep
       runCommand
       runtimeShell
@@ -41,7 +43,7 @@
       xauth
       xvfb-run
       ;
-    hunspellEn = hunspell.withDicts (dicts: [dicts.en_US]);
+    inherit (pkgs.stdenv.hostPlatform) isLinux;
     # nixpkgs' `code`, as a build can run it. It ends in Microsoft's launcher, whose
     # `#!/usr/bin/env sh` finds no /usr/bin/env in a build, so the shell is handed it instead. And
     # Chromium's own sandbox is off: it needs user namespaces, which a build inside a build sandbox
@@ -88,98 +90,76 @@
         '')
       ];
     };
-    media = {
-      packages = [
+
+    # Every program the recorders call, and the only ones on their PATH.
+    tools =
+      [
         nodejs_24 # `.node-version`: it strips types, so the recorders run as .ts
+        pnpm_12
+        claude-code
         git
         which
         fontconfig # fc-list, which the captures read the fonts from
         ffmpeg-headless
         pngquant
         oxipng
-        hunspellEn # spellfix
+        (hunspell.withDicts (dicts: [dicts.en_US])) # spellfix
         # pi looks for both when it starts and, offline, warns in the transcript that it found neither:
         # two yellow lines at the top of every pi picture.
         fd
         ripgrep
+      ]
+      ++ lib.optionals isLinux [
+        # The plugin media runner's terminal and display; the component catalogue records through
+        # tui-test and needs neither.
+        kitty
+        xauth
+        xvfb-run
+        util-linux # setsid, which detaches the VS Code window from the recorder
       ];
 
-      # Only the plugin media runner uses these; the component catalogue records through tui-test.
-      graphicsPackages = lib.optionals stdenv.hostPlatform.isLinux [kitty xauth xvfb-run];
-      graphicsEnv = lib.optionalAttrs stdenv.hostPlatform.isLinux {
+    # What the driver reads in place of the machine's own programs and fonts.
+    env =
+      {
+        CLAUDE_BIN = lib.getExe claude-code;
+        FONTCONFIG_FILE = makeFontsConf {
+          fontDirectories = [
+            nerd-fonts.hack
+            dejavu_fonts
+            noto-fonts-cjk-sans
+            unifont
+          ];
+        };
+      }
+      // lib.optionalAttrs isLinux {
         CAST_FFMPEG = lib.getExe ffmpeg-full;
         CAST_MESA = "${mesa}/lib";
-      };
-
-      # The VS Code pictures (`drive record --harness vscode`): VS Code and its Claude Code extension from this nixpkgs,
-      # and cage for a display. The driver takes them from these variables instead of the machine's
-      # `code`, `~/.vscode/extensions` and `nix run nixpkgs#cage` (tools/drive/lib/vscode.ts). The extension
-      # runs the `claude` it bundles, of its own version, not the workspace's.
-      vscodePackages =
-        [
-          nodejs_24
-          git
-          which
-          pngquant
-          oxipng
-          hunspellEn
-        ]
-        ++ lib.optionals stdenv.hostPlatform.isLinux [
-          util-linux # setsid, which detaches the window from the recorder
-        ];
-      vscodeEnv = lib.optionalAttrs stdenv.hostPlatform.isLinux {
+        # The VS Code pictures (`drive record --harness vscode`): VS Code and its Claude Code
+        # extension from this nixpkgs, and cage for a display, instead of the machine's `code`,
+        # `~/.vscode/extensions` and `nix run nixpkgs#cage` (tools/drive/lib/vscode.ts). The
+        # extension runs the `claude` it bundles, of its own version, not the workspace's.
         E2E_VSCODE_CODE = "${code}/bin/code";
         E2E_VSCODE_EXTENSIONS = "${extensions}/share/vscode/extensions";
         E2E_VSCODE_CAGE = lib.getExe cage;
         E2E_VSCODE_FONTCONFIG_FILE = vscodeFonts;
       };
-
-      FONTCONFIG_FILE = makeFontsConf {
-        fontDirectories = [
-          nerd-fonts.hack
-          dejavu_fonts
-          noto-fonts-cjk-sans
-          unifont
-        ];
-      };
-    };
-    mediaPackages = media.packages ++ media.graphicsPackages ++ media.vscodePackages ++ [pkgs.claude-code];
   in {
-    # A file naming every tool and path the recorders use: its store path changes with any of them,
-    # and building it fetches them all. `@agents/drive#media-env` builds it, so turbo's key for a recording
-    # changes when the environment does.
-    packages.mediaEnvironment = pkgs.writeText "agents-media-environment" (
-      lib.concatMapStringsSep "\n" toString (
-        mediaPackages
-        ++ builtins.attrValues media.graphicsEnv
-        ++ builtins.attrValues media.vscodeEnv
-        ++ [media.FONTCONFIG_FILE]
-      )
-    );
-
-    # Runs a command in the recording environment and nothing of the machine's: VS Code and its
-    # Claude extension, the fonts, the tools the scenarios call (pi comes from node_modules).
-    # The media tasks of turbo and the Pages workflow record in it; so can anyone,
-    # signed out: `nix run .#media -- <command>`.
-    apps.media = {
-      type = "app";
-      program = lib.getExe (pkgs.writeShellApplication {
-        name = "agents-media";
-        runtimeInputs = mediaPackages ++ [pkgs.nodejs_24 pkgs.pnpm_12];
-        text = ''
-          export CLAUDE_BIN=${lib.getExe pkgs.claude-code}
-          ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: value: "export ${name}=${lib.escapeShellArg value}") (media.graphicsEnv
-            // media.vscodeEnv
-            // {inherit (media) FONTCONFIG_FILE;}))}
-          # `nix run .#media -- <drive verb>` is the driver in this environment (`record docfix`);
-          # any other command runs as it is.
-          case "''${1:-}" in
-            ls|live|goto|reload|cap|snap|keys|type|paste|click|hover|wait|resize|shot|sweep|stop|eval|test|record|cast|types)
-              exec node "''${AGENTS_ROOT:-$PWD}/tools/drive/drive.ts" "$@" ;;
-          esac
-          exec "$@"
-        '';
-      });
+    # Runs a command in the recording environment. The media tasks of turbo and the Pages workflow
+    # record in it; so can anyone, signed out: `nix run .#media -- <command>`. Building it fetches
+    # everything a recorder calls, which is what `@agents/drive#media-env` does before one starts.
+    packages.media = pkgs.writeShellApplication {
+      name = "agents-media";
+      runtimeInputs = tools;
+      text = ''
+        ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: value: "export ${name}=${lib.escapeShellArg value}") env)}
+        # `nix run .#media -- <drive verb>` is the driver in this environment (`record docfix`);
+        # any other command runs as it is.
+        case "''${1:-}" in
+          ls|live|goto|reload|cap|snap|keys|type|paste|click|hover|wait|resize|shot|sweep|stop|eval|test|record|cast|types)
+            exec node "''${AGENTS_ROOT:-$PWD}/tools/drive/drive.ts" "$@" ;;
+        esac
+        exec "$@"
+      '';
     };
   };
 }
