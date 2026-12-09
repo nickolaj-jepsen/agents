@@ -28,6 +28,7 @@
         "!$TURBO_ROOT$/**/.turbo/**",
         "!$TURBO_ROOT$/**/__pycache__/**",
         "!$TURBO_ROOT$/**/.venv/**",
+        "!$TURBO_ROOT$/**/.*_cache/**",
         "!$TURBO_ROOT$/**/dist/**"
       ]
     }
