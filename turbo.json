@@ -13,7 +13,7 @@
   // CLAUDE_BIN. Outside the shells both are unset and `.node-version` is what names node. The
   // tasks that read the lock itself list it: the recording environment (`@agents/drive#media-env`)
   // and `//#check:nix`.
-  "globalDependencies": [".node-version", "patches/**"],
+  "globalDependencies": [".node-version"],
   "globalEnv": ["AGENTS_TOOLCHAIN", "CLAUDE_BIN"],
   "tasks": {
     // What a package contributes to the tasks of those that import it: its sources, not its tests,

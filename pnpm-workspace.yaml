@@ -35,8 +35,3 @@ catalog:
 # A plugin's peerDependencies name the packages pi supplies and stay "*"; its devDependencies pin the
 # one copy it is checked against. autoInstallPeers would add a second, unpinned copy of each peer.
 autoInstallPeers: false
-patchedDependencies:
-  "@astrojs/compiler-binding@0.5.3": patches/@astrojs__compiler-binding@0.5.3.patch
-  rolldown@1.2.19: patches/rolldown@1.2.19.patch
-  rolldown@1.3.3: patches/rolldown@1.3.3.patch
-  satteri@0.11.7: patches/satteri@0.11.7.patch
