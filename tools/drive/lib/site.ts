@@ -26,7 +26,7 @@ export const BUDGET = { mp4: 1024 * 1024, png: 300 * 1024 };
 export const VSCODE_SIZE: Size = [1280, 720];
 /** The VS Code recorder's manifest beside `media.json`, which the terminal's recorder writes. */
 export const VSCODE_MANIFEST = "media-vscode.json";
-/** A file of `site/media/<plugin>/` that the VS Code recorder writes, and the terminal's leaves alone. */
+/** A file of a package's `media/` that the VS Code recorder writes, and the terminal's leaves alone. */
 export const isVscodeFile = (name: string) =>
   name === VSCODE_MANIFEST || name.startsWith("vscode-");
 

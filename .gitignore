@@ -11,8 +11,12 @@ result-*
 # The site's build output and the types Astro writes.
 apps/site/dist/
 apps/site/.astro/
-# Recorded, not committed: `turbo run media` writes them, as the Pages workflow does before it builds.
-apps/site/media/
+# Recorded, not committed: `turbo run media` writes them beside each package's sources, as the
+# Pages workflow does before it builds.
+/plugins/*/media/
+/apps/*/media/
+/packages/ui/components/*/media/
+/packages/ui/catalog/media/
 
 # Turborepo
 .turbo

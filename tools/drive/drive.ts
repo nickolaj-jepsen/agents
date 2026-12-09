@@ -534,7 +534,7 @@ program
 program
   .command("record")
   .description(
-    "play a package's site scenarios and write its media to apps/site/media/<package>/, emptying what it wrote before. Run it in `nix run .#media -- ...`",
+    "play a package's site scenarios and write its media to media/ in the package's folder, emptying what it wrote before. Run it in `nix run .#media -- ...`",
   )
   .argument(
     "[package]",

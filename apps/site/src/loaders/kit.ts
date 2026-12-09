@@ -1,7 +1,7 @@
 /**
  * The UI kit's catalogue as a collection of components, read by the catalogue's own model
  * (`packages/ui/catalog/src/model.ts`, which also writes COMPONENTS.md) and joined with the crops of the
- * stories' renders that each kit package's `media` task leaves in `apps/site/media/kit/<package>/`,
+ * stories' renders that each kit package's `media` task leaves in the package's `media/`,
  * and with the VS Code pictures its `media:vscode` task leaves beside them. A render that is not
  * there is warned about, and the page says its story has none yet.
  */
@@ -35,7 +35,7 @@ function rendersOf(crops: Crops, id: string): Record<string, Render[]> {
 /** The sources of the model: each kit package's `src/` (manifests, stories, the exports it reads) and the crops' list. */
 const sources = [
   /^packages\/ui\/(components\/[^/]+|core|catalog)\/src\//,
-  /^apps\/site\/media\/kit\/[^/]+\/(crops|media-vscode)\.json$/,
+  /^packages\/ui\/(components\/[^/]+|catalog)\/media\/(crops|media-vscode)\.json$/,
 ];
 
 export function kitLoader(): Loader {
@@ -43,7 +43,7 @@ export function kitLoader(): Loader {
     name: "agents-kit",
     async load(ctx) {
       await readAndWatch(ctx, {
-        dirs: [join(repoRoot, "packages/ui"), join(repoRoot, "apps/site/media/kit")],
+        dirs: [join(repoRoot, "packages/ui")],
         relevant: (file) => sources.some((re) => re.test(relative(repoRoot, file))),
         read: async () => {
           const model = await loadModel();

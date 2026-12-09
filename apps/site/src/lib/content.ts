@@ -13,6 +13,7 @@ import type {
   Section,
   Skill,
 } from "../../../../tools/build/content.ts";
+import { servedAt } from "./media.ts";
 
 export type { Bundle, Content, Doc, Plugin, Section, Skill };
 
@@ -66,8 +67,12 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 /** A site path (`plugins/answer/`) as a URL under the base (`/agents/plugins/answer/`). */
 export const href = (path = ""): string => base + path.replace(/^\//, "");
 
-/** A repo-relative media path (`apps/site/media/answer/demo.mp4`) as its URL. */
-export const mediaUrl = (path: string): string => href(path.replace(/^apps\/site\//, ""));
+/** A recording's repo path (`plugins/answer/media/demo.mp4`) as its URL. */
+export function mediaUrl(path: string): string {
+  const served = servedAt(path);
+  if (!served) throw new Error(`${path} is in no package's media folder`);
+  return href(served);
+}
 
 export const pluginHref = (name: string) => href(`plugins/${name}/`);
 export const skillHref = (name: string) => href(`skills/${name}/`);

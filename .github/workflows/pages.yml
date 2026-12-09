@@ -125,7 +125,7 @@ jobs:
           dir=$(mktemp -d)
           chmod 700 "$dir"
           echo "XDG_RUNTIME_DIR=$dir" >> "$GITHUB_ENV"
-      # Reads what the recordings left under apps/site/, so it runs after them.
+      # Reads what the recordings left in each package's media/, so it runs after them.
       - name: Build the site
         run: pnpm turbo run @agents/site#build --concurrency=3 --output-logs=new-only
         env:

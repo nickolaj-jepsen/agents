@@ -14,19 +14,10 @@
     },
     "media": {
       "command": ["sh", "../../../../tools/drive/record.sh", "terminal"],
-      "outputs": [
-        "$TURBO_ROOT$/apps/site/media/kit/notice/**",
-        "!$TURBO_ROOT$/apps/site/media/kit/notice/vscode-*",
-        "!$TURBO_ROOT$/apps/site/media/kit/notice/media-vscode.json"
-      ],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     },
     "media:vscode": {
       "command": ["sh", "../../../../tools/drive/record.sh", "vscode"],
-      "outputs": [
-        "$TURBO_ROOT$/apps/site/media/kit/notice/vscode-*",
-        "$TURBO_ROOT$/apps/site/media/kit/notice/media-vscode.json"
-      ],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     }
   }

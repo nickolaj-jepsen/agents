@@ -17,8 +17,8 @@
     },
     // The site depends on every plugin and kit package (its package.json), because its content
     // loaders read them: the plugins' package.json and README.md, the kits' manifests and stories, and
-    // the media their recordings leave under media/. `pnpm turbo run media` is all of those
-    // recordings, so the site's `media` is them and nothing of its own.
+    // the media their recordings leave in each package's `media/`. `pnpm turbo run media` is all of
+    // those recordings, so the site's `media` is them and nothing of its own.
     "media": {
       "command": null,
       "dependsOn": ["^media", "^media:vscode"],
@@ -27,7 +27,7 @@
     },
     // The loaders also read the skills, the docs and the discovery index, which are no package, and the
     // READMEs, which a package's `topo` leaves out (they change no build, test or recording). The
-    // recorded media are not an input (media/ is generated, and turbo hashes inputs before the
+    // recorded media are not an input (they are generated, and turbo hashes inputs before the
     // recordings run): the build is keyed on the recordings' own hashes, through `media`.
     "build": {
       "command": ["./node_modules/.bin/astro", "build"],
@@ -47,7 +47,6 @@
         "$TURBO_ROOT$/skills/**",
         "$TURBO_ROOT$/bundles/**",
         "$TURBO_ROOT$/docs/**",
-        "!media/**",
         "!dist/**",
         "!.astro/**",
         "!$TURBO_ROOT$/**/node_modules/**",

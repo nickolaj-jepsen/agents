@@ -76,7 +76,7 @@ export function looksOf(p: Plugin): Look[] {
     if (!c) return look;
     if (!c.still) return { ...look, rect: c.rect };
     // A still is measured by itself: one from a narrow terminal is smaller than the poster.
-    const png = `apps/site/media/${p.name}/${c.still}`;
+    const png = `plugins/${p.name}/media/${c.still}`;
     const still = p.media?.stills.find((s) => s.png === png);
     return {
       ...look,

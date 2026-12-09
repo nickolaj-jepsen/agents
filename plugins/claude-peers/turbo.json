@@ -14,8 +14,7 @@
       "command": ["node", "../../tools/drive/drive.ts", "test", "--update"]
     },
     "media": {
-      "command": ["sh", "../../tools/drive/record.sh", "terminal"],
-      "outputs": ["$TURBO_ROOT$/apps/site/media/claude-peers/**"]
+      "command": ["sh", "../../tools/drive/record.sh", "terminal"]
     }
   }
 }

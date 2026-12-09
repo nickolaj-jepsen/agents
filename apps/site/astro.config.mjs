@@ -3,9 +3,9 @@ import { cpSync, createReadStream, existsSync, rmSync, statSync } from "node:fs"
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, fontProviders } from "astro/config";
+import { mediaFolders, recordingAt } from "./src/lib/media.ts";
 
-// Keep media inside site/ so Astro can build without the rest of the checkout.
-const media = fileURLToPath(new URL("media/", import.meta.url));
+const repo = fileURLToPath(new URL("../../", import.meta.url));
 const base = "/agents";
 const fonts = "./src/assets/fonts";
 const serif = "./node_modules/@fontsource-variable/source-serif-4/files";
@@ -18,9 +18,9 @@ const types = /** @type {Record<string, string>} */ ({
 });
 
 /**
- * Serves `apps/site/media/` at `<base>/media/`: copied into the build, and read in place by the dev
- * server (with byte ranges, which a video needs to seek). Media paths in the content are
- * repo-relative (`apps/site/media/<plugin>/demo.mp4`), so the URL is the path past `apps/site/`.
+ * Serves every package's recordings (its `media/` folder) under `<base>/media/`: copied into the
+ * build, and read in place by the dev server (with byte ranges, which a video needs to seek).
+ * `src/lib/media.ts` says which repo path a URL serves.
  * @returns {import('astro').AstroIntegration}
  */
 function mediaDir() {
@@ -30,10 +30,11 @@ function mediaDir() {
       "astro:server:setup": ({ server }) => {
         server.middlewares.use((req, res, next) => {
           const url = decodeURIComponent((req.url ?? "").split("?")[0] ?? "");
-          if (!url.startsWith(`${base}/media/`)) return next();
-          const file = normalize(join(media, url.slice(`${base}/media/`.length)));
-          if (!file.startsWith(media) || !existsSync(file) || !statSync(file).isFile())
-            return next();
+          // Vite hands a middleware the URL with the base already taken off.
+          const path = recordingAt(url.replace(`${base}/`, "/").slice(1));
+          if (!path || path.split("/").includes("..")) return next();
+          const file = normalize(join(repo, path));
+          if (!existsSync(file) || !statSync(file).isFile()) return next();
           const size = statSync(file).size;
           const type = types[extname(file)] ?? "application/octet-stream";
           const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? "");
@@ -60,8 +61,11 @@ function mediaDir() {
       "astro:build:done": ({ dir }) => {
         const out = fileURLToPath(new URL("media/", dir));
         rmSync(out, { recursive: true, force: true });
-        if (existsSync(media))
-          cpSync(media, out, { recursive: true, filter: (f) => !f.endsWith(".json") });
+        for (const { dir: from, served } of mediaFolders(repo))
+          cpSync(from, fileURLToPath(new URL(`${served}/`, dir)), {
+            recursive: true,
+            filter: (f) => !f.endsWith(".json"),
+          });
       },
     },
   };

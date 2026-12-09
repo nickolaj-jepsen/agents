@@ -250,7 +250,7 @@ function readChanges(file: string): Section[] {
 
 function readMedia(root: string, name: string): Media | undefined {
   const read = (file: string) => {
-    const path = join(root, "apps/site/media", name, file);
+    const path = join(root, "plugins", name, "media", file);
     return existsSync(path)
       ? (JSON.parse(readFileSync(path, "utf8")) as Partial<Media>)
       : undefined;

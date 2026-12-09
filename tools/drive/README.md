@@ -133,7 +133,7 @@ pnpm drive stop                                                # close the windo
 
 - `shot` and `sweep` photograph VS Code at a device scale of 2, so text and icons are sharp when the picture is opened. The layout, which is the window's size in CSS pixels, is the same as at scale 1; zooming VS Code is not an option because it would change it. `--scale 1` gives the window's own density. `record` and the site's media keep scale 1.
 
-- The kit's graphical stories have scenarios too: `pnpm drive goto kit-prose prose/blocks --harness vscode --size 420x800`. `nix run .#media -- record kit-prose --harness vscode` photographs each at the window's size and at a narrow pane, cut to the catalogue's pane, as `apps/site/media/kit/<name>/vscode-<component>-<state>[-narrow].png`; `media-vscode.json` names each one's story and layout, and the site shows them beside the story's terminal renders.
+- The kit's graphical stories have scenarios too: `pnpm drive goto kit-prose prose/blocks --harness vscode --size 420x800`. `nix run .#media -- record kit-prose --harness vscode` photographs each at the window's size and at a narrow pane, cut to the catalogue's pane, as `vscode-<component>-<state>[-narrow].png` in the package's `media/`; `media-vscode.json` names each one's story and layout, and the site shows them beside the story's terminal renders.
 - `compare` answers "is this screen at least as good as `main`'s?" in one command: it photographs every VS Code scenario of a package in this checkout and in another, wide (1280x720) and narrow (420x800), and writes a page that sets each pair side by side.
 
   ```bash
@@ -164,7 +164,7 @@ Desktop needs `claude` and `claude-desktop` on PATH. Sign in to the isolated tes
 
 ## Site media
 
-The site's pictures and demos are recorded, not committed. A package's `site.scenarios.ts` says what to record, and `record` writes it to `apps/site/media/<package>/`, replacing the files its own recorder wrote so no file outlives its scenario and the other recorder's stay. A kit package's pictures go to `apps/site/media/kit/<name>/`. The site builds without any of it and warns about what is missing.
+The site's pictures and demos are recorded, not committed. A package's `site.scenarios.ts` says what to record, and `record` writes it to `media/` in the package's own folder (`plugins/docfix/media/`, `packages/ui/components/card/media/`), replacing the files its own recorder wrote so no file outlives its scenario and the other recorder's stay. Git ignores the folder, and the site reads it where it is. The site builds without any of it and warns about what is missing.
 
 A recording stages its files in a folder of its own and publishes them only when every scenario came out and fits its budget, so a failed capture leaves the published media as they were. The failure keeps that staging folder — the screenshots a broken step left or a screen it could not photograph — and prints where it is, for inspection without replaying the recording; `--keep` and `--timing` are not needed for it. Kit recording writes its pictures and failure evidence directly to its own staging folder, never beside the test snapshots. Recording depends on no stored snapshot and no test flag: a scenario marked as a known failure is recorded like any other, and a VS Code panel whose pictures are still undrawn fails its first capture instead of being given a fresh window.
 

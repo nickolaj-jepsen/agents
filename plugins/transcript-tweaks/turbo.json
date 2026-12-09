@@ -14,8 +14,7 @@
       "command": ["node", "../../tools/drive/drive.ts", "test", "--update"]
     },
     "media": {
-      "command": ["sh", "../../tools/drive/record.sh", "terminal"],
-      "outputs": ["$TURBO_ROOT$/apps/site/media/transcript-tweaks/**"]
+      "command": ["sh", "../../tools/drive/record.sh", "terminal"]
     }
   }
 }

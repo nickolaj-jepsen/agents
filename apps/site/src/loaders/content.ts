@@ -1,7 +1,7 @@
 /**
  * The repo's content as collections, read from the sources by `tools/build/content.ts`, the
  * model the README generator reads too: the plugins (an app's package.json and README), skills,
- * bundles, docs, the discovery index (products.json) and the media manifests the recorders leave under `apps/site/media/`.
+ * bundles, docs, the discovery index (products.json) and the media manifests the recorders leave in each plugin's `media/`.
  * One loader per collection; each reads the model whole and keeps its part. Nothing here fails a
  * build for missing media: it is warned about, and the pages show what there is.
  */
@@ -72,7 +72,7 @@ const parts: Record<Part, (c: Content) => Entries> = {
 /** The files of the sources the model reads, as paths under the checkout. */
 const sources = [
   /^plugins\/[^/]+\/(package\.json|README\.md|CHANGELOG\.md)$/,
-  /^apps\/site\/media\/[^/]+\/media(-vscode)?\.json$/,
+  /^plugins\/[^/]+\/media\/media(-vscode)?\.json$/,
   /^skills\//,
   /^bundles\//,
   /^docs\/[^/]+\.md$/,

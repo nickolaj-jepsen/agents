@@ -22,11 +22,11 @@ import type { Resolved } from "./scenario.ts";
 const run = promisify(execFile);
 
 /**
- * What an agent or a test run writes beside the sources, and what the build writes: none of it is an
- * edit, and reacting to a build's own writes would loop.
+ * What an agent or a test run writes beside the sources, and what the build and the recorders
+ * write: none of it is an edit, and reacting to a build's own writes would loop.
  */
 const NOISE =
-  /(^|\/)(node_modules|dist|__snapshots__|\.claude-plugin\/types)(\/|$)|(^|\/)\.[^/]*$|(^|\/)tsconfig\.json$|\.(spec|test)\.tsx?$|\.actual\./;
+  /(^|\/)(node_modules|dist|media|__snapshots__|\.claude-plugin\/types)(\/|$)|(^|\/)\.[^/]*$|(^|\/)tsconfig\.json$|\.(spec|test)\.tsx?$|\.actual\./;
 const SOURCE = /\.(tsx?|[cm]?js|json)$/;
 
 /** True for a repo-relative path whose change can change what a session draws. */
@@ -201,7 +201,7 @@ export function watchSources(
     ignored: (path, stats) =>
       stats?.isFile()
         ? !isSource(rel(path))
-        : /(^|\/)(node_modules|dist|__snapshots__)$/.test(rel(path)),
+        : /(^|\/)(node_modules|dist|media|__snapshots__)$/.test(rel(path)),
   });
   const ready = new Promise<void>((resolve) => watcher.once("ready", () => resolve()));
   const saved = (path: string) => {

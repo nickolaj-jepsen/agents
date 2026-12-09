@@ -14,7 +14,6 @@
     },
     "media": {
       "command": ["sh", "../../../../tools/drive/record.sh", "terminal"],
-      "outputs": ["$TURBO_ROOT$/apps/site/media/kit/image/**"],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     }
   }

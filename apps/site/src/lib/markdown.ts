@@ -7,6 +7,7 @@
 import { posix } from "node:path";
 import { unified } from "@astrojs/markdown-remark";
 import { fireproof } from "./fireproof.ts";
+import { servedAt } from "./media.ts";
 import {
   content,
   docHref,
@@ -57,7 +58,7 @@ export function resolveLink(target: string, from: string, image = false): string
   const [path = "", hash = ""] = target.split(/(?=#)/);
   const folder = path.endsWith("/") || path === "";
   const resolved = posix.normalize(posix.join(posix.dirname(from), path)).replace(/\/$/, "");
-  if (image) return resolved.startsWith("apps/site/media/") ? mediaUrl(resolved) : RAW + resolved;
+  if (image) return servedAt(resolved) ? mediaUrl(resolved) : RAW + resolved;
   let m = /^plugins\/([^/]+)(?:\/README\.md)?$/.exec(resolved);
   if (m && known.plugins.has(m[1]!)) return pluginHref(m[1]!) + hash;
   m = /^skills\/([^/]+)(?:\/SKILL\.md)?$/.exec(resolved);

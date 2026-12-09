@@ -62,19 +62,10 @@ const files: Record<string, string> = {
       },
       "media:vscode": {
         command: ["sh", "../../../../tools/drive/record.sh", "vscode"],
-        outputs: [
-          `$TURBO_ROOT$/apps/site/media/kit/${name}/vscode-*`,
-          `$TURBO_ROOT$/apps/site/media/kit/${name}/media-vscode.json`,
-        ],
         dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
       },
       media: {
         command: ["sh", "../../../../tools/drive/record.sh", "terminal"],
-        outputs: [
-          `$TURBO_ROOT$/apps/site/media/kit/${name}/**`,
-          `!$TURBO_ROOT$/apps/site/media/kit/${name}/vscode-*`,
-          `!$TURBO_ROOT$/apps/site/media/kit/${name}/media-vscode.json`,
-        ],
         dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
       },
     },

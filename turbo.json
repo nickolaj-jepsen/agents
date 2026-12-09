@@ -142,13 +142,14 @@
         "XDG_DATA_HOME"
       ]
     },
-    // Recordings, in `nix run .#media -- <command>`, the recording environment. Each app and kit
-    // package that has some owns its `media` task (the terminal's demo, stills and crops) and each app
-    // with VS Code pictures `media:vscode`, writing `apps/site/media/<package>/` and nothing else
-    // (a kit package's: `apps/site/media/kit/<name>/`), which its `outputs` say. A recording is keyed
-    // on its scenarios, the build it plays, the packages that reach it and the driver that records
-    // it (`@agents/drive#topo`, the recorder among it), and not on what only tests and the other
-    // recorder read. The site's own `media` is all of them (apps/site/turbo.json).
+    // Recordings, in `nix run .#media -- <command>`, the recording environment, which
+    // `tools/drive/record.sh` enters. Each app and kit package that has some owns its `media` task
+    // (the terminal's demo, stills and crops) and each with VS Code pictures `media:vscode`, writing
+    // `media/` in the package's own folder and nothing else: the two share the folder, and the
+    // `outputs` say whose file is whose. A recording is keyed on its scenarios, the build it plays,
+    // the packages that reach it and the driver that records it (`@agents/drive#topo`, the recorder
+    // among it), and not on what only tests and the other recorder read. The site's own `media` is
+    // all of them (apps/site/turbo.json).
     // CAST_*, E2E_VSCODE_* and FONTCONFIG_FILE are the environment's own, not passed through.
     "media": {
       "dependsOn": [
@@ -175,6 +176,7 @@
         "!vitest.config.ts",
         "!turbo.json"
       ],
+      "outputs": ["media/**", "!media/vscode-*", "!media/media-vscode.json"],
       "passThroughEnv": [
         "NIX_*",
         "SSL_CERT_FILE",
@@ -206,6 +208,7 @@
         "!vitest.config.ts",
         "!turbo.json"
       ],
+      "outputs": ["media/vscode-*", "media/media-vscode.json"],
       "passThroughEnv": [
         "NIX_*",
         "SSL_CERT_FILE",
@@ -236,7 +239,7 @@
         "!**/dist/**",
         "!apps/site/dist/**",
         "!apps/site/.astro/**",
-        "!apps/site/media/**"
+        "!**/media/**"
       ]
     },
     "//#fmt": {
@@ -262,7 +265,7 @@
         "!**/dist/**",
         "!apps/site/dist/**",
         "!apps/site/.astro/**",
-        "!apps/site/media/**"
+        "!**/media/**"
       ]
     },
     // Writes the committed files generated from sources: README.md, COMPONENTS.md and the kit index
@@ -304,7 +307,8 @@
         "!**/dist/**",
         "!**/*.actual.*",
         "!**/*.spec.ts",
-        "!**/e2e/**"
+        "!**/e2e/**",
+        "!**/media/**"
       ],
       "outputs": ["AGENTS.md", "packages/ui/catalog/COMPONENTS.md"]
     },
@@ -397,6 +401,7 @@
         "!**/.turbo/**",
         "!**/.venv/**",
         "!**/dist/**",
+        "!**/media/**",
         "!**/.claude-plugin/types/**",
         "!**/*.spec.ts"
       ],

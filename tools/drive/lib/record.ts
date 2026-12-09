@@ -1,14 +1,15 @@
 /**
- * `drive record [package]`: plays a package's site scenarios and writes its media under
- * `apps/site/media/<package>/` (a kit package's: `apps/site/media/kit/<name>/`), and nothing anywhere else. The folder's old files of the same
- * kind are removed when the new ones are moved in, so none outlives its scenario.
+ * `drive record [package]`: plays a package's site scenarios and writes its media to `media/` in
+ * the package's own folder (`plugins/answer/media/`, `packages/ui/components/card/media/`), and
+ * nothing anywhere else. The folder's old files of the same kind are removed when the new ones are
+ * moved in, so none outlives its scenario. Git ignores the folder; the site reads it where it is.
  *
  * - an app's tour and stills (`site.scenarios.ts`, terminal): `demo.mp4`, `<still>.png`, `media.json`;
  * - its pictures in VS Code (`site.scenarios.ts`' `vscode`): `vscode-<name>.png`, `media-vscode.json`;
  * - a kit package's graphical stories in VS Code (its `vscode.scenarios.ts`), at the window's size and in a
  *   narrow pane: `vscode-<component>-<state>[-narrow].png` and `media-vscode.json`, in the package's own folder;
- * - a kit package's stories (its `claude`/`pi` scenarios) as crops, in its own folder
- *   `apps/site/media/kit/<package>/<harness>/<story>@WxH.png`, listed in that folder's `crops.json`.
+ * - a kit package's stories (its `claude`/`pi` scenarios) as crops,
+ *   `<harness>/<story>@WxH.png`, listed in the folder's `crops.json`.
  *
  * A package whose run fails keeps its old files and its staging folder, which it names: the media
  * are staged in a folder of their own and moved in only when every scenario came out and fits its
@@ -66,8 +67,11 @@ import {
 } from "./vscode-scenario.ts";
 import { fixedOf, stopVscode, VscodeSession } from "./vscode.ts";
 
-const mediaRoot = join(checkoutRoot, "apps", "site", "media");
+/** A package's recordings: `media/` in its own folder, which its media tasks' `outputs` name. */
+const mediaOf = (p: E2EPackage) => join(p.dir, "media");
 const rel = (name: string) => relative(checkoutRoot, name);
+/** A recording's repo path, as the manifests list it: `plugins/answer/media/demo.mp4`. */
+const listed = (p: E2EPackage, name: string) => rel(join(mediaOf(p), name));
 
 export type RecordOptions = {
   /** Only the terminal's media or only VS Code's; both when left out. */
@@ -104,8 +108,8 @@ const siteFile = (p: E2EPackage) => join(p.e2e, "site.scenarios.ts");
 // ---- a package's folder
 
 /** Publishes a staged run into the package's folder, leaving the other recorder's files alone. */
-function commit(pkg: string, stage: string, mine: (file: string) => boolean) {
-  const dest = join(mediaRoot, pkg);
+function commit(p: E2EPackage, stage: string, mine: (file: string) => boolean) {
+  const dest = mediaOf(p);
   publish(dest, stage, mine);
   for (const f of readdirSync(dest))
     if (mine(f)) console.error(`record: ${rel(join(dest, f))} ${kb(join(dest, f))}`);
@@ -342,7 +346,7 @@ async function recordTerminal(p: E2EPackage, o: RecordOptions, named: boolean) {
     throw retainFailure(stage, `${failed.length} scenario(s) failed`);
   }
 
-  const relPath = (name: string) => `apps/site/media/${plugin}/${name}`;
+  const relPath = (name: string) => listed(p, name);
   const media: Media = { videos: [], stills: [] };
   for (const d of demos) {
     squeeze(join(stage, `${d.base}.png`), BUDGET.png);
@@ -366,7 +370,7 @@ async function recordTerminal(p: E2EPackage, o: RecordOptions, named: boolean) {
   }
   writeFileSync(join(stage, "media.json"), `${JSON.stringify(media, null, 2)}\n`);
   // The VS Code pictures share the folder and stay.
-  commit(plugin, stage, (f) => !isVscodeFile(f));
+  commit(p, stage, (f) => !isVscodeFile(f));
 }
 
 // ---- VS Code
@@ -436,8 +440,6 @@ async function recordVscode(p: E2EPackage, named: boolean, asked: boolean) {
     return;
   }
   const plugin = p.name;
-  // A kit package keeps its media in a folder of its own, under `kit/`.
-  const folder = kit ? `kit/${kitFolder(p)}` : plugin;
   const scenarios = await loadVscodeSet(vscodeFile);
   const pictures: [string, Picture][] = kit
     ? kitPictures(scenarios)
@@ -505,7 +507,7 @@ async function recordVscode(p: E2EPackage, named: boolean, asked: boolean) {
     const png = join(stage, `vscode-${n}.png`);
     squeeze(png, BUDGET.png);
     return {
-      png: `apps/site/media/${folder}/vscode-${n}.png`,
+      png: listed(p, `vscode-${n}.png`),
       caption: pic.caption,
       harness: "claude",
       surface: "vscode",
@@ -515,13 +517,10 @@ async function recordVscode(p: E2EPackage, named: boolean, asked: boolean) {
   });
   writeFileSync(join(stage, VSCODE_MANIFEST), `${JSON.stringify({ stills }, null, 2)}\n`);
   // The terminal's media share the folder and stay.
-  commit(folder, stage, isVscodeFile);
+  commit(p, stage, isVscodeFile);
 }
 
 // ---- a kit package
-
-/** A kit package's folder under `apps/site/media/kit/`: `kit-card` writes `card/`. */
-const kitFolder = (p: E2EPackage) => p.name.slice("kit-".length);
 
 /** A kit story's picture, keyed `<harness>/<story>@<w>x<h>` in `crops.json`; `png` is repo-relative. */
 type Crop = { png: string; width: number; height: number; hash: string };
@@ -576,7 +575,7 @@ async function recordKit(p: E2EPackage, named: boolean) {
       }
       written.push(png);
       crops[name] = {
-        png: `apps/site/media/kit/${kitFolder(p)}/${name}.png`,
+        png: listed(p, `${name}.png`),
         width: cut.width,
         height: cut.height,
         hash: cut.hash,
@@ -597,9 +596,5 @@ async function recordKit(p: E2EPackage, named: boolean) {
   // The site's loader joins every package's `crops.json`; the VS Code pictures share the folder.
   const sorted = Object.fromEntries(Object.entries(crops).sort(([a], [b]) => a.localeCompare(b)));
   writeFileSync(join(stage, "crops.json"), `${JSON.stringify(sorted, null, 2)}\n`);
-  const dest = join(mediaRoot, "kit", kitFolder(p));
-  const mine = (f: string) => !isVscodeFile(f);
-  publish(dest, stage, mine);
-  for (const f of readdirSync(dest))
-    if (mine(f)) console.error(`record: ${rel(join(dest, f))} ${kb(join(dest, f))}`);
+  commit(p, stage, (f) => !isVscodeFile(f));
 }

@@ -38,8 +38,7 @@
       "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json", "tsconfig.claude.json"]
     },
     "media": {
-      "command": ["sh", "../../tools/drive/record.sh", "terminal"],
-      "outputs": ["$TURBO_ROOT$/apps/site/media/footer/**"]
+      "command": ["sh", "../../tools/drive/record.sh", "terminal"]
     }
   }
 }

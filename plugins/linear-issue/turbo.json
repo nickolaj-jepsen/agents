@@ -23,19 +23,10 @@
       "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json", "tsconfig.claude.json"]
     },
     "media": {
-      "command": ["sh", "../../tools/drive/record.sh", "terminal"],
-      "outputs": [
-        "$TURBO_ROOT$/apps/site/media/linear-issue/**",
-        "!$TURBO_ROOT$/apps/site/media/linear-issue/vscode-*",
-        "!$TURBO_ROOT$/apps/site/media/linear-issue/media-vscode.json"
-      ]
+      "command": ["sh", "../../tools/drive/record.sh", "terminal"]
     },
     "media:vscode": {
-      "command": ["sh", "../../tools/drive/record.sh", "vscode"],
-      "outputs": [
-        "$TURBO_ROOT$/apps/site/media/linear-issue/vscode-*",
-        "$TURBO_ROOT$/apps/site/media/linear-issue/media-vscode.json"
-      ]
+      "command": ["sh", "../../tools/drive/record.sh", "vscode"]
     }
   }
 }
