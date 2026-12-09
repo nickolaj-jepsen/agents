@@ -28,17 +28,7 @@
     },
     // One still is the frame with the footer beside it, from the footer's build.
     "media": {
-      "command": [
-        "nix",
-        "run",
-        "../..#media",
-        "--",
-        "node",
-        "../../tools/drive/drive.ts",
-        "record",
-        "--harness",
-        "terminal"
-      ],
+      "command": ["sh", "../../tools/drive/record.sh", "terminal"],
       "dependsOn": ["$TURBO_EXTENDS$", "@nickolaj-jepsen/footer#build"],
       "outputs": ["$TURBO_ROOT$/apps/site/media/chrome/**"]
     }

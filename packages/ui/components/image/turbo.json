@@ -13,15 +13,7 @@
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     },
     "media": {
-      "command": [
-        "nix",
-        "run",
-        "../../../..#media",
-        "--",
-        "node",
-        "../../../../tools/drive/drive.ts",
-        "record"
-      ],
+      "command": ["sh", "../../../../tools/drive/record.sh", "terminal"],
       "outputs": ["$TURBO_ROOT$/apps/site/media/kit/image/**"],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]
     }

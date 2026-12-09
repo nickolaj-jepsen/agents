@@ -61,17 +61,7 @@ const files: Record<string, string> = {
         dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
       },
       "media:vscode": {
-        command: [
-          "nix",
-          "run",
-          "../../../..#media",
-          "--",
-          "node",
-          "../../../../tools/drive/drive.ts",
-          "record",
-          "--harness",
-          "vscode",
-        ],
+        command: ["sh", "../../../../tools/drive/record.sh", "vscode"],
         outputs: [
           `$TURBO_ROOT$/apps/site/media/kit/${name}/vscode-*`,
           `$TURBO_ROOT$/apps/site/media/kit/${name}/media-vscode.json`,
@@ -79,15 +69,7 @@ const files: Record<string, string> = {
         dependsOn: ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"],
       },
       media: {
-        command: [
-          "nix",
-          "run",
-          "../../../..#media",
-          "--",
-          "node",
-          "../../../../tools/drive/drive.ts",
-          "record",
-        ],
+        command: ["sh", "../../../../tools/drive/record.sh", "terminal"],
         outputs: [
           `$TURBO_ROOT$/apps/site/media/kit/${name}/**`,
           `!$TURBO_ROOT$/apps/site/media/kit/${name}/vscode-*`,

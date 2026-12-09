@@ -23,17 +23,7 @@
       "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json", "tsconfig.claude.json"]
     },
     "media": {
-      "command": [
-        "nix",
-        "run",
-        "../..#media",
-        "--",
-        "node",
-        "../../tools/drive/drive.ts",
-        "record",
-        "--harness",
-        "terminal"
-      ],
+      "command": ["sh", "../../tools/drive/record.sh", "terminal"],
       "outputs": ["$TURBO_ROOT$/apps/site/media/image-preview/**"]
     }
   }
