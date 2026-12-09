@@ -444,7 +444,7 @@ const planUsage = (rateLimits: unknown[]) => ({
   cost: { usd: 0.42 },
 });
 
-/** A machine's own words: the same file Claude's native status line reads, named as it names it. */
+/** A machine's own words, in the file `$CLAUDE_FOOTER_CONFIG` names. */
 const CONFIG_FILE = "/home/reader/.config/agents/footer.json";
 const MACHINE = { CLAUDE_FOOTER_CONFIG: CONFIG_FILE };
 /** What the named file holds: a document, or the text of one that does not parse. */

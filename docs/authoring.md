@@ -77,15 +77,16 @@ This is a guide and no check enforces it.
 
 ### An app that is a command and no plugin
 
-`apps/claude-footer` is the other shape that is built: under `apps/`, no `claude`, no `pi`, and a `bin` naming the
-program it installs. Its `package.json` is the manifest, `src/bin.ts` is bundled into `dist/bin.js`
+A command is the other shape that is built: under `apps/`, no `claude`, no `pi`, and a `bin` naming the
+program it installs. No app has it at present. Its `package.json` is the manifest, `src/bin.ts` is bundled into `dist/bin.js`
 (one file, its shebang, node runs it) and everything else is the usual `src/lib` with its specs. It
 is on no list — no site page, no README count, no marketplace entry, nothing on `dist`, since `dist`
 holds plugins. It says so the way Herdr's window does, `"private": true`, which the content spec
 reads as "not a plugin's page" — not the unreleased state of a plugin: the source is public and the
-flake is how it is installed. `pkgs/<name>.nix` wraps the build with a pinned `node`,
-`packages.<system>.<name>` is that wrapper, and `checks.<system>.<name>` runs it as its host does,
-so `nix flake check` covers it and a consumer adds no build of its own. A command's `test` task
+flake is how it is installed. `packages.<system>.<name>` is its `dist/`, whose `bin.js` asks for
+`node` on PATH; wrap it in a `pkgs/<name>.nix` with a pinned `node` and give it a
+`checks.<system>.<name>` that runs it as its host does, so `nix flake check` covers it and a
+consumer adds no build of its own. A command's `test` task
 depends on its `build`, because its specs run the bundle.
 
 ## Publish a skill

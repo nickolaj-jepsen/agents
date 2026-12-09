@@ -17,8 +17,8 @@
  * The prompt cache's word is `cache cold` once it has expired, where pi says `cache N%`. Fast mode is one of those gaps, and a
  * deliberate one: no mods API reports whether a session is in it, so the row never says it.
  *
- * A machine may add words of its own through the file `$CLAUDE_FOOTER_CONFIG` names — the same
- * document Claude's native status line reads (`@agents/status/plan.ts`): the profile a session is
+ * A machine may add words of its own through the file `$CLAUDE_FOOTER_CONFIG` names
+ * (`@agents/status/plan.ts`): the profile a session is
  * on and the fill at which a plan's window is worth a warning. It is read once a session, never in a
  * frame, and a document that does not parse costs the word it configures and never the row.
  *
@@ -429,8 +429,7 @@ async function refresh($: EngineInterface): Promise<void> {
 }
 
 /**
- * The machine's own words, from the file `$CLAUDE_FOOTER_CONFIG` names: the document Claude's
- * native status line reads, so one file on a machine says the same thing to both rows. Read once a
+ * The machine's own words, from the file `$CLAUDE_FOOTER_CONFIG` names. Read once a
  * session and never in a frame; a document that does not parse costs the word it configures, and
  * the debug log says what was refused.
  */

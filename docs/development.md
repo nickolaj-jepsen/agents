@@ -70,7 +70,7 @@ A plugin's README is its page on the site: a lead, then `## Use`, `## Configure`
 
 ### An app that is a command and no plugin
 
-`apps/claude-footer` is built like a plugin but has a `bin`, no `claude` or `pi`, and `"private": true`; nix wraps it as `packages.<system>.<name>`. See [the details](authoring.md#an-app-that-is-a-command-and-no-plugin).
+An app under `apps/` with a `bin`, no `claude` or `pi`, and `"private": true` is a command: it is built like a plugin, as `packages.<system>.<name>`. No app is one at present. See [the details](authoring.md#an-app-that-is-a-command-and-no-plugin).
 
 ## Publish a skill
 

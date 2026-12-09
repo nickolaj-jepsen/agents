@@ -72,9 +72,9 @@ const MODEL = "claude-sonnet-5-5";
 const turn = { turns: [{ text: "ok", usage: { cacheWrite: 1 } }] };
 
 /**
- * A machine's own words, written where the session can read them: the document Claude's native
- * status line reads too, named by `$CLAUDE_FOOTER_CONFIG` in the session's environment — which a
- * machine exports where it starts Claude, so the row and the native line read one file.
+ * A machine's own words, written where the session can read them: the document named by
+ * `$CLAUDE_FOOTER_CONFIG` in the session's environment, which a machine exports where it starts
+ * Claude.
  */
 const machineConfig = (ctx: SetupContext, value: Record<string, unknown>) => {
   writeFileSync(join(ctx.runDir, "footer-plan.json"), `${JSON.stringify(value, null, 2)}\n`);

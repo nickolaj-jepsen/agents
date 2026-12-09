@@ -128,11 +128,7 @@
       "private": false
     }
   },
-  "commands": {
-    "claude-footer": {
-      "dir": "apps/claude-footer"
-    }
-  },
+  "commands": {},
   "skills": {
     "agent-plugin-dev": {
       "dir": "skills/agent-plugin-dev"

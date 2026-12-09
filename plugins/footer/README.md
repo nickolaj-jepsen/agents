@@ -90,9 +90,7 @@ native status-line command. Without a file, neither is drawn.
 ### Not beside Claude Code's native status line
 
 Claude Code can draw a row under the prompt itself, from the command its `statusLine` setting names.
-[claude-footer](../../apps/claude-footer/README.md) in this repository is such a command: one row, no
-controls and no mod to load, for a session that installs no plugin. **Do not run both at once**: the
-native row and this plugin's would show the line twice. With this plugin installed, leave the
+**Do not run both at once**: the native row and this plugin's would show the line twice. With this plugin installed, leave the
 `statusLine` block out of your settings.
 
 ## Limits

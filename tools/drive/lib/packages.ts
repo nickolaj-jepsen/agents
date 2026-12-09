@@ -50,7 +50,7 @@ export function kitDirIn(root: string, name: string): string {
 
 /**
  * The folder of package `name` in the checkout `root`: `kitDirIn` for `kit-<c>`, else
- * `plugins/<name>`, or `apps/<name>` for an app that is no plugin (`claude-footer`).
+ * `plugins/<name>`, or `apps/<name>` for an app that is no plugin.
  */
 export function packageDirIn(root: string, name: string): string {
   if (name.startsWith("kit-")) return kitDirIn(root, name.slice("kit-".length));

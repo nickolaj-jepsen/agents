@@ -5,10 +5,9 @@
  * more than one account or a limit to watch, so the row draws none of them unless a configuration
  * asks for it — the neutral document is the row everyone gets.
  *
- * One document serves both hosts, read from the file the machine names, because the choice belongs
- * to the machine and not to the row: `apps/claude-footer` (Claude's native status line, whose input
- * reports `fast_mode` and `rate_limits`) and `plugins/footer` (Claude's prompt hint row, whose mods API
- * reports the account and the windows and no fast-mode reading at all). A host that has no reading
+ * The document is read from the file the machine names, because the choice belongs to the machine
+ * and not to the row. Its one host is `plugins/footer` (Claude's prompt hint row), whose mods API
+ * reports the account and the windows and no fast-mode reading at all. A host that has no reading
  * for a word leaves it out however the document reads; nothing is invented to fill the gap, which is
  * why the mod draws the badge and the windows and never `fast`.
  *

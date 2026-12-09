@@ -68,7 +68,7 @@
     )
     products.plugins);
 
-  # An app that is a command and no plugin: `apps/claude-footer`'s status line. It is built like a
+  # An app that is a command and no plugin: under `apps/`, with a `bin`. It is built like a
   # plugin but published no further than `packages.<name>`: the `dist` branch holds plugins.
   commands = byName (lib.mapAttrs (
       id: facts: let
