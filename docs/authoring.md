@@ -84,7 +84,7 @@ is on no list — no site page, no README count, no marketplace entry, nothing o
 holds plugins. It says so the way Herdr's window does, `"private": true`, which the content spec
 reads as "not a plugin's page" — not the unreleased state of a plugin: the source is public and the
 flake is how it is installed. `packages.<system>.<name>` is its `dist/`, whose `bin.js` asks for
-`node` on PATH; wrap it in a `pkgs/<name>.nix` with a pinned `node` and give it a
+`node` on PATH; wrap it in a `nix/<name>.nix` with a pinned `node` and give it a
 `checks.<system>.<name>` that runs it as its host does, so `nix flake check` covers it and a
 consumer adds no build of its own. A command's `test` task
 depends on its `build`, because its specs run the bundle.

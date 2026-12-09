@@ -34,7 +34,7 @@ A local run never writes the remote cache, so CI re-runs what you ran; what CI h
 
 ## Layout
 
-The map of the workspace: `plugins/` (Claude Code mods and pi extensions), `apps/` (the site and what is no plugin), `packages/` (the UI kit, the runtime libraries, the testkit), `tools/` (build, drive, lint), `skills/`, `bundles/`, `docs/` and `pkgs/`. Every package but `packages/testkit` has its own `turbo.json`. See [the table of paths in the workspace map](workspace.md#layout).
+The map of the workspace: `plugins/` (Claude Code mods and pi extensions), `apps/` (the site and what is no plugin), `packages/` (the UI kit, the runtime libraries, the testkit), `tools/` (build, drive, lint), `skills/`, `bundles/`, `docs/` and `nix/`. Every package but `packages/testkit` has its own `turbo.json`. See [the table of paths in the workspace map](workspace.md#layout).
 
 ## Tasks
 
@@ -86,7 +86,7 @@ A release is a version bump merged to `main`; `pnpm release <name> <patch|minor|
 
 ## Build, publish and use the plugins with nix
 
-`nix build .#<name>` is a plugin's `dist/`, and `nix build .#plugins` holds every released one; `nix run .#update-deps-hash` refreshes `pkgs/pnpm-deps.hash` after a lockfile change. Stage new files before running nix commands. See [Nix](nix.md#build-publish-and-use-the-plugins-with-nix).
+`nix build .#<name>` is a plugin's `dist/`, and `nix build .#plugins` holds every released one; `nix run .#update-deps-hash` refreshes `nix/pnpm-deps.hash` after a lockfile change. Stage new files before running nix commands. See [Nix](nix.md#build-publish-and-use-the-plugins-with-nix).
 
 ### What CI publishes
 

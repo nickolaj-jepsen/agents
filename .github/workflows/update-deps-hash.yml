@@ -1,4 +1,4 @@
-# Dependabot's npm PR changes pnpm-lock.yaml, which changes the hash in pkgs/pnpm-deps.hash that
+# Dependabot's npm PR changes pnpm-lock.yaml, which changes the hash in nix/pnpm-deps.hash that
 # the nix build of the plugins pins (a stale one fails `check:nix`). This pushes the new hash to
 # the PR's branch.
 #
@@ -72,13 +72,13 @@ jobs:
       - if: steps.scope.outputs.run == 'true'
         name: Push it to the PR
         run: |
-          if git diff --quiet -- pkgs/pnpm-deps.hash; then
+          if git diff --quiet -- nix/pnpm-deps.hash; then
             echo "The hash is current."
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'build(nix): refresh the pnpm deps hash' -- pkgs/pnpm-deps.hash
+          git commit -m 'build(nix): refresh the pnpm deps hash' -- nix/pnpm-deps.hash
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)" \
             push origin "HEAD:refs/heads/$HEAD_REF"
           # A push with GITHUB_TOKEN starts no workflow: run the gate on the new commit by hand.

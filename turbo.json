@@ -9,7 +9,7 @@
   "remoteCache": { "signature": true },
   // Every task is keyed on the tools it runs with, and not on `flake.lock`, which moves for inputs
   // no task uses (treefmt-nix, flake-parts): the dev shells export the store paths of node, pnpm,
-  // uv and Python as AGENTS_TOOLCHAIN (devshell.nix) and `.#full` the pinned Claude Code as
+  // uv and Python as AGENTS_TOOLCHAIN (nix/shells.nix) and `.#full` the pinned Claude Code as
   // CLAUDE_BIN. Outside the shells both are unset and `.node-version` is what names node. The
   // tasks that read the lock itself list it: the recording environment (`@agents/drive#media-env`)
   // and `//#check:nix`.
@@ -140,12 +140,7 @@
     // too, recorded everything again.
     "@agents/drive#media-env": {
       "command": ["nix", "build", "../..#mediaEnvironment", "--no-link"],
-      "inputs": [
-        "$TURBO_ROOT$/pkgs/media-environment.nix",
-        "$TURBO_ROOT$/devshell.nix",
-        "$TURBO_ROOT$/flake.nix",
-        "$TURBO_ROOT$/flake.lock"
-      ],
+      "inputs": ["$TURBO_ROOT$/nix/media.nix", "$TURBO_ROOT$/flake.nix", "$TURBO_ROOT$/flake.lock"],
       "outputs": [],
       "passThroughEnv": [
         "NIX_*",
@@ -400,19 +395,19 @@
     // (`packages.plugins`, and each Claude half through `lib.mkClaudePlugin`), so it keys on the nix
     // files, the lockfile and the hash that pins it, the discovery index (products.json) and the
     // sources nix builds from: the plugins, the apps (the updater among them), the kits, the shared runtime packages and the build tool, less what only tests and
-    // recordings read. A stale `pkgs/pnpm-deps.hash` fails it;
+    // recordings read. A stale `nix/pnpm-deps.hash` fails it;
     // `nix run .#update-deps-hash` rewrites it. CI runs it when this key misses (see
     // .github/workflows/ci.yml).
     "//#check:nix": {
       "command": [
         "sh",
         "-c",
-        "nix flake check --print-build-logs || { status=$?; echo 'check:nix failed. If nix reported a hash mismatch in agents-pnpm-deps, the lockfile changed: run `nix run .#update-deps-hash` and commit pkgs/pnpm-deps.hash.' >&2; exit $status; }"
+        "nix flake check --print-build-logs || { status=$?; echo 'check:nix failed. If nix reported a hash mismatch in agents-pnpm-deps, the lockfile changed: run `nix run .#update-deps-hash` and commit nix/pnpm-deps.hash.' >&2; exit $status; }"
       ],
       "inputs": [
         "**/*.nix",
         "flake.lock",
-        "pkgs/pnpm-deps.hash",
+        "nix/pnpm-deps.hash",
         "products.json",
         "package.json",
         "pnpm-lock.yaml",

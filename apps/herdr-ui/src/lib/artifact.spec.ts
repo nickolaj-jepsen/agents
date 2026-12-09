@@ -1,4 +1,4 @@
-// The folder Herdr loads, as `pkgs/herdr-ui.nix` publishes it: `src/mods/` and `src/layouts/` and
+// The folder Herdr loads, as `nix/herdr-ui.nix` publishes it: `src/mods/` and `src/layouts/` and
 // nothing else. A file that is not runtime UI (a spec, a generated `gpui-kit.d.ts` or `jsconfig.json`,
 // a README) must not be there, or it would ride along into the artifact and into a NixOS generation.
 import { existsSync, readdirSync, readFileSync } from "node:fs";

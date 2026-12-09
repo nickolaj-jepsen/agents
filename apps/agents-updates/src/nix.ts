@@ -119,7 +119,7 @@ export function buildExpression(
   ];
   if (uiNames.length > 0) {
     // A UI artifact is the flake's own package, not plugin packaging: the checkout builds `mods/`
-    // and `layouts/` at the artifact's root (pkgs/herdr-ui.nix).
+    // and `layouts/` at the artifact's root (nix/herdr-ui.nix).
     lines.push("  packages = flake.packages.${system} or {};");
   }
   if (halves.includes("claude")) {
@@ -145,7 +145,7 @@ export function buildExpression(
   for (const name of uiNames) {
     const missing =
       `the checkout has no packages.${context.system}.${name}: its flake predates that ` +
-      "artifact, so commit its package file and packages.nix there first";
+      "artifact, so commit the nix module that defines it there first";
     lines.push(
       `    { name = ${nixString(`ui/${name}`)}; path = ` +
         `(packages.${nixString(name)} or (throw ${nixString(missing)})); }`,
