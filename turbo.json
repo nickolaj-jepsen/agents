@@ -239,7 +239,10 @@
         "!**/dist/**",
         "!apps/site/dist/**",
         "!apps/site/.astro/**",
-        "!**/media/**"
+        "!**/media/**",
+        "!**/.claude-types/**",
+        "!**/.venv/**",
+        "!**/.*_cache/**"
       ]
     },
     "//#fmt": {
@@ -265,7 +268,10 @@
         "!**/dist/**",
         "!apps/site/dist/**",
         "!apps/site/.astro/**",
-        "!**/media/**"
+        "!**/media/**",
+        "!**/.claude-types/**",
+        "!**/.venv/**",
+        "!**/.*_cache/**"
       ]
     },
     // Writes the committed files generated from sources: README.md, COMPONENTS.md and the kit index
@@ -308,7 +314,8 @@
         "!**/*.actual.*",
         "!**/*.spec.ts",
         "!**/e2e/**",
-        "!**/media/**"
+        "!**/media/**",
+        "!**/.claude-types/**"
       ],
       "outputs": ["AGENTS.md", "packages/ui/catalog/COMPONENTS.md"]
     },
@@ -339,7 +346,9 @@
         "pyproject.toml",
         "skills/*/scripts/pyproject.toml",
         "uv.lock",
-        ".python-version"
+        ".python-version",
+        "!**/node_modules/**",
+        "!**/.venv/**"
       ]
     },
     "agents-python#fmt:check": {
@@ -349,7 +358,9 @@
         "pyproject.toml",
         "skills/*/scripts/pyproject.toml",
         "uv.lock",
-        ".python-version"
+        ".python-version",
+        "!**/node_modules/**",
+        "!**/.venv/**"
       ]
     },
     "agents-python#fmt": {
@@ -364,7 +375,13 @@
         "-c",
         "git ls-files -z \"*.sh\" \".githooks/*\" | xargs -0 node tools/lint/shellcheck.js -S warning"
       ],
-      "inputs": ["**/*.sh", ".githooks/*", "tools/lint/package.json", "tools/lint/shellcheck.js"]
+      "inputs": [
+        "**/*.sh",
+        ".githooks/*",
+        "tools/lint/package.json",
+        "tools/lint/shellcheck.js",
+        "!**/node_modules/**"
+      ]
     },
     // Not part of `check`: the one task that needs nix. `nix flake check` builds every plugin
     // (`packages.plugins`, and each Claude half through `lib.mkClaudePlugin`), so it keys on the nix
@@ -403,6 +420,7 @@
         "!**/dist/**",
         "!**/media/**",
         "!**/.claude-plugin/types/**",
+        "!**/.claude-types/**",
         "!**/*.spec.ts"
       ],
       "passThroughEnv": [
