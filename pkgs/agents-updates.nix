@@ -48,7 +48,7 @@
   flock = stdenv.mkDerivation {
     pname = "agents-flock";
     version = "0";
-    src = ./agents-flock.c;
+    src = src + "/agents-flock.c";
     dontUnpack = true;
     buildPhase = ''
       runHook preBuild
@@ -136,7 +136,7 @@
     runCommandLocal "agents-updates-tests" {
       nativeBuildInputs = [bash coreutils gnused gnugrep git nodejs_24 flock];
     } ''
-      bash ${./agents-updates-test.sh} ${package}
+      bash ${src + "/agents-updates-test.sh"} ${package}
       touch $out
     '';
 in

@@ -40,7 +40,7 @@ const onPath = (name: string): string | undefined => {
 };
 
 export const helperSource = (): string =>
-  fileURLToPath(new URL("../../../../pkgs/agents-flock.c", import.meta.url));
+  fileURLToPath(new URL("../../agents-flock.c", import.meta.url));
 
 function compileHelper(compiler: string, source: string, target: string): void {
   try {
