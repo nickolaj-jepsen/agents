@@ -95,9 +95,12 @@
         "!**/__snapshots__/**"
       ]
     },
+    // `claude plugin validate` and `claude plugin test` on the build in `dist/`, test bundle and all:
+    // the build's hash and the script are the whole key, so a README, a scenario or a snapshot
+    // runs neither again.
     "test:claude": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/build/claude-plugin-test.sh"]
+      "inputs": ["$TURBO_ROOT$/tools/build/claude-plugin-test.sh"]
     },
     // Screen tests, `drive test <package>`: the package's scenarios and snapshots, its build, the
     // kit packages and testkit it imports, and the driver that plays them (`@agents/drive#topo`). The flags of `drive test` are the command's, never the
