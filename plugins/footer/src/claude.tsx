@@ -167,6 +167,38 @@ async function loadEssentials($: EngineInterface, seed?: string): Promise<void> 
 }
 
 /**
+ * The session's directory, asked again: EnterWorktree, ExitWorktree and `/cd` move it without a
+ * `session.start`. A new checkout drops the old one's branch and pull request, so the row never
+ * draws one checkout's branch beside another's path; the caller reads git again. Only from the
+ * timer or a main-loop hook: in a subagent's hook the call answers the subagent's own directory.
+ */
+async function loadCwd($: EngineInterface): Promise<void> {
+  const cwd = await ask($, "session.cwd", () => $.session.cwd(), host.cwd);
+  if (!cwd.read || cwd.value === "" || cwd.value === host.cwd) return;
+  const moved = withoutPr({ ...host, cwd: cwd.value });
+  delete moved.git;
+  host = moved;
+  prMemory = undefined;
+}
+
+/**
+ * The checkout read again after the session may have moved, and the row redrawn if it did. It never
+ * throws: the tool's own result is not the row's to hold up.
+ */
+async function followSession($: EngineInterface): Promise<void> {
+  try {
+    await redrawIfChanged($, async () => {
+      await loadCwd($);
+      await loadGit($);
+    });
+    sendWatch($, { kind: "git", ...gitReading() });
+    void refreshPr($);
+  } catch (error) {
+    $.ui.log(`footer: following the session: ${String(error)}`, { to: "debug" });
+  }
+}
+
+/**
  * The context window's share, what the session has spent, and the plan's windows, as `/cost` totals
  * them and the status line has them.
  */
@@ -431,15 +463,12 @@ async function redrawIfChanged($: EngineInterface, load: () => Promise<void>): P
  * One poll of everything that moves without a turn: the readings, the checkout, and a retry. An
  * empty answer for the model or the checkout is asked for again from here: a host can answer
  * before it knows either, and a row that kept the first empty word would say nothing until a turn.
+ * The directory is asked every poll, and before git, which reads in it.
  */
 async function refresh($: EngineInterface): Promise<void> {
   const missing = !ready || host.model === "" || host.cwd === "";
-  await Promise.all([
-    missing ? loadEssentials($) : undefined,
-    loadReadings($),
-    loadGit($),
-    loadMode($),
-  ]);
+  await (missing ? loadEssentials($) : loadCwd($));
+  await Promise.all([loadReadings($), loadGit($), loadMode($)]);
   sendWatch($, { kind: "git", ...gitReading() });
   void refreshPr($);
 }
@@ -569,6 +598,18 @@ export const register: Register = (on) => {
       await loadGit($);
       sendWatch($, { kind: "command", ...gitReading() });
     }
+    return result;
+  });
+
+  // The session moved to a worktree or back: the row follows now, not at the next poll.
+  on("tool.call", { tool: "EnterWorktree" }, async ($, e, next) => {
+    const result = await next(e);
+    if (!e.agentId) await followSession($);
+    return result;
+  });
+  on("tool.call", { tool: "ExitWorktree" }, async ($, e, next) => {
+    const result = await next(e);
+    if (!e.agentId) await followSession($);
     return result;
   });
 

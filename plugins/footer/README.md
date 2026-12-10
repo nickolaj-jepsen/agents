@@ -19,7 +19,8 @@ with no configuration.
   the glyph, the name, an uncommitted change, an in-progress merge, untracked files, conflicts, how
   far it is from its upstream, and the branch's pull request. The pull request's
   checks end the block: `2/5` while they run (`✗1 2/5` once one has failed while others still run), `✓` once all passed, `✗1` once all finished and one failed. They are
-  read again after a push, a branch switch or a `gh pr` command. A click on the checkout opens
+  read again after a push, a branch switch or a `gh pr` command. In Claude Code the checkout follows
+  the session when it moves into a worktree or back. A click on the checkout opens
   `/open`, a click on the branch `/git`, and a click on the checks opens the first failing check,
   else the pull request's checks page, in the browser (only an `https://` address).
 - **The readings**: the share of the model's window the session has used and the window itself, what

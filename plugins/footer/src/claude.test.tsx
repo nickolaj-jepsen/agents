@@ -495,6 +495,52 @@ test("the checkout is drawn from the start event's own cwd before the call answe
   await ui.unmount();
 });
 
+/** A worktree the session moves into, as EnterWorktree takes it there. */
+const WORKTREE = "/work/worktrees/orders-api/fix-row";
+
+test("a session that moved to a worktree is drawn there at the next poll, with its branch", async ($, on) => {
+  const { clock, git, gits } = world(on, USAGE, { ownCwd: true, gitFiles: {} });
+  let cwd = CWD;
+  on("session.cwd", () => ({ value: cwd }));
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: /orders-api/ })).toBeDefined();
+
+  cwd = WORKTREE;
+  git.status = statusOn("fix-row");
+  await clock.advance(2000);
+  expect(await ui.find({ type: "Text", text: /fix-row/ })).toBeDefined();
+  expect(gits.at(-1)?.slice(0, 4)).toEqual(["git", "--no-optional-locks", "-C", WORKTREE]);
+  await ui.unmount();
+});
+
+test("EnterWorktree moves the row at once, without waiting for the poll", async ($, on) => {
+  const { git, gits } = world(on, USAGE, { ownCwd: true, gitFiles: {} });
+  let cwd = CWD;
+  on("session.cwd", () => ({ value: cwd }));
+  on("tool.call", { tool: "EnterWorktree" }, () => {
+    cwd = WORKTREE;
+    git.status = statusOn("fix-row");
+    return { result: {} as never, text: `Switched to ${WORKTREE}` };
+  });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+
+  await $.tool.call({ tool: "EnterWorktree", name: "fix-row" });
+  expect(gits.at(-1)?.slice(0, 4)).toEqual(["git", "--no-optional-locks", "-C", WORKTREE]);
+  expect(await ui.find({ type: "Text", text: /fix-row/ })).toBeDefined();
+  expect(await ui.find({ type: "Text", text: "feature/footer-row" })).toBeUndefined();
+  await ui.unmount();
+});
+
 /** A usage report with a plan's windows, as `$.session.usage()` answers them. */
 const planUsage = (rateLimits: unknown[]) => ({
   startedAt: 0,

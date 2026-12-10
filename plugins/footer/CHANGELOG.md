@@ -5,6 +5,7 @@
 - Claude Code: the branch block shows a rebase, merge, am or cherry-pick in progress, with its step (`rebase 2/5`), as pi's footer does.
 - Claude Code: the pull request's glyph stays when `gh` fails (offline, not signed in, too slow) and is looked up again when the branch's upstream changes, such as a first push from another terminal. A branch with no upstream is not looked up.
 - Claude Code: git is asked without taking its optional locks, so the row's polling no longer competes with a commit for the index.
+- Claude Code: the checkout and its branch follow the session into a worktree and back (EnterWorktree, ExitWorktree, `/cd`), instead of showing the folder the session started in until the next `/clear` or restart.
 - pi: a `gh` that was missing is asked for again when the branch or its upstream changes, instead of never again in the session.
 
 ## [0.0.3] - 2026-12-08
