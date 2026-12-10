@@ -9,6 +9,7 @@
   "type": "module",
   "devDependencies": {
     "@agents/build": "workspace:*",
+    "@agents/host": "workspace:*",
     "@agents/kit-band": "workspace:*",
     "@agents/kit-buttons": "workspace:*",
     "@agents/kit-card": "workspace:*",
@@ -52,7 +53,7 @@
       "personalDictionary": {
         "type": "string",
         "title": "Personal dictionary",
-        "description": "An existing word list file the picker's add key writes to (hunspell -p), and where words Haiku calls correct are added; empty turns adding off",
+        "description": "A word list file, made when it is missing, that the picker's add key writes to (hunspell -p) and where words Haiku calls correct are added; empty turns adding off",
         "default": ""
       }
     }

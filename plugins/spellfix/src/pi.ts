@@ -1,8 +1,4 @@
 // The editor bridge enables inline underlines; explicit review also works in stock pi.
-import { spawn } from "node:child_process";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { mkdir, open } from "node:fs/promises";
-import { dirname } from "node:path";
 
 import type {
   ExtensionAPI,
@@ -12,6 +8,7 @@ import type {
 import { Key, matchesKey } from "@earendil-works/pi-tui";
 import type { Component, TUI, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
+import { nodeHost } from "@agents/host/node.ts";
 import { buttonRows } from "@agents/kit-buttons/terminal.ts";
 import { closeOf } from "@agents/kit-frame/contract.ts";
 import { cellAt, paintLines, type Painted } from "@agents/kit-core/paint/pi.ts";
@@ -19,24 +16,17 @@ import { promptStand } from "@agents/kit-core/paint/pi-host.ts";
 import { sheetRoom } from "@agents/kit-sheet/contract.ts";
 import { sheet } from "@agents/kit-sheet/terminal.ts";
 
+import { applyEdits, CHECK, checkPrompt, replyBudget, shift, withExtras } from "./lib/spellfix.ts";
+import type { Extra, Miss, Splice, Verdict } from "./lib/spellfix.ts";
 import {
-  addInput,
-  applyEdits,
-  autoAdds,
-  candidates,
-  caseVariants,
-  CHECK,
-  checkPrompt,
-  hunspellArgs,
-  parseReply,
-  placeExtras,
-  recase,
-  replyBudget,
-  shift,
-  withExtras,
-  withoutWords,
-} from "./lib/spellfix.ts";
-import type { Extra, Found, Miss, Splice, Verdict } from "./lib/spellfix.ts";
+  CHECK_DELAY_MS,
+  createWordState,
+  forgetDraft,
+  isShellDraft,
+  wordsOver,
+  wordsToAdd,
+} from "./lib/words.ts";
+import type { Words } from "./lib/words.ts";
 import {
   ABOVE,
   markOfHit,
@@ -64,7 +54,6 @@ const PERSONAL = process.env.PI_SPELLFIX_PERSONAL || "";
 // the review waits on the call. Haiku answers every word in about a second.
 const MODEL = process.env.PI_SPELLFIX_MODEL || "anthropic/claude-haiku-5-5";
 
-const CHECK_DELAY_MS = 300;
 /** The widget's key: the empty mark above the prompt the review stands on. While closed, none. */
 const WIDGET = "spellfix-review";
 
@@ -73,10 +62,12 @@ const WORD_IN_TEXT = /[\p{L}]+(?:['’][\p{L}]+)*/gu;
 // safe to style without corrupting a sequence.
 const ESCAPE = /\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b_[^\x07]*\x07/g;
 
-/** Words skipped in the review, forgotten once the draft is submitted or cleared. */
-const ignored = new Set<string>();
-// Auto-added words taken back with `u`; the model's "correct" leaves them flagged for this draft.
-const unadded = new Set<string>();
+/**
+ * Words skipped in the review (forgotten once the draft is submitted or cleared) and auto-added
+ * words taken back with `u`: the model's "correct" leaves those flagged for this draft.
+ */
+const state = createWordState();
+const { ignored, unadded } = state;
 /** What the last answer added to the personal dictionary, for `/spellfix undo`. */
 let lastAdded: string[] = [];
 
@@ -100,7 +91,6 @@ let checkId = 0;
  */
 let sessionGen = 0;
 let suspended = false;
-let warnedHunspell = false;
 
 /**
  * The last model answer, kept for reopening the review on the same draft
@@ -116,138 +106,39 @@ function toast(
   ctx.ui.notify(message, level);
 }
 
-function warnHunspell(ctx: ExtensionContext, error: unknown) {
-  if (warnedHunspell) return;
-  warnedHunspell = true;
-  toast(
-    ctx,
-    `spellfix: hunspell failed: ${error instanceof Error ? error.message : String(error)}`,
-    "error",
+/** The word layer over this machine's processes and files, with the settings `PI_SPELLFIX_*` give. */
+function wordsOf(gen: number, ctx: ExtensionContext): Words {
+  return wordsOver(
+    nodeHost(),
+    {
+      hunspell: HUNSPELL,
+      dictionaries: DICTIONARIES,
+      personal: PERSONAL,
+      // hunspell can fail after the session its ctx belongs to is gone.
+      say: (message) => {
+        if (gen !== sessionGen) return false;
+        toast(ctx, message, "error");
+      },
+    },
+    state,
   );
 }
 
-function ensurePersonal(): Promise<void> {
-  if (!PERSONAL) return Promise.resolve();
-  return mkdir(dirname(PERSONAL), { recursive: true })
-    .then(() => open(PERSONAL, "a"))
-    .then((file) => file.close())
-    .catch(() => undefined);
+/** The addition goes to `lastAdded` once a dictionary took the words, for `/spellfix undo`. */
+async function learnWords(gen: number, ctx: ExtensionContext, words: readonly string[]) {
+  const isAdded = await wordsOf(gen, ctx).addWords(words);
+  if (isAdded) lastAdded = [...new Set([...lastAdded, ...words])];
+  return isAdded;
 }
 
-async function runHunspell(
-  gen: number,
-  ctx: ExtensionContext,
-  mode: "-l" | "-a",
-  stdin: string,
-): Promise<string | undefined> {
-  try {
-    return await new Promise<string>((resolve, reject) => {
-      const child = spawn(HUNSPELL, hunspellArgs(mode, DICTIONARIES, PERSONAL), {
-        stdio: ["pipe", "pipe", "pipe"],
-      });
-      let stdout = "";
-      let stderr = "";
-      let settled = false;
-      const finish = (fn: () => void) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        fn();
-      };
-      const timeout = setTimeout(() => child.kill("SIGKILL"), 5000);
-      child.stdout.on("data", (data: Buffer) => (stdout += data.toString()));
-      child.stderr.on("data", (data: Buffer) => (stderr += data.toString()));
-      child.on("error", (error) => finish(() => reject(error)));
-      child.on("close", (code) =>
-        finish(() =>
-          code === 0 ? resolve(stdout) : reject(new Error(stderr.trim() || `exit ${code}`)),
-        ),
-      );
-      child.stdin.on("error", () => undefined);
-      child.stdin.end(stdin);
-    });
-  } catch (error) {
-    // hunspell can fail after the session its ctx belongs to is gone.
-    if (gen === sessionGen) warnHunspell(ctx, error);
-    return undefined;
-  }
-}
-
-/** The candidates hunspell rejects, skipped words excluded; none when hunspell fails. */
-async function findMisses(gen: number, ctx: ExtensionContext, text: string): Promise<Miss[]> {
-  const words = candidates(text).filter((w) => !ignored.has(w.word));
-  if (words.length === 0) return [];
-  const stdout = await runHunspell(
-    gen,
-    ctx,
-    "-l",
-    `${[...new Set(words.map((w) => w.word))].join("\n")}\n`,
-  );
-  if (stdout === undefined) return [];
-  const bad = new Set(stdout.split("\n").filter(Boolean));
-  return words.filter((w) => bad.has(w.word));
-}
-
-/** The words of `words` hunspell accepts; none when it fails. */
-async function knownWords(
-  gen: number,
-  ctx: ExtensionContext,
-  words: readonly string[],
-): Promise<Set<string>> {
-  if (words.length === 0) return new Set();
-  const stdout = await runHunspell(gen, ctx, "-l", `${words.join("\n")}\n`);
-  if (stdout === undefined) return new Set();
-  const bad = new Set(stdout.split("\n"));
-  return new Set(words.filter((w) => !bad.has(w)));
-}
-
-/**
- * Takes `words` out of the file at `path`, renaming a temporary file over it so no reader sees it
- * half-written. Hunspell appends to this file from its own process, and a word it adds between
- * our read and the rename would be lost, so the three steps run without yielding and a file
- * that holds none of the words is left alone.
- */
-function removeFromFile(path: string, words: readonly string[]) {
-  const before = readFileSync(path, "utf8");
-  const after = withoutWords(before, words);
-  if (after === before) return;
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, after);
-  renameSync(tmp, path);
-}
-
-async function addWords(gen: number, ctx: ExtensionContext, words: readonly string[]) {
-  for (const word of words) ignored.add(word);
-  lastAdded = [...new Set([...lastAdded, ...words])];
-  if (!PERSONAL || words.length === 0) return;
-  await ensurePersonal();
-  await runHunspell(gen, ctx, "-a", addInput(words));
-}
-
-/** Takes auto-added words back out of the personal dictionary; hunspell itself cannot remove one. */
-async function removeWords(gen: number, ctx: ExtensionContext, words: readonly string[]) {
-  for (const word of words) {
-    ignored.delete(word);
-    unadded.add(word);
-  }
-  if (!PERSONAL) return;
-  try {
-    removeFromFile(PERSONAL, words);
-  } catch (error) {
-    if (gen === sessionGen)
-      toast(ctx, `spellfix: couldn't edit ${PERSONAL}: ${String(error)}`, "error");
-  }
-}
-
-type Answer = { verdicts: Map<string, Verdict>; found: Found[] };
-
+/** The model's reply to a check of `text`, or nothing when it failed or the review was closed. */
 async function askModel(
   gen: number,
   ctx: ExtensionContext,
   text: string,
   flagged: readonly Miss[],
   signal: AbortSignal,
-): Promise<Answer | undefined> {
+): Promise<string | undefined> {
   const distinct = new Set(flagged.map((m) => m.word));
   const reply = await sideCall(ctx, {
     system: CHECK,
@@ -257,7 +148,7 @@ async function askModel(
     timeoutMs: 20_000,
     signal,
   });
-  if ("text" in reply) return parseReply(reply.text, text, distinct);
+  if ("text" in reply) return reply.text;
   // Closing the review aborts the call on purpose; a replaced session has no UI left.
   if (signal.aborted || gen !== sessionGen) return undefined;
   toast(ctx, `spellfix: ${MODEL} failed: ${reply.error}`, "warning");
@@ -284,11 +175,6 @@ function draftText(ctx: ExtensionContext): string {
   return promptEditor()?.getText() ?? ctx.ui.getEditorText();
 }
 
-/** pi's own test for a draft it runs as a shell command (`!cmd`, `!!cmd`). */
-function isShellDraft(text: string): boolean {
-  return text.trimStart().startsWith("!");
-}
-
 /** The cursor as an offset into `getText`, for "nearest misspelling". */
 function cursorOffset(draft: Draft): number {
   const { line, col } = draft.getCursor();
@@ -311,7 +197,7 @@ async function allMisses(
   ctx: ExtensionContext,
   text: string,
 ): Promise<(Miss | Extra)[]> {
-  return withExtras(await findMisses(gen, ctx, text), cachedExtras(text));
+  return withExtras(await wordsOf(gen, ctx).findMisses(text), cachedExtras(text));
 }
 
 /* ------------------------------------------------------------------ editor */
@@ -399,7 +285,7 @@ class Review implements Component {
   }
 
   async start() {
-    this.flagged = await findMisses(this.gen, this.ctx, this.text);
+    this.flagged = await wordsOf(this.gen, this.ctx).findMisses(this.text);
     if (!this.live) return;
     this.findings = toFindings(this.flagged, [], new Map());
     this.focusNearest();
@@ -454,10 +340,11 @@ class Review implements Component {
 
   /** Acts on a fresh answer, which may add words to the personal dictionary. */
   private async applyFresh(verdicts: ReadonlyMap<string, Verdict>, extras: readonly Extra[]) {
-    const correct = autoAdds(verdicts, (word) => ignored.has(word) || unadded.has(word));
-    if (correct.length) await addWords(this.gen, this.ctx, correct);
+    const correct = wordsToAdd(state, verdicts);
+    // Named as added only when a dictionary took them.
+    const isAdded = await learnWords(this.gen, this.ctx, correct);
     if (!this.live) return;
-    for (const word of correct) this.added.add(word);
+    if (isAdded) for (const word of correct) this.added.add(word);
     this.fill(verdicts, extras);
     this.settle();
   }
@@ -496,20 +383,20 @@ class Review implements Component {
   /** The model's batch for the draft at open; fixes found for words already gone are ignored. */
   private async runModel() {
     const sent = this.text;
-    const answer = await askModel(this.gen, this.ctx, sent, this.flagged, this.abort.signal);
+    const reply = await askModel(this.gen, this.ctx, sent, this.flagged, this.abort.signal);
     if (!this.live) return;
-    if (!answer) {
+    if (reply === undefined) {
       this.aiError = "no answer";
       this.settle();
       return;
     }
-    const { verdicts, found } = answer;
-    const variants = [...verdicts].flatMap(([word, v]) =>
-      v.kind === "correct" ? caseVariants(word) : [],
+    const { verdicts, extras } = await wordsOf(this.gen, this.ctx).readAnswer(
+      reply,
+      sent,
+      this.flagged,
+      false,
     );
-    recase(verdicts, await knownWords(this.gen, this.ctx, variants));
     if (!this.live) return;
-    const extras = placeExtras(sent, found, this.flagged);
     batch = { text: sent, verdicts, extras };
     await this.applyFresh(verdicts, extras);
   }
@@ -583,7 +470,7 @@ class Review implements Component {
       toast(this.ctx, "spellfix: no personal dictionary configured", "warning");
       return;
     }
-    await addWords(this.gen, this.ctx, [finding.word]);
+    await learnWords(this.gen, this.ctx, [finding.word]);
     if (!this.live) return;
     this.findings = this.findings.filter((f) => f.word !== finding.word);
     this.clampIndex();
@@ -597,9 +484,9 @@ class Review implements Component {
     const words = [...this.added];
     this.added.clear();
     lastAdded = lastAdded.filter((w) => !words.includes(w));
-    await removeWords(this.gen, this.ctx, words);
+    await wordsOf(this.gen, this.ctx).removeWords(words);
     if (!this.live) return;
-    this.flagged = await findMisses(this.gen, this.ctx, this.text);
+    this.flagged = await wordsOf(this.gen, this.ctx).findMisses(this.text);
     if (!this.live) return;
     this.fill(batch?.verdicts ?? new Map(), cachedExtras(this.text));
     this.repaint();
@@ -855,7 +742,7 @@ async function undoLastAdded(ctx: ExtensionContext) {
     return;
   }
   lastAdded = [];
-  await removeWords(sessionGen, ctx, words);
+  await wordsOf(sessionGen, ctx).removeWords(words);
   toast(ctx, `spellfix: removed ${words.join(", ")} from the dictionary`, "info");
 }
 
@@ -888,16 +775,15 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", (_event, ctx) => {
     sessionGen++;
     const gen = sessionGen;
-    ignored.clear();
-    unadded.clear();
+    forgetDraft(state);
+    state.warned = false;
     lastAdded = [];
     batch = undefined;
-    warnedHunspell = false;
     suspended = false;
     if (ctx.mode !== "tui") return;
     live = ctx;
     // hunspell neither creates a missing personal dictionary nor saves into one.
-    void ensurePersonal();
+    void wordsOf(gen, ctx).ensurePersonal();
     scheduleCheck(gen, ctx);
   });
 
@@ -916,8 +802,7 @@ export default function (pi: ExtensionAPI) {
 
   // A submitted or cleared draft starts with a clean ignore list, as in the Claude Code mod.
   pi.on("input", () => {
-    ignored.clear();
-    unadded.clear();
+    forgetDraft(state);
     lastAdded = [];
   });
 }

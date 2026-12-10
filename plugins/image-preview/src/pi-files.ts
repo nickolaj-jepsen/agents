@@ -1,25 +1,6 @@
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { getImageDimensions } from "@earendil-works/pi-tui";
-import {
-  drawnFormat,
-  imageFormat,
-  localAbsolute,
-  MAX_INLINE_BYTES,
-  safeLocalPath,
-} from "./lib/images.ts";
-import { imageLinks } from "./lib/links.ts";
-
-export const MAX_LINKS = 24;
-
-export function replyPaths(markdown: string, cwd: string): string[] {
-  const paths = new Set<string>();
-  for (const link of imageLinks(markdown)) {
-    const path = localAbsolute(cwd, link);
-    if (safeLocalPath(path)) paths.add(path);
-    if (paths.size >= MAX_LINKS) break;
-  }
-  return [...paths];
-}
+import { drawnFormat, imageFormat, MAX_INLINE_BYTES, safeLocalPath } from "./lib/images.ts";
 
 /** Never block on a FIFO, follow a link into /proc, or allocate an unbounded file or bitmap. */
 export function loadPicture(path: string) {

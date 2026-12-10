@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Claude Code: a draft that starts with `!` is a shell command and is no longer spellchecked: it shows no count, and ctrl+q says so instead of opening the picker. pi already skipped it.
+- Claude Code: adding a word makes the personal dictionary when the file is missing; the add key did nothing before.
+- pi: the review names words as added only when a personal dictionary took them; with none configured it no longer says "added".
+- Claude Code: the words `8` takes back are only those a personal dictionary actually took; when hunspell fails to add them they are no longer listed as added, as in pi.
+
 ## [0.3.0] - 2026-12-08
 
 - **Breaking:** needs Claude Code 2.1.337 or later.

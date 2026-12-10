@@ -3,8 +3,8 @@ import { paintSpans, paintText } from "@agents/kit-core/paint/pi.ts";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Component, getCapabilities, hyperlink, Image } from "@earendil-works/pi-tui";
-import { originalPreview, safeLocalPath } from "./lib/images.ts";
-import { loadPicture, MAX_LINKS, replyPaths } from "./pi-files.ts";
+import { MAX_REPLY_LINKS, originalPreview, replyLinks, safeLocalPath } from "./lib/images.ts";
+import { loadPicture } from "./pi-files.ts";
 
 const TYPE = "image-preview:reply";
 
@@ -17,12 +17,13 @@ export default function imagePreview(pi: ExtensionAPI) {
 
   pi.on("turn_end", (event, ctx) => {
     if (ctx.mode !== "tui" || event.message.role !== "assistant") return;
-    const paths = replyPaths(
+    const paths = replyLinks(
       event.message.content
         .filter((part) => part.type === "text")
         .map((part) => part.text)
         .join("\n\n"),
       ctx.cwd,
+      MAX_REPLY_LINKS,
     );
     if (paths.length)
       return { entries: [...event.entries, { type: "custom", customType: TYPE, data: paths }] };
@@ -31,9 +32,9 @@ export default function imagePreview(pi: ExtensionAPI) {
   pi.registerEntryRenderer<string[]>(TYPE, (entry, options, theme) => {
     if (!Array.isArray(entry.data)) return;
     const paths = entry.data
-      .slice(0, MAX_LINKS)
+      .slice(0, MAX_REPLY_LINKS)
       .filter((path) => typeof path === "string" && safeLocalPath(path));
-    const visible = paths.slice(0, options.expanded ? MAX_LINKS : 2);
+    const visible = paths.slice(0, options.expanded ? MAX_REPLY_LINKS : 2);
     const settings = pi.getSettings().terminal;
     const caps = getCapabilities();
     const parts: Component[] = [];

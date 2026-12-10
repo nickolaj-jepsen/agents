@@ -1450,6 +1450,9 @@ importers:
       '@agents/build':
         specifier: workspace:*
         version: link:../../tools/build
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../../packages/runtime/host
       '@agents/kit-band':
         specifier: workspace:*
         version: link:../../packages/ui/components/band

@@ -7,29 +7,27 @@ import { actionKey, ringKey, ringLanding, seated, stack } from "@agents/kit-core
 import { forSurface, guiOf } from "@agents/kit-core/paint/host.tsx";
 import type { Picker, Report } from "./claude/types.d.ts";
 import {
-  addInput,
-  autoAdds,
-  candidates,
-  caseVariants,
   CHECK,
   CHECK_JSON,
   checkPrompt,
-  hunspellArgs,
   isExtra,
   nearest,
-  parseJsonReply,
-  parseReply,
-  parseSuggestions,
-  placeExtras,
-  recase,
   REPLY_SCHEMA,
   replyBudget,
   shift,
-  suggestInput,
   withExtras,
-  withoutWords,
 } from "./lib/spellfix";
 import type { Extra, Miss, Verdict } from "./lib/spellfix";
+import {
+  CHECK_DELAY_MS,
+  createWordState,
+  forgetDraft,
+  isShellDraft,
+  wordsOver,
+  wordsToAdd,
+} from "./lib/words";
+import type { Words } from "./lib/words";
+import { engineHost } from "@agents/host/engine.ts";
 
 // Borrowed: mods can't define keybinding actions, and nothing handles this one
 // while the built-in cc-plugin-diff mod is enabled. A key bound to it in
@@ -37,7 +35,6 @@ import type { Extra, Miss, Verdict } from "./lib/spellfix";
 const ACTION = "app:toggleDiffNoiseFilter";
 const PLUGIN = "spellfix";
 const SUGGESTIONS = 5;
-const CHECK_DELAY_MS = 300;
 
 const count = atom({ plugin: "spellfix", key: "count" } as const, 0);
 const hasDraft = atom({ plugin: "spellfix", key: "hasDraft" } as const, false);
@@ -66,10 +63,10 @@ let config: Config = {
   personal: "",
   isJson: JSON_REPLIES,
 };
-// Words skipped in the picker, forgotten once the draft is submitted or cleared.
-const ignored = new Set<string>();
-// Auto-added words taken back with `8`: the batch leaves them flagged for the rest of the draft.
-const unadded = new Set<string>();
+// Words skipped in the picker (forgotten once the draft is submitted or cleared) and auto-added
+// words taken back with `8` (the batch leaves them flagged for the rest of the draft).
+const state = createWordState();
+const { ignored } = state;
 // Some hosts (VS Code) raise no prompt events. Until one arrives the band looks at the draft on
 // each render instead, and `seen` is the draft it last took in.
 let isEventDriven = false;
@@ -78,7 +75,6 @@ let seen = "";
 let written = "";
 let timer: Timer | undefined;
 let checkId = 0;
-let hasWarned = false;
 
 /** One Haiku call's answers for a draft; `text` follows the picker's own fixes. */
 type Batch = {
@@ -113,57 +109,24 @@ function readConfig(options: PluginOptions): Config {
   };
 }
 
-function hunspellArgv(mode: "-l" | "-a"): string[] {
-  return [config.hunspell, ...hunspellArgs(mode, config.dictionaries, config.personal)];
-}
-
-async function runHunspell(
-  $: EngineInterface,
-  mode: "-l" | "-a",
-  stdin: string,
-): Promise<string | undefined> {
-  try {
-    const r = await $.process.run(hunspellArgv(mode), { stdin, timeoutMs: 5000 });
-    if (r.exitCode === 0) return r.stdout;
-    throw new Error(r.stderr.trim() || `exit ${r.exitCode}`);
-  } catch (error) {
-    if (!hasWarned) {
-      hasWarned = true;
-      $.ui.toast(
-        `spellfix: hunspell failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-    return undefined;
-  }
-}
-
-/** The candidates hunspell rejects, skipped words excluded; none when hunspell fails. */
-async function findMisses($: EngineInterface, text: string): Promise<Miss[]> {
-  const words = candidates(text).filter((w) => !ignored.has(w.word));
-  if (words.length === 0) return [];
-  const stdout = await runHunspell(
-    $,
-    "-l",
-    `${[...new Set(words.map((w) => w.word))].join("\n")}\n`,
+/** The word layer over the engine's processes and files, with this mod's own configuration. */
+function wordsOf($: EngineInterface): Words {
+  return wordsOver(
+    engineHost($),
+    {
+      hunspell: config.hunspell,
+      dictionaries: config.dictionaries,
+      personal: config.personal,
+      say: (message) => void $.ui.toast(message),
+    },
+    state,
   );
-  if (stdout === undefined) return [];
-  const bad = new Set(stdout.split("\n").filter(Boolean));
-  return words.filter((w) => bad.has(w.word));
-}
-
-/** The words hunspell accepts; none when it fails. */
-async function knownWords($: EngineInterface, words: readonly string[]): Promise<Set<string>> {
-  if (words.length === 0) return new Set();
-  const stdout = await runHunspell($, "-l", `${words.join("\n")}\n`);
-  if (stdout === undefined) return new Set();
-  const bad = new Set(stdout.split("\n"));
-  return new Set(words.filter((w) => !bad.has(w)));
 }
 
 /** hunspell's misses plus the batch's extras for `text`, in draft order. */
 async function allMisses($: EngineInterface, text: string): Promise<(Miss | Extra)[]> {
   const extras = batch?.text === text ? (batch.result?.extras ?? []) : [];
-  return withExtras(await findMisses($, text), extras);
+  return withExtras(await wordsOf($).findMisses(text), extras);
 }
 
 /** Haiku's fix for `m` from the batch, if it has landed and has one. */
@@ -181,27 +144,7 @@ function summarize(found: readonly (Miss | Extra)[]): string[] {
 }
 
 async function suggest($: EngineInterface, word: string): Promise<string[]> {
-  const stdout = await runHunspell($, "-a", suggestInput(word));
-  return stdout === undefined ? [] : parseSuggestions(stdout, SUGGESTIONS);
-}
-
-async function addWords($: EngineInterface, words: readonly string[]) {
-  for (const word of words) ignored.add(word);
-  if (config.personal && words.length) await runHunspell($, "-a", addInput(words));
-}
-
-/** Takes auto-added words back out of the personal dictionary; hunspell itself can't remove one. */
-async function removeWords($: EngineInterface, words: readonly string[]) {
-  for (const word of words) {
-    ignored.delete(word);
-    unadded.add(word);
-  }
-  if (!config.personal) return;
-  try {
-    await $.fs.write(config.personal, withoutWords(await $.fs.read(config.personal), words));
-  } catch (error) {
-    $.ui.toast(`spellfix: couldn't edit ${config.personal}: ${String(error)}`);
-  }
+  return wordsOf($).suggest(word, SUGGESTIONS);
 }
 
 /** Keeps the batch on the draft through a fix the picker made to `text`. */
@@ -224,7 +167,8 @@ function ensureBatch($: EngineInterface, text: string): Batch {
 }
 
 async function runBatch($: EngineInterface, b: Batch, text: string) {
-  const flagged = await findMisses($, text);
+  const words = wordsOf($);
+  const flagged = await words.findMisses(text);
   const distinct = new Set(flagged.map((m) => m.word));
   const r = await $.model.complete({
     model: "haiku",
@@ -236,16 +180,9 @@ async function runBatch($: EngineInterface, b: Batch, text: string) {
     ...(config.isJson ? { schema: REPLY_SCHEMA } : {}),
   });
   if (!r.isAnswered) $.ui.toast(`spellfix: Haiku failed: ${r.reason}`);
-  const { verdicts, found } = (config.isJson ? parseJsonReply : parseReply)(
-    r.isAnswered ? r.text : "",
-    text,
-    distinct,
-  );
-  const variants = [...verdicts].flatMap(([word, v]) =>
-    v.kind === "correct" ? caseVariants(word) : [],
-  );
-  recase(verdicts, await knownWords($, variants));
-  let extras = placeExtras(text, found, flagged);
+  const answer = await words.readAnswer(r.isAnswered ? r.text : "", text, flagged, config.isJson);
+  const { verdicts } = answer;
+  let extras = answer.extras;
   for (const e of b.edits) extras = extras.flatMap((x) => shift(x, e.start, e.end, e.delta) ?? []);
   b.result = { verdicts, extras };
   if (batch === b) await landed($, b);
@@ -253,9 +190,8 @@ async function runBatch($: EngineInterface, b: Batch, text: string) {
 
 /** Acts on a batch's answers: adds the words it calls correct and brings the picker up to date. */
 async function landed($: EngineInterface, b: Batch) {
-  const correct = autoAdds(b.result!.verdicts, (word) => unadded.has(word) || ignored.has(word));
-  await addWords($, correct);
-  if (config.personal && correct.length) {
+  const correct = wordsToAdd(state, b.result!.verdicts);
+  if (await wordsOf($).addWords(correct)) {
     await update($, added, (words) => [...new Set([...words, ...correct])]);
   }
 
@@ -302,8 +238,7 @@ async function watchDraft($: EngineInterface) {
   const box = await $.prompt.read();
   if (box.text === seen) return;
   if (box.text === "") {
-    ignored.clear();
-    unadded.clear();
+    forgetDraft(state);
   }
   seen = box.text;
   // A render hook may not write state, so the close waits for a timer of its own.
@@ -324,7 +259,7 @@ function scheduleCheck($: EngineInterface, box: PromptBox) {
 async function refreshCount($: EngineInterface, box: PromptBox) {
   const id = ++checkId;
   // The word still being typed waits until the cursor moves past it, as the underline does.
-  const n = (await findMisses($, box.text)).filter((m) => m.end !== box.cursor).length;
+  const n = (await wordsOf($).findMisses(box.text)).filter((m) => m.end !== box.cursor).length;
   if (id !== checkId) return;
   if ((await read($, count)) !== n) await update($, count, () => n);
   const has = box.text.trim() !== "";
@@ -343,6 +278,10 @@ async function togglePicker($: EngineInterface) {
   const { text, cursor } = await $.prompt.read();
   if (text.trim() === "") {
     $.ui.toast("No misspellings");
+    return;
+  }
+  if (isShellDraft(text)) {
+    $.ui.toast("spellfix: shell commands aren't spellchecked");
     return;
   }
   const b = ensureBatch($, text);
@@ -475,7 +414,7 @@ async function pick(
   const p = await read($, picker);
   if (!p || box.text.slice(p.start, p.end) !== p.word) return undefined;
   if (key === "s" || (key === "d" && !p.isExtra && config.personal)) {
-    if (key === "d") await addWords($, [p.word]);
+    if (key === "d") await wordsOf($).addWords([p.word]);
     else if (p.isExtra && batch?.result) {
       batch.result.extras = batch.result.extras.filter((x) => x.start !== p.start);
     } else ignored.add(p.word);
@@ -486,7 +425,7 @@ async function pick(
     const words = await read($, added);
     if (words.length === 0) return undefined;
     await update($, added, () => []);
-    await removeWords($, words);
+    await wordsOf($).removeWords(words);
     await advance($, box.text, p.start);
     return box;
   }
@@ -542,7 +481,7 @@ async function answerReport(
   if (!r && words.length === 0) return undefined;
   await dismiss($);
   if (key === "9") return box;
-  if (words.length) await removeWords($, words);
+  if (words.length) await wordsOf($).removeWords(words);
   return r && box.text === r.fixed ? r.original : box;
 }
 
@@ -640,8 +579,7 @@ export const register: Register = (on, options) => {
     if (e.origin.kind !== "plugin") hasBandKeys = false;
     if (e.origin.kind !== "plugin" && (await read($, focus))) await update($, focus, () => null);
     if (e.origin.kind === "clear") {
-      ignored.clear();
-      unadded.clear();
+      forgetDraft(state);
     }
     // The picker's offsets and the report only hold for the draft they were made on.
     if (!(e.origin.kind === "plugin" && e.origin.name === PLUGIN)) {

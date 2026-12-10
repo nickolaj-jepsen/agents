@@ -102,9 +102,28 @@ function world(on: On, haiku: (prompt: string) => string | Promise<string> = hai
     return { value: text };
   });
   on("fs.exists", (_, e) => ({ value: w.files.has(e.path) }));
+  // A file's version counts its writes; a write given `ifVersion` goes ahead only while it stands there (0: only while none).
+  const versions = new Map<string, number>();
+  on("fs.stat", (_, e) => {
+    if (!w.files.has(e.path)) throw new Error(`stat ${e.path} failed: ENOENT`);
+    return {
+      value: {
+        kind: "file",
+        size: w.files.get(e.path)!.length,
+        mtimeMs: 0,
+        isLink: false,
+        version: versions.get(e.path) ?? 1,
+      },
+    };
+  });
   on("fs.write", (_, e) => {
+    const now = w.files.has(e.path) ? (versions.get(e.path) ?? 1) : 0;
+    if (e.ifVersion !== undefined && e.ifVersion !== now) {
+      return { value: { isSet: false, version: now } };
+    }
     w.files.set(e.path, e.text);
-    return { value: undefined };
+    versions.set(e.path, now + 1);
+    return { value: { isSet: true, version: now + 1 } };
   });
   on("process.run", (_, e) => {
     const lines = (e.init?.stdin ?? "").split("\n").filter(Boolean);
@@ -230,6 +249,21 @@ test("code, paths, flags and the word still being typed are not counted", async 
   await paste($, w, "recieve it");
   expect(await shownCount(band)).toBe("1 misspelled");
   await band.unmount();
+});
+
+test("a draft that starts with ! is a shell command: it shows no count and ctrl+q opens no picker", async ($, on) => {
+  const w = world(on);
+
+  await paste($, w, "!echo teh qiuck");
+  const band = await $.ui.mount({ ...BAND, surface: "terminal" });
+  expect(await shownCount(band)).toBe("");
+  await band.unmount();
+  expect(w.asked).toEqual([]);
+
+  await paste($, w, "teh qiuck fox");
+  const counted = await $.ui.mount({ ...BAND, surface: "terminal" });
+  expect(await shownCount(counted)).toBe("2 misspelled");
+  await counted.unmount();
 });
 
 test("a picked suggestion replaces the word under the cursor and keeps the cursor in place", async ($, on) => {

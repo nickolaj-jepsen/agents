@@ -9,11 +9,10 @@
  * no bytes at all, and is drawn as its name and its `Open original` link from the reply's own path.
  */
 import type { On } from "claude-code";
-import { imageFormat, localAbsolute, safeLocalPath, type ImageFormat } from "../lib/images";
+import { imageFormat, MAX_REPLY_LINKS, replyLinks, type ImageFormat } from "../lib/images";
 import { opening, pressable } from "./open";
 import type { Sheet } from "./sheet";
 import { loadLocal, type PreviewCache } from "./local";
-import { imageLinks } from "../lib/links";
 import { imageGallery } from "@agents/kit-image/terminal.ts";
 import type { ImageItem } from "@agents/kit-image/contract.ts";
 import { blank, line, span, type Line } from "@agents/kit-core/lines.ts";
@@ -23,12 +22,6 @@ import { paintLines } from "@agents/kit-core/paint/claude.tsx";
 const FIRST = 2;
 /** The links a click adds. */
 const NEXT = 3;
-/**
- * The links one reply's row lists. Only the shown ones are ever read, so this is the length of the
- * row rather than work on the way in: a reply of more pictures than this leaves the rest to its
- * own Markdown links, and eight presses of `Show N more` reach all of these.
- */
-const MAX_LINKS = 24;
 /** How much of the viewport's height each picture of a pair or more takes, so they fit together. */
 const SHARE = 0.4;
 /** The control the row ends with while links are left. */
@@ -63,17 +56,10 @@ export function registerReplies(
     if (e.agentId || e.reason !== "answer" || !e.answer.includes("](")) return next(e);
     if (!(await $.session.surfaces()).includes("terminal")) return next(e);
     const cwd = await $.session.cwd();
-    const links: Link[] = [];
-    const seen = new Set<string>();
-    for (const path of imageLinks(e.answer)) {
-      if (links.length >= MAX_LINKS) break;
+    const links: Link[] = replyLinks(e.answer, cwd, MAX_REPLY_LINKS).flatMap((path) => {
       const format = imageFormat(path);
-      const at = localAbsolute(cwd, path);
-      if (format && safeLocalPath(at) && !seen.has(at)) {
-        seen.add(at);
-        links.push({ path: at, format });
-      }
-    }
+      return format ? [{ path, format }] : [];
+    });
     // No picture is read here: the row reads what it draws, and a reply of links is worth a row
     // even where the first of them turns out to be gone.
     if (links.length === 0) return next(e);

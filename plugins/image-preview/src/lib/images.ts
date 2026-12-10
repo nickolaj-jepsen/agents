@@ -1,3 +1,5 @@
+import { imageLinks } from "./links.ts";
+
 export const MAX_INLINE_BYTES = 2 * 1024 * 1024;
 export const MAX_DIMENSION_READ_BYTES = 4 * 1024 * 1024;
 
@@ -282,3 +284,21 @@ export const attachmentImages = (output: unknown): LocalImage[] => {
     ];
   });
 };
+
+/**
+ * The links one reply lists. Only the shown ones are ever read, so this is the length of the row
+ * rather than work on the way in: a reply of more pictures than this leaves the rest to its own
+ * Markdown links.
+ */
+export const MAX_REPLY_LINKS = 24;
+
+/** The distinct safe local image files a reply links, absolute, in order, at most `max`. */
+export function replyLinks(markdown: string, cwd: string, max: number): string[] {
+  const paths = new Set<string>();
+  for (const link of imageLinks(markdown)) {
+    if (paths.size >= max) break;
+    const path = localAbsolute(cwd, link);
+    if (safeLocalPath(path)) paths.add(path);
+  }
+  return [...paths];
+}

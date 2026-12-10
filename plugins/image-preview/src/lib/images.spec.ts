@@ -11,6 +11,7 @@ import {
   base64ByteLength,
   pngSize,
   readPreview,
+  replyLinks,
   imageAlt,
   safeLocalPath,
 } from "./images.ts";
@@ -274,5 +275,39 @@ describe("imageAlt", () => {
     expect(imageAlt("/tmp/日本語.png")).toBe("[image] 日本語.png");
     expect(imageAlt("/tmp/a\u009b31mb.png")).toBe("[image] image");
     expect(imageAlt("/tmp/a\u202eb.png")).toBe("[image] image");
+  });
+});
+
+describe("replyLinks", () => {
+  it("resolves relative links against cwd and keeps absolute ones", () => {
+    expect(replyLinks("[a](shots/a.png) [b](/abs/b.jpg) [c](./c.webp)", "/repo/", 24)).toEqual([
+      "/repo/shots/a.png",
+      "/abs/b.jpg",
+      "/repo/c.webp",
+    ]);
+  });
+
+  it("skips bare paths, remote, unsafe and non-image links", () => {
+    expect(
+      replyLinks(
+        "bare.png [r](https://a/x.jpg) [d](/dev/x.png) [u](../x.png) [t](notes.txt) [ok](ok.png)",
+        "/repo",
+        24,
+      ),
+    ).toEqual(["/repo/ok.png"]);
+  });
+
+  it("lists a file once, however it is spelled, in first-seen order", () => {
+    expect(
+      replyLinks("[b](b.png) [a](a.png) [a2](./a.png) [b2](/repo/b.png)", "/repo", 24),
+    ).toEqual(["/repo/b.png", "/repo/a.png"]);
+  });
+
+  it("stops at max distinct files", () => {
+    const links = Array.from({ length: 30 }, (_, i) => `[p](${i}.png)`).join(" ");
+    expect(replyLinks(`[x](0.png) ${links}`, "/repo", 24)).toEqual(
+      Array.from({ length: 24 }, (_, i) => `/repo/${i}.png`),
+    );
+    expect(replyLinks(links, "/repo", 2)).toEqual(["/repo/0.png", "/repo/1.png"]);
   });
 });
