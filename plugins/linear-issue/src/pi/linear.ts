@@ -16,6 +16,7 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { NO_LINEAR } from "../lib/draft.ts";
+import { parseJson, toolResult } from "../lib/linear.ts";
 
 const LINEAR = /linear/i;
 const TOOL = /^mcp__(.*linear.*)__([^_].*)$/i;
@@ -27,16 +28,16 @@ type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
 /** The Linear servers of one `mcp.json`. */
 function serversIn(file: string, scope: "global" | "project"): McpServerEntry[] {
   if (!existsSync(file)) return [];
+  let text: string;
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as {
-      mcpServers?: Record<string, McpServerEntry["config"]>;
-    };
-    return Object.entries(parsed.mcpServers ?? {})
-      .filter(([name]) => LINEAR.test(name))
-      .map(([name, config]) => ({ name, config, source: file, scope }));
+    text = readFileSync(file, "utf8");
   } catch {
     return [];
   }
+  const parsed = parseJson<{ mcpServers?: Record<string, McpServerEntry["config"]> }>(text);
+  return Object.entries(parsed?.mcpServers ?? {})
+    .filter(([name]) => LINEAR.test(name))
+    .map(([name, config]) => ({ name, config, source: file, scope }));
 }
 
 export type LinearBridge = {
@@ -130,14 +131,7 @@ export function linearBridge(pi: ExtensionAPI): LinearBridge {
         undefined,
         quiet(ctx) as never,
       );
-      const text = result.content.map((c) => ("text" in c ? c.text : "")).join("\n");
-      if ((result as { isError?: boolean }).isError)
-        throw new Error(text.slice(0, 200) || `${tool} failed`);
-      try {
-        return JSON.parse(text) as unknown;
-      } catch {
-        return text;
-      }
+      return toolResult(tool, result.content, (result as { isError?: boolean }).isError);
     },
 
     async close(ctx) {

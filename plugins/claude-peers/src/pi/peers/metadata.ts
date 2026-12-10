@@ -15,7 +15,8 @@
  *
  * With no adapter the entry carries core fields only, and there is no other difference.
  */
-import { clip, oneLine } from "./format.ts";
+import { oneLine } from "@agents/status/format.ts";
+import { clip } from "./format.ts";
 
 /** Emitted by this plugin once its registry entry is written; an adapter answers with metadata. */
 export const REGISTRY_REQUEST = "agents:claude-peers:registry-request";

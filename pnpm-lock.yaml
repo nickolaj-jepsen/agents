@@ -985,6 +985,9 @@ importers:
       '@agents/kit-core':
         specifier: workspace:*
         version: link:../../packages/ui/core
+      '@agents/status':
+        specifier: workspace:*
+        version: link:../../packages/runtime/status
       '@agents/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
@@ -1042,6 +1045,9 @@ importers:
       '@agents/kit-notice':
         specifier: workspace:*
         version: link:../../packages/ui/components/notice
+      '@agents/status':
+        specifier: workspace:*
+        version: link:../../packages/runtime/status
       '@agents/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

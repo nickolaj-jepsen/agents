@@ -2,6 +2,7 @@ import { atom, read, update } from "claude-code";
 import type { ElementTable, EngineInterface, Register, RenderElement } from "claude-code";
 
 import { cutDraft, drafter, type Form as CoreForm, type TeamCache } from "./lib/draft.ts";
+import { effectRunner } from "./lib/linear.ts";
 import {
   act,
   startView,
@@ -69,7 +70,7 @@ let isExpanding = false;
 // Per team key; fetched once a session.
 const teams: TeamCache = new Map();
 // A draft on its way to Linear: a second press while it is does nothing.
-let isSending = false;
+const runner = effectRunner();
 // The terminal's screen as it was last drawn: what an arrow steps is decided against it.
 let lastDrawn: Drawn | undefined;
 // The description as its field holds it while it is typed in: an Enter the screen takes, once
@@ -176,44 +177,23 @@ async function discard($: EngineInterface) {
 }
 
 /**
- * Writes the draft to Linear (the issue, or the duplicate's comment) and echoes the result
- * above the prompt; `open` then opens it in the browser.
+ * What a key or a click on the terminal's screen asked for, beyond the view's own change. A draft
+ * written to Linear is echoed above the prompt; `open` then opens it in the browser.
  */
-async function file($: EngineInterface, { asComment = false, open = false }) {
-  // Two presses in a row both find the draft ready before either marks it as sent.
-  if (isSending) return;
-  isSending = true;
-  const echo = await drafter(host($), teams)
-    .submit({ asComment, open })
-    .finally(() => {
-      isSending = false;
-    });
-  // Not filed: the draft says why, on the page it stays on.
-  if (!echo) return;
-  await update($, filed, (list) => [...list.filter((x) => x.key !== echo.key), echo]);
-  await discard($);
-  if (open && echo.url) await openUrl($, echo.url);
-}
-
-/** What a key or a click on the terminal's screen asked for, beyond the view's own change. */
-async function runEffect($: EngineInterface, effect: Effect) {
-  switch (effect.do) {
-    case "hide":
-      return hidePane($);
-    case "discard":
-      return discard($);
-    case "retry":
-      return drafter(host($), teams).retry();
-    case "team":
-      return drafter(host($), teams).switchTeam(effect.team);
-    case "set":
-      return patchForm($, effect.patch);
-    case "create":
-      return file($, { open: effect.open });
-    case "comment":
-      return file($, { asComment: true, open: effect.open });
-  }
-}
+const runEffect = ($: EngineInterface, effect: Effect) =>
+  runner(effect, {
+    drafter: () => drafter(host($), teams),
+    hide: () => hidePane($),
+    discard: () => discard($),
+    set: async (patch) => void (await patchForm($, patch)),
+    async filed(echo) {
+      // Not filed: the draft says why, on the page it stays on.
+      if (!echo) return;
+      await update($, filed, (list) => [...list.filter((x) => x.key !== echo.key), echo]);
+      await discard($);
+    },
+    open: (url) => openUrl($, url),
+  });
 
 /** A key or a click on the terminal's screen. */
 async function send($: EngineInterface, given: Intent, drawn = lastDrawn) {
@@ -365,9 +345,9 @@ export const register: Register = (on) => {
         isDuplicateOpen: isOpen,
         editing: edit,
         on: {
-          create: () => file($, { open: false }),
-          createOpen: () => file($, { open: true }),
-          comment: () => file($, { asComment: true, open: false }),
+          create: () => runEffect($, { do: "create", open: false }),
+          createOpen: () => runEffect($, { do: "create", open: true }),
+          comment: () => runEffect($, { do: "comment", open: false }),
           discard: () => discard($),
           toggleDuplicate: () => update($, isDuplicateOpen, (open) => !open),
           set,

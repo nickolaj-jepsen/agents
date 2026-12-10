@@ -4,7 +4,8 @@
  * `ui_prompt_start` and `ui_prompt_end`; a finished run closes whatever is left.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { clip, oneLine } from "./format.ts";
+import { oneLine } from "@agents/status/format.ts";
+import { clip } from "./format.ts";
 
 // The cap on a label, which the registry carries as `waitingFor`.
 const LABEL_MAX = 200;

@@ -58,7 +58,8 @@ import {
   userFrame,
   writeRegistryEntry,
 } from "./protocol.ts";
-import { clip, oneLine } from "./format.ts";
+import { oneLine } from "@agents/status/format.ts";
+import { clip } from "./format.ts";
 import { createDialogs } from "./dialogs.ts";
 import {
   approvalState,

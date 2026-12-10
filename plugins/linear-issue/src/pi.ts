@@ -29,6 +29,7 @@ import {
 } from "./lib/draft.ts";
 import { CHIP, draftChip } from "./lib/chip.ts";
 import { motion } from "./pi/motion.ts";
+import { effectRunner, openUrl } from "./lib/linear.ts";
 import { piComplete } from "./pi/complete.ts";
 import { act, startView, type Drawn, type Effect, type Intent, type View } from "./lib/screen.ts";
 import { OneLineBand, promptStand } from "@agents/kit-core/paint/pi-host.ts";
@@ -81,7 +82,6 @@ export default function linearIssue(pi: ExtensionAPI) {
   const linear = linearBridge(pi);
   const teams: TeamCache = new Map();
   let form: Form | null = null;
-  let isSending = false;
   let view: View = startView();
   /** The open sheet's way to close it. */
   let open: { close: () => void } | undefined;
@@ -206,50 +206,32 @@ export default function linearIssue(pi: ExtensionAPI) {
     redraw();
   };
 
-  const openUrl = async (ctx: ExtensionContext, url: string) => {
-    for (const opener of ["xdg-open", "open"]) {
-      try {
-        if ((await pi.exec(opener, [url], { timeout: 5000 })).code === 0) return;
-      } catch {}
-    }
-    ctx.ui.notify(`Couldn't open ${url}`, "warning");
-  };
-
   /** What a key or a click asked for, beyond the view's own change. */
-  const run = async (ctx: ExtensionContext, effect: Effect) => {
-    const d = drafter(hostFor(ctx), teams);
-    switch (effect.do) {
-      case "hide":
-        return close();
-      case "discard":
-        return discard();
-      case "retry":
-        return d.retry();
-      case "team":
-        return d.switchTeam(effect.team);
-      case "set":
-        form = form && { ...form, ...effect.patch };
-        return redraw();
-      case "create":
-      case "comment": {
-        // Two presses in a row both find the draft ready before either marks it as sent.
-        if (isSending) return;
-        isSending = true;
-        const filed = await d
-          .submit({ asComment: effect.do === "comment", open: effect.open })
-          .finally(() => {
-            isSending = false;
-          });
+  const runEffect = effectRunner();
+  const run = (ctx: ExtensionContext, effect: Effect) =>
+    runEffect(effect, {
+      drafter: () => drafter(hostFor(ctx), teams),
+      hide: close,
+      discard,
+      set(patch) {
+        form = form && { ...form, ...patch };
+        redraw();
+      },
+      filed(filed, asked) {
         // Not filed: the page it was sent from says why, over its buttons.
         if (!filed) return redraw();
         form = null;
-        view = startView(effect.open);
+        view = startView(asked.open);
         close();
         pi.appendEntry<Filed>(FILED, filed);
-        if (effect.open && filed.url) await openUrl(ctx, filed.url);
-      }
-    }
-  };
+      },
+      open: (url) =>
+        openUrl(
+          url,
+          async (command, args, timeout) => (await pi.exec(command, args, { timeout })).code,
+          (message) => ctx.ui.notify(message, "warning"),
+        ),
+    });
 
   function show(ctx: ExtensionContext) {
     if (open) return;

@@ -27,6 +27,7 @@ import {
 } from "@agents/kit-core/paint/gui.tsx";
 import { prose } from "@agents/kit-prose/gui.tsx";
 import { sheet } from "@agents/kit-sheet/gui.tsx";
+import { oneLine } from "../lib/draft.ts";
 import type { Duplicate, Editing, Filed, Form } from "./types.d.ts";
 
 /** What the pane does, as the mod wires it. */
@@ -67,8 +68,6 @@ const HIT = {
   title: fieldHit("title"),
   titleEdit: "act:title",
 };
-
-const oneLine = (text: string) => text.replace(/\s*\n\s*/g, " ");
 
 const quiet = (label: string, hit: string): Button => ({ hotkey: "", label, hit });
 

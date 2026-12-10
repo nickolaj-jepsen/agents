@@ -34,7 +34,7 @@ import { readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { formatAge } from "./format.ts";
+import { formatAge } from "@agents/status/format.ts";
 
 /** The custom message type a peer's message reaches pi's transcript as. */
 export const PEER_MESSAGE_TYPE = "claude-peer-message";

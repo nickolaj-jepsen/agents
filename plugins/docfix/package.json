@@ -17,6 +17,7 @@
     "@agents/kit-frame": "workspace:*",
     "@agents/kit-list": "workspace:*",
     "@agents/kit-notice": "workspace:*",
+    "@agents/status": "workspace:*",
     "@agents/testkit": "workspace:*",
     "@earendil-works/pi-ai": "catalog:",
     "@earendil-works/pi-coding-agent": "catalog:",

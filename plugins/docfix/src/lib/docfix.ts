@@ -1,3 +1,5 @@
+import { oneLine } from "@agents/status/format.ts";
+
 export const TOOL_NAME = "docfix";
 export const KINDS = ["wrong", "missing", "stale"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -85,8 +87,6 @@ export type Input = {
 const CLAIM_MAX = 300;
 const EVIDENCE_MAX = 4000;
 const SLUG_MAX = 48;
-
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** Lowercase words joined by `-`, cut at a word boundary within `max`. */
 export function slugify(text: string, max = SLUG_MAX): string {

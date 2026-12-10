@@ -1,6 +1,7 @@
 /** Claude Code's side of the draft: Linear through the session's MCP server, and the model beside it. */
 import type { EngineInterface } from "claude-code";
 
+import { openUrl as openUrlWith, toolResult } from "../lib/linear.ts";
 import { NO_LINEAR, repoName, type Host, type Last } from "../lib/draft.ts";
 
 const SERVER_WAIT_S = 10;
@@ -66,13 +67,7 @@ async function call($: EngineInterface, tool: string, args: Record<string, unkno
         if (CANNOT.test(said)) continue;
         throw error;
       }
-      const text = result.content.map((c) => ("text" in c ? c.text : "")).join("\n");
-      if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
-      try {
-        return JSON.parse(text) as unknown;
-      } catch {
-        return text;
-      }
+      return toolResult(tool, result.content, result.isError);
     }
     await $.clock.sleep(1000);
   }
@@ -128,11 +123,10 @@ export function hostFor($: EngineInterface, draft: Draft): Host {
   };
 }
 
-export async function openUrl($: EngineInterface, url: string) {
-  for (const opener of ["xdg-open", "open"]) {
-    try {
-      if ((await $.process.run([opener, url], { timeoutMs: 5000 })).exitCode === 0) return;
-    } catch {}
-  }
-  $.ui.toast(`Couldn't open ${url}`);
-}
+export const openUrl = ($: EngineInterface, url: string) =>
+  openUrlWith(
+    url,
+    async (command, args, timeoutMs) =>
+      (await $.process.run([command, ...args], { timeoutMs })).exitCode,
+    (message) => $.ui.toast(message),
+  );
