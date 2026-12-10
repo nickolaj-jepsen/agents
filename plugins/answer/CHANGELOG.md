@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Claude Code: filling the reply over a prompt that holds only spaces or blank lines now keeps them under the reply, as in pi, instead of replacing them.
+- Claude Code: the cards take pi's keys too: `s` on the review sends your answers, `x` clears the shown question's answer and `y` takes a recommendation of several options. The row above the prompt lists them where it has room.
+
 ## [0.4.0] - 2026-12-08
 
 - **Breaking:** needs Claude Code 2.1.337 or later.

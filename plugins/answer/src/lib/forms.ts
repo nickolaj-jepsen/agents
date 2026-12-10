@@ -36,13 +36,16 @@ export type Draft = {
   note: string;
   /** The item shown, or the item count for the review. */
   step: number;
+  /** The item a move or a flip left for the review, where a flip goes back to; absent, the first. */
+  from?: number;
 };
 
 export type Action =
-  | { do: "pick"; entry: number }
+  | { do: "pick" | "choose"; entry: number }
   | { do: "write" | "note"; text: string }
   | { do: "go"; step: number }
-  | { do: "accept" | "next" | "back" | "forward" | "skip" | "clear" | "review" };
+  | { do: "move"; by: number }
+  | { do: "accept" | "next" | "back" | "forward" | "skip" | "clear" | "review" | "flip" };
 
 export type EntryKind = "option" | "accept" | "write";
 
@@ -50,6 +53,8 @@ export type Entry = {
   kind: EntryKind;
   /** The option's letter as the message printed it ("B"); "" for any other entry, and in a pick list. */
   key: string;
+  /** The key that picks it: `key`, else one its `Lettering` gave it; "" with none left. */
+  letter: string;
   text: string;
   /** The lines that continued it, drawn under it. */
   detail: string;
@@ -252,9 +257,11 @@ function setNote(form: Form, draft: Draft, text: string): Draft {
  *
  * `pick` takes `entry`, an index into the shown item's entries (a write-in has nothing to
  * record until `write`), and where the item takes several adds the option or takes it out;
+ * `choose` is a pick that, on the answer already chosen of an item that takes one, goes on;
  * `write` records text and goes on;
  * `accept` takes the item's recommendation, whatever it names; `next` goes on to the next item
- * unanswered. Throws for a word it doesn't know.
+ * unanswered; `move` goes `by` items, the review last; `flip` goes to the review, or from it
+ * back to the item a move or a flip left. Throws for a word it doesn't know.
  */
 export function apply(form: Form, draft: Draft, action: Action): Draft {
   const { step } = draft;
@@ -267,6 +274,22 @@ export function apply(form: Form, draft: Draft, action: Action): Draft {
         return toggle(form, draft, row.index);
       return record(form, draft, row);
     }
+    case "choose": {
+      const row = item ? entries(item)[action.entry] : undefined;
+      if (!item || !row || row.kind === "write") return draft;
+      return isChosen(item, draft.answers[step] ?? null, row) && !takesSeveral(item)
+        ? onward(form, draft)
+        : apply(form, draft, { do: "pick", entry: action.entry });
+    }
+    case "move": {
+      const moved = go(form, draft, step + (action.by ?? 0));
+      if (moved.step === step) return draft;
+      return item && isReview(form, moved) ? { ...moved, from: step } : moved;
+    }
+    case "flip":
+      return isReview(form, draft)
+        ? go(form, draft, draft.from ?? 0)
+        : { ...go(form, draft, form.items.length), from: step };
     case "write": {
       const written = record(form, draft, { kind: "text", text: action.text ?? "" });
       return written.answers[step] ? onward(form, written) : written;
@@ -418,21 +441,61 @@ export function title(form: Form): string {
     : `Pick from ${count} item${plural}`;
 }
 
-function itemView(form: Form, draft: Draft): ItemView | null {
+/**
+ * How the entries the message printed no key for are keyed. With `unused` each takes the first
+ * letter no entry printed, or the first digit after a numbered list. With `after` a yes is A, a
+ * pick list's row the letter of its place, and the write-in the key one past the highest printed
+ * key from A–H or 1–9. The two agree unless the printed keys have a gap, as a list that runs
+ * from B has: its write-in is A with `unused` and E with `after`.
+ */
+export type Lettering = "unused" | "after";
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+function letters(rows: { kind: EntryKind; key: string }[], lettering: Lettering): string[] {
+  if (lettering === "unused") {
+    const isNumbered = rows.some((row) => /^[1-9]$/.test(row.key));
+    const unused = [...(isNumbered ? "123456789" : LETTERS)].filter(
+      (letter) => !rows.some((row) => row.key === letter),
+    );
+    return rows.map((row) => row.key || unused.shift() || "");
+  }
+  const own = rows.map((row, i) =>
+    row.kind === "accept"
+      ? "A"
+      : row.key || (row.kind === "option" ? String.fromCharCode(65 + i) : ""),
+  );
+  const keys = own.filter((key) => /^[A-H1-9]$/.test(key));
+  // Numbered rows are followed by the next number, lettered ones by the next letter.
+  const isNumbered = keys.length > 0 && keys.every((key) => /[1-9]/.test(key));
+  const last = Math.max(isNumbered ? 48 : 64, ...keys.map((key) => key.charCodeAt(0)));
+  return rows.map((row, i) => (row.kind === "write" ? String.fromCharCode(last + 1) : own[i]!));
+}
+
+function itemView(form: Form, draft: Draft, lettering: Lettering): ItemView | null {
   const item = form.items[draft.step];
   if (!item) return null;
   const answer = draft.answers[draft.step] ?? null;
   const recommended = item.recommendedOptions ?? [item.recommendedOption];
+  const rows = entries(item).map((entry) => ({
+    entry,
+    key:
+      entry.kind === "option" && form.kind === "round"
+        ? (item.options[entry.index]?.key ?? "")
+        : "",
+  }));
+  const keyed = letters(
+    rows.map(({ entry, key }) => ({ kind: entry.kind, key })),
+    lettering,
+  );
   return {
     label: item.label,
     title: item.title,
     body: item.body,
-    entries: entries(item).map((entry) => ({
+    entries: rows.map(({ entry, key }, i) => ({
       kind: entry.kind,
-      key:
-        entry.kind === "option" && form.kind === "round"
-          ? (item.options[entry.index]?.key ?? "")
-          : "",
+      key,
+      letter: keyed[i] ?? "",
       text: entryText(form, item, entry),
       detail: entry.kind === "option" ? (item.options[entry.index]?.detail ?? "") : "",
       isRecommended: entry.kind === "option" && recommended.includes(entry.index),
@@ -452,7 +515,7 @@ function itemView(form: Form, draft: Draft): ItemView | null {
   };
 }
 
-export function view(form: Form, draft: Draft): View {
+export function view(form: Form, draft: Draft, lettering: Lettering = "unused"): View {
   return {
     id: formId(form),
     kind: form.kind,
@@ -461,7 +524,7 @@ export function view(form: Form, draft: Draft): View {
     answered: draft.answers.filter(Boolean).length,
     step: draft.step,
     isReview: isReview(form, draft),
-    item: itemView(form, draft),
+    item: itemView(form, draft, lettering),
     review: rowsOf(form, draft).map(({ item, answer, note }) => ({
       label: item.label,
       title: plain(item.title),
@@ -501,5 +564,5 @@ export function step(held: Held, action: Action, id?: string): Held {
   return draft === held.draft ? held : { ...held, draft };
 }
 
-export const viewOf = (held: Held | null): View | null =>
-  held ? view(held.form, held.draft) : null;
+export const viewOf = (held: Held | null, lettering?: Lettering): View | null =>
+  held ? view(held.form, held.draft, lettering) : null;

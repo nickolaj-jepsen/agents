@@ -5,8 +5,6 @@
 /**
  * The digits that answer a row by its place on screen, so a keyboard-driven client can take a
  * number the reply never prints. The first nine rows take one each; the tenth on takes none.
+ * The band binds them; `keyAction` in the core says which row each one picks.
  */
 export const POSITIONS = "123456789";
-
-/** The place a key names, counting the rows drawn top down; -1 for anything but a digit. */
-export const rowOf = (key: string) => (key.length === 1 ? POSITIONS.indexOf(key) : -1);

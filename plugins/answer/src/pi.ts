@@ -18,7 +18,7 @@ import {
   type View,
   viewOf,
 } from "./lib/forms.ts";
-import { offerNote } from "./lib/offer.ts";
+import { asideNotice, offerNote } from "./lib/offer.ts";
 import { AnswerOffer } from "./pi/offer.ts";
 import {
   AnswerGuide,
@@ -60,12 +60,6 @@ function lastAssistantText(messages: AgentMessage[]): string {
   }
   return "";
 }
-
-/** What a send that sets the round aside says, counting the answers it keeps. */
-const asideNotice = (answered: number) =>
-  answered
-    ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.`
-    : "Answers set aside: /answer brings them back.";
 
 /** Everything the widget draws of a view, so a step that changes none of it costs no redraw. */
 const signature = (view: View | null) => (view ? `${view.id}|${view.answered}` : "");
@@ -126,7 +120,6 @@ export default function (pi: ExtensionAPI) {
   let tui: TUI | undefined;
   let guide: AnswerGuide | undefined;
   let promptFocus: Component | null = null;
-  let reviewFrom = 0;
   let filled: { reply: string; round: Round } | undefined;
   let sending: { round: Round; reply: string } | undefined;
   /** The text of a field a redraw took away, with the form and step it was typed into. */
@@ -237,11 +230,19 @@ export default function (pi: ExtensionAPI) {
     pi.appendEntry<Saved>(ENTRY, data);
   };
 
-  const hold = (ctx: ExtensionContext, next: Round | null, archived?: Round) => {
-    const isSame = next === held;
+  const hold = (ctx: ExtensionContext, round: Round | null, archived?: Round) => {
+    const isSame = round === held;
+    let next = round;
+    // Any way onto the review from an item is where `r` goes back to, not only a move or a flip.
     const isToLast = next?.draft.step === next?.form.items.length;
-    if (next && isToLast && next.form === held?.form && held.draft.step !== next.draft.step)
-      reviewFrom = held.draft.step;
+    if (
+      next &&
+      isToLast &&
+      next.form === held?.form &&
+      held.draft.step !== next.draft.step &&
+      next.draft.from !== held.draft.step
+    )
+      next = { ...next, draft: { ...next.draft, from: held.draft.step } };
     // A submit described the round that was held then; a different round is not what it said.
     if (next !== held) pending = undefined;
     held = next;
@@ -267,7 +268,6 @@ export default function (pi: ExtensionAPI) {
     pending = undefined;
     typing = undefined;
     guide = undefined;
-    reviewFrom = 0;
     lastText = "";
     saved = "";
     ctxOf = ctx;
@@ -350,7 +350,6 @@ export default function (pi: ExtensionAPI) {
     // A round that a new one replaces keeps what was typed into its open field.
     const previous = held ? commitTyping(held) : null;
     const anchor = place();
-    reviewFrom = 0;
     filled = undefined;
     hold(ctx, { ...incoming, anchor }, previous ?? undefined);
     if (isTranscript()) locate(0);
@@ -554,11 +553,11 @@ export default function (pi: ExtensionAPI) {
         locate(0, "start");
         return;
       case "review":
-        go(v.isReview ? reviewFrom : v.count);
+        advance(ctx, held, { do: "flip" });
         break;
       case "move":
         // From the last step, k goes back to the last question; j has nowhere further to go.
-        go(Math.max(0, Math.min(v.count, v.step + action.delta)));
+        advance(ctx, held, { do: "move", by: action.delta });
         break;
       case "go":
         go(action.step);
@@ -581,10 +580,9 @@ export default function (pi: ExtensionAPI) {
           return;
         }
         // The chosen answer again is the way on; where the question takes several it is taken out.
-        const isAgain = entry.isChosen && !viewOf(target)?.item?.isSeveral;
-        advance(ctx, target, isAgain ? { do: "next" } : { do: "pick", entry: action.entry });
+        advance(ctx, target, { do: "choose", entry: action.entry });
         // A pick doesn't move away: its note and every other card remain clickable.
-        if (!isAgain) return;
+        if (held?.draft.step === action.step) return;
         break;
       }
     }

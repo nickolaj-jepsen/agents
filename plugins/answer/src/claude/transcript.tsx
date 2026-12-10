@@ -1,16 +1,9 @@
-import { view as viewOf } from "../lib/forms";
+import { type CardRow, CARD_INSET, cardRows, labelOf, railRole } from "../lib/card";
+import { view } from "../lib/forms";
 import { POSITIONS } from "./terminal";
 import type { Current, Editing, Held, View } from "./types.d.ts";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/gui.tsx";
-import {
-  CARD_INSET,
-  choice as cardChoice,
-  closing as cardClosing,
-  heading as cardHeading,
-  note as cardNote,
-  railRole,
-} from "@agents/kit-card/terminal.ts";
 import {
   choice as choiceGui,
   choices as choicesGui,
@@ -27,6 +20,7 @@ import {
   line,
   slotLine,
   span,
+  textOf,
   type Line,
   type Span,
 } from "@agents/kit-core/lines.ts";
@@ -113,35 +107,26 @@ const eventsOf = (w: Writing) => ({
   [w.hit]: { lines: w.props.lines, input: w.onInput, submit: w.onSubmit },
 });
 
-const labelOf = (text: string) => text.replace(/^[A-H0-9]{1,2}[.)]\s*/, "");
+/** What this half chooses of what a card's rows leave to the half. */
+const HOUSE = { body: "all", detail: "whole", strip: "any", writeMarks: "single" } as const;
 
-/** Markdown that `inlineMarkdown` cannot set: a list, a heading, a quote, a fence or a table. */
-const BLOCKS = /^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|>|```|~~~|\|)/m;
-
-type Entry = NonNullable<View["item"]>["entries"][number];
+type Item = NonNullable<View["item"]>;
 
 /**
- * The key a terminal card draws and binds: its own letter, `A` for a prose recommendation,
- * or its place in a pick list.
+ * What a round draws as here: the core's view, its write-in keyed one past the last key printed
+ * (`after`), as this half always has.
  */
-export const entryLetter = (entry: Entry, index: number) =>
-  entry.kind === "accept"
-    ? "A"
-    : entry.key || (entry.kind === "option" ? String.fromCharCode(65 + index) : "");
+export const viewOf = (form: Held["form"], draft: Held["draft"]): View =>
+  view(form, draft, "after");
 
 /** The key a row of the card binds: a letter, or the number a list of alternatives printed. */
 const isKey = (key: string) => /^[A-H1-9]$/.test(key);
 
-export function writeLetter(item: NonNullable<View["item"]>) {
-  const keys = item.entries.map((entry, i) => entryLetter(entry, i)).filter(isKey);
-  // Numbered rows are followed by the next number, lettered ones by the next letter.
-  const isNumbered = keys.length > 0 && keys.every((key) => /[1-9]/.test(key));
-  const last = Math.max(isNumbered ? 48 : 64, ...keys.map((key) => key.charCodeAt(0)));
-  return String.fromCharCode(last + 1);
-}
+/** The write-in's key. */
+const writeKey = (item: Item) => item.entries.find((entry) => entry.kind === "write")?.letter ?? "";
 
 /** Whether a recommendation of several options has its own press: `Take A, B`. */
-const takesMany = (item: NonNullable<View["item"]>) => item.canAccept && item.accepts.includes(",");
+const takesMany = (item: Item) => item.canAccept && item.accepts.includes(",");
 
 // ---- the terminal
 
@@ -177,72 +162,38 @@ export function questionCard(
   const inner = room;
   const prefix = `question-${index}`;
   const answered = v.review[index]?.isAnswered;
-  const hasChoices = item.entries.some((entry) => entry.kind !== "write");
-  const state = { active: isActive, answered };
   const inset = cellWidth(CARD_INSET);
   const hit = (name: string) => `${prefix}-${name}`;
-
-  const choices: Line[] = [];
-  item.entries.forEach((entry, i) => {
-    if (entry.kind === "write") return;
-    const words = entry.kind === "accept" ? entry.text : labelOf(entry.text);
-    // A detail of plain paragraphs is the option's too; one with blocks keeps its Markdown under it.
-    const isDetailInline = !!entry.detail && !BLOCKS.test(entry.detail);
-    choices.push(
-      ...cardChoice(
-        {
-          ...state,
-          key: entryLetter(entry, i),
-          text: words,
-          aside: entry.isRecommended ? "  Recommended" : undefined,
-          detail: isDetailInline ? entry.detail : undefined,
-          detailLines: Infinity,
-          chosen: entry.isChosen,
-          multiple: several,
-          hit: hit(`choose-${i}`),
-        },
-        room,
-      ),
-    );
-    if (entry.detail && !isDetailInline)
-      choices.push(markdown(entry.detail, 4 + inset, inner, true));
+  const drawn = cardRows(v, index, {
+    ...HOUSE,
+    width: room,
+    here: isActive,
+    live: !!actions,
+    hit,
   });
-  if (actions || item.written)
-    choices.push(
-      ...cardChoice(
-        {
-          ...state,
-          key: writeLetter(item),
-          // A pick list's says "Something else".
-          text:
-            item.written ||
-            item.entries.find((entry) => entry.kind === "write")?.text ||
-            "Write your own answer",
-          literal: true,
-          chosen: !!item.written,
-          hit: hit("write"),
-        },
-        room,
-      ),
-    );
-  if (actions || item.note)
-    choices.push(...cardNote({ ...state, value: item.note, hit: hit("note") }, room));
-
+  const lines = (row: CardRow): Line[] => {
+    switch (row.kind) {
+      case "body":
+        return [markdown(row.text, inset, inner)];
+      case "detail":
+        return [markdown(row.text, 4 + inset, inner, true)];
+      case "recommended":
+        return [markdown(`**Recommended:** ${row.text}`, inset, inner, true)];
+      case "take":
+        return [line([span(CARD_INSET), span(row.text, { role: "dim", hit: row.hit })])];
+      default:
+        return row.lines;
+    }
+  };
+  // The blocks of the card, a blank row between: heading, body, answers and note, then what is said.
+  const block = (...kinds: CardRow["kind"][]) =>
+    drawn.filter((row) => kinds.includes(row.kind)).flatMap(lines);
   const rows = spaced([
-    cardHeading({ ...state, focused: isActive, label: item.label, title: item.title }, room).map(
-      (row) => ({ ...row, hit: hit("activate") }),
-    ),
-    item.body ? [markdown(item.body, inset, inner)] : [],
-    hasChoices || actions || item.written || item.note ? choices : [],
-    item.recommended ? [markdown(`**Recommended:** ${item.recommended}`, inset, inner, true)] : [],
-    actions && takesMany(item)
-      ? [
-          line([
-            span(CARD_INSET),
-            span(`Take ${item.accepts}`, { role: "dim", hit: hit("accept") }),
-          ]),
-        ]
-      : [],
+    block("heading"),
+    block("body"),
+    block("choice", "detail", "note"),
+    block("recommended"),
+    block("take"),
   ]);
 
   const press = (name: string) => {
@@ -290,31 +241,16 @@ export function closingRow(
       : name === CLOSING.fill
         ? actions?.fill()
         : actions?.edit(view.count, "note");
-  const rows = [
-    ...cardClosing(
-      {
-        answered: view.answered,
-        total: view.count,
-        // While its note is written the pointer stands on the note.
-        focused: isActive && !isNoting,
-        canFill: !!view.reply,
-        sent,
-        hits: actions ? { count: CLOSING.count, fill: CLOSING.fill } : undefined,
-      },
-      room,
-    ),
-    ...(view.note || isNoting
-      ? cardNote(
-          {
-            active: isActive,
-            value: view.note,
-            focused: isNoting,
-            hit: actions ? CLOSING.note : undefined,
-          },
-          room,
-        )
-      : []),
-  ];
+  const rows = cardRows(view, view.count, {
+    ...HOUSE,
+    width: room,
+    here: isActive,
+    live: !!actions,
+    // The closing row's controls are named as the painter names their Buttons.
+    hit: (name) => name,
+    noting: isNoting,
+    sent,
+  }).flatMap((row) => (row.kind === "closing" || row.kind === "note" ? row.lines : []));
   // The rail is a card's: answered once every question is, bright while the keyboard is here.
   const rail = railRole({ active: isActive, answered: view.answered === view.count });
   return quoted(els, paintLines(els, rows, { press: actions ? press : undefined, width: room }), {
@@ -369,6 +305,8 @@ export function roundRows(items: Held["form"]["items"], columns: number) {
 export function controlBar(
   els: Els,
   current: Current,
+  /** The band's room in cells. */
+  columns: number,
   home: () => unknown,
   press: (key: string) => unknown,
   /** Set while the transcript is scrolled back: a press on the row's words brings the round into view. */
@@ -378,11 +316,9 @@ export function controlBar(
   const item = view.item;
   const letters =
     item?.entries
-      .flatMap((entry, i) =>
-        entry.kind !== "write" && isKey(entryLetter(entry, i)) ? [entryLetter(entry, i)] : [],
-      )
+      .flatMap((entry) => (entry.kind !== "write" && isKey(entry.letter) ? [entry.letter] : []))
       .sort() ?? [];
-  const write = item ? writeLetter(item) : "";
+  const write = item ? writeKey(item) : "";
   const first = letters[0]?.charCodeAt(0) ?? 0;
   const picks =
     letters.length > 1 && letters.every((c, i) => c.charCodeAt(0) === first + i)
@@ -395,10 +331,25 @@ export function controlBar(
   /** The parts of one row, a cell apart. */
   const row = (parts: Span[][]) =>
     line(parts.flatMap((part, i) => (i ? [span(" "), ...part] : part)));
+  /** A hint the row drops, the last one first, where the band has no room for it. */
+  const spare = new Set<Span[]>();
+  const optional = (part: Span[]) => {
+    spare.add(part);
+    return part;
+  };
+  const fitted = (parts: Span[][]) => {
+    let kept = parts;
+    const dropped = parts.filter((part) => spare.has(part));
+    while (dropped.length && cellWidth(textOf(row(kept))) > columns) {
+      const last = dropped.pop();
+      kept = kept.filter((part) => part !== last);
+    }
+    return kept;
+  };
   const painted = (parts: Span[][]) =>
     stack(
       els,
-      paintLines(els, [row(parts)], {
+      paintLines(els, [row(fitted(parts))], {
         press: (name) => (name === ROUND_FOCUS ? home() : name === "below" ? jump?.() : undefined),
         autoFocus: ROUND_FOCUS,
       }),
@@ -434,6 +385,7 @@ export function controlBar(
       [span(position, { role: "accent", bold: true })],
       hint("jk", "move"),
       [span(`enter ${view.reply ? "fill" : "first question"}`, { hit: ROUND_FOCUS })],
+      ...(view.reply ? [optional(hint("s", "send"))] : []),
       hint("n", "note"),
       hint("r", "back"),
       [span("keys here", { role: "dim" })],
@@ -444,6 +396,8 @@ export function controlBar(
     ...(picks ? [hint(picks, "pick")] : []),
     hint(write, "write"),
     hint("n", "note"),
+    ...(view.review[view.step]?.isAnswered ? [optional(hint("x", "clear"))] : []),
+    ...(item && takesMany(item) ? [optional(hint("y", "take"))] : []),
     hint("r", "review"),
     [span("keys here", { role: "dim" })],
   ]);
@@ -530,7 +484,7 @@ function question(
   const choices: Choice[] = item.entries.flatMap((entry, i) => {
     if (entry.kind === "write") return [];
     const option = {
-      tag: entryLetter(entry, i),
+      tag: entry.letter,
       label: entry.kind === "accept" ? entry.text : labelOf(entry.text),
     };
     return [
@@ -559,7 +513,7 @@ function question(
   const write =
     mine?.field === "write"
       ? choiceGui(fieldEvents(g, eventsOf(mine)), {
-          key: writeLetter(item),
+          key: writeKey(item),
           text: mine.value,
           literal: true,
           chosen: true,
@@ -568,7 +522,7 @@ function question(
         })
       : actions
         ? choiceGui(g, {
-            key: writeLetter(item),
+            key: writeKey(item),
             text: item.written ? "Edit answer" : "Write your own answer",
             chosen: Boolean(item.written),
             hit: `${prefix}-write`,

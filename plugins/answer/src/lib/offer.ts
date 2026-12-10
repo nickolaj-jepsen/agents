@@ -4,3 +4,9 @@
  */
 export const offerNote = (answered: number, shortcut: string) =>
   `${answered ? ` · ${answered} answered` : ""} · ${shortcut} or /answer`;
+
+/** What a send that sets the round aside says, counting the answers it keeps. */
+export const asideNotice = (answered: number) =>
+  answered
+    ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.`
+    : "Answers set aside: /answer brings them back.";

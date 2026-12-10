@@ -11,17 +11,6 @@ import {
 } from "@earendil-works/pi-tui";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/terminal.ts";
-import { digitChoice } from "@agents/kit-card/contract.ts";
-import {
-  CARD_INSET,
-  choice as choiceRows,
-  closing as closingRows,
-  heading as headingRows,
-  note as noteRows,
-  NOTE_LABEL,
-  rail,
-  sectionsOf,
-} from "@agents/kit-card/terminal.ts";
 import {
   cellWidth,
   hitSpans,
@@ -34,16 +23,12 @@ import {
 import { markdownLines, paintLine, paintSpan } from "@agents/kit-core/paint/pi.ts";
 import { tokens, widthCap } from "@agents/kit-core/tokens.ts";
 import { prose } from "@agents/kit-prose/terminal.ts";
-import { type Held, type View, view, viewOf } from "../lib/forms.ts";
+import { CARD_INSET, cardRows, NOTE_LABEL, rail, sectionsOf } from "../lib/card.ts";
+import { type Held, view, viewOf } from "../lib/forms.ts";
+import { keyAction, type RoundAction } from "../lib/keys.ts";
 
+export type { RoundAction } from "../lib/keys.ts";
 export type Round = Held & { anchor?: string; sent?: boolean };
-export type RoundAction =
-  | { kind: "pick"; step: number; entry: number }
-  | { kind: "go" | "note" | "clear" | "accept"; step: number }
-  | { kind: "move"; delta: -1 | 1 }
-  /** Back to the first question, scrolled to the top of the round. */
-  | { kind: "top" }
-  | { kind: "fill" | "send" | "review" | "release" | "focus" };
 
 /** One drawn row of a card; `editorWidth` marks the rows a prompt field fills. */
 type Row = { line: Line; editorWidth?: number };
@@ -55,21 +40,11 @@ export type Typing = { form: string; kind: "write" | "note"; step: number };
 /** An open field and what is in it: what a redraw has to give back, and to which round. */
 export type Typed = Typing & { text: string };
 type Field = Typing & { editor: Editor };
-type Item = NonNullable<View["item"]>;
 
 /** The control at `x` on a row, if the pointer is over one. */
 const cellAt = <A>(cells: readonly ActCell<A>[], x: number) =>
   cells.find((cell) => x >= cell.start && x < cell.end);
 const atCell = <A>(cells: readonly ActCell<A>[], x: number) => cellAt(cells, x)?.act;
-
-const choiceLetters = (item: Item): string[] => {
-  // A list of alternatives printed its numbers, so its write-in takes the next number.
-  const isNumbered = item.entries.some((entry) => /^[1-9]$/.test(entry.key));
-  const unused = [...(isNumbered ? "123456789" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ")].filter(
-    (letter) => !item.entries.some((entry) => entry.key === letter),
-  );
-  return item.entries.map((entry) => entry.key || unused.shift() || "");
-};
 
 /** One entry per round. Redraw it from current state rather than appending copies as it changes. */
 export class Transcript implements Component {
@@ -178,113 +153,73 @@ export class Transcript implements Component {
       this.ends[step] = out.length;
     };
     const current = view(round.form, round.draft);
+    // What this half chooses of what a card's rows leave to the half.
+    const house = {
+      width: inner,
+      live: active,
+      hovered: this.hovered,
+      body: "picks",
+      detail: "clamped",
+      strip: "key",
+      writeMarks: "question",
+    } as const;
     for (let step = 0; step < current.count; step++) {
-      const item = view(round.form, { ...round.draft, step }).item;
+      const shown = view(round.form, { ...round.draft, step });
+      const item = shown.item;
       if (!item) continue;
       const here = active && current.step === step;
       const answered = current.review[step]?.isAnswered ?? false;
-      const heading = asRows(
-        headingRows(
-          { title: item.title, label: item.label, active: here, focused: here, answered },
-          inner,
-        ),
-      );
+      const heading: Row[] = [];
       const rows: Row[] = [];
-      // A round's body is not repeated: pi keeps the assistant message above the cards with its own
-      // Markdown, so a second copy is either a block cut in half or the whole text twice. A pick
-      // list's body is its row's own line (the size, the route), which the row wording does not say.
-      if (round.form.kind === "picks" && item.body) {
-        const detail = markdownLines(theme, item.body, room);
-        rows.push(...asRows(detail.map((text) => inset([span(text)]))));
-        rows.push({ line: line([]) });
-      }
-      const letters = choiceLetters(item);
-      item.entries.forEach((entry, index) => {
-        if (!active && entry.kind === "write" && !entry.isChosen) return;
-        const key = letters[index];
-        const editing =
-          entry.kind === "write"
-            ? editRows(step, "write", `${CARD_INSET}${key || " "} › `)
-            : undefined;
-        if (editing) {
-          rows.push(...editing);
-          return;
-        }
-        const text =
-          entry.kind === "write" && item.written
-            ? item.written
-            : entry.key && entry.text.startsWith(`${entry.key}. `)
-              ? entry.text.slice(entry.key.length + 2)
-              : entry.text;
-        // A click on the one chosen answer takes it back, so no row is kept to clear it.
-        const action: RoundAction | undefined = !active
-          ? undefined
-          : entry.isChosen && !item.isSeveral
-            ? { kind: "clear", step }
-            : { kind: "pick", step, entry: index };
-        rows.push(
-          ...asRows(
-            choiceRows(
-              {
-                key: key ?? "",
-                text,
-                detail: entry.detail,
-                aside: entry.isRecommended ? "  Recommended" : undefined,
-                chosen: entry.isChosen,
-                hovered:
-                  active &&
-                  this.hovered?.kind === "pick" &&
-                  this.hovered.step === step &&
-                  this.hovered.entry === index,
-                active: here,
-                multiple: item.isSeveral,
-                literal: entry.kind === "write",
-              },
-              inner,
-            ),
-            action,
-          ),
-        );
-      });
-      // The note stands under the answers; what else the card says follows a blank row.
       const more: Row[] = [];
-      if (item.recommended)
-        more.push(
-          ...asRows(
-            markdownLines(
-              theme,
-              `Recommended: ${item.recommended}`,
-              room,
-              { color: (text) => paintSpan(theme, span(text, { role: "dim" })) },
-              3,
-            ).map((text) => inset([span(text)])),
-          ),
-        );
-      if (active && item.accepts.includes(","))
-        more.push(
-          ...asRows(
-            prose({ text: `Take ${item.accepts}`, width: room, isDim: true }).map((drawn) =>
-              inset(drawn.spans),
+      for (const row of cardRows(shown, step, { ...house, here })) {
+        if (row.kind === "heading") heading.push(...asRows(row.lines));
+        else if (row.kind === "body") {
+          // A round's body is not repeated: pi keeps the assistant message above the cards with its
+          // own Markdown, so a second copy is either a block cut in half or the whole text twice. A
+          // pick list's body is its row's own line (the size, the route), which the row wording
+          // does not say.
+          const detail = markdownLines(theme, row.text, room);
+          rows.push(...asRows(detail.map((text) => inset([span(text)]))));
+          rows.push({ line: line([]) });
+        } else if (row.kind === "choice") {
+          const editing = row.isWrite
+            ? editRows(step, "write", `${CARD_INSET}${item.entries[row.entry]?.letter || " "} › `)
+            : undefined;
+          // A click on the one chosen answer takes it back, so no row is kept to clear it.
+          const action: RoundAction | undefined = !active
+            ? undefined
+            : item.entries[row.entry]?.isChosen && !item.isSeveral
+              ? { kind: "clear", step }
+              : { kind: "pick", step, entry: row.entry };
+          rows.push(...(editing ?? asRows(row.lines, action)));
+        } else if (row.kind === "note")
+          rows.push(
+            ...(editRows(step, "note", CARD_INSET + NOTE_LABEL) ??
+              asRows(row.lines, active ? { kind: "note", step } : undefined)),
+          );
+        else if (row.kind === "recommended")
+          more.push(
+            ...asRows(
+              markdownLines(
+                theme,
+                `Recommended: ${row.text}`,
+                room,
+                { color: (text) => paintSpan(theme, span(text, { role: "dim" })) },
+                3,
+              ).map((text) => inset([span(text)])),
             ),
-            { kind: "accept", step },
-          ),
-        );
-      if (active || item.note)
-        rows.push(
-          ...(editRows(step, "note", CARD_INSET + NOTE_LABEL) ??
-            asRows(
-              noteRows(
-                {
-                  value: item.note,
-                  active: here,
-                  answered,
-                  hovered: this.hovered?.kind === "note" && this.hovered.step === step,
-                },
-                inner,
+          );
+        else if (row.kind === "take")
+          more.push(
+            ...asRows(
+              prose({ text: row.text, width: room, isDim: true }).map((drawn) =>
+                inset(drawn.spans),
               ),
-              active ? { kind: "note", step } : undefined,
-            )),
-        );
+              { kind: "accept", step },
+            ),
+          );
+      }
       section(step, heading, sectionsOf<Row>({ line: line([]) }, rows, more), { here, answered });
     }
 
@@ -297,34 +232,18 @@ export class Transcript implements Component {
       { kind: "note", step: current.count },
     ];
     ends.forEach((action, i) => actions.set(String(i), action));
-    const hovered = this.hovered;
     const editingNote = editRows(current.count, "note", CARD_INSET + NOTE_LABEL);
-    const closingRow: Row[] = [
-      ...closingRows(
-        {
-          answered: current.answered,
-          total: current.count,
-          focused: last,
-          hovered:
-            hovered?.kind === "top" ? "count" : hovered?.kind === "fill" ? "fill" : undefined,
-          canFill: !!current.reply,
-          sent: round.sent,
-          hits: active ? { count: "0", fill: "1" } : undefined,
-        },
-        inner,
-      ),
-      ...(current.note && !editingNote
-        ? noteRows(
-            {
-              value: current.note,
-              active: last,
-              hovered: hovered?.kind === "note" && hovered.step === current.count,
-              hit: active ? "2" : undefined,
-            },
-            inner,
-          )
-        : []),
-    ].map((drawn) => ({ line: drawn }));
+    const closingRow: Row[] = cardRows(current, current.count, {
+      ...house,
+      here: last,
+      sent: round.sent,
+      hit: (name) => ({ "round-count": "0", "round-fill": "1", "round-note": "2" })[name],
+    })
+      // An open field stands where the note was.
+      .flatMap((row) =>
+        row.kind === "closing" || (row.kind === "note" && !editingNote) ? row.lines : [],
+      )
+      .map((drawn) => ({ line: drawn }));
     section(current.count, [...closingRow, ...(editingNote ?? [])], [], {
       here: last,
       // The rail says what a card's does: answered once every question is.
@@ -445,25 +364,6 @@ export class AnswerGuide implements Component, Focusable {
     this.field?.editor.invalidate();
   }
 
-  private actionFor(data: string, v: View): RoundAction | undefined {
-    if (matchesKey(data, "escape") || matchesKey(data, "alt+a")) return { kind: "release" };
-    if (data === "r") return { kind: "review" };
-    if (data === "n") return { kind: "note", step: v.step };
-    if (data === "j" || data === "k") return { kind: "move", delta: data === "j" ? 1 : -1 };
-    if (v.isReview) {
-      if (matchesKey(data, "enter")) return v.reply ? { kind: "fill" } : { kind: "top" };
-      if (v.reply && data === "f") return { kind: "fill" };
-      if (v.reply && data === "s") return { kind: "send" };
-    }
-    if (v.item && v.review[v.step]?.isAnswered && data === "x")
-      return { kind: "clear", step: v.step };
-    if (v.item?.accepts.includes(",") && data === "y") return { kind: "accept", step: v.step };
-    if (!v.item) return undefined;
-    const digit = digitChoice(data);
-    const entry = digit >= 0 ? digit : choiceLetters(v.item).indexOf(data.toUpperCase());
-    return entry < 0 || !v.item.entries[entry] ? undefined : { kind: "pick", step: v.step, entry };
-  }
-
   handleInput(data: string): void {
     if (this.field) {
       if (matchesKey(data, "escape")) this.finishEdit();
@@ -474,7 +374,14 @@ export class AnswerGuide implements Component, Focusable {
     }
     const v = viewOf(this.read());
     if (!v) return;
-    const action = this.actionFor(data, v);
+    // Alt+a, which gave the guide the keys, gives them back as Esc does.
+    const key =
+      matchesKey(data, "escape") || matchesKey(data, "alt+a")
+        ? "escape"
+        : matchesKey(data, "enter")
+          ? "enter"
+          : data;
+    const action = keyAction(key, v);
     if (action) this.onAction(action);
   }
 
@@ -512,7 +419,7 @@ export class AnswerGuide implements Component, Focusable {
     const hints: Button[] = [];
     if (v.item) {
       const item = v.item;
-      const letters = choiceLetters(item);
+      const letters = item.entries.map((entry) => entry.letter);
       const picks = letters.filter((key, i) => key && item.entries[i]?.kind !== "write");
       const write = letters.find((_, i) => item.entries[i]?.kind === "write");
       const consecutive = picks.every(

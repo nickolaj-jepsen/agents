@@ -1,8 +1,10 @@
 import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register, SessionMessage } from "claude-code";
 
-import { offer, hasWork, startLines, tailOf, step as stepForm, view as viewOf } from "./lib/forms";
-import { rowOf } from "./claude/terminal";
+import { offer, hasWork, startLines, tailOf, step as stepForm } from "./lib/forms";
+import { isReplyOf, ownDraft, placeReply } from "./lib/draft";
+import { keyAction } from "./lib/keys";
+import { asideNotice } from "./lib/offer";
 import {
   closingRow,
   controlBar,
@@ -13,8 +15,7 @@ import {
   roundPress,
   spacer,
   ROUND_FOCUS,
-  entryLetter,
-  writeLetter,
+  viewOf,
   writerBand,
   fieldEvents,
   type Els,
@@ -137,9 +138,15 @@ const over = (c: Current | null, held: Held): Current => {
     writer: isSameItem ? c?.writer : undefined,
     hasKeys: isSameForm ? (c?.hasKeys ?? false) : false,
     pending: isSameItem ? c?.pending : undefined,
-    reviewFrom: isSameForm ? c?.reviewFrom : undefined,
   };
 };
+
+/**
+ * What is held, its view made by this code: a value an earlier version stored, which a reload or
+ * a resume brings back, keeps the view that version drew, whose entries carry no letter.
+ */
+const fresh = (c: Current | null): Current | null =>
+  c && { ...c, view: viewOf(c.held.form, c.held.draft) };
 
 const edit = ($: EngineInterface, fn: (c: Current) => Current) =>
   keepCurrent($, (c) => (c ? fn(c) : c));
@@ -268,28 +275,6 @@ async function openForm($: EngineInterface) {
   await focus($, home(c.view));
 }
 
-/** The reply above what the person had typed, never over it. */
-const placeReply = (draft: string, text: string) => (draft.trim() ? `${text}\n\n${draft}` : text);
-
-/** What the person typed themselves: the prompt's text less the reply an earlier fill put on it. */
-const ownDraft = (text: string, filled: string | null) =>
-  filled && text.startsWith(filled) ? text.slice(filled.length).replace(/^\n+/, "") : text;
-
-/**
- * Whether a send carries the round's own reply: the text is what the reply says, or what the
- * form filled with the person's draft left under it (a fill puts the reply above the draft).
- */
-const isOwnReply = (c: Current, text: string) =>
-  [c.view.reply, c.filled ?? ""].some(
-    (reply) => reply !== "" && (text === reply || text.startsWith(`${reply}\n`)),
-  );
-
-/** What a send that sets the round aside says, counting the answers it keeps. */
-const asideNotice = (answered: number) =>
-  answered
-    ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.`
-    : "Answers set aside: /answer brings them back.";
-
 /** Folds the form back to its row, the answers kept. */
 async function close($: EngineInterface) {
   typed = null;
@@ -376,14 +361,15 @@ async function fill($: EngineInterface, text: string): Promise<boolean> {
 
 /** What the person did that sends the reply: the turn it starts is theirs (`isByPerson`). */
 const SENT_BY_PRESS = "Pressed Send on the answer card";
+const SENT_BY_KEY = "Pressed s on the answer card's review to send the answers";
 
 /**
  * Sends the reply as the person's message, leaving what they had typed in the prompt. The
  * round is answered, so it is dropped as their own send would drop it; a submit the engine
  * refuses puts the round and the box back as they were. Called only from the person's press on
- * Send, whose act `consent` names.
+ * Send, or their `s` on the review, whose act `consent` names.
  */
-async function send($: EngineInterface, text: string): Promise<boolean> {
+async function send($: EngineInterface, text: string, consent = SENT_BY_PRESS): Promise<boolean> {
   const c = await read($, current);
   if (!c) return false;
   const box = await $.prompt.read();
@@ -394,7 +380,7 @@ async function send($: EngineInterface, text: string): Promise<boolean> {
   // A refused submit resolves with `{ drop }`; a promise the engine rejects is one it could not
   // take at all. Either way the round the hook dropped is put back.
   const sent = await $.prompt
-    .submit({ text, consent: SENT_BY_PRESS, ...(c.transcript ? { asUser: true } : {}) })
+    .submit({ text, consent, ...(c.transcript ? { asUser: true } : {}) })
     .then(
       (result) => !("drop" in result),
       (error) => {
@@ -527,7 +513,7 @@ async function changeRound(
   $: EngineInterface,
   id: string,
   index: number | ((view: View) => number),
-  action?: Action | { letter: string },
+  action?: Action,
 ) {
   return keepCurrent($, (c) => {
     if (c?.transcript !== id || c.writer) return c;
@@ -538,20 +524,6 @@ async function changeRound(
         step: typeof index === "number" ? index : index(c.view),
       }),
     );
-    if (action && typeof action === "object" && "letter" in action) {
-      const entry = here.view.item?.entries.findIndex(
-        (row, i) => row.kind !== "write" && entryLetter(row, i) === action.letter,
-      );
-      return entry === undefined || entry < 0
-        ? here
-        : over(
-            here,
-            stepForm(here.held, {
-              do: "pick",
-              entry,
-            }),
-          );
-    }
     return action ? over(here, stepForm(here.held, action)) : here;
   });
 }
@@ -643,13 +615,14 @@ async function replyToRound(
   id: string,
   surface: RoundEditor["surface"],
   action: "fill" | "send",
+  consent?: string,
 ) {
   const c = await read($, current);
   if (c?.transcript !== id || c.writer || !c.view.reply) return;
   if (action === "fill") await fill($, c.view.reply);
   else {
     await freezeRound($, c);
-    const sent = await send($, c.view.reply);
+    const sent = await send($, c.view.reply, consent);
     if (sent) await freezeRound($, c, c.held);
     if (sent && surface === "terminal") {
       // The send can settle before the terminal has drawn a row for it.
@@ -729,76 +702,59 @@ async function revealReview($: EngineInterface, id: string, c: Current) {
   await $.ui.scroll({ to: { requestId }, block: "start" }).catch(() => undefined);
 }
 
-async function toggleReview(
+/** A step of the round from where it stands, a move or a flip, with the card it lands on in view. */
+async function shiftRound(
   $: EngineInterface,
   id: string,
+  action: Action,
   surface: RoundEditor["surface"] = "terminal",
 ) {
-  const c = await keepCurrent($, (was) => {
-    if (was?.transcript !== id || was.writer) return was;
-    if (was.view.isReview)
-      return over(was, stepForm(was.held, { do: "go", step: was.reviewFrom ?? 0 }));
-    return {
-      ...over(was, stepForm(was.held, { do: "go", step: was.view.count })),
-      reviewFrom: was.view.step,
-    };
-  });
+  const c = await keepCurrent($, (was) =>
+    was?.transcript !== id || was.writer ? was : over(was, stepForm(was.held, action)),
+  );
   if (c?.transcript !== id || c.writer || surface !== "terminal") return;
   if (c.view.isReview) {
     await revealReview($, id, c);
   } else await revealRound($, id, c.view.step);
 }
 
-/**
- * A key on the last step: `k` goes back to the last question, `n` writes the round's note, Enter
- * fills the prompt.
- */
-async function pressReview($: EngineInterface, id: string, c: Current, key: string) {
-  if (key === "k") return moveRound($, id, "terminal", c.view.count - 1);
-  if (key === "n") return writeRound($, id, c.view.count, NOTE, "terminal");
-  if (!c.hasKeys) return;
-  if (c.view.reply && (key === "f" || key === "enter"))
-    return replyToRound($, id, "terminal", "fill");
-  if (key === "enter") return toTop($, id, "terminal");
-}
+/** The review, or from it back to the question it was opened from. */
+const toggleReview = ($: EngineInterface, id: string, surface?: RoundEditor["surface"]) =>
+  shiftRound($, id, { do: "flip" }, surface);
 
 /**
- * What a digit presses: the row at that place on screen, counting from the top of what is drawn:
- * an option or the write-in. A click on the row does the same, so a number answers wherever the
- * letters do. The last step has no rows to number.
+ * A key the band took while the cards have its keys, as `keyAction` reads it. What fills the
+ * prompt, sends or leaves the review for the top waits until the band is known to have the keys.
  */
-async function pressRowAt($: EngineInterface, id: string, c: Current, at: number) {
-  const { view } = c;
-  if (view.isReview) return;
-  const entry = view.item?.entries[at];
-  if (!entry) return;
-  if (entry.kind === "write") return writeRound($, id, view.step, WRITE, "terminal");
-  return changeRound($, id, view.step, { do: "pick", entry: at });
-}
-
-async function pressRoundKey($: EngineInterface, id: string, key: string) {
-  const c = await read($, current);
+async function roundKey($: EngineInterface, id: string, key: string) {
+  const c = fresh(await read($, current));
   if (c?.transcript !== id || c.writer) return;
-  if (key === "r") return toggleReview($, id);
-  const at = rowOf(key);
-  if (at >= 0) return pressRowAt($, id, c, at);
-  if (c.view.isReview) return pressReview($, id, c, key);
-  if (key === "j" && c.view.step === c.view.count - 1) return toggleReview($, id, "terminal");
-  if (key === "j" || key === "k")
-    return moveRound($, id, "terminal", (view) =>
-      Math.max(0, Math.min(view.count - 1, view.step + (key === "j" ? 1 : -1))),
-    );
-  if (key === "n") return writeRound($, id, c.view.step, NOTE, "terminal");
-  if (c.view.item && key.toUpperCase() === writeLetter(c.view.item))
-    return writeRound($, id, c.view.step, WRITE, "terminal");
-  if (
-    c.view.item?.entries.some(
-      (entry, i) => entry.kind !== "write" && entryLetter(entry, i) === key.toUpperCase(),
-    )
-  )
-    return changeRound($, id, (view) => view.step, {
-      letter: key.toUpperCase(),
-    });
+  const action = keyAction(key, c.view);
+  switch (action?.kind) {
+    case "review":
+      return toggleReview($, id);
+    case "move":
+      // The review has nowhere further on to go, and stays where it is drawn.
+      if (c.view.isReview && action.delta > 0) return;
+      return shiftRound($, id, { do: "move", by: action.delta });
+    case "note":
+      return writeRound($, id, action.step, NOTE, "terminal");
+    case "pick": {
+      const entry = c.view.item?.entries[action.entry];
+      if (entry?.kind === "write") return writeRound($, id, action.step, WRITE, "terminal");
+      // The chosen answer's key again leaves it chosen; pi's goes on (`choose`).
+      return changeRound($, id, action.step, { do: "pick", entry: action.entry });
+    }
+    case "clear":
+    case "accept":
+      return changeRound($, id, action.step, { do: action.kind });
+    case "fill":
+    case "send":
+    case "top":
+      if (!c.hasKeys) return;
+      if (action.kind === "top") return toTop($, id, "terminal");
+      return replyToRound($, id, "terminal", action.kind, SENT_BY_KEY);
+  }
 }
 
 /** `text` with line `line` replaced: a one-line field's part of a longer text. */
@@ -1069,7 +1025,7 @@ function form($: EngineInterface, c: Current, base: Gui): JSX.Element {
         invitation: row.text,
       };
     return {
-      key: entryLetter(row, k),
+      key: row.letter,
       text: row.kind === "accept" ? row.text : row.text.replace(/^[A-H0-9]{1,2}[.)]\s*/, ""),
       aside: row.isRecommended ? "Recommended" : undefined,
       detail: row.detail || undefined,
@@ -1197,7 +1153,7 @@ export const register: Register = (on) => {
     const text = e.text;
     if (!text.trim()) return next(e);
     if (c.transcript) await freezeRound($, c);
-    const own = isOwnReply(c, text);
+    const own = [c.view.reply, c.filled ?? ""].some((reply) => isReplyOf(text, reply));
     if (own) {
       await keepCurrent($, () => null);
     } else {
@@ -1316,7 +1272,7 @@ export const register: Register = (on) => {
   // plugin's own row of the band; `AbovePromptList` gives it the band to itself while open.
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e);
-    const c = await read($, current);
+    const c = fresh(await read($, current));
     if (!c) return next(e);
     band = e.requestId;
     const els = $.ui.resolve(e);
@@ -1343,11 +1299,12 @@ export const register: Register = (on) => {
       return controlBar(
         els,
         c,
+        columns,
         () =>
           c.view.isReview && c.hasKeys
-            ? pressRoundKey($, id, "enter")
+            ? roundKey($, id, "enter")
             : moveRound($, id, "terminal", (view) => view.step),
-        (key) => pressRoundKey($, id, key),
+        (key) => roundKey($, id, key),
         e.props.view?.isScrolledBack &&
           e.viewport?.rows !== undefined &&
           roundRows(c.held.form.items, columns) <= e.viewport.rows - 7

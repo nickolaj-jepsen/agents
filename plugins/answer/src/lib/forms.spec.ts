@@ -507,6 +507,49 @@ describe("apply", () => {
     expect(reply(single, steps(single, [pick(0), pick(2)]))).toBe("Q1: C");
   });
 
+  test("a move stays within the items and the review, and the review remembers where it was moved from", () => {
+    const form = formOf(GRILLING_ROUND);
+    const back: Action = { do: "move", by: -1 };
+    const on: Action = { do: "move", by: 1 };
+    expect(steps(form, [on]).step).toBe(1);
+    // Nowhere to go is no change at all.
+    const first = newDraft(form);
+    expect(apply(form, first, back)).toBe(first);
+    const review = steps(form, [on, on, on]);
+    expect(isReview(form, review)).toBe(true);
+    expect(review.from).toBe(2);
+    expect(apply(form, review, on)).toBe(review);
+    expect(apply(form, review, back).step).toBe(2);
+  });
+
+  test("a flip goes to the review and back to the item it was opened from", () => {
+    const form = formOf(GRILLING_ROUND);
+    const FLIP: Action = { do: "flip" };
+    const review = steps(form, [FORWARD, FLIP]);
+    expect(isReview(form, review)).toBe(true);
+    expect(apply(form, review, FLIP).step).toBe(1);
+    // A review reached otherwise goes back to the first item.
+    expect(steps(form, [FORWARD, REVIEW, FLIP]).step).toBe(0);
+  });
+
+  test("choosing the chosen answer again goes on, unless the item takes several", () => {
+    const form = formOf(GRILLING_ROUND);
+    const choose = (entry: number): Action => ({ do: "choose", entry });
+    const once = steps(form, [choose(1)]);
+    expect(once.step).toBe(0);
+    expect(reply(form, once)).toBe("Q1: B");
+    expect(apply(form, once, choose(1)).step).toBe(1);
+    expect(apply(form, once, choose(2))).toEqual(steps(form, [pick(2)]));
+    // A write-in has nothing to choose until it is written.
+    expect(apply(form, once, choose(3))).toBe(once);
+    const several = formOf(
+      "**Q1. Which go in?**\n\n- **A.** lint\n- **B.** types\n- **C.** tests\n\n> **Recommended:** A and C.\n",
+    );
+    const taken = steps(several, [choose(0), choose(0)]);
+    expect(taken.step).toBe(0);
+    expect(taken.answers[0]).toBeNull();
+  });
+
   test("what cannot apply changes nothing and an unknown word is refused", () => {
     const form = formOf(GRILLING_ROUND);
     expect(steps(form, [pick(99)])).toEqual(newDraft(form));

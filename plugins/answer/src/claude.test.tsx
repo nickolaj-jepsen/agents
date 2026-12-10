@@ -465,6 +465,19 @@ test("sending the reply the form filled answers the round", async ($, on) => {
   expect(await hint($)).toBeUndefined();
 });
 
+test("a fill over a draft of only spaces keeps the draft under the reply", async ($, on) => {
+  const w = world(on, "   ");
+  await start($);
+  await ends($, GRILLING);
+  const drawn = await band($, FORM);
+  await drawn.press({ key: "answer" });
+  await pick(w, drawn, "e1");
+  await drawn.press({ key: "tab:review" });
+  await drawn.press({ key: "fill" });
+  expect(w.box).toBe("Q1: B\n\n   ");
+  await drawn.unmount();
+});
+
 test("a command's send sets the round aside too", async ($, on) => {
   const w = world(on);
   await start($);
@@ -680,6 +693,68 @@ test("a card whose recommendation names several takes several: a press adds a ro
   expect(await row(2)).toMatch(/^\s*C ■ tests/);
   await cards.press({ key: "round-fill" });
   expect(w.box).toBe("Q1: B, C");
+  await cards.unmount();
+});
+
+/** The band's words, a hint per Text, as its row draws them. */
+const bandSays = async (drawn: Pick<Mounted, "findAll">) =>
+  (await drawn.findAll({ type: "Text" })).map((e) => e.text).join(" ");
+
+/** The band, given the keys by the person's own move of the ring into it. */
+async function bandWithKeys($: Engine) {
+  const bar = await $.ui.mount({ ...BAND, surface: "terminal", requestId: "band" });
+  await $.ui.focus({
+    component: "AbovePrompt",
+    requestId: "band",
+    element: "round-current",
+    origin: { kind: "person" },
+  });
+  return bar;
+}
+
+test("s on the review sends the reply, as its Send does", async ($, on) => {
+  const w = world(on, "and keep it short");
+  await (await terminalRound($, on, GRILLING)).unmount();
+  const bar = await bandWithKeys($);
+  await bar.press({ key: "kit-key-b" });
+  await bar.press({ key: "kit-key-r" });
+  expect(await bandSays(bar)).toContain("s send");
+  const sending = bar.press({ key: "kit-key-s" });
+  await w.clock.advance(100);
+  await sending;
+  await bar.unmount();
+  expect(w.submitted).toEqual(["Q1: B"]);
+  expect(w.box).toBe("and keep it short");
+});
+
+test("x clears the shown question's answer", async ($, on) => {
+  world(on);
+  const cards = await terminalRound($, on, GRILLING);
+  const bar = await bandWithKeys($);
+  await bar.press({ key: "kit-key-b" });
+  expect((await cards.find({ key: "round-count" }))?.props.label).toBe("1 of 3 answered");
+  expect(await bandSays(bar)).toContain("x clear");
+  await bar.press({ key: "kit-key-x" });
+  expect((await cards.find({ key: "round-count" }))?.props.label).toBe("0 of 3 answered");
+  expect(await bandSays(bar)).not.toContain("x clear");
+  await bar.unmount();
+  await cards.unmount();
+});
+
+test("y takes a recommendation of several in one key", async ($, on) => {
+  const w = world(on);
+  const cards = await terminalRound($, on, SEVERAL);
+  const row = async (at: number) =>
+    (await cards.find({ key: `question-0-choose-${at}` }))?.props.label as string;
+  const bar = await bandWithKeys($);
+  expect(await bandSays(bar)).toContain("y take");
+  await bar.press({ key: "kit-key-y" });
+  await bar.unmount();
+  expect(await row(0)).toMatch(/^\s*A ■ lint/);
+  expect(await row(1)).toMatch(/^\s*B □ types/);
+  expect(await row(2)).toMatch(/^\s*C ■ tests/);
+  await cards.press({ key: "round-fill" });
+  expect(w.box).toBe("Q1: A, C");
   await cards.unmount();
 });
 
