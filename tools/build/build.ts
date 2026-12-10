@@ -7,7 +7,8 @@
  *   dist/hooks/hooks.json             the module (`../register.js`) and any settings-style `claude.hooks`
  *   dist/register.js                  `src/claude.tsx`, with the kit and `src/lib` bundled in
  *   dist/claude.test.ts               `src/claude.test.tsx`, which `claude plugin test` runs
- *   dist/types.d.ts                   the mod's state contract (`src/claude/types.d.ts`)
+ *   dist/types.d.ts                   the mod's state contract (`src/claude/types.d.ts`), with the types it
+ *                                     imports from the plugin's own files written in (contract.ts)
  *   dist/<name>.js                    each `Client` surface module, bundled alone: the kit's (`kit-lines`) and `src/claude/<name>.client.tsx`
  *   dist/pi/index.ts, dist/package.json   `src/pi.ts`, and the manifest pi reads it from
  *   dist/pi/<name>.program.mjs        each `src/pi/<name>.program.{ts,mjs}`, bundled alone: a script the extension starts with node
@@ -27,6 +28,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { build, type InlineConfig } from "tsdown";
+import { contractOf, ContractError } from "./contract.ts";
 import { shippedDocs } from "./docs.ts";
 import { engines } from "./engine.ts";
 
@@ -60,14 +62,33 @@ function put(file: string, text: string | Buffer) {
   writeFileSync(file, text);
 }
 
+const typesFile = mod && pkg.claude?.types && join(dir, pkg.claude.types);
+/** `dist/types.d.ts`, made once a build (`contractOf`); a mod without a types file has none. */
+let contract: string | undefined;
+
+/** Makes the contract again; a refused one fails a build, and in watch mode says why and waits. */
+async function makeContract() {
+  if (!typesFile || !existsSync(typesFile)) return;
+  try {
+    contract = await contractOf(dir, pkg.claude!.types!);
+  } catch (error) {
+    if (!(error instanceof ContractError))
+      // A lib file that is not there, or tsdown failing: say which file's contract it was.
+      throw new Error(`${pkg.claude!.types}: the contract could not be built: ${String(error)}`, {
+        cause: error,
+      });
+    console.error(`build: ${error.message}`);
+    if (!watch) process.exit(1);
+  }
+}
+
 /** The manifests, the types file and the README: what a build writes besides the bundles. */
 function writeMetadata() {
   const json = (o: unknown) => JSON.stringify(o, null, 2) + "\n";
   if (mod && pkg.claude) {
-    const { types, hooks, ...manifest } = pkg.claude;
-    const typesFile = types && join(dir, types);
-    if (typesFile && existsSync(typesFile)) {
-      put(join(dist, "types.d.ts"), readFileSync(typesFile));
+    const { types: _types, hooks, ...manifest } = pkg.claude;
+    if (contract !== undefined) {
+      put(join(dist, "types.d.ts"), contract);
       (manifest as Record<string, unknown>).types = "./types.d.ts";
     }
     // The package.json version is the plugin's only one: the `claude` object carries none. The
@@ -144,6 +165,13 @@ if (mod)
   configs.push({
     ...common,
     name: "claude",
+    // A rebuild in watch mode may follow an edit to a type the contract imports.
+    hooks: {
+      "build:done": async () => {
+        if (watch) await makeContract();
+        writeMetadata();
+      },
+    },
     platform: "neutral",
     entry: { register: mod, ...(test ? { "claude.test": test } : {}) },
     // The mod engine supplies `claude-code`, and `claude-code/testing` to a test.
@@ -219,4 +247,5 @@ if (configs.length === 0) {
 }
 
 if (!watch) prune();
+await makeContract();
 await Promise.all(configs.map((c) => build(c)));

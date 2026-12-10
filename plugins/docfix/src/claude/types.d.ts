@@ -1,25 +1,12 @@
-// The mod's state contract. Claude Code wants it self-contained, so it restates the shapes
-// `core/docfix.ts` owns; the module assigns the core's values to these, so `tsc` flags a drift.
-
-export type Evidence = { at: string; session: string; text: string };
-
-export type Suggestion = {
-  id: string;
-  target: string;
-  kind: "wrong" | "missing" | "stale";
-  claim: string;
-  status: "open" | "dismissed";
-  created: string;
-  updated: string;
-  dismissed: string;
-  sessions: string[];
-  evidence: Evidence[];
-};
+// The mod's state contract. Claude Code wants it self-contained: the build writes the types this
+// file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts). The shapes
+// written here are the mod's own.
+import type { Choice, Suggestion } from "../lib/docfix.ts";
 
 /** What the line under the title says when something went wrong, and in which role. */
 export type Said = { text: string; status: "success" | "warning" | "error" };
 
-/** Where the terminal screen stands (`core/screen.ts`'s state, less what other atoms hold). */
+/** Where the terminal screen stands (`lib/screen.ts`'s state, less what other atoms hold). */
 export type View = {
   /** The suggestion the keyboard is on. */
   focus: string | null;
@@ -40,7 +27,7 @@ declare module "claude-code" {
       /** The key of the pane element holding the focus ring. */
       focused: string | null;
       /** What each row is set to; a row not in it is skipped. Closing the pane carries it out. */
-      choices: Shaped<Record<string, "apply" | "dismiss">>;
+      choices: Shaped<Record<string, Choice>>;
       /** Ids whose evidence the list shows. */
       expanded: Shaped<string[]>;
       /** Whether a long queue shows every suggestion, not the first few (graphical surfaces). */

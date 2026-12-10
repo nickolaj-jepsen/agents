@@ -1,8 +1,12 @@
 import { oneLine } from "@agents/status/format.ts";
 
 export const TOOL_NAME = "docfix";
-export const KINDS = ["wrong", "missing", "stale"] as const;
-export type Kind = (typeof KINDS)[number];
+// A plain alias, not `(typeof KINDS)[number]`: the build writes it into the mod's state contract
+// (`claude/types.d.ts`), which may hold types only.
+export type Kind = "wrong" | "missing" | "stale";
+export const KINDS = ["wrong", "missing", "stale"] as const satisfies readonly Kind[];
+// Fails to compile when a `Kind` is left out of `KINDS`; the tool's enum and `isKind` read it.
+export const _allKinds: Exclude<Kind, (typeof KINDS)[number]> extends never ? true : never = true;
 export type Status = "open" | "dismissed";
 
 /** The store folder suggestions live in, under the checkout's `.agents/store`. */
