@@ -35,63 +35,6 @@ const snapshot = ({
   agents,
 });
 
-test("empty session: no counts", () => {
-  const tracker = createAgentTracker();
-  assert.deepEqual(tracker.counts(), { working: 0, waiting: 0 });
-});
-
-test("running agents: counting only working agents", () => {
-  const tracker = createAgentTracker();
-  assert.equal(
-    tracker.accept(
-      snapshot({
-        agents: [
-          agent("a", "working"),
-          agent("b", "working"),
-          agent("c", "idle"),
-          agent("d", "failed"),
-        ],
-      }),
-    ),
-    true,
-  );
-  assert.deepEqual(tracker.counts(), { working: 2, waiting: 0 });
-});
-
-test("waiting agents: dependency waits count beside running ones, never as queued", () => {
-  const tracker = createAgentTracker();
-  assert.equal(
-    tracker.accept(
-      snapshot({
-        agents: [agent("a", "working"), agent("b", "waiting"), agent("c", "waiting")],
-      }),
-    ),
-    true,
-  );
-  assert.deepEqual(tracker.counts(), { working: 1, waiting: 2 });
-
-  assert.equal(tracker.accept(snapshot({ sequence: 2, agents: [agent("a", "waiting")] })), true);
-  assert.deepEqual(tracker.counts(), { working: 0, waiting: 1 });
-});
-
-test("closed agents: closed non-working ones drop out, closed working ones still count", () => {
-  const tracker = createAgentTracker();
-  assert.equal(
-    tracker.accept(
-      snapshot({
-        agents: [
-          agent("a", "working", true),
-          agent("b", "waiting", true),
-          agent("c", "idle", true),
-          agent("d", "failed", true),
-        ],
-      }),
-    ),
-    true,
-  );
-  assert.deepEqual(tracker.counts(), { working: 1, waiting: 0 });
-});
-
 test("malformed snapshots are ignored whole, including legacy queued states", () => {
   const tracker = createAgentTracker();
   tracker.accept(snapshot({ agents: [agent("a", "working")] }));
@@ -113,27 +56,18 @@ test("malformed snapshots are ignored whole, including legacy queued states", ()
     { ...snapshot({ sequence: 2 }), type: "replaced" },
   ];
   for (const value of cases) assert.equal(tracker.accept(value), false);
-  assert.deepEqual(tracker.counts(), { working: 1, waiting: 0 });
   assert.equal(parseSnapshot(cases[4]), undefined);
+  // None of them moved the sequence on.
+  assert.equal(tracker.accept(snapshot({ sequence: 2 })), true);
 });
 
-test("snapshots replace state; duplicates and stale sequences are ignored", () => {
+test("duplicates and stale sequences are ignored", () => {
   const tracker = createAgentTracker();
   assert.equal(tracker.accept(snapshot({ sequence: 1, agents: [agent("a", "working")] })), true);
-  assert.equal(
-    tracker.accept(snapshot({ sequence: 3, agents: [agent("a", "idle"), agent("b", "working")] })),
-    true,
-  );
-  assert.deepEqual(tracker.counts(), { working: 1, waiting: 0 });
-
-  assert.equal(
-    tracker.accept(
-      snapshot({ sequence: 2, agents: [agent("a", "working"), agent("b", "working")] }),
-    ),
-    false,
-  );
+  assert.equal(tracker.accept(snapshot({ sequence: 3, agents: [agent("a", "idle")] })), true);
+  assert.equal(tracker.accept(snapshot({ sequence: 2, agents: [agent("a", "working")] })), false);
   assert.equal(tracker.accept(snapshot({ sequence: 3, agents: [agent("a", "waiting")] })), false);
-  assert.deepEqual(tracker.counts(), { working: 1, waiting: 0 });
+  assert.equal(tracker.accept(snapshot({ sequence: 4, agents: [agent("a", "waiting")] })), true);
 });
 
 test("a new publisher instance starts its own sequence again", () => {
@@ -145,10 +79,9 @@ test("a new publisher instance starts its own sequence again", () => {
     ),
     true,
   );
-  assert.deepEqual(tracker.counts(), { working: 0, waiting: 1 });
 });
 
-test("a replaced session neither receives nor resurrects another session's counts", () => {
+test("a replaced session's snapshots are ignored", () => {
   let current = "session-1";
   const tracker = createAgentTracker(() => current);
   assert.equal(
@@ -169,7 +102,6 @@ test("a replaced session neither receives nor resurrects another session's count
     ),
     false,
   );
-  assert.deepEqual(tracker.counts(), { working: 1, waiting: 0 });
   assert.equal(
     tracker.accept(
       snapshot({
@@ -181,26 +113,12 @@ test("a replaced session neither receives nor resurrects another session's count
     ),
     true,
   );
-  assert.deepEqual(tracker.counts(), { working: 0, waiting: 1 });
 });
 
-test("stopped clears ownership without claiming the durable work finished", () => {
+test("a late snapshot cannot follow the stopped one of its instance", () => {
   const tracker = createAgentTracker();
-  tracker.accept(snapshot({ sequence: 1, agents: [agent("a", "working"), agent("b", "waiting")] }));
+  tracker.accept(snapshot({ sequence: 1, agents: [agent("a", "working")] }));
   assert.equal(tracker.accept(snapshot({ sequence: 2, type: "stopped" })), true);
-  assert.deepEqual(tracker.counts(), { working: 0, waiting: 0 });
-
-  // A late snapshot of the stopped instance cannot bring the counts back.
   assert.equal(tracker.accept(snapshot({ sequence: 2, agents: [agent("a", "working")] })), false);
   assert.equal(tracker.accept(snapshot({ sequence: 3, agents: [agent("c", "working")] })), true);
-  assert.deepEqual(tracker.counts(), { working: 1, waiting: 0 });
-});
-
-test("reset forgets the publisher and its sequence", () => {
-  const tracker = createAgentTracker();
-  tracker.accept(snapshot({ sequence: 5, agents: [agent("a", "working")] }));
-  tracker.reset();
-  assert.deepEqual(tracker.counts(), { working: 0, waiting: 0 });
-  assert.equal(tracker.accept(snapshot({ sequence: 1, agents: [agent("a", "waiting")] })), true);
-  assert.deepEqual(tracker.counts(), { working: 0, waiting: 1 });
 });

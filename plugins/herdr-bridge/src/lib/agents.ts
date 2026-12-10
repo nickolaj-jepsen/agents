@@ -32,8 +32,6 @@ export type AgentsSnapshot = {
   agents: readonly AgentLifecycle[];
 };
 
-export type AgentCounts = { working: number; waiting: number };
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
@@ -44,7 +42,7 @@ const isAgent = (value: unknown): value is AgentLifecycle =>
   typeof value.closed === "boolean" &&
   isAgentState(value.state);
 
-/** A whole snapshot, or `undefined`: a partial one would invent counts. */
+/** A whole snapshot, or `undefined`: a partial one would mislabel a monitor. */
 export const parseSnapshot = (value: unknown): AgentsSnapshot | undefined => {
   if (!isRecord(value) || value.protocol !== PROTOCOL) return undefined;
   if (typeof value.sessionId !== "string" || value.sessionId === "") return undefined;
@@ -56,48 +54,25 @@ export const parseSnapshot = (value: unknown): AgentsSnapshot | undefined => {
   return value as AgentsSnapshot;
 };
 
-/**
- * How many agents work, and how many wait for the inputs of the graph node they
- * belong to. A closed agent that is not working again is closed, not its last
- * state: messaging it is what reopens it. `queued` is not a state here: an
- * answer held for delivery belongs to an idle agent, which is neither working
- * nor waiting on dependencies.
- */
-export const agentCounts = (agents: readonly AgentLifecycle[]): AgentCounts => {
-  let working = 0;
-  let waiting = 0;
-  for (const agent of agents) {
-    if (agent.closed && agent.state !== "working") continue;
-    if (agent.state === "working") working++;
-    else if (agent.state === "waiting") waiting++;
-  }
-  return { working, waiting };
-};
-
 export type AgentTracker = {
   /** Takes one event; false for a duplicate, stale, malformed or other-session snapshot. */
   accept(value: unknown): boolean;
-  counts(): AgentCounts;
-  /** Forget the publisher: the next snapshot starts a new lifetime. */
-  reset(): void;
 };
 
 /**
- * Follows one publisher's snapshots. They replace the previous state, and a
- * `stopped` one clears it: stopped means the process no longer owns the agents,
- * not that their durable work finished, because another process may resume it.
+ * Orders one publisher's snapshots: each one accepted replaces the last, so an older one must not
+ * follow it. What a snapshot holds, `stopped` included, is the caller's to apply.
  */
 export const createAgentTracker = (
   sessionId: () => string | undefined = () => undefined,
 ): AgentTracker => {
   let instanceId: string | undefined;
   let sequence = 0;
-  let agents: readonly AgentLifecycle[] = [];
   return {
     accept(value) {
       const snapshot = parseSnapshot(value);
       if (!snapshot) return false;
-      // A snapshot from a replaced session would resurrect its counts.
+      // A snapshot from a replaced session would resurrect its monitors.
       const current = sessionId();
       if (current !== undefined && snapshot.sessionId !== current) return false;
       if (snapshot.instanceId === instanceId) {
@@ -106,17 +81,9 @@ export const createAgentTracker = (
       } else {
         // A new publisher lifetime numbers its snapshots from one again.
         instanceId = snapshot.instanceId;
-        sequence = 0;
       }
       sequence = snapshot.sequence;
-      agents = snapshot.type === "stopped" ? [] : snapshot.agents;
       return true;
-    },
-    counts: () => agentCounts(agents),
-    reset() {
-      instanceId = undefined;
-      sequence = 0;
-      agents = [];
     },
   };
 };
