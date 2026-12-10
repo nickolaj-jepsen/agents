@@ -53,7 +53,7 @@ export default function footer(pi: ExtensionAPI) {
     effort: actions.effort,
     open: actions.folder,
     git: actions.git,
-    checks: () => git.openChecks(),
+    checks: () => void git.openChecks(),
   };
 
   createFooter(pi, state, git, stats, loaded.config, controls, readings);

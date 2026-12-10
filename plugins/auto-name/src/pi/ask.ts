@@ -6,8 +6,8 @@
  * providers that support it honor) and how often it may try (`maxRetries: 0`). `sessionId` is what
  * gateways that route on it, such as the opencode one, require of any request from a session.
  */
-import { contentText, type Api, type Model } from "@earendil-works/pi-ai";
-import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import type { Api, Model } from "@earendil-works/pi-ai";
+import { oneShot, type Registry } from "@agents/host/pi.ts";
 import { SYSTEM } from "../lib/title.ts";
 
 /** Leave answer room for models whose output budget also includes mandatory thinking. */
@@ -18,7 +18,7 @@ export const TIMEOUT_MS = 8000;
 
 export type Ask = {
   /** The session's registry, which resolves the provider's credentials at request time. */
-  registry: Pick<ModelRegistry, "streamSimple">;
+  registry: Registry;
   /** The session's own model, so the name costs what that model costs. */
   model: Model<Api>;
   sessionId: string;
@@ -34,30 +34,18 @@ export async function askTitle({
   prompt,
   signal,
 }: Ask): Promise<string | undefined> {
-  try {
-    const reply = await registry
-      .streamSimple(
-        model,
-        {
-          systemPrompt: SYSTEM,
-          messages: [
-            { role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() },
-          ],
-        },
-        {
-          maxTokens: MAX_TOKENS,
-          reasoning: model.reasoning ? "minimal" : undefined,
-          disableContinuation: true,
-          maxRetries: 0,
-          timeoutMs: TIMEOUT_MS,
-          sessionId,
-          signal,
-        },
-      )
-      .result();
-    if (reply.stopReason === "error" || reply.stopReason === "aborted") return undefined;
-    return contentText(reply.content).trim() || undefined;
-  } catch {
-    return undefined;
-  }
+  const answer = await oneShot(registry, model, {
+    system: SYSTEM,
+    prompt,
+    options: {
+      maxTokens: MAX_TOKENS,
+      reasoning: model.reasoning ? "minimal" : undefined,
+      disableContinuation: true,
+      maxRetries: 0,
+      timeoutMs: TIMEOUT_MS,
+      sessionId,
+      signal,
+    },
+  });
+  return answer.error === undefined ? answer.text.trim() || undefined : undefined;
 }

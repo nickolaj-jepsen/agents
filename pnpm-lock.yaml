@@ -392,6 +392,12 @@ importers:
       '@agents/launch':
         specifier: workspace:*
         version: link:../launch
+      '@earendil-works/pi-ai':
+        specifier: 'catalog:'
+        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
+      '@earendil-works/pi-coding-agent':
+        specifier: 'catalog:'
+        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)(zod@4.6.7)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -856,6 +862,9 @@ importers:
       '@agents/build':
         specifier: workspace:*
         version: link:../../tools/build
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../../packages/runtime/host
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)
@@ -1009,6 +1018,9 @@ importers:
       '@agents/build':
         specifier: workspace:*
         version: link:../../tools/build
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../../packages/runtime/host
       '@agents/kit-band':
         specifier: workspace:*
         version: link:../../packages/ui/components/band
@@ -1093,6 +1105,9 @@ importers:
       '@agents/build':
         specifier: workspace:*
         version: link:../../tools/build
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../../packages/runtime/host
       '@agents/kit-core':
         specifier: workspace:*
         version: link:../../packages/ui/core
@@ -1156,6 +1171,9 @@ importers:
       '@agents/build':
         specifier: workspace:*
         version: link:../../tools/build
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../../packages/runtime/host
       '@agents/kit-buttons':
         specifier: workspace:*
         version: link:../../packages/ui/components/buttons
@@ -1201,6 +1219,9 @@ importers:
       '@agents/build':
         specifier: workspace:*
         version: link:../../tools/build
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../../packages/runtime/host
       '@agents/kit-band':
         specifier: workspace:*
         version: link:../../packages/ui/components/band
@@ -1333,6 +1354,9 @@ importers:
       '@agents/build':
         specifier: workspace:*
         version: link:../../tools/build
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../../packages/runtime/host
       '@agents/kit-core':
         specifier: workspace:*
         version: link:../../packages/ui/core

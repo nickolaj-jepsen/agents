@@ -143,7 +143,11 @@ function world(
     return { value: { isCopied: true } };
   });
   on("session.cwd", () => ({ value: cwd }));
-  on("fs.exists", (_, e) => ({ value: config !== undefined && e.path === CONFIG }));
+  on("fs.stat", (_, e) =>
+    config !== undefined && e.path === CONFIG
+      ? { value: { kind: "file", size: config.length, mtimeMs: 0, isLink: false } }
+      : { deny: `ENOENT: ${e.path}` },
+  );
   on("fs.read", (_, e) => {
     if (config === undefined || e.path !== CONFIG) throw new Error(`ENOENT: ${e.path}`);
     return { value: config };

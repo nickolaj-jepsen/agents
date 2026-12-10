@@ -6,9 +6,10 @@
  * could have changed it: the session starting, the branch moving, a first push, or a command that
  * pushes or edits a pull request.
  */
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { nodeHost } from "@agents/host/node.ts";
 import { branchPart, pushedCommit, type GitState, type PrRef } from "@agents/status/git.ts";
 import {
   gatherGit,
@@ -16,7 +17,6 @@ import {
   lookupPr,
   type GitFilesAsync,
   type PrLookup,
-  type Run,
 } from "@agents/status/gather.ts";
 import type { BranchMode, Part } from "@agents/status/footer.ts";
 import { checksAddress } from "../lib/ci.ts";
@@ -46,32 +46,8 @@ const gitFiles: GitFilesAsync = {
   },
 };
 
-/**
- * Runs a program to its end for the shared gatherer: its exit with what it printed, and nothing
- * when it could not start or ran out of time.
- */
-const run: Run = (argv, { cwd, timeoutMs }) =>
-  new Promise((resolve) => {
-    const [file, ...args] = argv;
-    if (!file) return resolve(undefined);
-    try {
-      execFile(
-        file,
-        args,
-        // Porcelain lists every changed path; a big dirty tree outgrows 1 MiB.
-        { cwd, timeout: timeoutMs, maxBuffer: 32 << 20, encoding: "utf8" },
-        (error, stdout, stderr) => {
-          if (!error) return resolve({ exitCode: 0, stdout, stderr });
-          // A spawn error names its code (`ENOENT`); a program that was killed for its time has
-          // none; an exit has its number.
-          if (typeof error.code !== "number") return resolve(undefined);
-          resolve({ exitCode: error.code, stdout, stderr });
-        },
-      );
-    } catch {
-      resolve(undefined);
-    }
-  });
+/** The shared host: its `run` answers the shared gatherer, its `platform` picks the opener. */
+const host = nodeHost();
 
 /** Git branch, status and pull request for the footer, refreshed off the render path. */
 export const createGit = (footer: FooterState) => {
@@ -115,7 +91,7 @@ export const createGit = (footer: FooterState) => {
     prQueue = prQueue
       .then(async () => {
         const cwd = activeCwd;
-        const lookup = await lookupPr(run, cwd, state, prMemory, { force });
+        const lookup = await lookupPr(host.run, cwd, state, prMemory, { force });
         // The branch may have moved, or the folder stopped being a repository, while gh answered.
         if (!lookupIsCurrent(lookup, gitState)) return;
         prMemory = lookup;
@@ -135,7 +111,7 @@ export const createGit = (footer: FooterState) => {
     gitBusy = true;
     const cwd = activeCwd;
     try {
-      const reading = await gatherGit(run, cwd, {
+      const reading = await gatherGit(host.run, cwd, {
         files: gitFiles,
         ...(gitDir ? { gitDir } : {}),
       });
@@ -216,8 +192,9 @@ export const createGit = (footer: FooterState) => {
      * Opens what the mark points at with the platform's opener, detached, the address one argument
      * of an argv: only an address `checksAddress` passes is handed over.
      */
-    openChecks: () => {
-      const argv = checksOpener(watch.checks, currentPr, process.platform);
+    openChecks: async () => {
+      const platform = await host.platform();
+      const argv = checksOpener(watch.checks, currentPr, platform === "mac" ? "darwin" : "linux");
       if (!argv) return;
       try {
         const opening = spawn(argv[0]!, argv.slice(1), { stdio: "ignore" });

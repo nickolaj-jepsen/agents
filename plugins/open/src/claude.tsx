@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code";
-import type { EngineInterface, ProcessRunResult, Register, RenderSurface } from "claude-code";
+import type { EngineInterface, Register, RenderSurface } from "claude-code";
 
 import { guiMenu } from "./claude/gui.tsx";
 import {
@@ -33,7 +33,8 @@ import {
   ring,
   stack,
 } from "@agents/kit-core/paint/claude.tsx";
-import { configPath, DETACH } from "@agents/launch/apps.ts";
+import { engineHost } from "@agents/host/engine.ts";
+import { DETACH } from "@agents/launch/apps.ts";
 import {
   buildMenu,
   COMMANDS,
@@ -100,72 +101,13 @@ let floatTop = 0;
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
-let isMacAnswer: Promise<boolean> | undefined;
-
-const runProcess = async (
-  $: EngineInterface,
-  argv: string[],
-  timeoutMs = GIT_TIMEOUT_MS,
-  cwd?: string,
-): Promise<ProcessRunResult | undefined> => {
-  try {
-    return await $.process.run(argv, { timeoutMs, ...(cwd ? { cwd } : {}) });
-  } catch {
-    // The engine rejects both for a command that could not start and for one that ran out of
-    // time, and its types give no way to tell them apart. A program that is on `PATH` (or named by
-    // a path) did start, so what rejected was its time, and that is a failed result, not a missing
-    // program.
-    return (await exists($, argv[0])) ? { ...FAILED } : undefined;
-  }
-};
-
-/** What a command that ran out of time is: a result that is not a success. */
-const FAILED: ProcessRunResult & { timedOut: true } = {
-  exitCode: 124,
-  stdout: "",
-  stderr: "timed out",
-  timedOut: true,
-  isStdoutTruncated: false,
-  isStderrTruncated: false,
-};
-
-/** Whether a program is there to run: found on `PATH`, or the path it is named by is executable. */
-async function exists($: EngineInterface, program: string | undefined) {
-  if (!program) return false;
-  try {
-    const r = await $.process.run(
-      ["sh", "-c", 'command -v -- "$1" >/dev/null 2>&1', "sh", program],
-      { timeoutMs: GIT_TIMEOUT_MS },
-    );
-    return r.exitCode === 0;
-  } catch {
-    return false;
-  }
-}
-
-const isMac = ($: EngineInterface) =>
-  (isMacAnswer ??= runProcess($, ["uname", "-s"]).then((r) => r?.stdout.trim() === "Darwin"));
-
 /**
- * What the shared gathering (`lib/gather.ts`) asks of the mod: the engine runs the commands and
- * reads `open.json`, and a problem in it is a toast, each one in the debug log.
+ * What the shared gathering (`lib/gather.ts`) asks of the mod: the shared engine host runs the
+ * commands and reads `open.json`, and a problem in it is a toast, each one in the debug log.
  */
-function engineHost($: EngineInterface): Host {
+function openHost($: EngineInterface): Host {
   return {
-    run: (argv, timeoutMs, cwd) => runProcess($, argv, timeoutMs, cwd),
-    async config() {
-      const [home, xdg, mac] = await Promise.all([
-        $.env.get("HOME"),
-        $.env.get("XDG_CONFIG_HOME"),
-        isMac($),
-      ]);
-      const path = configPath({ HOME: home, XDG_CONFIG_HOME: xdg });
-      const text =
-        path && (await $.fs.exists(path).catch(() => false))
-          ? await $.fs.read(path).catch(() => undefined)
-          : undefined;
-      return { text, platform: mac ? "mac" : "linux" };
-    },
+    ...engineHost($),
     report(problems) {
       const text = problemsText(problems);
       if (text) $.ui.toast(text, { place: "bar", key: "open-config", priority: "medium" });
@@ -177,11 +119,14 @@ function engineHost($: EngineInterface): Host {
 /** What a press asks besides: the clipboard of the surface pressed on, a detached start, a toast. */
 function pressHost($: EngineInterface, surface: RenderSurface): PressHost {
   return {
-    ...engineHost($),
+    ...openHost($),
     copy: (text) => $.ui.copy({ text, surface }),
     async start(argv, cwd) {
       // Detached: `$.process.run` would wait for a GUI app's output to close.
-      const r = await runProcess($, [...DETACH, ...argv], GIT_TIMEOUT_MS, cwd);
+      const r = await engineHost($).run([...DETACH, ...argv], {
+        timeoutMs: GIT_TIMEOUT_MS,
+        ...(cwd ? { cwd } : {}),
+      });
       return r?.exitCode === 0;
     },
     say: (text, tone) =>
@@ -309,7 +254,7 @@ async function show($: EngineInterface, kind: MenuKind, { isFloat = false } = {}
         priority: "medium",
       });
   }
-  const built = await buildMenu(engineHost($), kind, cwd);
+  const built = await buildMenu(openHost($), kind, cwd);
   // A close or another menu while git answered wins over this one.
   await update($, menu, (m) => (m?.kind === kind && m.rows === null ? built : m));
   changedAt = await $.clock.now();

@@ -11,6 +11,7 @@
   "devDependencies": {
     "@agents/actions": "workspace:*",
     "@agents/build": "workspace:*",
+    "@agents/host": "workspace:*",
     "@agents/kit-core": "workspace:*",
     "@agents/kit-frame": "workspace:*",
     "@agents/kit-list": "workspace:*",

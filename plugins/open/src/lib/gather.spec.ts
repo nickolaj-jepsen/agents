@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import type { Ran } from "@agents/host/contract.ts";
 import { probeArgv, readConfig } from "@agents/launch/apps.ts";
 import {
   browse,
@@ -16,7 +17,6 @@ import {
   pressRow,
   problemsText,
   type PressHost,
-  type Ran,
 } from "./gather.ts";
 import type { Menu, Row } from "./menus.ts";
 
@@ -25,13 +25,17 @@ const PR =
   '{"url":"https://github.com/me/repo/pull/12","number":12,"state":"OPEN","isDraft":false}';
 const STATUS = "# branch.oid abc1234def\n# branch.head feat/x\n# branch.upstream origin/feat/x\n";
 
-type Call = { argv: string[]; timeoutMs: number; cwd?: string };
+type Call = { argv: readonly string[]; timeoutMs: number; cwd?: string };
 
 type Machine = {
   /** What git answers, by the arguments after `-C <cwd>`; a missing one fails. */
   git?: Record<string, string>;
-  /** `gh pr view`: its result, or nothing when gh is not there. */
+  /**
+   * `gh pr view`: its result, or nothing when gh is not there; with `ghTimedOut` it is installed
+   * and ran out of time, which the shared `run` answers with nothing too.
+   */
   gh?: Ran | undefined;
+  ghTimedOut?: boolean;
   /** The executables the probe finds, as `<name>` → `/usr/bin/<name>`. */
   installed?: string[];
   config?: string;
@@ -62,13 +66,17 @@ function fakeHost(m: Machine = {}) {
     ...m.git,
   };
   const host: PressHost = {
-    async run(argv, timeoutMs, cwd) {
+    async run(argv, { timeoutMs = 0, cwd } = {}) {
       calls.push({ argv, timeoutMs, ...(cwd ? { cwd } : {}) });
       if (argv[0] === "git") {
         const answer = gitAnswers[argv.slice(4).join(" ")];
         return answer === undefined ? fail() : ok(answer);
       }
       if (argv[0] === "gh") return "gh" in m ? m.gh : ok(PR);
+      if (argv[0] === "sh" && argv.length === 5 && argv[4] === "gh") {
+        // `command -v gh`: found unless gh is the one that is not there.
+        return m.ghTimedOut || !("gh" in m && m.gh === undefined) ? ok("") : fail();
+      }
       if (argv[0] === "sh") {
         const names = argv.slice(4, argv.indexOf("--"));
         const found = names.filter((n) => (m.installed ?? ["code", "xdg-open"]).includes(n));
@@ -81,7 +89,18 @@ function fakeHost(m: Machine = {}) {
       }
       return undefined;
     },
-    config: async () => ({ text: m.config, platform: m.platform ?? "linux" }),
+    // `open.json` is read through the shared reader: the home, a file there, its text, the platform.
+    env: async (name) => (name === "HOME" ? "/home/me" : undefined),
+    stat: async (path) =>
+      m.config !== undefined && path === "/home/me/.config/agents/open.json"
+        ? { kind: "file", size: m.config.length }
+        : undefined,
+    read: (async (path: string) => {
+      if (path !== "/home/me/.config/agents/open.json" || m.config === undefined)
+        throw new Error(path);
+      return m.config;
+    }) as PressHost["read"],
+    platform: async () => m.platform ?? "linux",
     report: (problems) => void reported.push([...problems]),
     async copy(text) {
       copied.push(text);
@@ -181,6 +200,12 @@ describe("buildGit", () => {
       row(await buildGit(fakeHost({ gh }).host, CWD), "create");
     expect((await create(fail("no git remotes found"))).action?.kind).toBe("url");
     expect((await create(undefined)).unavailable).toBe("gh not installed");
+    // Installed, and the shared `run` answered nothing: it ran out of time.
+    const timedOut = row(
+      await buildGit(fakeHost({ gh: undefined, ghTimedOut: true }).host, CWD),
+      "create",
+    );
+    expect(timedOut.unavailable).toBe("gh could not say");
     expect((await create(fail("HTTP 401: Bad credentials"))).unavailable).toBe("gh could not say");
     expect((await create(ok("not json"))).unavailable).toBe("gh could not say");
   });
@@ -204,11 +229,11 @@ describe("buildGit", () => {
     });
     const gone: PressHost = {
       ...host,
-      run: async (argv, timeoutMs, cwd) =>
+      run: async (argv, o) =>
         argv[0] === "git"
-          ? (calls.push({ argv, timeoutMs, ...(cwd ? { cwd } : {}) }),
+          ? (calls.push({ argv, timeoutMs: o?.timeoutMs ?? 0, ...(o?.cwd ? { cwd: o.cwd } : {}) }),
             { exitCode: 128, stdout: "", stderr: "fatal" })
-          : host.run(argv, timeoutMs, cwd),
+          : host.run(argv, o),
     };
     expect(await buildGit(gone, CWD)).toEqual({
       kind: "git",
@@ -229,9 +254,9 @@ describe("buildGit", () => {
     expect((await buildGit(host, CWD)).error).toBe("Git did not answer.");
     const broken: PressHost = {
       ...host,
-      run: async (argv, timeoutMs, cwd) =>
+      run: async (argv, o) =>
         argv[0] !== "git"
-          ? host.run(argv, timeoutMs, cwd)
+          ? host.run(argv, o)
           : argv.includes("rev-parse")
             ? { exitCode: 0, stdout: ".git\n", stderr: "" }
             : { exitCode: 128, stdout: "", stderr: "dubious ownership" },
@@ -243,10 +268,8 @@ describe("buildGit", () => {
     const { host } = fakeHost();
     const slow: PressHost = {
       ...host,
-      run: async (argv, timeoutMs, cwd) =>
-        argv[0] === "git"
-          ? { exitCode: 124, stdout: "", stderr: "timed out", timedOut: true }
-          : host.run(argv, timeoutMs, cwd),
+      // The shared `run` answers a git that ran out of time with nothing, as a git that is gone.
+      run: async (argv, o) => (argv[0] === "git" ? undefined : host.run(argv, o)),
     };
     expect(await buildGit(slow, CWD)).toEqual({
       kind: "git",

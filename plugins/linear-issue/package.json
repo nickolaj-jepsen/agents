@@ -9,6 +9,7 @@
   "type": "module",
   "devDependencies": {
     "@agents/build": "workspace:*",
+    "@agents/host": "workspace:*",
     "@agents/kit-band": "workspace:*",
     "@agents/kit-buttons": "workspace:*",
     "@agents/kit-card": "workspace:*",

@@ -131,6 +131,10 @@ describe("targets", () => {
     expect(normalizeTarget("./AGENTS.md", "/repo")).toEqual(ok("AGENTS.md"));
     expect(normalizeTarget("src/a.ts", "/repo").ok).toBe(false);
     expect(normalizeTarget("../x.md", "/repo").ok).toBe(false);
+    expect(normalizeTarget("x.md/", "/repo").ok).toBe(false);
+    expect(normalizeTarget("docs/x.md/", "/repo").ok).toBe(false);
+    for (const bad of ["a.md\nstatus: x", "a\u0000.md", "a\r.md", "a\t.md", "a\u007f.md"])
+      expect(normalizeTarget(bad, "/repo").ok, JSON.stringify(bad)).toBe(false);
     expect(normalizeTarget("/elsewhere/x.md", "/repo").ok).toBe(false);
   });
 });

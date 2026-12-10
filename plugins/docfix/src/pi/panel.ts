@@ -89,7 +89,8 @@ export class DocsPanel extends Sidebar<
       () => this.done({ applied }),
       (error) => {
         this.busy = false;
-        this.state = { ...this.state, notice: `Dismiss failed: ${String(error)}` };
+        const why = error instanceof Error ? error.message : String(error);
+        this.state = { ...this.state, notice: `Dismiss failed: ${why}` };
         this.tui.requestRender();
       },
     );

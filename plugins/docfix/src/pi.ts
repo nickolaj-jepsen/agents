@@ -7,21 +7,20 @@ import { Type } from "typebox";
 import {
   applyPrompt,
   dismiss,
-  docTargets,
   KINDS,
-  normalizeTarget,
   openQueue,
-  plan,
-  readReminder,
   readsInCommand,
   statusText,
   TOOL_DESCRIPTION,
   TOOL_NAME,
+  type Input,
 } from "./lib/docfix.ts";
 import { line, span } from "@agents/kit-core/lines.ts";
 import { draw } from "@agents/kit-core/paint/pi.ts";
 import { DocsPanel, sidebarOptions, type PanelResult } from "./pi/panel.ts";
-import { hasStore, isTracked, loadAll, remove, repoRoot, save, storeDir } from "./pi/store.ts";
+import { nodeHost } from "@agents/host/node.ts";
+import { CHANGED, loadAll, newVersions, placeStore, saveSuggestion } from "./lib/store.ts";
+import { loadQueue, reminderFor, runTool } from "./lib/tool.ts";
 
 const STATUS_KEY = "docfix";
 
@@ -31,22 +30,15 @@ const STATUS_KEY = "docfix";
 const stringEnum = <const T extends readonly string[]>(values: T) =>
   Type.Unsafe<T[number]>({ type: "string", enum: [...values] });
 
-type Place = { root: string; dir: string };
-
-async function place(cwd: string, make = true): Promise<Place | string> {
-  const root = await repoRoot(cwd);
-  if (!root) return "not inside a git repository, so there are no repo docs to file against";
-  const dir = await storeDir(root, make);
-  if (!dir) return `cannot create ${root}/.agents/store/docfix`;
-  return { root, dir };
-}
-
 export default function (pi: ExtensionAPI) {
+  const host = nodeHost();
+  // What each suggestion file stood at when it was read: a write over a changed one is refused.
+  const versions = newVersions();
+
   async function refresh(ctx: ExtensionContext) {
     if (!ctx.hasUI) return;
-    const where = await place(ctx.cwd, false);
-    const open = typeof where === "string" ? 0 : openQueue(await loadAll(where.dir)).length;
-    ctx.ui.setStatus(STATUS_KEY, statusText(open));
+    const { open } = await loadQueue(host, versions, ctx.cwd);
+    ctx.ui.setStatus(STATUS_KEY, statusText(open.length));
   }
 
   // The docs this session was reminded of: each gets one reminder.
@@ -68,15 +60,13 @@ export default function (pi: ExtensionAPI) {
         : event.toolName === "bash"
           ? readsInCommand(String(event.input.command ?? ""))
           : [];
-    if (paths.length === 0) return;
-    const root = await repoRoot(ctx.cwd);
-    if (!root || !hasStore(root)) return;
-    const tracked: string[] = [];
-    for (const target of docTargets(paths, ctx.cwd, root))
-      if (!reminded.has(target) && (await isTracked(root, target))) tracked.push(target);
-    if (tracked.length === 0) return;
-    for (const target of tracked) reminded.add(target);
-    return { content: [...event.content, { type: "text", text: readReminder(tracked) }] };
+    const text = await reminderFor(host, reminded, {
+      cwd: ctx.cwd,
+      session: ctx.sessionManager.getSessionId(),
+      paths,
+    });
+    if (!text) return;
+    return { content: [...event.content, { type: "text", text }] };
   });
 
   pi.registerTool({
@@ -108,24 +98,16 @@ export default function (pi: ExtensionAPI) {
         details: { ok: false },
         isError: true,
       });
-      const where = await place(ctx.cwd);
-      if (typeof where === "string") return fail(where);
-      let target = params.file ? normalizeTarget(params.file, where.root) : undefined;
-      if (target?.ok && !(await isTracked(where.root, target.target)))
-        target = { ok: false, error: `${target.target} is not a file git tracks in this repo` };
-      const outcome = plan({
-        input: params,
-        existing: await loadAll(where.dir),
-        target,
+      const answer = await runTool(host, versions, {
+        cwd: ctx.cwd,
         now: new Date().toISOString(),
         session: `pi:${ctx.sessionManager.getSessionId()}`,
+        input: params as Input,
       });
-      if (outcome.kind === "error") return fail(outcome.text);
-      if (outcome.kind === "write") await save(where.dir, outcome.suggestion);
-      if (outcome.kind === "remove") await remove(where.dir, outcome.suggestion);
+      if (!answer.ok) return fail(answer.text);
       await refresh(ctx);
       return {
-        content: [{ type: "text" as const, text: outcome.text }],
+        content: [{ type: "text" as const, text: answer.text }],
         details: { ok: true },
       };
     },
@@ -142,9 +124,9 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("docfix", {
     description: "Review the doc suggestions agents filed for this repo",
     handler: async (_args, ctx) => {
-      const where = await place(ctx.cwd, false);
+      const where = await placeStore(host, ctx.cwd, false);
       if (typeof where === "string") return ctx.ui.notify(where, "warning");
-      const load = () => loadAll(where.dir);
+      const load = () => loadAll(host, versions, where.dir);
       if (!ctx.hasUI || ctx.mode !== "tui") {
         const queue = openQueue(await load());
         ctx.ui.notify(
@@ -166,8 +148,12 @@ export default function (pi: ExtensionAPI) {
             {
               dismiss: async (list) => {
                 const now = new Date().toISOString();
-                for (const s of list) await save(where.dir, dismiss(s, now));
+                const refused = [];
+                for (const s of list)
+                  if (!(await saveSuggestion(host, versions, where.dir, dismiss(s, now))))
+                    refused.push(s);
                 await refresh(ctx);
+                if (refused[0]) throw new Error(`${CHANGED(refused[0])}.`);
               },
             },
             initial,

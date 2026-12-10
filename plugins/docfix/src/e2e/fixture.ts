@@ -4,6 +4,8 @@
  */
 import { fileName, serialize, STORE_DIR, type Suggestion } from "../lib/docfix.ts";
 import type { SetupContext } from "@agents/testkit/session.ts";
+import { mkdirSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -270,4 +272,16 @@ export function checkout(ctx: SetupContext) {
 
 export function fileSuggestions(ctx: SetupContext, list: Suggestion[] = SUGGESTIONS) {
   for (const s of list) ctx.write(`.agents/store/${STORE_DIR}/${fileName(s.id)}`, serialize(s));
+}
+
+/**
+ * `checkout`, but its `.agents/store` is a link out of the checkout to a folder in the run's own
+ * folder, as the `notes` plugin makes it on the owner's machine. Run it before `fileSuggestions`.
+ */
+export function linkedCheckout(ctx: SetupContext) {
+  const shared = join(ctx.runDir, "shared-store");
+  mkdirSync(join(shared, STORE_DIR), { recursive: true });
+  mkdirSync(join(ctx.cwd, ".agents"), { recursive: true });
+  symlinkSync(shared, join(ctx.cwd, ".agents/store"));
+  checkout(ctx);
 }

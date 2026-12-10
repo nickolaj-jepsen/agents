@@ -93,7 +93,14 @@ function world(
     return {
       value: {
         exitCode: none ? 1 : 0,
-        stdout: e.argv[0] === "git" ? git.status : e.argv[0] === "gh" ? (opts.prView ?? "") : "",
+        stdout:
+          e.argv[0] === "git"
+            ? git.status
+            : e.argv[0] === "gh"
+              ? (opts.prView ?? "")
+              : e.argv[0] === "uname"
+                ? "Linux\n"
+                : "",
         stderr: none ? "no pull requests found for branch\n" : "",
         isStdoutTruncated: false,
         isStderrTruncated: false,

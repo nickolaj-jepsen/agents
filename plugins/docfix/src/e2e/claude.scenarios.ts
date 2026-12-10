@@ -1,6 +1,14 @@
 import { region, type Region } from "@agents/testkit/screen.ts";
 import { barOn, scenarios, slashCommand } from "@agents/testkit/scenario.ts";
-import { checkout, EXTREME, fileSuggestions, MANY, ONE, STRUCTURED } from "./fixture.ts";
+import {
+  checkout,
+  EXTREME,
+  fileSuggestions,
+  linkedCheckout,
+  MANY,
+  ONE,
+  STRUCTURED,
+} from "./fixture.ts";
 
 const open = [slashCommand("docfix", "Review the doc suggestions"), { press: "Enter" }];
 
@@ -55,6 +63,23 @@ export default scenarios({
         { press: "Ctrl+x" },
         { press: "d" },
         { wait: "Close ×" },
+      ],
+    },
+    linkedStore: {
+      about:
+        "/docfix where .agents/store is a link out of the checkout: the queue loads through it and a dismissal is written through it",
+      test: "steps",
+      setup: (ctx) => {
+        linkedCheckout(ctx);
+        fileSuggestions(ctx);
+      },
+      steps: [
+        ...open,
+        { wait: "Close ×" },
+        { press: "d" },
+        { wait: "– 1 ·" },
+        { click: "Dismiss ↵" },
+        { wait: "Dismissed 1" },
       ],
     },
     one: {

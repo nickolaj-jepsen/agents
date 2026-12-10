@@ -10,6 +10,7 @@
   "type": "module",
   "devDependencies": {
     "@agents/build": "workspace:*",
+    "@agents/host": "workspace:*",
     "@earendil-works/pi-ai": "catalog:",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@types/node": "catalog:",

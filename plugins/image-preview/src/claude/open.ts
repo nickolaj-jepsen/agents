@@ -1,3 +1,4 @@
+import { engineHost } from "@agents/host/engine.ts";
 import { opener } from "@agents/launch/apps.ts";
 import type { EngineInterface as Engine } from "claude-code";
 import { imageFormat, safeLocalPath } from "../lib/images.ts";
@@ -7,16 +8,6 @@ import { imageFormat, safeLocalPath } from "../lib/images.ts";
  * already starts with `/`; a relative one is set under `./`, so a leading dash stays a name.
  */
 export const openTarget = (path: string) => (path.startsWith("/") ? path : `./${path}`);
-
-let platform: Promise<string> | undefined;
-
-/** `darwin` or `linux`, asked of the host once: a mod has no `process` of its own. */
-function platformOf($: Engine): Promise<string> {
-  return (platform ??= $.process
-    .run(["uname", "-s"], { timeoutMs: 2000 })
-    .then((r): string => (r.stdout.trim() === "Darwin" ? "darwin" : "linux"))
-    .catch((): string => "linux"));
-}
 
 /**
  * Opens a picture's original with the platform's opener, detached, so a viewer the opener waits
@@ -32,7 +23,11 @@ export async function openOriginal($: Engine, path: string): Promise<void> {
       $.ui.log("image-preview: not opened, the path is no longer a picture file", { to: "debug" });
       return;
     }
-    const argv = opener(openTarget(file), await platformOf($));
+    const argv = opener(
+      openTarget(file),
+      // A platform that could not be asked is read as linux.
+      (await engineHost($).platform()) === "mac" ? "darwin" : "linux",
+    );
     if (!argv) return;
     await $.process.run(argv, { timeoutMs: 5000 });
   } catch (error) {

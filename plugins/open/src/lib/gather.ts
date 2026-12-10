@@ -3,7 +3,8 @@
  * commands, reads `open.json` and talks to the person. Pure: the Claude mod's host is the engine,
  * pi's is node, and the commands, their order and the words said are the same in both.
  */
-import { BROWSER, choices, type Platform, preferred } from "@agents/launch/apps.ts";
+import { openConfig, type Host as ContractHost } from "@agents/host/contract.ts";
+import { BROWSER, choices, preferred } from "@agents/launch/apps.ts";
 import {
   GH_TIMEOUT_MS,
   GIT_TIMEOUT_MS,
@@ -11,7 +12,7 @@ import {
   lookupPr,
   type Run,
 } from "@agents/status/gather.ts";
-import { type Loaded, loadApps as loadOver } from "@agents/launch/load.ts";
+import { type LoadHost, type Loaded, loadApps as loadOver } from "@agents/launch/load.ts";
 import {
   chooseRemote,
   folderMenu,
@@ -62,24 +63,11 @@ export const COMMANDS = [
   },
 ] as const satisfies readonly { name: string; kind: MenuKind; description: string }[];
 
-/** A command run to its end. */
-export type Ran = {
-  exitCode: number;
-  stdout: string;
-  stderr: string;
-  /** Set when the command was stopped for its time: a result that is not a success. */
-  timedOut?: true;
-};
-
-/** What a harness gives to fill a menu. */
-export type Host = {
-  /**
-   * Runs a command to its end, in `cwd` when one is given; nothing when it could not be started at
-   * all. A command that ran out of time is a result that is not a success.
-   */
-  run(argv: string[], timeoutMs: number, cwd?: string): Promise<Ran | undefined>;
-  /** The person's `open.json` as text, if it is there, and the platform its apps are for. */
-  config(): Promise<{ text: string | undefined; platform: Platform }>;
+/**
+ * What a harness gives to fill a menu: the shared host's processes and the files and platform
+ * `open.json` is read through (`openConfig`), and a way to tell the person what it got wrong.
+ */
+export type Host = Pick<ContractHost, "run" | "env" | "stat" | "read" | "platform"> & {
   /** Tells the person what `open.json` got wrong; never called with none. */
   report(problems: readonly string[]): void;
 };
@@ -112,21 +100,23 @@ export function problemsText(problems: readonly string[]): string | undefined {
 
 /** One read-only git command; anything it refuses is an empty answer. */
 const git = async (host: Host, cwd: string, args: string[]) => {
-  const r = await host.run(["git", "--no-optional-locks", "-C", cwd, ...args], GIT_TIMEOUT_MS);
+  const r = await host.run(["git", "--no-optional-locks", "-C", cwd, ...args], {
+    timeoutMs: GIT_TIMEOUT_MS,
+  });
   return r?.exitCode === 0 ? r.stdout.trim() : "";
 };
 
 /**
- * The host's `run` as the shared gatherer asks for it. A git that ran out of time did not answer,
- * which is not a folder that is no repository; a `gh` that did stays a result that is not a
- * success, so it reads "could not say" and not "not installed".
+ * Whether `gh` is on the session's `PATH`. The shared `run` answers nothing both for a program
+ * that cannot start and for one that ran out of time, so a `gh` that said nothing is told apart
+ * here: one that is installed could not say, one that is not is not installed.
  */
-const gatherRun =
-  (host: Host): Run =>
-  async (argv, options) => {
-    const ran = await host.run(argv, options.timeoutMs, options.cwd);
-    return ran?.timedOut && argv[0] === "git" ? undefined : ran;
-  };
+const ghInstalled = async (host: Host) =>
+  (
+    await host.run(["sh", "-c", 'command -v -- "$1" >/dev/null 2>&1', "sh", "gh"], {
+      timeoutMs: GIT_TIMEOUT_MS,
+    })
+  )?.exitCode === 0;
 
 /** The remote's default branch, then the local main/master refs, then `main`. */
 async function defaultBranch(host: Host, cwd: string, remote: string) {
@@ -147,19 +137,26 @@ async function defaultBranch(host: Host, cwd: string, remote: string) {
 /** The apps on offer and which of them are installed, asked once for each menu that opens. */
 export type Apps = Loaded;
 
+/** The loading `@agents/launch` does, over this host: `open.json` is read through it. */
+const loaderOf = (host: Host): LoadHost => ({
+  run: (argv, timeoutMs) => host.run(argv, { timeoutMs }),
+  config: () => openConfig(host),
+});
+
 /**
  * `open.json` read, the session probed and each installed app's `ready` check run: the steps
  * `@agents/launch` keeps in order, with the probe getting the time git does and a check less.
  */
 export const loadApps = (host: Host): Promise<Apps> =>
-  loadOver(host, { probeMs: GIT_TIMEOUT_MS, readyMs: READY_TIMEOUT_MS });
+  loadOver(loaderOf(host), { probeMs: GIT_TIMEOUT_MS, readyMs: READY_TIMEOUT_MS });
 
 const report = (host: Host, problems: readonly string[]) => {
   if (problems.length) host.report(problems);
 };
 
 export async function buildGit(host: Host, cwd: string): Promise<Menu> {
-  const run = gatherRun(host);
+  const run: Run = (argv, { cwd, timeoutMs }) =>
+    host.run(argv, { timeoutMs, ...(cwd ? { cwd } : {}) });
   const reading = await gatherGit(run, cwd, { untracked: false });
   if (reading.kind === "silent")
     return { kind: "git", title: TITLES.git, rows: [], error: "Git did not answer." };
@@ -175,7 +172,13 @@ export async function buildGit(host: Host, cwd: string): Promise<Menu> {
     loadApps(host),
   ]);
   const pr: PrAnswer =
-    found.status === "silent" ? "no-gh" : found.status === "failed" ? "unknown" : found.pr;
+    found.status === "silent"
+      ? (await ghInstalled(host))
+        ? "unknown"
+        : "no-gh"
+      : found.status === "failed"
+        ? "unknown"
+        : found.pr;
   const { forges, problems } = forgesOf(apps.config.forges);
   report(host, [...apps.config.problems, ...problems]);
   const remote = chooseRemote(config, branchRemote, forges);

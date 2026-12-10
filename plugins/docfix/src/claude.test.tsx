@@ -70,14 +70,25 @@ function engine(
       })),
   }));
   on("fs.read", (_$, e) => ({ value: files.get(e.path) ?? "" }));
+  // The checkout and its store are folders, as `fs.exists` says; a file is one with a version.
+  const isFolder = (path: string) =>
+    path === ROOT ||
+    path === `${ROOT}/.agents/store` ||
+    path === `${ROOT}/.agents/store/docfix` ||
+    [...files.keys()].some((file) => file.startsWith(`${path}/`));
   on("fs.stat", (_$, e) => {
-    if (!files.has(e.path)) throw new Error("ENOENT");
+    if (isFolder(e.path))
+      return {
+        value: { kind: "dir", size: 0, mtimeMs: 0, isLink: false, realPath: e.path },
+      };
+    if (!files.has(e.path)) return { deny: `ENOENT: ${e.path}` };
     return {
       value: {
         kind: "file",
         size: 0,
         mtimeMs: 0,
         isLink: false,
+        realPath: e.path,
         version: versions.get(e.path),
       },
     };
@@ -113,7 +124,7 @@ function engine(
           isStderrTruncated: false,
         },
       };
-    if (cmd === "git" && args[0] === "ls-files")
+    if (cmd === "git" && args[0] === "--literal-pathspecs" && args[1] === "ls-files")
       return {
         value: {
           exitCode: args.at(-1) === "AGENTS.md" ? 0 : 1,

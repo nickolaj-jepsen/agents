@@ -31,6 +31,7 @@
  * the first frame has drawn would otherwise say nothing on screen until the next turn.
  */
 import type { Child, EngineInterface, Register } from "claude-code";
+import { engineHost } from "@agents/host/engine.ts";
 import { opener } from "@agents/launch/apps.ts";
 import { paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
 import {
@@ -39,7 +40,6 @@ import {
   lookupPr,
   type GitFilesAsync,
   type PrLookup,
-  type Run,
 } from "@agents/status/gather.ts";
 import { pushedCommit } from "@agents/status/git.ts";
 import { NEUTRAL_PLAN, readPlanConfig, type PlanConfig } from "@agents/status/plan.ts";
@@ -193,20 +193,6 @@ async function loadMode($: EngineInterface): Promise<void> {
     host = { ...host, mode: read.value.value };
 }
 
-/** The engine's `process.run` as the shared gatherer asks for it: nothing when it did not answer. */
-const engineRun =
-  ($: EngineInterface): Run =>
-  async (argv, options) => {
-    try {
-      return await $.process.run(argv, {
-        timeoutMs: options.timeoutMs,
-        ...(options.cwd ? { cwd: options.cwd } : {}),
-      });
-    } catch {
-      return undefined;
-    }
-  };
-
 /** The files under `.git`, as the engine reads them; one it refuses is a file that is not there. */
 const engineFiles = ($: EngineInterface): GitFilesAsync => ({
   exists: (path) => $.fs.exists(path).catch(() => false),
@@ -221,7 +207,7 @@ async function loadGit($: EngineInterface): Promise<void> {
   if (!host.cwd) return;
   const cwd = host.cwd;
   const known = gitDirOf?.cwd === cwd ? gitDirOf.dir : undefined;
-  const reading = await gatherGit(engineRun($), cwd, {
+  const reading = await gatherGit(engineHost($).run, cwd, {
     files: engineFiles($),
     ...(known ? { gitDir: known } : {}),
   });
@@ -316,7 +302,7 @@ function refreshPr($: EngineInterface, force = false): Promise<void> {
         }
         return;
       }
-      const lookup = await lookupPr(engineRun($), host.cwd, state, prMemory, { force });
+      const lookup = await lookupPr(engineHost($).run, host.cwd, state, prMemory, { force });
       // The branch may have moved, or the folder stopped being a repository, while gh answered.
       if (!lookupIsCurrent(lookup, host.git)) return;
       prMemory = lookup;
@@ -385,21 +371,6 @@ function engineChild($: EngineInterface, argv: readonly string[], cwd: string): 
   };
 }
 
-let platformAsked: Promise<string> | undefined;
-
-/** `darwin` or `linux`, asked of the host once: a mod has no `process` of its own. A failed ask is asked again. */
-function platformOf($: EngineInterface): Promise<string> {
-  if (platformAsked) return platformAsked;
-  const asked = $.process
-    .run(["uname", "-s"], { timeoutMs: 2000 })
-    .then((r): string => (r.stdout.trim() === "Darwin" ? "darwin" : "linux"));
-  platformAsked = asked;
-  asked.catch(() => {
-    if (platformAsked === asked) platformAsked = undefined;
-  });
-  return asked;
-}
-
 /**
  * Opens what the checks' mark points at — the first failing check, else the pull request's checks
  * page — with the one detached opener `@agents/launch` builds, so the mod never waits on a browser
@@ -411,7 +382,10 @@ function openChecks($: EngineInterface): void {
   if (!url) return;
   void (async () => {
     try {
-      const argv = opener(url, await platformOf($));
+      const platform = await engineHost($).platform();
+      // A platform that could not be asked opens nothing now; the next press asks again.
+      if (!platform) throw new Error("the platform could not be asked");
+      const argv = opener(url, platform === "mac" ? "darwin" : "linux");
       if (argv) await $.process.run(argv, { timeoutMs: 5000 });
     } catch (error) {
       $.ui.log(`footer: could not open ${url}: ${String(error)}`, { to: "debug" });

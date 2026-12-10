@@ -19,17 +19,8 @@ import {
   applyPrompt,
   byTarget,
   dismiss,
-  docTargets,
-  fileName,
   INPUT_SCHEMA,
-  normalizeTarget,
-  openQueue,
-  parse,
-  plan,
-  readReminder,
   readsInCommand,
-  serialize,
-  STORE_DIR,
   toggleChoice,
   TOOL_DESCRIPTION,
   TOOL_NAME,
@@ -40,6 +31,9 @@ import {
   type Input,
   type Suggestion,
 } from "./lib/docfix";
+import { CHANGED, newVersions, placeStore, saveSuggestion } from "./lib/store";
+import { loadQueue, reminderFor, runTool } from "./lib/tool";
+import { engineHost } from "@agents/host/engine.ts";
 import type { Said, View } from "./claude/types.d.ts";
 import {
   rowHit,
@@ -120,51 +114,11 @@ const keys = atom({ plugin: "docfix", key: "keys" } as const, false, { shape: "k
 const say = ($: EngineInterface, text: string, status: Said["status"] = "warning") =>
   update($, said, () => ({ text, status }));
 
-type Place = { root: string; dir: string };
-
-async function rootOf($: EngineInterface, cwd: string) {
-  const top = await $.process
-    .run(["git", "rev-parse", "--show-toplevel"], { cwd })
-    .catch(() => null);
-  return top?.exitCode === 0 ? top.stdout.trim() : "";
-}
-
-/** The suggestions folder under the checkout's store; `make` creates it when it is missing. */
-async function place($: EngineInterface, make = true): Promise<Place | string> {
-  const root = await rootOf($, await $.session.cwd());
-  if (!root) return "not inside a git repository, so there are no repo docs to file against";
-  const dir = `${root}/.agents/store/${STORE_DIR}`;
-  if (make && !(await $.fs.exists(dir))) {
-    const made = await $.process.run(["mkdir", "-p", "--", dir]).catch(() => null);
-    if (made?.exitCode !== 0) return `cannot create ${dir}`;
-  }
-  return { root, dir };
-}
-
 /** `<session>\0<doc>` for each doc a session was reminded of, so each gets one reminder. */
 const reminded = new Set<string>();
 
-/**
- * The reminder for docs this session hasn't read yet, or undefined; only in a checkout with a
- * store (`.agents/store`), so a repository that never kept one is left quiet.
- */
-async function reminderFor($: EngineInterface, paths: readonly string[]) {
-  if (paths.length === 0) return undefined;
-  const cwd = await $.session.cwd();
-  const root = await rootOf($, cwd);
-  if (!root || !(await $.fs.exists(`${root}/.agents/store`))) return undefined;
-  const session = await $.session.id();
-  const fresh = docTargets(paths, cwd, root).filter((t) => !reminded.has(`${session}\0${t}`));
-  const tracked: string[] = [];
-  for (const target of fresh) {
-    const ls = await $.process.run(["git", "ls-files", "--error-unmatch", "--", target], {
-      cwd: root,
-    });
-    if (ls.exitCode === 0) tracked.push(target);
-  }
-  for (const target of tracked) reminded.add(`${session}\0${target}`);
-  return tracked.length > 0 ? readReminder(tracked) : undefined;
-}
+/** What each suggestion file stood at when it was last read, so a write lands only while it still does. */
+const versions = newVersions();
 
 /** `done` with the reminder after it, when the call read a doc for the first time. */
 async function withReminder<T extends ToolCallResult>(
@@ -173,58 +127,18 @@ async function withReminder<T extends ToolCallResult>(
   paths: readonly string[],
 ): Promise<T> {
   if (done.deny !== undefined || done.isError) return done;
-  const text = await reminderFor($, paths).catch(() => undefined);
+  const text = await reminderFor(engineHost($), reminded, {
+    cwd: await $.session.cwd(),
+    session: await $.session.id(),
+    paths,
+  });
   return text ? { ...done, context: [...(done.context ?? []), text] } : done;
 }
 
-/**
- * What each suggestion file stood at when it was last read (`$.fs.stat`'s `version`), so a write
- * or a removal lands only while the file still stands there. Another session that changed the
- * file meanwhile makes it a miss, and the later writer's older copy does not overwrite it.
- */
-const versions = new Map<string, number>();
-
-async function loadAll($: EngineInterface, dir: string): Promise<Suggestion[]> {
-  const entries = await $.fs.list(dir).catch(() => []);
-  const loaded = await Promise.all(
-    entries
-      .filter((entry) => entry.kind === "file" && entry.name.endsWith(".md"))
-      .map(async (entry) => {
-        const path = `${dir}/${entry.name}`;
-        // Stat first, then read: a change between the two is then a miss, not a lost update.
-        const at = await $.fs.stat(path).catch(() => undefined);
-        if (at?.version !== undefined) versions.set(path, at.version);
-        return parse(await $.fs.read(path).catch(() => ""));
-      }),
-  );
-  return loaded.filter((s): s is Suggestion => s !== null);
-}
-
-/** False when another session changed the file since it was read: nothing is written then. */
-async function save($: EngineInterface, dir: string, s: Suggestion): Promise<boolean> {
-  const path = `${dir}/${fileName(s.id)}`;
-  const done = await $.fs.write(path, serialize(s), { ifVersion: versions.get(path) ?? 0 });
-  if (done.isSet) versions.set(path, done.version);
-  return done.isSet;
-}
-
-/** False when another session changed the file since it was read: it is left as it is then. */
-async function removeFile($: EngineInterface, dir: string, s: Suggestion): Promise<boolean> {
-  const path = `${dir}/${fileName(s.id)}`;
-  const done = await $.fs.remove(path, { ifVersion: versions.get(path) ?? 0 });
-  if (done.isDeleted) versions.delete(path);
-  return done.isDeleted;
-}
-
-const CHANGED = (s: Suggestion) =>
-  `${fileName(s.id)} was changed by another session since it was read; nothing was written, so look again`;
-
-async function refresh($: EngineInterface, where?: Place | string) {
-  const at = where ?? (await place($, false));
-  const all = typeof at === "string" ? [] : await loadAll($, at.dir);
-  const open = openQueue(all);
+async function refresh($: EngineInterface) {
+  const { open, dismissed } = await loadQueue(engineHost($), versions, await $.session.cwd());
   await update($, queue, () => open);
-  return { open, dismissed: all.length - open.length };
+  return { open, dismissed };
 }
 
 /** The width a pane is asked to open at, docked or inline; the surface caps it. */
@@ -330,16 +244,18 @@ async function settle(
   const applied = list.filter((s) => set[s.id] === "apply");
   const dismissed = list.filter((s) => set[s.id] === "dismiss");
   if (dismissed.length > 0) {
-    const where = await place($);
+    const host = engineHost($);
+    const where = await placeStore(host, await $.session.cwd());
     if (typeof where === "string") {
       await say($, where, "error");
       return false;
     }
     const now = new Date(await $.clock.now()).toISOString();
     const refused: Suggestion[] = [];
-    for (const s of dismissed) if (!(await save($, where.dir, dismiss(s, now)))) refused.push(s);
+    for (const s of dismissed)
+      if (!(await saveSuggestion(host, versions, where.dir, dismiss(s, now)))) refused.push(s);
     if (refused.length > 0) {
-      await refresh($, where);
+      await refresh($);
       await say($, `${CHANGED(refused[0]!)}.`, "error");
       return false;
     }
@@ -350,7 +266,7 @@ async function settle(
         undefined,
       ),
     );
-    await refresh($, where);
+    await refresh($);
   }
   if (applied.length > 0) {
     const text = applyPrompt(applied);
@@ -518,34 +434,15 @@ export const register: Register = (on) => {
   });
 
   on("tool.call", { tool: "mcp__docfix__docfix" }, async ($, e) => {
-    const input = e as unknown as Input;
-    const where = await place($);
-    if (typeof where === "string") return { deny: where };
-    let target = input.file ? normalizeTarget(input.file, where.root) : undefined;
-    if (target?.ok) {
-      const tracked = await $.process.run(
-        ["git", "ls-files", "--error-unmatch", "--", target.target],
-        {
-          cwd: where.root,
-        },
-      );
-      if (tracked.exitCode !== 0)
-        target = { ok: false, error: `${target.target} is not a file git tracks in this repo` };
-    }
-    const outcome = plan({
-      input,
-      existing: await loadAll($, where.dir),
-      target,
+    const answer = await runTool(engineHost($), versions, {
+      cwd: await $.session.cwd(),
       now: new Date(await $.clock.now()).toISOString(),
       session: `claude:${await $.session.id()}`,
+      input: e as unknown as Input,
     });
-    if (outcome.kind === "error") return { deny: outcome.text };
-    if (outcome.kind === "write" && !(await save($, where.dir, outcome.suggestion)))
-      return { deny: CHANGED(outcome.suggestion) };
-    if (outcome.kind === "remove" && !(await removeFile($, where.dir, outcome.suggestion)))
-      return { deny: CHANGED(outcome.suggestion) };
-    await refresh($, where);
-    return { result: outcome.text };
+    if (!answer.ok) return { deny: answer.text };
+    await refresh($);
+    return { result: answer.text };
   }).catch((_$, _e, next) => ({ deny: `docfix failed: ${String(next.error)}` }));
 
   // The first time a session reads a doc, the tool is named beside it: an agent that later

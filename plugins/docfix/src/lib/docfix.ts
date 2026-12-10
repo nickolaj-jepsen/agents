@@ -116,11 +116,15 @@ export const fileName = (id: string) => `${id}.md`;
 export type Target = { ok: true; target: string } | { ok: false; error: string };
 
 export function normalizeTarget(file: string, root: string): Target {
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(file))
+    return { ok: false, error: "file has a control character in its name" };
   let path = file.trim().replace(/\\/g, "/");
   const top = root.replace(/\/+$/, "");
   if (path.startsWith(`${top}/`)) path = path.slice(top.length + 1);
   path = path.replace(/^\.\//, "");
   if (!path) return { ok: false, error: "file is empty" };
+  if (path.endsWith("/")) return { ok: false, error: `${path} is a folder, not a file` };
   if (path.startsWith("/")) return { ok: false, error: `${file} is outside this repo` };
   if (path.split("/").includes("..")) return { ok: false, error: `${file} leaves the repo` };
   if (!/\.md$/i.test(path)) return { ok: false, error: `${path} is not a Markdown file` };
