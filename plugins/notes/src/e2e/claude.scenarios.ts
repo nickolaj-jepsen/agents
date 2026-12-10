@@ -206,7 +206,17 @@ export default scenarios({
       sizes: [[160, 45]],
       fresh: true,
       start: { env: { ...ENV, CLAUDE_CODE_NO_FLICKER: "0" } },
-      steps: [{ press: "Down" }, focusOn("hub/PLAN.md"), { press: "Enter" }, { wait: "Back ↵" }],
+      // The classic frame is taller than 45 rows, so how far the banner scrolls depends on how the
+      // pane's first frames coalesce; the resize pair forces one full redraw, which settles it.
+      steps: [
+        { press: "Down" },
+        focusOn("hub/PLAN.md"),
+        { press: "Enter" },
+        { wait: "Back ↵" },
+        { resize: [160, 44] },
+        { resize: [160, 45] },
+        { wait: "Back ↵" },
+      ],
     },
     readerFullBack: {
       about:
