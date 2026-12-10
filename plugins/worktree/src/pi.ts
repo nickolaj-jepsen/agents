@@ -23,6 +23,7 @@ import {
   type ExtensionCommandContext,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
+import { leadingDash, newWorktree, type Run, WT_TIMEOUT } from "./lib/wt.ts";
 
 const MOVED = "worktree-moved";
 const STAYED = "worktree-stayed";
@@ -39,16 +40,37 @@ const wt = (args: string[], cwd: string) =>
     ),
   );
 
-/** A worktree's path for a name: open, reopened, or created off `base` (default: the default branch). */
-const resolveWorktree = (target: string, cwd: string, base?: string) => {
+/** `wt` and git as the shared helper runs them: a program that can't run answers exit -1 with why. */
+const run: Run = (argv, init) =>
+  new Promise((resolve) =>
+    execFile(
+      argv[0]!,
+      argv.slice(1),
+      { cwd: init?.cwd, encoding: "utf8", timeout: init?.timeoutMs ?? WT_TIMEOUT },
+      (error, stdout, stderr) =>
+        resolve({
+          exitCode: !error ? 0 : typeof error.code === "number" ? error.code : -1,
+          stdout,
+          stderr: error && typeof error.code !== "number" ? stderr || error.message : stderr,
+        }),
+    ),
+  );
+
+/**
+ * A worktree's path for a name: open, reopened, or created off `base` (default: the default
+ * branch). A folder of that name that holds another branch, or none, is not entered.
+ */
+const resolveWorktree = async (target: string, cwd: string, base?: string) => {
   // Both come from the model; one that starts with `-` would reach `wt` as an option.
-  for (const [what, value] of [
-    ["name", target],
-    ["base", base],
-  ] as const)
-    if (value?.startsWith("-"))
-      throw new Error(`The worktree ${what} can't start with "-": ${value}`);
-  return wt(base ? ["new", target, base] : ["new", target], cwd);
+  const dash = leadingDash(target, base);
+  if (dash) throw new Error(dash);
+  const opened = await newWorktree(run, { name: target, base, cwd });
+  if ("path" in opened) return opened.path;
+  if ("failed" in opened) throw new Error(opened.failed.stderr || "wt new failed");
+  const { path, branch } = opened.mismatch;
+  throw new Error(
+    `The worktree ${path} ${branch ? `holds ${branch}` : "is on a detached HEAD"}, not ${target}; switch it back or pick another name`,
+  );
 };
 
 /** A tool's answer that is not an error: an agent retries an error, and one did so 240 times in a single run. */

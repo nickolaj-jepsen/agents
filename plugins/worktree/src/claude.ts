@@ -19,9 +19,7 @@ import type {
   VcsStatusInput,
   VcsStatusResult,
 } from "claude-code";
-
-/** How long `wt new` may take: it may fetch origin and copy `.worktreeinclude` paths. */
-const WT_TIMEOUT = 120_000;
+import { newWorktree, type Run, WT_TIMEOUT } from "./lib/wt.ts";
 
 /**
  * Whether a name can reach `wt` as its `name` argument and mean only that: every `/`-separated part
@@ -52,11 +50,16 @@ async function run($: EngineInterface, argv: string[], cwd?: string): Promise<Ra
   }
 }
 
-/** The folder `wt new` printed: its last line on stdout (its progress goes to stderr). */
-const printedPath = (stdout: string) => {
-  const path = stdout.trim().split("\n").at(-1)?.trim();
-  return path && path.startsWith("/") ? path : undefined;
-};
+/** `run` in the shape the shared `wt` helper takes. */
+const runOf =
+  ($: EngineInterface): Run =>
+  async (argv, init) => {
+    try {
+      return await $.process.run(argv, { ...init, timeoutMs: init?.timeoutMs ?? WT_TIMEOUT });
+    } catch {
+      return undefined;
+    }
+  };
 
 /** A whole commit id (SHA-1 or SHA-256), the only kind remembered or handed to `update-ref`. */
 const isCommit = (id: unknown): id is string =>
@@ -81,17 +84,20 @@ async function wtNew($: EngineInterface, e: VcsIsolateInput) {
     // A commit id, never an option: anything else is not what `rev-parse --verify` prints.
     if (!/^[0-9a-f]{7,64}$/.test(base)) return undefined;
   }
-  const made = await run($, ["wt", "new", e.name, ...(base ? [base] : [])], e.from);
-  if (made.ok) {
-    const path = printedPath(made.stdout);
-    return path && { path, start: isCommit(base) ? base : undefined };
-  }
+  const ask = (withBase?: string) =>
+    newWorktree(runOf($), { name: e.name, base: withBase, cwd: e.from });
+  const made = await ask(base);
+  if ("path" in made) return { path: made.path, start: isCommit(base) ? base : undefined };
   // Only a refusal of the base itself (the copy or branch is there already) is the same copy asked
   // for again; any other failure must not become a new branch off `wt`'s default base.
-  if (!base || !made.stderr.includes("a base applies only to a new branch")) return undefined;
-  const opened = await run($, ["wt", "new", e.name], e.from);
-  const path = opened.ok ? printedPath(opened.stdout) : undefined;
-  return path && { path, start: undefined };
+  if (
+    !base ||
+    !("failed" in made) ||
+    !made.failed.stderr.includes("a base applies only to a new branch")
+  )
+    return undefined;
+  const opened = await ask();
+  return "path" in opened ? { path: opened.path, start: undefined } : undefined;
 }
 
 /**
@@ -378,10 +384,6 @@ export const register: Register = (on) => {
     const made = await wtNew($, e);
     if (!made) return next(e);
     const { path, start } = made;
-    // `wt new <name>` also prints a registered worktree whose folder is merely called `<name>`;
-    // work only in a folder that is on the branch `<name>`. A detached HEAD fails `symbolic-ref`.
-    const checked = await run($, ["git", "symbolic-ref", "--short", "HEAD"], path);
-    if (!checked.ok || checked.stdout.trim() !== e.name) return next(e);
     if (start) {
       const entry: Start = { name: e.name, commit: start };
       try {

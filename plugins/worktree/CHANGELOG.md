@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- pi: `enter_worktree` no longer moves into a worktree folder that holds another branch (or a detached HEAD) than the name asked for, as Claude Code already did not; it says which branch the folder holds and to switch it back or pick another name.
+
 ## [0.4.0] - 2026-12-08
 
 - Claude Code: a worktree Claude makes (`claude --worktree <name>`, EnterWorktree, a subagent's `isolation: "worktree"`) is made by `wt new`, so it sits with your other worktrees on a branch of the same name. Without `wt`, or outside a git repository, Claude makes its own as before.
