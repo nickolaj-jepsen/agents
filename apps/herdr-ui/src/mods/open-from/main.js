@@ -5,6 +5,7 @@
 // Tab completes the field to the picked branch, Enter opens it.
 
 import { View, div, svg } from "gpui-kit";
+import { score } from "../../shared/score.js";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { theme, props, run, exec, closeOverlay, checking } from "herdr";
 
@@ -19,18 +20,11 @@ const HEADS = {
 };
 
 // How well `item` matches `f` (lower is better), or null.
-function score(item, f) {
-  const hay = [item.branch.toLowerCase(), item.name.toLowerCase(), item.hint.toLowerCase()];
-  if (hay.some((h) => h.startsWith(f))) return 0;
-  if (hay.some((h) => h.split(/[^a-z0-9]+/).some((w) => w.startsWith(f)))) return 1;
-  if (hay.some((h) => h.includes(f))) return 2;
-  const inOrder = (h) => {
-    let i = 0;
-    for (const ch of h) if (ch === f[i]) i++;
-    return i === f.length;
-  };
-  return hay.some(inOrder) ? 3 : null;
-}
+const rank = (item, f) =>
+  score(
+    [item.branch, item.name, item.hint].map((s) => s.toLowerCase()),
+    f,
+  );
 
 export default class OpenFrom extends View {
   init(_props, cx) {
@@ -152,7 +146,7 @@ export default class OpenFrom extends View {
       return this.items.filter((i) => (seen[i.kind] = (seen[i.kind] ?? 0) + 1) <= FIRST[i.kind]);
     }
     return this.items
-      .map((item, i) => ({ item, i, s: score(item, f) }))
+      .map((item, i) => ({ item, i, s: rank(item, f) }))
       .filter((m) => m.s !== null)
       .sort((x, y) => x.s - y.s || x.i - y.i)
       .slice(0, LIMIT)

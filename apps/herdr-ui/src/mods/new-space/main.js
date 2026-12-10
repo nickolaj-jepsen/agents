@@ -5,6 +5,8 @@
 // can be opened as is. Up/Down pick, Tab completes the field, Enter opens.
 
 import { View, div, svg } from "gpui-kit";
+import { ago } from "../../shared/ago.js";
+import { score } from "../../shared/score.js";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import {
   theme,
@@ -32,26 +34,8 @@ const HEADS = { home: "", recent: "Recent", dir: "Projects", path: "" };
 
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 
-function ago(ms) {
-  const m = Math.floor(ms / 60000);
-  if (m < 60) return `${Math.max(m, 1)}m`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
-}
-
-// How well `item` matches `f` (lower is better), or null.
-function score(item, f) {
-  const hay = [item.name.toLowerCase(), item.folder.toLowerCase()];
-  if (hay[0].startsWith(f)) return 0;
-  if (hay.some((h) => h.split(/[^a-z0-9]+/).some((w) => w.startsWith(f)))) return 1;
-  if (hay.some((h) => h.includes(f))) return 2;
-  const inOrder = (h) => {
-    let i = 0;
-    for (const ch of h) if (ch === f[i]) i++;
-    return i === f.length;
-  };
-  return inOrder(hay[0]) ? 3 : null;
-}
+// How well `item` matches `f` (lower is better), or null: the name leads, the folder only counts after.
+const rank = (item, f) => score([item.name.toLowerCase(), item.folder.toLowerCase()], f, 1);
 
 export default class NewSpace extends View {
   init(_props, cx) {
@@ -145,7 +129,7 @@ export default class NewSpace extends View {
     const items = this.items();
     if (!f) return items.slice(0, LIMIT);
     const matches = items
-      .map((item, i) => ({ item, i, s: score(item, f) }))
+      .map((item, i) => ({ item, i, s: rank(item, f) }))
       .filter((m) => m.s !== null)
       .sort((x, y) => x.s - y.s || x.i - y.i)
       .slice(0, LIMIT)

@@ -2,6 +2,8 @@
 // can run it without Herdr. Cards share one shape, so the panel lines every
 // type's elements up: a highlight line, the title, then where/who and signals.
 
+import { ago as sharedAgo } from "../../shared/ago.js";
+
 const DAY = 86400000;
 // A review or a quiet PR is "long" after this many working days.
 export const LONG = 3 * DAY;
@@ -24,14 +26,7 @@ export function workingMs(from, to) {
   return total;
 }
 
-export function ago(ms) {
-  const m = Math.floor(ms / 60000);
-  if (m < 60) return `${Math.max(m, 1)}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  const d = Math.floor(h / 24);
-  return d < 60 ? `${d}d` : `${Math.floor(d / 30)}mo`;
-}
+export const ago = (ms) => sharedAgo(ms, { months: true });
 
 const time = (s) => (s ? Date.parse(s) : 0);
 const repoName = (pr) => pr.repository.nameWithOwner.split("/").pop();

@@ -7,6 +7,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { monitorRow, clean } from "./monitor-row.js";
 import { agentName } from "./agent-name.js";
+import { ago } from "../../shared/ago.js";
 import { dropIndex, moved, SLOP } from "../../shared/drop.js";
 import { repoNames } from "./repo-names.js";
 import { plainText, readAsk } from "@agents/herdr/ask.ts";
@@ -109,14 +110,6 @@ function ranked(list, order, key) {
   const rank = (x) => at.get(key(x)) ?? order.length;
   const index = new Map(list.map((x, i) => [x, i]));
   return list.sort((a, b) => rank(a) - rank(b) || index.get(a) - index.get(b));
-}
-
-function ago(ms) {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return "now";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
 
 const gitTip = (g) =>
@@ -1792,7 +1785,7 @@ export default class Spaces extends View {
             .flex_none()
             .text_size(10.5)
             .text_color(status === "blocked" ? t.blocked : t.dim)
-            .child(ago(now - since)),
+            .child(ago(now - since, { now: true })),
         ),
       )
       .child(
