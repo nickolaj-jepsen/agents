@@ -39,8 +39,7 @@ import {
   ringLanding,
   stack,
 } from "@agents/kit-core/paint/claude.tsx";
-import type { Platform } from "@agents/launch/apps.ts";
-import { configPath } from "@agents/launch/apps.ts";
+import { engineHost } from "@agents/host/engine.ts";
 import {
   createLinks,
   ensureAt,
@@ -51,7 +50,6 @@ import {
   noticeText,
   placeOf,
   readBody,
-  type Host,
 } from "@agents/notes/gather.ts";
 import {
   BAND,
@@ -73,7 +71,6 @@ import {
 import { notesOf } from "@agents/notes/shelf.ts";
 import { beginTurn, endTurn, markLooked, news, startSession, type Session } from "./lib/session.ts";
 import { CONTEXT, isShared, storeRoot, type Ensured } from "@agents/notes/store.ts";
-import type { Listed } from "@agents/notes/walk.ts";
 import { MORE, notesBand, notesPane } from "./claude/gui.tsx";
 import type { Band, Shelf, View } from "./claude/types.d.ts";
 
@@ -114,51 +111,6 @@ const told = new Set<string>();
  * answer stands for the conversation, so a change of it is asked for again.
  */
 let contextSent: boolean | undefined;
-let isMac: Promise<boolean> | undefined;
-
-/** The engine as the lib's host: its processes, files and settings. */
-function engineHost($: EngineInterface): Host {
-  const run: Host["run"] = async (argv, o = {}) => {
-    try {
-      const r = await $.process.run(argv, {
-        timeoutMs: o.timeoutMs ?? 30_000,
-        ...(o.cwd ? { cwd: o.cwd } : {}),
-      });
-      return { exitCode: r.exitCode, stdout: r.stdout };
-    } catch {
-      return undefined;
-    }
-  };
-  return {
-    run,
-    list: async (dir) =>
-      (await $.fs.list(dir)).map((entry): Listed => ({
-        name: entry.name,
-        kind: entry.kind,
-        mtimeMs: entry.mtimeMs,
-      })),
-    realPath: async (path) =>
-      (await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath,
-    size: async (path) => {
-      const at = await $.fs.stat(path).catch(() => undefined);
-      return at?.kind === "file" ? at.size : undefined;
-    },
-    read: (path) => $.fs.read(path),
-    config: async () => {
-      isMac ??= run(["uname", "-s"]).then((r) => r?.stdout.trim() === "Darwin");
-      const platform: Platform = (await isMac) ? "mac" : "linux";
-      const path = configPath({
-        HOME: await $.env.get("HOME"),
-        XDG_CONFIG_HOME: await $.env.get("XDG_CONFIG_HOME"),
-      });
-      const text =
-        path && (await $.fs.exists(path).catch(() => false))
-          ? await $.fs.read(path).catch(() => undefined)
-          : undefined;
-      return { text, platform };
-    },
-  };
-}
 
 /** Tells the person what a link that is not simply there means, once a session for each. */
 function tell($: EngineInterface, cwd: string, ensured: Ensured) {

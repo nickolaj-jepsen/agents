@@ -69,8 +69,18 @@ const linkFor = (cwd: string, { id = "shop-1a2b3c4d", main = REPO, state = "ok" 
     `state\t${state}`,
   ].join("\n");
 
-/** A host over `tree` and `files`, the link script answering for `REPO`. */
-function fake({ tree = {} as Tree, files = {} as Record<string, string> } = {}) {
+/** What `stat` answers in these fakes: a file `files` holds, or a folder (the checkout's link among them). */
+type Stat = { kind: "file" | "dir" | "other"; size: number; realPath?: string };
+
+/**
+ * A host over `tree` and `files`, the link script answering for `REPO`; a checkout's link leads to
+ * `real`'s answer for it, else to itself.
+ */
+function fake({
+  tree = {} as Tree,
+  files = {} as Record<string, string>,
+  real = {} as Record<string, string>,
+} = {}) {
   const calls: string[][] = [];
   return {
     calls,
@@ -81,15 +91,18 @@ function fake({ tree = {} as Tree, files = {} as Record<string, string> } = {}) 
         : { exitCode: 0, stdout: "" };
     },
     list: async (folder: string) => tree[folder] ?? [],
-    realPath: async (path: string) => path,
-    size: async (path: string) => (path in files ? (files[path] as string).length : undefined),
+    stat: async (path: string): Promise<Stat | undefined> =>
+      path in files
+        ? { kind: "file", size: (files[path] as string).length, realPath: path }
+        : path in tree || path in real || path.endsWith("/.agents/store")
+          ? { kind: "dir", size: 0, realPath: real[path] ?? path }
+          : undefined,
     read: async (path: string) => {
       if (!(path in files)) throw new Error("no such file");
       return files[path] as string;
     },
-    config: async (): Promise<{ text?: string; platform: "linux" | "mac" }> => ({
-      platform: "linux",
-    }),
+    env: async (name: string) => (name === "HOME" ? HOME : undefined),
+    platform: async () => "linux" as const,
   };
 }
 
@@ -400,20 +413,18 @@ test("another worktree of the same repository keeps the note open, and reads it 
     [`${STORE}/plans`]: [file("x.md", 900)],
   };
   const files: Record<string, string> = { [plan]: "# Plan\n" };
-  const host = fake({ tree, files });
-  const baseRun = host.run;
-  const baseReal = host.realPath;
   const real: Record<string, string> = {
     [`${REPO}/.agents/store`]: STORE,
     [`${worktree}/.agents/store`]: STORE,
   };
+  const host = fake({ tree, files, real });
+  const baseRun = host.run;
   host.run = async (argv: string[]) => {
     const cwd = argv[4];
     if (cwd === REPO || cwd === worktree)
       return { exitCode: 0, stdout: `${linkFor(cwd, { main: REPO })}\n` };
     return baseRun(argv);
   };
-  host.realPath = async (path: string) => real[path] ?? baseReal(path);
 
   const t = tab({ host });
   await look(t);
@@ -452,7 +463,8 @@ test("a read that answers late for an older state of the note does not overwrite
       if (path !== plan) throw new Error("no such file");
       waiting.push(resolve);
     });
-  host.size = async () => 10;
+  const baseStat = host.stat;
+  host.stat = async (path: string) => (path === plan ? { kind: "file", size: 10 } : baseStat(path));
 
   const t = tab({ host });
   await look(t);
@@ -684,11 +696,11 @@ test("what an action says is quiet when it worked, and a warning when it did not
   expect(bare.view.panel.said?.warn).toBe(true);
 
   // An app that is there: said quietly, in the text colour, not the warning one.
-  const opens = Object.assign(fake({ tree: storeTree() }), {
-    config: async () => ({
-      text: JSON.stringify({ apps: [{ id: "ed", label: "Ed", command: "ed", file: ["{file}"] }] }),
-      platform: "linux",
-    }),
+  const openJson = JSON.stringify({
+    apps: [{ id: "ed", label: "Ed", command: "ed", file: ["{file}"] }],
+  });
+  const files = { [`${HOME}/.config/agents/open.json`]: openJson };
+  const opens = Object.assign(fake({ tree: storeTree(), files }), {
     run: async (argv: string[]) => ({
       exitCode: 0,
       stdout: argv[2]?.includes("command -v") ? "c\ted\t/usr/bin/ed\n" : "",
@@ -707,13 +719,12 @@ test("a worktree of the same repository shares its count and its settling", asyn
     [STORE]: [dir("plans")],
     [`${STORE}/plans`]: [file("plan.md", 900)],
   };
-  const host = fake({ tree });
-  const baseRun = host.run;
-  const baseReal = host.realPath;
   const real: Record<string, string> = {
     [`${REPO}/.agents/store`]: STORE,
     [`${worktree}/.agents/store`]: STORE,
   };
+  const host = fake({ tree, real });
+  const baseRun = host.run;
   host.run = async (argv: string[]) => {
     const cwd = argv[4];
     if (cwd === REPO || cwd === worktree)
@@ -729,7 +740,6 @@ test("a worktree of the same repository shares its count and its settling", asyn
       };
     return baseRun(argv);
   };
-  host.realPath = async (path: string) => real[path] ?? baseReal(path);
 
   const t = tab({ host });
   await look(t);

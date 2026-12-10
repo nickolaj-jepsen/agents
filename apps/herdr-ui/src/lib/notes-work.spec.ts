@@ -61,7 +61,10 @@ const linkFor = (cwd: string, { id = "shop-1a2b3c4d", main = REPO, state = "ok" 
     "\n",
   );
 
-/** A host over `tree` and `files`: the link script answers `ensure`, and a path's real name is itself. */
+/** What `stat` answers in these fakes: a file `files` holds, or a folder (the checkout's link among them). */
+type Stat = { kind: "file" | "dir" | "other"; size: number; realPath?: string };
+
+/** A host over `tree` and `files`: the link script answers `ensure`, and a link leads to `real`'s answer, else itself. */
 function fake({
   tree = {} as Tree,
   files = {} as Files,
@@ -78,15 +81,18 @@ function fake({
         : { exitCode: 0, stdout: "" };
     },
     list: async (folder: string) => tree[folder] ?? [],
-    realPath: async (path: string) => real[path] ?? path,
-    size: async (path: string) => (path in files ? (files[path] as string).length : undefined),
+    stat: async (path: string): Promise<Stat | undefined> =>
+      path in files
+        ? { kind: "file", size: (files[path] as string).length, realPath: path }
+        : path in tree || path in real || path.endsWith("/.agents/store")
+          ? { kind: "dir", size: 0, realPath: real[path] ?? path }
+          : undefined,
     read: async (path: string) => {
       if (!(path in files)) throw new Error("no such file");
       return files[path] as string;
     },
-    config: async (): Promise<{ text?: string; platform: "linux" | "mac" }> => ({
-      platform: "linux",
-    }),
+    env: async (name: string) => (name === "HOME" ? HOME : undefined),
+    platform: async () => "linux" as const,
   };
 }
 
@@ -530,11 +536,11 @@ test("a terminal another machine is shown through is not read as a folder here",
 });
 
 test("a note is handed to your editor through open.json, and the browser for an HTML one", async () => {
-  const host = fake();
   const open = {
     apps: [{ id: "ed", label: "Ed", command: "ed", file: ["{file}"], url: ["{url}"] }],
   };
-  host.config = async () => ({ text: JSON.stringify(open), platform: "linux" as const });
+  // Found where the plugin looks for it: no XDG_CONFIG_HOME, so under the home's `.config`.
+  const host = fake({ files: { [`${HOME}/.config/agents/open.json`]: JSON.stringify(open) } });
   // The probe answers `c<TAB>command<TAB>path` for what is installed; the launch prints nothing.
   host.run = async (argv: string[]) => {
     host.calls.push(argv);
@@ -565,11 +571,11 @@ test("a note too large to read says so instead of being read", async () => {
     kind: "markdown",
     at: 1000,
   };
-  host.size = async () => 3 * 1024 * 1024;
+  host.stat = async () => ({ kind: "file", size: 3 * 1024 * 1024 });
   expect(await tab.read(note)).toEqual({
     problem: "This note is 3.0 MiB, too large to read here. Open hands it to an app.",
   });
-  host.size = async () => 10;
+  host.stat = async () => ({ kind: "file", size: 10 });
   host.read = async () => "hello";
   expect(await tab.read(note)).toEqual({ text: "hello" });
 });

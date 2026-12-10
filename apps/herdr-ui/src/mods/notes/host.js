@@ -1,8 +1,7 @@
-// What the notes plugin's lib asks of a harness (`Host` in gather.js), over what Herdr gives a mod:
-// `exec` for a command, `readTextFile` for a note, and a listing with each file's time. Notes are
-// local, so nothing here names a machine.
+// What `@agents/notes` asks of a harness (`Host` in `@agents/host/contract.ts`), over what Herdr gives a
+// mod: `exec` for a command and for a look at a path, `readTextFile` for a note, a listing with each
+// file's time, and the window's platform. Notes are local, so nothing here names a machine.
 import { exec, home, readTextFile, window } from "herdr";
-import { configPath } from "@agents/launch/apps.ts";
 import { parseListing } from "./listing.js";
 
 // One line per entry: its kind, the second it was written, and its name. GNU find does it in one
@@ -20,13 +19,45 @@ else
   done
 fi`;
 
-/** Runs a command, its status and what it printed; nothing when it could not start. */
+// What a path leads to, every link followed: `kind<TAB>bytes<TAB>real path`, the real path empty
+// when the system cannot say. A link that leads nowhere is `other`. Status 3 is nothing there: the
+// nearest folder above that is there could be searched, or is a file. Any other failure is 4.
+// GNU stat, then BSD's; `realpath`, then `readlink -f`, for what is no folder.
+const STAT = `p=$1
+if [ -e "$p" ]; then
+  if [ -d "$p" ]; then
+    k=dir; s=0; r=$(cd -P -- "$p" 2>/dev/null && pwd -P) || r=
+  else
+    k=other; s=0
+    if [ -f "$p" ]; then
+      k=file; s=$(stat -L -c %s -- "$p" 2>/dev/null || stat -L -f %z -- "$p" 2>/dev/null) || exit 4
+    fi
+    r=$(realpath -- "$p" 2>/dev/null || readlink -f -- "$p" 2>/dev/null) || r=
+  fi
+  printf '%s\\t%s\\t%s' "$k" "$s" "$r"
+  exit 0
+fi
+if [ -L "$p" ]; then printf 'other\\t0\\t'; exit 0; fi
+q=$p
+while :; do
+  case $q in */*) q=\${q%/*} ;; *) exit 3 ;; esac
+  [ -n "$q" ] || q=/
+  if [ -e "$q" ]; then
+    if [ -d "$q" ] && ! [ -x "$q" ]; then exit 4; fi
+    exit 3
+  fi
+  [ "$q" != / ] || exit 3
+done`;
+
+const KINDS = new Set(["file", "dir", "other"]);
+
+/** Runs a command to its end, its status and both streams; nothing when it could not start. */
 async function run(argv, o = {}) {
   const [command, ...args] = argv;
   if (!command) return undefined;
   try {
     const r = await exec(command, args, { cwd: o.cwd, timeout: o.timeoutMs });
-    return { exitCode: r.code, stdout: r.stdout };
+    return { exitCode: r.code, stdout: r.stdout, stderr: r.stderr };
   } catch {
     return undefined;
   }
@@ -70,23 +101,25 @@ export function herdrHost() {
       const r = await run(shell(LIST, [dir]));
       return r && r.exitCode === 0 ? parseListing(r.stdout) : [];
     },
-    async realPath(path) {
-      return (await printed(shell('cd "$1" 2>/dev/null && pwd -P', [path]))) || undefined;
-    },
-    async size(path) {
-      const bytes = await printed(shell('wc -c 2>/dev/null < "$1"', [path]));
-      const count = Number(bytes?.trim());
-      return Number.isFinite(count) ? count : undefined;
+    /** What a path leads to; nothing when nothing is there, a rejection when it can't be told. */
+    async stat(path) {
+      const r = await run(shell(STAT, [path]));
+      if (r?.exitCode === 3) return undefined;
+      const [kind, size, ...real] = r?.exitCode === 0 ? r.stdout.split("\t") : [];
+      if (!KINDS.has(kind)) throw new Error(`Couldn't look at ${path}.`);
+      const realPath = real.join("\t");
+      return { kind, size: Number(size) || 0, ...(realPath ? { realPath } : {}) };
     },
     async read(path) {
       const text = await readTextFile(path);
       if (text === null) throw new Error("the file is gone");
       return text;
     },
-    async config() {
-      const path = configPath(await shellEnv());
-      const text = path ? ((await readTextFile(path).catch(() => null)) ?? undefined) : undefined;
-      return { text, platform: window()?.platform === "macos" ? "mac" : "linux" };
+    env: async (name) => (await shellEnv())[name],
+    /** The window's platform; nothing while there is no window to ask. */
+    async platform() {
+      const platform = window()?.platform;
+      return platform ? (platform === "macos" ? "mac" : "linux") : undefined;
     },
   };
 }

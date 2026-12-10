@@ -238,6 +238,9 @@ importers:
       '@agents/herdr':
         specifier: workspace:*
         version: link:../../packages/runtime/herdr
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../../packages/runtime/host
       '@agents/launch':
         specifier: workspace:*
         version: link:../../packages/runtime/launch
@@ -384,6 +387,21 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/runtime/host:
+    devDependencies:
+      '@agents/launch':
+        specifier: workspace:*
+        version: link:../launch
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.0-dev.20261127.1
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/runtime/launch:
     devDependencies:
       '@types/node':
@@ -398,6 +416,9 @@ importers:
 
   packages/runtime/notes:
     devDependencies:
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../host
       '@agents/launch':
         specifier: workspace:*
         version: link:../launch
@@ -1243,6 +1264,9 @@ importers:
       '@agents/build':
         specifier: workspace:*
         version: link:../../tools/build
+      '@agents/host':
+        specifier: workspace:*
+        version: link:../../packages/runtime/host
       '@agents/kit-band':
         specifier: workspace:*
         version: link:../../packages/ui/components/band

@@ -3,37 +3,20 @@
  * harness's memory, read a note, and hand one to an app. Pure: Claude Code's host is the
  * engine, pi's is node, and the commands and the words said are the same in both.
  */
-import { DETACH, type Platform } from "@agents/launch/apps.ts";
+import { openConfig, type Host } from "@agents/host/contract.ts";
+import { DETACH } from "@agents/launch/apps.ts";
 import { type LoadHost, loadApps } from "@agents/launch/load.ts";
 import { clean } from "./clean.ts";
 import { handOff, tooLarge, type Way } from "./hand.ts";
 import { claudeMemoryDir, memoryGroup, shelve, type Group, type Note } from "./shelf.ts";
 import { ensureArgv, hasStore, LINK, noticeOf, readEnsure, type Ensured } from "./store.ts";
-import { walk, type Lister, type WalkLimits } from "./walk.ts";
+import { walk, type WalkLimits } from "./walk.ts";
 
 /** Whether the folder has a store: it does, it is in no repository, or the store could not be set up. */
 export type Place = "store" | "outside" | "none";
 
 /** What a reader shows of a note: its text, or why it is not read here. */
 export type Body = { text: string } | { problem: string };
-
-/** A command run to its end. */
-export type Ran = { exitCode: number; stdout: string };
-
-/** What a harness gives. */
-export type Host = {
-  /** Runs a command to its end; nothing when it could not start or ran out of time. */
-  run(argv: string[], o?: { cwd?: string; timeoutMs?: number }): Promise<Ran | undefined>;
-  /** Lists a folder, links not followed. */
-  list: Lister;
-  /** Where a path lands, every link followed; nothing when it leads nowhere. */
-  realPath(path: string): Promise<string | undefined>;
-  /** A file's size in bytes; nothing when there is no file. */
-  size(path: string): Promise<number | undefined>;
-  read(path: string): Promise<string>;
-  /** `open.json`'s text, when there is one, and the platform its apps are for. */
-  config(): Promise<{ text: string | undefined; platform: Platform }>;
-};
 
 /**
  * How long the link script may run: well over the few seconds it waits on a store another session
@@ -144,7 +127,8 @@ export function createLinks(): Links {
  */
 export async function shelfOf(host: Host, e: Ensured): Promise<string | undefined> {
   if (!hasStore(e) || !e.root) return undefined;
-  return host.realPath(`${e.root}/${LINK}`).catch(() => undefined);
+  const at = await host.stat(`${e.root}/${LINK}`).catch(() => undefined);
+  return at?.realPath;
 }
 
 /**
@@ -182,7 +166,8 @@ export async function loadGroups(host: Host, e: Ensured, memoryDir?: string): Pr
 
 /** A note's text for the reader, or why it is not read here. */
 export async function readBody(host: Host, note: Note): Promise<Body> {
-  const bytes = await host.size(note.file).catch(() => undefined);
+  const at = await host.stat(note.file).catch(() => undefined);
+  const bytes = at?.kind === "file" ? at.size : undefined;
   if (bytes === undefined) return { problem: "This note is no longer in the store." };
   const big = tooLarge(bytes);
   if (big) return { problem: big };
@@ -202,7 +187,7 @@ export type Handing = { app: string } | { problem: string };
  */
 const loaderOf = (host: Host): LoadHost => ({
   run: (argv, timeoutMs) => host.run(argv, { timeoutMs }),
-  config: () => host.config(),
+  config: () => openConfig(host),
 });
 
 /**

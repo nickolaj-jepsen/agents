@@ -258,6 +258,114 @@ describe("rule 2: portable code takes no host API", () => {
     accepts("plugins/a/src/claude.tsx", 'import { w } from "@agents/kit-core/lines.ts";\nw;\n'));
 });
 
+describe("rule 2: a host adapter is its own half's", () => {
+  const PI_ADAPTER = /node\.ts and pi\.ts are a pi half's/;
+  const ENGINE_ADAPTER = /engine\.ts is a mod's/;
+  const contract = 'import type { Host } from "@agents/host/contract.ts";\nexport type H = Host;\n';
+  for (const name of ["node.ts", "pi.ts"]) {
+    const source = `import { h } from "@agents/host/${name}";\nh;\n`;
+    it(`rejects @agents/host/${name} in a lib`, () => {
+      rejects("plugins/a/src/lib/x.ts", source, LIB);
+      rejects("packages/runtime/status/src/x.ts", source, LIB);
+    });
+    it(`rejects @agents/host/${name} in a mod`, () => {
+      rejects("plugins/a/src/claude.tsx", source, PI_ADAPTER);
+      rejects("plugins/a/src/claude/x.ts", source, PI_ADAPTER);
+      rejects("plugins/a/src/claude.test.tsx", source, PI_ADAPTER);
+    });
+    it(`accepts @agents/host/${name} in a pi half`, () => {
+      accepts("plugins/a/src/pi.ts", source);
+      accepts("plugins/a/src/pi/x.ts", source);
+      accepts("plugins/a/src/pi/x.spec.ts", source);
+    });
+  }
+  const engine = 'import { engineHost } from "@agents/host/engine.ts";\nengineHost;\n';
+  it("rejects @agents/host/engine.ts in a lib", () => {
+    rejects("plugins/a/src/lib/x.ts", engine, LIB);
+    rejects("packages/runtime/status/src/x.ts", engine, LIB);
+  });
+  it("rejects @agents/host/engine.ts in a pi half", () => {
+    rejects("plugins/a/src/pi.ts", engine, ENGINE_ADAPTER);
+    rejects("plugins/a/src/pi/x.ts", engine, ENGINE_ADAPTER);
+    rejects("plugins/a/src/pi/x.spec.ts", engine, ENGINE_ADAPTER);
+  });
+  it("accepts @agents/host/engine.ts in a mod", () => {
+    accepts("plugins/a/src/claude.tsx", engine);
+    accepts("plugins/a/src/claude/x.ts", engine);
+    accepts("plugins/a/src/claude.test.tsx", engine);
+  });
+  it("accepts the contract everywhere", () => {
+    for (const path of [
+      "plugins/a/src/lib/x.ts",
+      "plugins/a/src/pi.ts",
+      "plugins/a/src/pi/x.ts",
+      "plugins/a/src/claude.tsx",
+      "plugins/a/src/claude/x.ts",
+      "packages/runtime/status/src/x.ts",
+    ]) {
+      accepts(path, contract);
+    }
+  });
+  it("lets the node adapter take Node, and keeps the engine's adapter portable", () => {
+    accepts(
+      "packages/runtime/host/src/node.ts",
+      'import { execFile } from "node:child_process";\nimport type { Host } from "./contract.ts";\nexport const e: Host | typeof execFile = process.env.X ? execFile : execFile;\n',
+    );
+    rejects(
+      "packages/runtime/host/src/engine.ts",
+      'import { readFileSync } from "node:fs";\nreadFileSync;\n',
+      LIB,
+    );
+    rejects(
+      "packages/runtime/host/src/node.ts",
+      'import { s } from "@agents/testkit/setup.ts";\ns;\n',
+      TEST_TOOLING,
+    );
+  });
+});
+
+describe("rule 2: the host package's own files keep to their half", () => {
+  const SIBLING = /is its own half's/;
+  const contract = "packages/runtime/host/src/contract.ts";
+  const engine = "packages/runtime/host/src/engine.ts";
+  for (const name of ["node.ts", "pi.ts", "engine.ts"]) {
+    it(`rejects ./${name} imported by the contract`, () => {
+      rejects(contract, `import { h } from "./${name}";\nh;\n`, SIBLING);
+      rejects(contract, `export * from "./${name}";\n`, SIBLING);
+    });
+  }
+  for (const name of ["node.ts", "pi.ts"]) {
+    it(`rejects ./${name} imported by the engine adapter`, () => {
+      rejects(engine, `import { h } from "./${name}";\nh;\n`, SIBLING);
+      rejects(engine, `export * from "./${name}";\n`, SIBLING);
+    });
+  }
+  it("accepts the contract in the engine adapter", () =>
+    accepts(engine, 'import type { Host } from "./contract.ts";\nexport type H = Host;\n'));
+  for (const file of ["node.ts", "pi.ts"]) {
+    const path = `packages/runtime/host/src/${file}`;
+    it(`holds ${file} to what a pi half is held to, and out of the engine adapter`, () => {
+      rejects(path, 'import { h } from "./engine.ts";\nh;\n', /engine\.ts is a mod's/);
+      rejects(path, 'import { h } from "@agents/host/engine.ts";\nh;\n', /engine\.ts is a mod's/);
+      rejects(path, 'import { Text } from "@earendil-works/pi-tui";\nText;\n', /pi-tui helpers/);
+      rejects(path, 'import { Type } from "@earendil-works/pi-ai";\nType;\n', /from typebox/);
+      rejects(path, 'import { x } from "@agents/kit-core/internal.ts";\nx;\n', /internal\.ts is/);
+    });
+  }
+  it("rejects the node adapter by a relative path from a lib and a mod", () => {
+    const into = "../../../../packages/runtime/host/src/node.ts";
+    const source = `import { nodeHost } from "${into}";\nnodeHost;\n`;
+    rejects("plugins/a/src/lib/x.ts", source, OTHER_SOURCE);
+    rejects("plugins/a/src/claude/x.ts", source, OTHER_SOURCE);
+    rejects("plugins/a/src/pi/x.ts", source, OTHER_SOURCE);
+    rejects(
+      "plugins/a/src/claude.tsx",
+      `import { nodeHost } from "../../../packages/runtime/host/src/node.ts";\nnodeHost;\n`,
+      OTHER_SOURCE,
+    );
+  });
+});
+
 describe("rule 3: one plugin does not reach into another", () => {
   const sources: [string, string][] = [
     ["a plugin's lib", "plugins/a/src/lib/x.ts"],

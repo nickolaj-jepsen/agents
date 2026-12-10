@@ -25,7 +25,7 @@ import { BAND, bandLine, readingState, startState, type Band } from "./lib/scree
 import { notesOf } from "@agents/notes/shelf.ts";
 import { beginTurn, endTurn, markLooked, news, startSession, type Session } from "./lib/session.ts";
 import { CONTEXT, hasStore, isShared, storeRoot, type Ensured } from "@agents/notes/store.ts";
-import { nodeHost } from "./pi/host.ts";
+import { nodeHost } from "@agents/host/node.ts";
 import { NotesPanel, sidebarOptions } from "./pi/panel.ts";
 
 /** The system prompt's section that tells the agent where its files go. */

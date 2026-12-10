@@ -16,10 +16,10 @@ import { age, notesOf, shelve } from "@agents/notes/shelf.ts";
 | `gather.ts` | The steps in order over a `Host`: link, walk, read, hand off. `Place` and `Body` are what a caller shows of the outcome. |
 | `clean.ts`  | A string from a file or a command as text that is safe to draw.                                                          |
 
-Everything here is pure: `Host` is the whole seam (`run`, `list`, `realPath`, `size`, `read` and `config`), and each user supplies its own — the mod engine, node, or Herdr's `exec`. `plugins/notes/src/lib/gather.spec.ts` runs the steps over pi's node host against real repositories; the other specs sit beside their files.
+Everything here is pure: `Host`, the contract of `@agents/host` (`packages/runtime/host/src/contract.ts`), is the whole seam, and each user supplies its own — the mod engine (`engineHost`), node (`nodeHost`), or Herdr's `exec` (`apps/herdr-ui/src/mods/notes/host.js`, held to the contract by `notes-host.spec.ts`). `plugins/notes/src/lib/gather.spec.ts` runs the steps over pi's node host against real repositories; the other specs sit beside their files.
 
 ```bash
 pnpm turbo run test --filter=@agents/notes   # the specs
 ```
 
-It imports `@agents/launch` for the table of apps and nothing else. A lib may import it: the lint rule in `.oxlintrc.json` names it among the pure shared libraries.
+It imports `@agents/launch` for the table of apps and `@agents/host`'s contract (`contract.ts`, never an adapter), and nothing else. A lib may import it: the lint rule in `.oxlintrc.json` names it among the pure shared libraries.

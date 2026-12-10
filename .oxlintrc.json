@@ -76,7 +76,7 @@
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
-                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
@@ -124,6 +124,10 @@
             ],
             "patterns": [
               {
+                "group": ["@agents/host/engine.ts"],
+                "message": "@agents/host/engine.ts is a mod's: it runs over Claude Code's `$`. A pi half takes @agents/host/node.ts or pi.ts, a lib the contract (@agents/host/contract.ts). See docs/authoring.md#import-boundaries."
+              },
+              {
                 "group": ["@agents/kit-*/internal.ts"],
                 "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
               },
@@ -155,7 +159,7 @@
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
-                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
@@ -263,7 +267,7 @@
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
-                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
@@ -278,6 +282,7 @@
                   "!@agents/status/**",
                   "!@agents/notes/**",
                   "!@agents/herdr/**",
+                  "!@agents/host/contract.ts",
                   "@agents/kit-*/internal.ts",
                   "../pi/**",
                   "../../pi/**",
@@ -286,7 +291,147 @@
                   "../../claude/**",
                   "../claude.*"
                 ],
-                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes) and the Herdr labels (@agents/herdr), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          { "name": "process", "message": "No Node or DOM APIs in a lib." },
+          { "name": "Buffer", "message": "No Node or DOM APIs in a lib." },
+          { "name": "window", "message": "No Node or DOM APIs in a lib." },
+          { "name": "document", "message": "No Node or DOM APIs in a lib." },
+          { "name": "localStorage", "message": "No Node or DOM APIs in a lib." }
+        ]
+      }
+    },
+    // The host package keeps its own files apart: `./**` is open to a lib, so the contract and the engine adapter
+    // restate the lib rule with the sibling adapters shut out (an override replaces the options whole).
+    {
+      "files": ["packages/runtime/host/src/contract.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^\\./(node|pi|engine)\\.ts$",
+                "message": "A host adapter is its own half's: the contract imports none (./node.ts, ./pi.ts, ./engine.ts), or every lib would take Node with it. See docs/authoring.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              },
+              {
+                // One gitignore-style list, last match wins: oxlint doesn't combine several groups.
+                // It comes after the other patterns: a negated match here ends the check of the ones after it.
+                "group": [
+                  "*",
+                  "!./**",
+                  "!../**",
+                  "!@agents/kit-*/**",
+                  "!@agents/launch/**",
+                  "!@agents/status/**",
+                  "!@agents/notes/**",
+                  "!@agents/herdr/**",
+                  "!@agents/host/contract.ts",
+                  "@agents/kit-*/internal.ts",
+                  "../pi/**",
+                  "../../pi/**",
+                  "../pi.ts",
+                  "../claude/**",
+                  "../../claude/**",
+                  "../claude.*"
+                ],
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          { "name": "process", "message": "No Node or DOM APIs in a lib." },
+          { "name": "Buffer", "message": "No Node or DOM APIs in a lib." },
+          { "name": "window", "message": "No Node or DOM APIs in a lib." },
+          { "name": "document", "message": "No Node or DOM APIs in a lib." },
+          { "name": "localStorage", "message": "No Node or DOM APIs in a lib." }
+        ]
+      }
+    },
+    {
+      "files": ["packages/runtime/host/src/engine.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^\\./(node|pi)\\.ts$",
+                "message": "A host adapter is its own half's: the engine adapter imports neither ./node.ts nor ./pi.ts, or every mod would take Node with it. See docs/authoring.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              },
+              {
+                // One gitignore-style list, last match wins: oxlint doesn't combine several groups.
+                // It comes after the other patterns: a negated match here ends the check of the ones after it.
+                "group": [
+                  "*",
+                  "!./**",
+                  "!../**",
+                  "!@agents/kit-*/**",
+                  "!@agents/launch/**",
+                  "!@agents/status/**",
+                  "!@agents/notes/**",
+                  "!@agents/herdr/**",
+                  "!@agents/host/contract.ts",
+                  "@agents/kit-*/internal.ts",
+                  "../pi/**",
+                  "../../pi/**",
+                  "../pi.ts",
+                  "../claude/**",
+                  "../../claude/**",
+                  "../claude.*"
+                ],
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
               }
             ]
           }
@@ -313,9 +458,10 @@
         "no-restricted-globals": "off"
       }
     },
-    // A mod runs in the mod engine, which has no Node and no pi-tui; the build bundles what it imports.
+    // The host's Node and pi adapters are a pi half's code (the rules above keep them out of a lib and a
+    // mod), so they take Node and pi's APIs; the engine's adapter and the contract stay portable.
     {
-      "files": ["plugins/*/src/claude.*", "plugins/*/src/claude/**"],
+      "files": ["packages/runtime/host/src/{node,pi}.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -323,13 +469,32 @@
             "paths": [
               {
                 "name": "@earendil-works/pi-tui",
-                "message": "A mod runs in Claude Code, which has no pi-tui. Measure and wrap with @agents/kit-core/lines.ts, paint with @agents/kit-core/paint/claude.tsx."
+                "importNames": [
+                  "truncateToWidth",
+                  "visibleWidth",
+                  "wrapTextWithAnsi",
+                  "sliceByColumn",
+                  "Markdown",
+                  "Text",
+                  "Box",
+                  "Container",
+                  "VStack",
+                  "HStack",
+                  "Spacer",
+                  "SelectList"
+                ],
+                "message": "Don't draw with pi-tui helpers. Measure and wrap with @agents/kit-core/lines.ts, paint with @agents/kit-core/paint/pi.ts."
+              },
+              {
+                "name": "@earendil-works/pi-ai",
+                "importNames": ["Type"],
+                "message": "Import Type from typebox, not from pi-ai. See docs/development.md#change-or-add-a-plugin."
               }
             ],
             "patterns": [
               {
-                "group": ["node:*"],
-                "message": "A mod runs in Claude Code's mod engine, which has no Node. See docs/development.md#change-or-add-a-plugin."
+                "group": ["@agents/host/engine.ts"],
+                "message": "@agents/host/engine.ts is a mod's: it runs over Claude Code's `$`. A pi half takes @agents/host/node.ts or pi.ts, a lib the contract (@agents/host/contract.ts). See docs/authoring.md#import-boundaries."
               },
               {
                 "group": ["@agents/kit-*/internal.ts"],
@@ -363,7 +528,74 @@
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
-                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\./engine\\.ts$",
+                "message": "./engine.ts is a mod's: it runs over Claude Code's `$`. A pi half takes @agents/host/node.ts or pi.ts, a lib the contract (@agents/host/contract.ts). See docs/authoring.md#import-boundaries."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": "off"
+      }
+    },
+    // A mod runs in the mod engine, which has no Node and no pi-tui; the build bundles what it imports.
+    {
+      "files": ["plugins/*/src/claude.*", "plugins/*/src/claude/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@earendil-works/pi-tui",
+                "message": "A mod runs in Claude Code, which has no pi-tui. Measure and wrap with @agents/kit-core/lines.ts, paint with @agents/kit-core/paint/claude.tsx."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["node:*"],
+                "message": "A mod runs in Claude Code's mod engine, which has no Node. See docs/development.md#change-or-add-a-plugin."
+              },
+              {
+                "group": ["@agents/host/node.ts", "@agents/host/pi.ts"],
+                "message": "@agents/host/node.ts and pi.ts are a pi half's: they run on Node and pi's own APIs. A mod takes @agents/host/engine.ts, a lib the contract (@agents/host/contract.ts). See docs/authoring.md#import-boundaries."
+              },
+              {
+                "group": ["@agents/kit-*/internal.ts"],
+                "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@agents/testkit",
+                  "@agents/testkit/**",
+                  "@agents/drive",
+                  "@agents/drive/**"
+                ],
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
@@ -426,7 +658,7 @@
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
-                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
@@ -476,7 +708,7 @@
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
-                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
@@ -558,7 +790,7 @@
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
-                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
@@ -599,6 +831,10 @@
             ],
             "patterns": [
               {
+                "group": ["@agents/host/engine.ts"],
+                "message": "@agents/host/engine.ts is a mod's: it runs over Claude Code's `$`. A pi half takes @agents/host/node.ts or pi.ts, a lib the contract (@agents/host/contract.ts). See docs/authoring.md#import-boundaries."
+              },
+              {
                 "group": ["@agents/kit-*/internal.ts"],
                 "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
               },
@@ -613,7 +849,7 @@
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
-                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]
@@ -643,6 +879,10 @@
                 "message": "A mod runs in Claude Code's mod engine, which has no Node. See docs/development.md#change-or-add-a-plugin."
               },
               {
+                "group": ["@agents/host/node.ts", "@agents/host/pi.ts"],
+                "message": "@agents/host/node.ts and pi.ts are a pi half's: they run on Node and pi's own APIs. A mod takes @agents/host/engine.ts, a lib the contract (@agents/host/contract.ts). See docs/authoring.md#import-boundaries."
+              },
+              {
                 "group": ["@agents/kit-*/internal.ts"],
                 "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
               },
@@ -657,7 +897,7 @@
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               },
               {
-                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/)",
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
                 "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
               }
             ]

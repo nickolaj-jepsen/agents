@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { nodeHost } from "../pi/host.ts";
+import { nodeHost } from "@agents/host/node.ts";
 import {
   BACKOFF_MS,
   createLinks,
@@ -161,7 +161,7 @@ describe("control characters", () => {
     });
     const host = {
       ...w.host,
-      size: async () => 10,
+      stat: async () => ({ kind: "file" as const, size: 10 }),
       read: async () => {
         throw new Error("no \u001b[2J here");
       },
