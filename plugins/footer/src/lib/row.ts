@@ -15,8 +15,8 @@
  * | cost | the same, once something is spent | `$.session.usage().cost`, an estimate |
  * | speed | absent | no reading is exposed |
  * | path, dimmed to its last segment | the same | `$.session.cwd()` and `$HOME` |
- * | branch, its glyph and dirty mark | the same | `gatherGit` (`git status`) |
- * | pull-request glyph | the same | one `gh pr view` per branch, and after a `gh pr` command |
+ * | branch: its glyph, dirty mark, operation, conflicts and upstream | the same | `gatherGit` (`git status`) |
+ * | pull-request glyph | the same | one `gh pr view` per branch, again when its upstream changes, and after a `gh pr` command |
  * | absent | the pull request's checks at the end of the branch block: done over total (led by `✗` and the failed count once one failed), then `✓`, or `✗` and the count, a control of its own | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
  *
  * Nothing is filled in for a gap: a reading the host did not report is left out, never drawn as a
