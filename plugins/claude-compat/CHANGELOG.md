@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Type `/` inside a prompt to find a skill by name and insert it with Tab.
+
 ## [0.2.1] - 2026-12-01
 
 - Licensed under GPL-3.0-or-later. It stated no licence before.

@@ -7,6 +7,14 @@
     "build": {
       "command": ["node", "../../tools/build/build.ts"]
     },
+    "e2e": {
+      "command": ["node", "../../tools/drive/drive.ts", "test"],
+      "dependsOn": ["$TURBO_EXTENDS$", "@nickolaj-jepsen/chrome#build"]
+    },
+    "e2e:update": {
+      "command": ["node", "../../tools/drive/drive.ts", "test", "--update"],
+      "dependsOn": ["$TURBO_EXTENDS$", "@nickolaj-jepsen/chrome#build"]
+    },
     "media": {
       "command": ["sh", "../../tools/drive/record.sh", "terminal"]
     }
