@@ -58,6 +58,16 @@
       };
     };
 
+    # Node's compile cache keeps the type-stripped, compiled modules between runs: a start takes
+    # ~0.04s instead of ~0.1s, and activation runs these wrappers on every switch, a Claude launch
+    # the refresh helper. Node keys it on each file's contents and goes without it, silently, where
+    # it cannot write (a build sandbox). A NODE_COMPILE_CACHE the caller set wins.
+    compileCache = ''
+      if [ -z "''${NODE_COMPILE_CACHE:-}" ] && [ -n "''${XDG_CACHE_HOME:-}''${HOME:-}" ]; then
+        export NODE_COMPILE_CACHE="''${XDG_CACHE_HOME:-$HOME/.cache}/agents-updates/node"
+      fi
+    '';
+
     # `agents`: the publication CLI. A build is the only backend, so nix, git and coreutils are on
     # PATH; the manifest and the checkout come from the caller's environment (AGENTS_BASELINE,
     # AGENTS_CHECKOUT, AGENTS_NIXPKGS, AGENTS_CLAUDE, AGENTS_SYSTEM).
@@ -66,6 +76,7 @@
       runtimeInputs = [nodejs_24 git nix coreutils flock];
       text = ''
         export AGENTS_FLOCK=${flock}/bin/agents-flock
+        ${compileCache}
         exec ${node} ${sources}/src/bin.ts "$@"
       '';
     };
@@ -78,6 +89,7 @@
       runtimeInputs = [cli nodejs_24 coreutils flock];
       text = ''
         export AGENTS_FLOCK=${flock}/bin/agents-flock
+        ${compileCache}
         exec ${node} ${sources}/src/refresh-bin.ts "$@"
       '';
     };
