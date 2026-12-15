@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 - Type `/` inside a prompt to find a skill by name and insert it with Tab.
 
 ## [0.2.1] - 2026-12-01
