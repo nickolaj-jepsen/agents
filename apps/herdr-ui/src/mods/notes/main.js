@@ -5,7 +5,14 @@
 // repository was first seen; every copy reads the same module-level state. What the tab does is in
 // `controller.js`, how a list is presented is in `present.js`, and this file draws it.
 import { View, div, svg } from "gpui-kit";
-import { ScrollHandle, h_flex, v_flex, Input, InputState } from "gpui-base";
+import {
+  ScrollHandle,
+  VirtualListScrollHandle,
+  h_flex,
+  v_flex,
+  Input,
+  InputState,
+} from "gpui-base";
 import {
   theme,
   props,
@@ -27,6 +34,7 @@ import { headingOf, searchState } from "./present.js";
 import { herdrHost, shellEnv } from "./host.js";
 import { badgeOf, listShown, shownTabs, tabOf } from "./tabs.js";
 import { LISTS } from "./lists/index.js";
+import { revealIn } from "./lists/parts.js";
 import { openFloating, readerWindow } from "./window.js";
 import { openDocked, readerDock } from "./dock.js";
 import {
@@ -119,6 +127,8 @@ export default class Notes extends View {
       this.panel = createPanel();
       this.handle = cx.focus_handle();
       this.scroll = ScrollHandle.new();
+      this.vscroll = VirtualListScrollHandle.new();
+      this.revealing = null; // the virtual list drawn, for `reveal`
       this.cx = cx;
       this.typing = false;
       this.rowAt = new Map(); // a note's row in what the list drew, for the keyboard to find it
@@ -211,6 +221,7 @@ export default class Notes extends View {
     const shown = controller().following().shown;
     const search = searchState(this.panel, shown);
     this.rowAt = new Map();
+    this.revealing = null;
     // A search's answer is drawn as Files draws it, whichever list is shown.
     const tab = this.listShown(search);
     // Recent's dot clears only while Recent is what is drawn, not while a search's answer is.
@@ -303,7 +314,8 @@ export default class Notes extends View {
   reveal(id) {
     const at = this.rowAt.get(id);
     if (at === undefined) return;
-    this.scroll.scroll_to_item(at);
+    if (this.revealing) revealIn(this.revealing, at);
+    else this.scroll.scroll_to_item(at);
   }
 
   // ---- following the space ----

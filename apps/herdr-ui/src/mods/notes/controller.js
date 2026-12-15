@@ -442,5 +442,7 @@ export function createController({
     catalogue,
     entry,
     textOf,
+    /** How many answers the catalogue has had: what is drawn from it is stale when this moved. */
+    version: () => notes().catalog.version(),
   };
 }

@@ -74,3 +74,19 @@ export const FILTER_WIDTH = 260;
 export const REPORT_LEAD = 38;
 /** The lines of a claim a row in Fixes shows, of 17 px each: the rest is cut. */
 export const CLAIM_LINES = 3;
+
+/** The text styles every list shares: a title, a detail line, a group's heading, a report's title. */
+export const TITLE_SIZE = 14;
+export const DETAIL_SIZE = 12;
+export const HEAD_SIZE = 12;
+export const REPORT_TITLE_SIZE = 15;
+/** A row's frame: its side padding, the gap between its parts and its corner. */
+export const ROW_PAD = 10;
+export const ROW_GAP = 10;
+export const ROW_RADIUS = 8;
+/** A group's heading: the space above it and the space below it, and the gap to its line. */
+export const HEAD_TOP = 16;
+export const HEAD_BOTTOM = 6;
+export const HEAD_GAP = 10;
+/** The scroll area a list sits in: its side and bottom padding. */
+export const AREA_PAD = { x: 10, top: 0, bottom: 6 };

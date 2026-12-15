@@ -11,8 +11,8 @@ export const reportsOf = (snapshot) =>
     .filter((note) => note.type === "report" && note.kind === "markdown")
     .sort((a, b) => b.at - a.at);
 
-/** Characters of a report's summary: about the two lines its row has. */
-export const SUMMARY = 110;
+/** Characters of a report's summary: two lines of the narrowest panel. */
+export const SUMMARY = 76;
 
 /**
  * What a report's row says under its title: its summary (the catalogue's lead, for a research
