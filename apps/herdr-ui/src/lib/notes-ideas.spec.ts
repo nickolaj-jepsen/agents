@@ -1,12 +1,15 @@
+import { clean } from "@agents/notes/clean.ts";
 import { expect, test } from "vitest";
 import {
   decisionOf,
   ideasOf,
   itemsOf,
   remainderOf,
+  restOf,
   sizeOf,
   stepIdeas,
 } from "../mods/notes/lists/ideas.pure.js";
+import { outlineOf } from "../mods/notes/readers/outline.pure.js";
 import { TABS } from "../mods/notes/tabs.js";
 
 // The Ideas list and what a reader of an idea or finding file shows, from the file's own text.
@@ -253,4 +256,16 @@ test("the words around an item's fields stay: its heading and field lines are dr
   const a = item(text, 1);
   const cut = text.indexOf("#### Inner");
   expect(remainderOf(text, a.from, cut, a)).toBe("Before.");
+});
+
+test("an item's words keep their links and stop at the next item, whatever the line ends", () => {
+  const raw =
+    "# Ideas\r\n\r\n### 1. Map\r\n\r\nSee [the runs][1].\r\n\r\n- Size: S\r\n\r\n### 2. List\r\n\r\nOther words.\r\n\r\n## Links\r\n\r\n[1]: https://example.org\r\n";
+  const text = clean(raw);
+  const { sections } = outlineOf(text);
+  const drawn = itemsOf(text).items.map((item) => {
+    const i = sections.findIndex((section) => section.offset === item.from);
+    return restOf(text, sections, i, item);
+  });
+  expect(drawn).toEqual(["See [the runs][1].\n\n[1]: https://example.org", "Other words."]);
 });

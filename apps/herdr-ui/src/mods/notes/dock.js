@@ -11,6 +11,7 @@ import { DOCK, TERMINAL_MIN, dockPlan, terminalWidth, topSection } from "./dock.
 import { floating, place, setMode } from "./reader-state.js";
 import { drawReader } from "./reader.js";
 import { outlineOf, scrollToSection } from "./readers/contents.js";
+import { readerOf } from "./readers/index.js";
 import { appSize, node, panelNow, placeWindow } from "./where.js";
 import { ICON } from "./ui.js";
 
@@ -52,7 +53,7 @@ function rememberPlace(view) {
   const record = view.record;
   const text = record?.body?.text;
   if (!text || !view.bodyScroll) return;
-  const { sections } = outlineOf(text);
+  const { sections } = outlineOf(text, readerOf(record.note).arrange);
   const scroll = view.bodyScroll;
   record.restore = topSection(
     sections,
@@ -66,7 +67,7 @@ function rememberPlace(view) {
 export function restorePlace(view, cx) {
   const record = view.record;
   if (record?.restore == null || !record.body?.text) return;
-  const { sections } = outlineOf(record.body.text);
+  const { sections } = outlineOf(record.body.text, readerOf(record.note).arrange);
   const at = record.restore;
   record.restore = null;
   scrollToSection(view, sections.length, at, cx);

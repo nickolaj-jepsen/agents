@@ -32,7 +32,11 @@ export function key(view, key, cx) {
 }
 
 function row(view, t, note, selected) {
-  const { title, lead, topic } = reportRow(note, view.ctl().entry(note));
+  const { title, lead, topic, time } = reportRow(
+    note,
+    view.ctl().entry(note),
+    view.ctl().textOf(note),
+  );
   return rowFrame(t, {
     id: `notes-report-${note.id}`,
     note,
@@ -59,5 +63,11 @@ function row(view, t, note, selected) {
           .child(lead),
       ),
     )
-    .child(h_flex().gap(6).child(detailText(t, topic).flex_1()).child(ageText(t, note)));
+    .child(
+      h_flex()
+        .gap(6)
+        .child(detailText(t, topic).flex_1())
+        .when(Boolean(time), (el) => el.child(detailText(t, time)))
+        .child(ageText(t, note)),
+    );
 }

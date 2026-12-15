@@ -1,12 +1,16 @@
-// The reader's view of a report: not built yet (`shown = false`), so `readerOf` gives Markdown
-// instead. Fill `draw` as in `markdown.js`, add header `actions` if it has any, then set `shown`.
+// The reader's view of a report: Markdown, with its sources in the contents panel.
+import * as markdown from "./markdown.js";
+import { groups as contentsGroups } from "./source.js";
 
-export const shown = false;
+export const shown = true;
 
 /** What the reader's header calls this kind of note. */
 export const label = "Report";
 
+export const headed = true;
+
 /** The reader's body for this kind of note. */
-export function draw() {
-  return null;
-}
+export const draw = markdown.draw;
+
+/** The report's sources, when it has any: a report with none has no such group. */
+export const groups = contentsGroups;

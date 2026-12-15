@@ -5,6 +5,8 @@
 
 // ---- headings ----
 
+import { clean } from "@agents/notes/clean.ts";
+
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 
@@ -41,15 +43,14 @@ function frontMatterEnd(text) {
 }
 
 /**
- * A note's headings, in order: `{ id, level, text, offset }`. `offset` is where its line starts in
- * the text. Lines inside a code fence (backticks or tildes, as long as the fence that opened it) and
- * inside a leading front-matter block are not headings. Two headings with the same words get ids
- * that differ (`setup`, `setup-1`), so each can be told apart and found again.
+ * The lines of `text` that are prose: not inside a code fence (backticks or tildes, as long as the
+ * fence that opened it), not a fence line itself, and not in a leading front-matter block.
+ * `{ offset, line }`, `offset` where the line starts in the text, `line` without its line end.
  * @param {string} text
+ * @returns {{ offset: number, line: string }[]}
  */
-export function headingsOf(text) {
+export function proseLines(text) {
   const out = [];
-  const used = new Map();
   let fence = null;
   let at = frontMatterEnd(text);
   while (at < text.length) {
@@ -61,26 +62,40 @@ export function headingsOf(text) {
       // A fence closes on the same character, at least as long, with nothing after it.
       if (open && open[1][0] === fence.char && open[1].length >= fence.size && !open[2].trim())
         fence = null;
-    } else if (open) {
+    } else if (open && !(open[1][0] === "`" && open[2].includes("`"))) {
       // A backtick fence's info string has no backtick; a line that has one is inline code.
-      if (!(open[1][0] === "`" && open[2].includes("`")))
-        fence = { char: open[1][0], size: open[1].length };
+      fence = { char: open[1][0], size: open[1].length };
     } else {
-      const heading = ATX.exec(line);
-      if (heading) {
-        const text = plainOf(heading[2] ?? "");
-        const base = slug(text) || "section";
-        const seen = used.get(base) ?? 0;
-        used.set(base, seen + 1);
-        out.push({
-          id: seen ? `${base}-${seen}` : base,
-          level: heading[1].length,
-          text,
-          offset: at,
-        });
-      }
+      out.push({ offset: at, line });
     }
     at = end + 1;
+  }
+  return out;
+}
+
+/**
+ * A note's headings, in order: `{ id, level, text, offset }`. `offset` is where its line starts in
+ * the text. Lines inside a code fence and inside a leading front-matter block are not headings. Two
+ * headings with the same words get ids that differ (`setup`, `setup-1`), so each can be told apart
+ * and found again.
+ * @param {string} text
+ */
+export function headingsOf(text) {
+  const out = [];
+  const used = new Map();
+  for (const { offset, line } of proseLines(text)) {
+    const heading = ATX.exec(line);
+    if (!heading) continue;
+    const words = plainOf(heading[2] ?? "");
+    const base = slug(words) || "section";
+    const seen = used.get(base) ?? 0;
+    used.set(base, seen + 1);
+    out.push({
+      id: seen ? `${base}-${seen}` : base,
+      level: heading[1].length,
+      text: words,
+      offset,
+    });
   }
   return out;
 }
@@ -111,7 +126,7 @@ export const sectionIndex = (sections, id) => sections.findIndex((section) => se
 const stem = (name) => (name.split("/").pop() ?? name).replace(/\.md$/i, "");
 
 /** What the panel calls a note: its title when the catalogue gave one, else its name. */
-export const nameOf = (note) => note.title ?? stem(note.name);
+export const nameOf = (note) => clean(note.title ?? stem(note.name));
 
 /** The folder that makes notes a set: the first part of a path below its group's folder, if it has two. */
 function bundleOf(name) {

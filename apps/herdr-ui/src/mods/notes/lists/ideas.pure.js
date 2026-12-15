@@ -181,6 +181,18 @@ export function remainderOf(text, from, to, item) {
   return clean(out + text.slice(at, to)).trim();
 }
 
+/**
+ * The words of `item` in the `i`th of the outline's `sections` beside its fields, with the link
+ * definitions the outline added after the section's own words. `text` is the cleaned note.
+ * @param {{ offset: number, text: string }[]} sections
+ */
+export function restOf(text, sections, i, item) {
+  const { offset, text: drawn } = sections[i];
+  const end = sections[i + 1]?.offset ?? text.length;
+  const left = remainderOf(text, offset, end, item);
+  return left && (left + drawn.slice(text.slice(offset, end).trimEnd().length)).trimEnd();
+}
+
 /** The sizes a file writes, as the row names them; any other value is shown as written. */
 export const sizeOf = (size) =>
   ({ S: "Small", M: "Medium", L: "Large" })[String(size).toUpperCase()] ?? size;

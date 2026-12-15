@@ -4,32 +4,23 @@
 // `jump`. Whether it is open is the reader's state per mode (`reader-state.js`).
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { headingsOf, sectionIndex, sectionsOf, siblingsOf } from "./contents.pure.js";
+import { sectionIndex, siblingsOf } from "./contents.pure.js";
+import { outlineOf } from "./outline.pure.js";
 import { PANEL_WIDTH } from "./contents.pure.js";
 
 export const shown = true;
 
 const stop = (_e, cx) => cx.stop_propagation();
 
-/** The last note's outline: a redraw runs this often, and the text rarely changes. */
-let last = { text: null, headings: [], sections: [] };
-
-/** The note's headings and the sections it is drawn in, worked out once per text. */
-export function outlineOf(text) {
-  if (last.text !== text) {
-    const headings = headingsOf(text);
-    last = { text, headings, sections: sectionsOf(text, headings) };
-  }
-  return last;
-}
+export { outlineOf };
 
 /**
  * Brings the section of heading `id` to the top of the body's view. Herdr scrolls a child into view
  * by the least movement, so the body is first sent to its end: coming back up from there, the
  * least movement puts the section's top at the view's top. It takes two frames.
  */
-export function jump(view, text, id, cx) {
-  const { sections } = outlineOf(text);
+export function jump(view, text, id, cx, arrange) {
+  const { sections } = outlineOf(text, arrange);
   scrollToSection(view, sections.length, sectionIndex(sections, id), cx);
 }
 
@@ -86,8 +77,11 @@ const heading = (t, text) =>
 export function draw(view, t, reading, { kind, pick = () => {} }) {
   const { note, body } = reading;
   const rows = [];
+  const extra = kind.groups?.(view, reading) ?? [];
+  // A source's folder is its report's sources, which the kind lists with the way back.
+  const listed = new Set(extra.flatMap((group) => group.rows.map((row) => row.note?.id)));
   const siblings = siblingsOf(reading.groups ?? [], note);
-  if (siblings.length > 1) {
+  if (siblings.length > 1 && !siblings.every((s) => listed.has(s.note.id))) {
     rows.push(heading(t, "In this folder"));
     for (const s of siblings)
       rows.push(
@@ -102,7 +96,7 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
         }),
       );
   }
-  for (const group of kind.groups?.(view, reading) ?? []) {
+  for (const group of extra) {
     rows.push(heading(t, group.title));
     for (const row of group.rows)
       rows.push(
@@ -119,7 +113,7 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
   }
   const text = body && "text" in body ? body.text : "";
   const headed = typeof kind.headed === "function" ? kind.headed(reading) : kind.headed;
-  const headings = headed && text ? outlineOf(text).headings : [];
+  const headings = headed && text ? outlineOf(text, kind.arrange).headings : [];
   if (headings.length) {
     rows.push(heading(t, "On this page"));
     const top = Math.min(...headings.map((h) => h.level));
@@ -130,7 +124,7 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
           label: h.text || "(untitled)",
           indent: h.level - top,
           run: (cx) => {
-            jump(view, text, h.id, cx);
+            jump(view, text, h.id, cx, kind.arrange);
             pick(cx);
           },
         }),

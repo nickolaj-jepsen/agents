@@ -5,7 +5,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clean } from "@agents/notes/clean.ts";
-import { decisionOf, itemsOf, remainderOf, sizeOf } from "../lists/ideas.pure.js";
+import { decisionOf, itemsOf, restOf, sizeOf } from "../lists/ideas.pure.js";
 import { outlineOf } from "./contents.js";
 import * as markdown from "./markdown.js";
 
@@ -19,14 +19,16 @@ export const headed = true;
 
 /** The reader's body. */
 export function draw(view, t, reading) {
-  const text = reading.body && "text" in reading.body ? reading.body.text : null;
+  // The outline's offsets are in the cleaned text, whose line ends are `\n`: the items' must be too.
+  const text = reading.body && "text" in reading.body ? clean(reading.body.text) : null;
   const items = text ? itemsOf(text).items : [];
   if (!text || !items.length) return markdown.draw(view, t, reading);
   const byOffset = new Map(items.map((item) => [item.from, item]));
-  return outlineOf(text).sections.map((section, i) => {
+  const { sections } = outlineOf(text);
+  return sections.map((section, i) => {
     const item = byOffset.get(section.offset);
-    if (!item) return markdown.sectionView(t, clean(section.text), i);
-    const rest = remainderOf(text, section.offset, section.offset + section.text.length, item);
+    if (!item) return markdown.sectionView(t, section.text, i);
+    const rest = restOf(text, sections, i, item);
     return v_flex()
       .id(`notes-section-${i}`)
       .max_w(760)

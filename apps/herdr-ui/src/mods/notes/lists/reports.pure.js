@@ -1,5 +1,7 @@
 // What the Reports list holds and how its keys walk it, without drawing: a spec imports it as is.
 
+import { clean } from "@agents/notes/clean.ts";
+
 /**
  * The notes the Reports list holds: every Markdown note the catalogue calls a report (`reports/`,
  * and a research note on its own under `research_notes/`), newest first.
@@ -14,20 +16,40 @@ export const reportsOf = (snapshot) =>
 /** Characters of a report's summary: two lines of the narrowest panel. */
 export const SUMMARY = 76;
 
+/** Words read a minute. */
+const WORDS_PER_MINUTE = 230;
+
+/**
+ * How long a note takes to read, "7 min", from its words (a minute at least), or nothing while
+ * its text has not arrived or has no words.
+ * @param {string | undefined} text
+ */
+export function readingTime(text) {
+  if (!text) return undefined;
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return words ? `${Math.max(1, Math.round(words / WORDS_PER_MINUTE))} min` : undefined;
+}
+
 /**
  * What a report's row says under its title: its summary (the catalogue's lead, for a research
- * report with sources), and its topic (the file it is named by, or that it is a research note).
+ * report with sources), its topic (the file it is named by, or that it is a research note), and its
+ * reading time from `text`, the text the catalogue has (none until it has it).
+ * @param {{ path?: string, name: string }} note
+ * @param {{ title: string, lead?: string }} entry
+ * @param {string | undefined} [text]
+ * @returns {{ title: string, lead: string | undefined, topic: string, time: string | undefined }}
  */
-export function reportRow(note, entry) {
-  const lead = entry.lead
-    ? entry.lead.length > SUMMARY
-      ? `${entry.lead.slice(0, SUMMARY - 1).trimEnd()}…`
-      : entry.lead
+export function reportRow(note, entry, text) {
+  const lead = entry.lead ? clean(entry.lead) : undefined;
+  const cut = lead
+    ? lead.length > SUMMARY
+      ? `${lead.slice(0, SUMMARY - 1).trimEnd()}…`
+      : lead
     : undefined;
   const topic = (note.path ?? "").startsWith("research_notes/")
     ? "Research note"
-    : (note.name.split("/").pop() ?? note.name).replace(/\.md$/i, "");
-  return { title: entry.title, lead, topic };
+    : clean((note.name.split("/").pop() ?? note.name).replace(/\.md$/i, ""));
+  return { title: clean(entry.title), lead: cut, topic, time: readingTime(text) };
 }
 
 /**
