@@ -7,13 +7,12 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { monitorRow, clean } from "./monitor-row.js";
+import { childCounts, childRow, childrenOf, clean } from "./child-row.js";
 import { agentName } from "./agent-name.js";
 import { dropIndex, moved, SLOP } from "../../shared/drop.js";
 import { repoNames } from "./repo-names.js";
-import { plainText, readAsk } from "@agents/herdr/ask.ts";
-import { AGENT_STATE, ASK, MONITOR } from "@agents/herdr/labels.ts";
-import { answerAction } from "../../shared/answer.js";
+import { plainText } from "@agents/herdr/ask.ts";
+import { answerAction, askOf } from "../../shared/answer.js";
 import {
   isArray,
   isObject,
@@ -101,10 +100,10 @@ const SAND = "#A3895A";
 const fill = (color, t) => mix(color, t.background, 0.27);
 const soft = (color, t) => mix(color, t.foreground, 0.5);
 
-// bg tasks and Pi's child monitors are helpers: a chip on the agent that started them.
+// bg tasks are helpers: a chip on the agent that started them, beside its subagents, which its
+// bridge lists in a label on its own terminal (`child-row.js`).
 const isBg = (k) => (k?.report?.app ?? k?.app ?? k?.agent) === "bg";
-const isMonitor = (k) => k?.labels?.[MONITOR] === "true";
-const isHelper = (k) => isBg(k) || isMonitor(k);
+const isHelper = isBg;
 // A bg task's monitor stays open after the task ends. Finished (exit 0: done,
 // stopped or already seen: idle), it has nothing left to show; failures (error) stay.
 const finishedBg = (k) => isBg(k) && (k.status === "done" || k.status === "idle");
@@ -781,12 +780,12 @@ export default class Spaces extends View {
   // `t`: the terminal as Herdr lists it; its address is where the answer goes, never the label.
   openAnswer(t, kind) {
     if (answerAction(t) !== "popup") return;
-    const ask = readAsk(t.labels?.[ASK]);
+    const ask = askOf(t);
     if (!ask) return;
     // Which agent a letter goes to, from Herdr's own records: its address, the name its row shows
     // and its space. Nothing of the label is in it.
     const runner = t.program?.name || t.app || "Agent";
-    const agent = monitorRow(t, t)?.name ?? (agentName(t) || runner);
+    const agent = agentName(t) || runner;
     const listed = agents().find((k) => k.address === t.address);
     const space = spaces().find((s) => s.id === (t.space ?? listed?.space))?.name;
     const who = [t.address, plainText(agent, 40), plainText(space, 40)].filter(Boolean).join(" · ");
@@ -799,7 +798,7 @@ export default class Spaces extends View {
     });
   }
 
-  // D3: a blocked row's answer control, or the message and a peek for an agent that is not pi.
+  // D3: a blocked row's answer control, or a peek for an agent with no question to answer here.
   answerControl(a, t) {
     const action = answerAction(a);
     if (action === "none") return null;
@@ -980,6 +979,7 @@ export default class Spaces extends View {
         helpers: [],
         kids: [],
       };
+      Object.assign(node, childrenOf(node.a));
       for (const k of children.get(a.address) ?? []) {
         if (visited.has(k.address)) continue;
         const kid = { ...k, ...listed.get(k.address), labels: k.labels };
@@ -1097,7 +1097,11 @@ export default class Spaces extends View {
         );
       })
       .map((a) => ({
-        a: { ...a, labels: term.get(a.address)?.labels },
+        a: {
+          ...a,
+          labels: term.get(a.address)?.labels,
+          report: term.get(a.address)?.report,
+        },
         s: statusOf(a.status),
         at: waitingSince(a, this.since[a.address]) ?? now,
         place: placeOf.get(a.address),
@@ -1672,8 +1676,11 @@ export default class Spaces extends View {
     const add = (n, into, grab) => {
       order.push(n.a.address);
       into.push((end) => this.agentRow(n, t, now, { grab, end }));
-      if (n.helpers.length && this.open.has(`chip-${n.a.address}`))
+      if (this.open.has(`chip-${n.a.address}`)) {
+        for (const c of n.children)
+          into.push((end) => this.childRow(c, n.a, n.depth + 1, t, now, end));
         for (const k of n.helpers) into.push((end) => this.helperRow(k, n.depth + 1, t, end));
+      }
       n.kids.forEach((k) => add(k, into));
     };
     const bottom = last && !under ? shown.at(-1)?.a.address : null;
@@ -1761,27 +1768,25 @@ export default class Spaces extends View {
   // settled one keep to one.
   agentRow(n, t, now, { grab = null, end = false } = {}) {
     const { a, depth, helpers } = n;
+    const kids = n.children ?? [];
     const on = shows(a.address);
-    const monitor = monitorRow(a, a);
     const status = statusOf(a.status);
-    const tone = monitor?.tone ?? status;
+    const tone = status;
     const sub = depth > 1;
     const runner = a.program?.name || a.app || "Agent";
-    const name = monitor?.name ?? (agentName(a) || runner);
-    const label =
-      monitor?.label ??
-      { blocked: "Needs you", done: "Finished", working: "Working", idle: "Idle" }[status];
+    const name = agentName(a) || runner;
+    const label = { blocked: "Needs you", done: "Finished", working: "Working", idle: "Idle" }[
+      status
+    ];
     const since = waitingSince(a, this.since[a.address]);
-    const failed = helpers.filter((k) => failedBg(k) || k.labels?.[AGENT_STATE] === "failed");
-    const running = helpers.some(
-      (k) => k.status === "working" || k.labels?.[AGENT_STATE] === "working",
-    );
-    const bgs = helpers.filter(isBg).length;
-    const mons = helpers.length - bgs;
+    const counts = childCounts(kids, n.more);
+    const failed = helpers.filter(failedBg).length + counts.failed;
+    const running = helpers.some((k) => k.status === "working") || counts.working > 0;
+    const bgs = helpers.length;
     const chipKey = `chip-${a.address}`;
     const answer = n.settled ? null : this.answerControl(a, t);
     const small = sub || n.settled;
-    const ask = answer && answerAction(a) === "popup" ? readAsk(a.labels?.[ASK]) : null;
+    const ask = answer && answerAction(a) === "popup" ? askOf(a) : null;
     const line = agentLine({
       status,
       label,
@@ -1801,12 +1806,12 @@ export default class Spaces extends View {
       .when(on, (el) => el.bg(t.selected))
       .hover((el) => el.bg(on ? t.selected : t.hover))
       .cursor_pointer()
-      .tooltip(monitor?.tooltip ?? `${[...new Set([runner, name])].join(" · ")} · ${label}`)
+      .tooltip(`${[...new Set([runner, name])].join(" · ")} · ${label}`)
       .when(Boolean(grab), (el) => el.on_mouse_down("left", grab))
       .on_click(() => {
         // A drop ends over the row it moved to, which Herdr can count as a click on it.
         if (Date.now() - this.droppedAt < 300) return;
-        run(monitor ? "terminal.peek" : "agent.focus", { terminal: a.address });
+        run("agent.focus", { terminal: a.address });
       })
       .when(Boolean(a.pane), (el) =>
         el.on_mouse_down("right", () =>
@@ -1855,7 +1860,7 @@ export default class Spaces extends View {
           ),
       )
       .when(Boolean(answer), (el) => el.child(answer))
-      .when(helpers.length > 0, (el) =>
+      .when(helpers.length + kids.length > 0, (el) =>
         el.child(
           h_flex()
             .id(chipKey)
@@ -1865,13 +1870,15 @@ export default class Spaces extends View {
             .gap(4)
             .items_center()
             .rounded(8)
-            .bg(failed.length ? t.ansi9 + "1F" : t.selected)
+            .bg(failed ? t.ansi9 + "1F" : t.selected)
             .text_size(10)
-            .text_color(failed.length ? t.ansi9 : t.dim)
+            .text_color(failed ? t.ansi9 : t.dim)
             .tooltip(
-              helpers
-                .map((k) => monitorRow(k, k)?.name ?? (clean(k.title) || k.address))
-                .join("\n"),
+              [
+                ...kids.map((c) => `${c.name} · ${childRow(c).label}`),
+                ...(n.more ? [`and ${n.more} more`] : []),
+                ...helpers.map((k) => clean(k.title) || k.address),
+              ].join("\n"),
             )
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => {
@@ -1882,9 +1889,9 @@ export default class Spaces extends View {
             .when(running, (el) => el.child(svg(ICON("spinner")).size(9).spin(900)))
             .child(
               [
+                counts.total && `${counts.total} ${counts.total === 1 ? "agent" : "agents"}`,
                 bgs && `${bgs} bg`,
-                mons && `${mons} ${mons === 1 ? "agent" : "agents"}`,
-                failed.length && `${failed.length} failed`,
+                failed && `${failed} failed`,
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -1902,10 +1909,61 @@ export default class Spaces extends View {
       );
   }
 
-  // A bg task or monitor, shown when its parent's chip is open: a command, so monospace.
+  // A subagent, shown when its parent's chip is open: its name, what it is doing (or was asked)
+  // under it, its state's mark. It is no terminal of its own: a click shows the parent.
+  childRow(c, parent, depth, t, now, end = false) {
+    const row = childRow(c);
+    const working = c.state === "working";
+    return h_flex()
+      .id(`child-${parent.address}-${c.id}`)
+      .h(row.line ? 38 : 26)
+      .flex_none()
+      .pl(10 + (depth - 1) * 16)
+      .pr(9)
+      .gap(8)
+      .items_center()
+      .when(end, (el) => el.rounded_b(8))
+      .hover((el) => el.bg(t.hover))
+      .cursor_pointer()
+      .tooltip(row.tooltip)
+      .on_click(() => run("agent.focus", { terminal: parent.address }))
+      .child(svg(ICON("layers")).size(11).flex_none().text_color(t.dim))
+      .child(
+        v_flex()
+          .flex_1()
+          .min_w(0)
+          .child(
+            div().truncate().text_size(12).line_height("16px").text_color(t.muted).child(c.name),
+          )
+          .when(Boolean(row.line), (el) =>
+            el.child(
+              div().truncate().text_size(11).line_height("14px").text_color(t.dim).child(row.line),
+            ),
+          ),
+      )
+      .when(working && c.since !== null, (el) =>
+        el.child(
+          div()
+            .flex_none()
+            .text_size(10)
+            .text_color(t.dim)
+            .child(span(Math.max(0, now - c.since))),
+        ),
+      )
+      .child(
+        h_flex()
+          .flex_none()
+          .w(14)
+          .justify_center()
+          .tooltip(row.label)
+          .when(row.tone !== "blocked", (m) => m.opacity(0.55))
+          .child(mark(t, row.tone, 5)),
+      );
+  }
+
+  // A bg task, shown when its parent's chip is open: a command, so monospace.
   helperRow(k, depth, t, end = false) {
-    const monitor = monitorRow(k, k);
-    const status = monitor?.tone ?? statusOf(k.status);
+    const status = statusOf(k.status);
     return h_flex()
       .id(`helper-${k.address}`)
       .h(24)
@@ -1917,7 +1975,7 @@ export default class Spaces extends View {
       .when(end, (el) => el.rounded_b(8))
       .hover((el) => el.bg(t.hover))
       .cursor_pointer()
-      .tooltip(monitor?.tooltip ?? (clean(k.title) || k.address))
+      .tooltip(clean(k.title) || k.address)
       .on_click(() => run("terminal.peek", { terminal: k.address }))
       .child(svg(ICON("terminal")).size(11).flex_none().text_color(t.dim))
       .child(
@@ -1928,7 +1986,7 @@ export default class Spaces extends View {
           .text_size(11)
           .font_family(settings().font_family ?? "JetBrains Mono")
           .text_color(t.dim)
-          .child(monitor?.name ?? (clean(k.title) || k.address)),
+          .child(clean(k.title) || k.address),
       )
       .child(
         h_flex()

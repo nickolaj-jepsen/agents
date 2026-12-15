@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import type { AgentContext } from "./bridge.ts";
+import type { AgentContext } from "../lib/children.ts";
 const object = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === "object" ? (v as Record<string, unknown>) : {};
 const array = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);

@@ -12,6 +12,15 @@
     },
     "e2e:update": {
       "command": ["node", "../../tools/drive/drive.ts", "test", "--update"]
+    },
+    "test:claude": {
+      "command": ["sh", "../../tools/build/claude-plugin-test.sh"]
+    },
+    "types": {
+      "command": ["node", "../../tools/drive/drive.ts", "types"]
+    },
+    "check-types": {
+      "command": ["./node_modules/.bin/tsc", "-b", "tsconfig.json", "tsconfig.claude.json"]
     }
   }
 }

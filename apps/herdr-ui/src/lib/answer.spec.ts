@@ -1,5 +1,5 @@
 import { plainText, readAsk } from "@agents/herdr/ask.ts";
-import { ASK } from "@agents/herdr/labels.ts";
+import { ASK, LEGACY_ASK } from "@agents/herdr/labels.ts";
 import { describe, expect, test } from "vitest";
 import { answerAction, answerKey, letterIndex, questionText } from "../shared/answer.js";
 
@@ -290,7 +290,34 @@ describe("answerKey, read just before sending", () => {
   });
 });
 
-test("a key picks an option by its letter, a to d", () => {
+test("a key picks an option by its letter, a to d, or its number, 1 to 4", () => {
   expect(["a", "b", "c", "d"].map(letterIndex)).toEqual([0, 1, 2, 3]);
-  for (const key of ["e", "A", "1", "escape", "", "ab"]) expect(letterIndex(key)).toBe(-1);
+  expect(["1", "2", "3", "4"].map(letterIndex)).toEqual([0, 1, 2, 3]);
+  for (const key of ["e", "A", "0", "5", "escape", "", "ab"]) expect(letterIndex(key)).toBe(-1);
+});
+
+describe("Claude Code", () => {
+  const claude = { app: "claude-code", kind: "question", msg: "", state: "blocked" };
+
+  test("its question is answered from the popup, with the number its dialog takes", () => {
+    expect(answerAction(term({ report: claude }))).toBe("popup");
+    expect(answerKey(term({ report: claude }), "call-1", 0, drawn())).toBe("1");
+    expect(answerKey(term({ report: claude }), "call-1", 1, drawn())).toBe("2");
+  });
+
+  test("a report with no kind still counts as the question the label holds", () => {
+    expect(answerAction(term({ report: { ...claude, kind: null } }))).toBe("popup");
+  });
+
+  test("its permission prompt is only peeked at, whatever the label says", () => {
+    const permission = { ...claude, kind: "permission", msg: "approve Bash: make" };
+    expect(answerAction(term({ report: permission }))).toBe("peek");
+    expect(answerKey(term({ report: permission }), "call-1", 0, drawn())).toBeNull();
+  });
+});
+
+test("a label where an older pi bridge wrote it is still answered", () => {
+  const t = term({ labels: { [LEGACY_ASK]: label() } }, null);
+  expect(answerAction(t)).toBe("popup");
+  expect(answerKey(t, "call-1", 0, drawn())).toBe("a");
 });

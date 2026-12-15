@@ -2,7 +2,7 @@
   "name": "@nickolaj-jepsen/herdr-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "Shows pi's child agents and its pending question in Herdr's sidebar, through terminal labels.",
+  "description": "Tells Herdr what Claude Code and pi ask you and which subagents they run, through terminal labels.",
   "keywords": [
     "pi-package"
   ],
@@ -11,6 +11,7 @@
   "devDependencies": {
     "@agents/build": "workspace:*",
     "@agents/herdr": "workspace:*",
+    "@agents/kit-core": "workspace:*",
     "@agents/testkit": "workspace:*",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@types/node": "catalog:",
@@ -20,6 +21,12 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
+  },
+  "claude": {
+    "name": "herdr-bridge",
+    "author": {
+      "name": "Nickolaj Jepsen"
+    }
   },
   "pi": {
     "extensions": [

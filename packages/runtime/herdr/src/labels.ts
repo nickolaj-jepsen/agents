@@ -1,28 +1,26 @@
 /**
- * The labels pi's bridge (`plugins/herdr-bridge`) sets on Herdr terminals and Herdr's UI
- * (`apps/herdr-ui`) reads. A label is the only channel between the two: the bridge runs
- * `hc label <terminal> <key>=<value>`, and a mod reads `terminal.labels[key]`. Any program can
- * label its own terminal, so a reader treats every value as untrusted text.
- *
- * The keys keep the `fireproof.` prefix they had when the bridge lived in the NixOS configuration:
- * a terminal labelled by an older bridge is still read.
+ * The labels an agent's bridge (`plugins/herdr-bridge`, in pi and in Claude Code) sets on its own
+ * Herdr terminal, and Herdr's UI (`apps/herdr-ui`) reads. A label is the only channel between the
+ * two: the bridge runs `hc label <terminal> <key>=<value>`, and a mod reads `terminal.labels[key]`.
+ * Any program can label its own terminal, so a reader treats every value as untrusted text, and
+ * takes a value only from a terminal whose reported app is the one the value names.
  */
 
-/** pi's pending question, as JSON (`ask.ts`); empty when there is none. */
-export const ASK = "fireproof.pi-ask";
+/** The pending question, as JSON (`ask.ts`); empty when there is none. */
+export const ASK = "agents.ask";
+/**
+ * Where a pi bridge from before `ASK` wrote the question (it was born in the owner's NixOS
+ * configuration, `fireproof`). Read as well as `ASK`, and cleared with it, until no such pi runs.
+ */
+export const LEGACY_ASK = "fireproof.pi-ask";
 
-/** `"true"` on the read-only terminal that follows one of pi's child agents. */
-export const MONITOR = "fireproof.pi-agent-monitor";
-/** The bridge instance that started a monitor: only its owner may end it. */
-export const OWNER = "fireproof.pi-owner";
-/** The pi session a monitor belongs to. */
-export const SESSION = "fireproof.pi-session";
-/** The child agent's id, name and lifecycle state (`AGENT_STATES`). */
-export const AGENT_ID = "fireproof.pi-agent-id";
-export const AGENT_NAME = "fireproof.pi-agent-name";
-export const AGENT_STATE = "fireproof.pi-agent-state";
+/** The agent's subagents, as JSON (`children.ts`); empty when it has none. */
+export const CHILDREN = "agents.children";
 
-/** The states a child agent can be in, as `AGENT_STATE` holds them. */
+/** Which harness session runs in the terminal, as JSON (`session.ts`); empty once it has ended. */
+export const SESSION = "agents.session";
+
+/** The states a subagent can be in, as `CHILDREN` holds them. */
 export const AGENT_STATES = [
   "working",
   "waiting",

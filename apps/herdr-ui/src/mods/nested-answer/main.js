@@ -1,8 +1,9 @@
-// Answers pi's question from the sidebar: the header, the question and its lettered options, as
-// the label showed them when the sidebar opened this (props {terminal, id, ask, who}). A letter or a
-// click sends that letter to the terminal with `hc keys`, after reading the terminal again: only
-// while it is still blocked on the same question (`answerKey`); else it closes and says the
-// question is gone. Esc closes; "Open agent" jumps there.
+// Answers an agent's question from the sidebar (pi's or Claude Code's): the header, the question
+// and its lettered options, as the label showed them when the sidebar opened this (props
+// {terminal, id, ask, who}). A letter (or its number) or a click sends the key the agent's app picks
+// that option with (`answerKey`: a letter to pi, a number to Claude Code) with `hc keys`, after
+// reading the terminal again: only while it is still blocked on the same question; else it closes
+// and says the question is gone. Esc closes; "Open agent" jumps there.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";

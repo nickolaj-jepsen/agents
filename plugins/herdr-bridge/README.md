@@ -1,29 +1,32 @@
 ---
 featured: false
 requires:
-  - "Herdr, and its `hc` client on `PATH` (or named by `PI_HERDR_HC`)"
+  - "Herdr, and its `hc` client on `PATH` (or named by `HERDR_HC`)"
 order: 14
 ---
 
-When pi runs in a [Herdr](https://herdr.dev) terminal, this tells Herdr two things it cannot see
-from the screen: which child agents pi has started, and what pi is asking you. Herdr's sidebar then
-shows a row per child agent, and offers to answer pi's question without opening its terminal. There
-is nothing to run, and outside Herdr it does nothing.
+When Claude Code or pi runs in a [Herdr](https://herdr.dev) terminal, this tells Herdr what it
+cannot see from the screen: the question the agent is asking you, the subagents it has started, and
+which session it is. Herdr's sidebar then offers to answer the question without opening the
+terminal, and shows a row per subagent. There is nothing to run, and outside Herdr it does nothing.
 
 ## Use
 
-- **Child agents.** Each agent pi starts (with `pi-agents`) gets a read-only terminal under pi's
-  own in Herdr: its name, its state, what it was asked to do, the model and folder it runs in, and
-  when its state last changed. It takes no input and starts no model. It goes when the agent is
-  closed, and all of them go when pi ends.
-- **Questions.** While `ask_user_question` (the [questions](../questions/README.md) plugin) waits
-  for you, the question and its options are on pi's terminal as a label. Herdr's sidebar reads it
-  and answers a single-choice question with one key.
-- `/herdr` says how many monitors are up and whether Herdr's core answers. `/herdr reconnect` asks
-  the core again at once.
+- **Questions.** While Claude Code's `AskUserQuestion` or pi's `ask_user_question` (the
+  [questions](../questions/README.md) plugin) waits for you, the agent's row in the sidebar has an
+  Answer control. A single-choice question is answered there with one key.
+- **Subagents.** The agent's row counts its subagents, and how many failed. Click the count for a
+  row each: its name, what it is doing or was asked to do, and its state. Hover one for its model
+  and folder. They are Claude Code's subagents and teammates, and in pi the agents `pi-agents`
+  starts.
+- **Session.** Inside Herdr, `agents status` says which terminal each session is in, and
+  `agents update <plugin> --session <terminal>` reloads the pi session there
+  ([agents-updates](../../apps/agents-updates/README.md)).
+- In pi, `/herdr` says how many subagents the sidebar shows and whether Herdr answers.
+  `/herdr reconnect` tells it everything again at once.
 
-If the core stops answering, pi carries on: the bridge says so once, retries every five seconds and
-brings the monitors back by itself.
+If Herdr stops answering, the agent carries on, and the sidebar catches up with the next thing the
+bridge has to say. pi says so once and tries again every five seconds.
 
 ### From a checkout
 
@@ -32,55 +35,49 @@ it in a new interactive session, inside a Herdr terminal:
 
 ```bash
 pnpm turbo run build --filter=@nickolaj-jepsen/herdr-bridge
+claude --plugin-dir ./plugins/herdr-bridge/dist
 pi -e ./plugins/herdr-bridge/dist/pi/index.ts
 ```
 
 ## How it works
 
 The bridge starts only when `HC_TERMINAL_ID` is set, which Herdr sets in every terminal it runs,
-and only in an interactive session. It then checks that `hc --version` runs; in a container or
-over ssh the marker can be inherited where no client is installed, and there it says so once and
-stops.
+and only in an interactive terminal session. It then checks that `hc --version` runs: in a container
+or over ssh the marker can be inherited where no client is installed, and there it stops.
 
-Everything it tells Herdr is a label on a terminal, set with `hc label`. The keys, the shape of
-the question and its caps are in [`@agents/herdr`](../../packages/runtime/herdr/README.md), the
-package Herdr's UI reads them with, so the two ends cannot drift.
+Everything it tells Herdr is a label on the agent's own terminal, set with `hc label`. It starts no
+terminal and no process that stays. The keys, the values and their caps are in
+[`@agents/herdr`](../../packages/runtime/herdr/README.md), the package Herdr's UI reads them with,
+so the two ends cannot drift.
 
-| What                   | How                                                                                                                                                                          |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| pi's pending question  | `fireproof.pi-ask` on pi's own terminal: the front `ask_user_question` call as JSON, emptied when it is answered, at start (a pi that died left one) and at shutdown.        |
-| A child agent          | `hc run --bg --rm --parent <pi's terminal>` of the monitor program, labelled with the agent's id, name and state. A label changes when the state does; nothing is restarted. |
-| What the monitor shows | A small JSON file per agent in a private temporary folder, rewritten by rename. The monitor polls it and redraws; it ends when pi's process is gone.                         |
+| Label             | Claude Code                                                                                             | pi                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `agents.ask`      | The `AskUserQuestion` call, from its start until it returns.                                            | The `ask_user_question` call, the same way.                                                                                 |
+| `agents.children` | `$.agent.list()`, read when an agent or a turn starts or ends, and every three seconds while one works. | The `pi-agents:state` snapshots, with the task, model and folder from the session's `agent_spawn` calls and their receipts. |
+| `agents.session`  | The session's id, and the next one's after `/clear` or `/resume`.                                       | The session's id.                                                                                                           |
 
-The child agents come from `pi-agents:state`, the snapshots the `pi-agents` package publishes on
-pi's event bus (`src/lib/agents.ts` reads them; nothing of that package is imported). What an agent
-was asked, and its model and folder, are taken from the `agent_spawn` calls and receipts in the
-session, never from the agents' own store.
+All are emptied when the session ends, and again when one starts, since an agent that was killed
+leaves its own behind. Nothing of `pi-agents` is imported.
 
-A monitor is this bridge's to end only while it carries the bridge's own owner label and has pi's
-terminal as its parent: an address left from an earlier core is not permission to kill what is
-there now. Every five seconds the bridge lists what it owns, adopts a monitor whose start reply was
-lost, and ends one whose agent is gone.
-
-Text from a model reaches a terminal and a label only after its control characters, escape
-sequences and bidi overrides are replaced, and cut to a bound.
+Text from a model reaches a label only after its control characters, escape sequences and bidi
+overrides are replaced, and cut to a bound.
 
 ## Limits
 
-- pi only, and not loaded in subagents.
-- Herdr's sidebar shows the rows and the Answer control only with the mods of
-  [`apps/herdr-ui`](../../apps/herdr-ui/README.md); stock Herdr shows the monitors as plain child
-  terminals.
-- A question with several parts, or a multi-select one, is not answered from the sidebar: it jumps
-  to pi's terminal.
+- The Answer control and the subagent rows need the mods of
+  [`apps/herdr-ui`](../../apps/herdr-ui/README.md); stock Herdr shows neither.
+- A question with several parts, or a multi-select one, is not answered from the sidebar: Answer
+  jumps to the terminal.
+- A permission prompt is shown in the sidebar and never answered there.
+- At most 24 subagents are listed; the count says how many there are.
+- In Claude Code, only the terminal: not the desktop app or an editor.
 
 ## Develop
 
 ```bash
-pnpm turbo run test --filter=@nickolaj-jepsen/herdr-bridge   # the specs: no real hc runs
-pnpm turbo run e2e --filter=@nickolaj-jepsen/herdr-bridge    # the built extension in a real pi, over a stand-in hc
+pnpm turbo run test --filter=@nickolaj-jepsen/herdr-bridge          # the specs: no real hc runs
+pnpm turbo run test:claude --filter=@nickolaj-jepsen/herdr-bridge   # the Claude half in Claude Code's own test runner
+pnpm turbo run e2e --filter=@nickolaj-jepsen/herdr-bridge           # both built halves in real sessions, over a stand-in hc
 ```
 
-`src/pi/monitor.program.mjs` is the monitor. The build bundles it alone to
-`dist/pi/monitor.program.mjs`, beside the extension, which starts it with node by that path
-(`src/pi/monitor-path.ts`).
+`src/claude.ts` and `src/pi.ts` say when something is told; `src/lib/` and `@agents/herdr` say what.

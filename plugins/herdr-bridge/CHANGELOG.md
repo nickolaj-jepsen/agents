@@ -2,4 +2,7 @@
 
 ## [Unreleased]
 
-- In a Herdr terminal, each child agent pi starts gets a read-only monitor terminal under pi's own, and pi's pending `ask_user_question` is published for Herdr's sidebar to answer. `/herdr` reports the monitors.
+- In a Herdr terminal, the question Claude Code or pi is asking you can be answered from Herdr's sidebar.
+- The agent's row in the sidebar lists its subagents, Claude Code's and pi's: what each is doing, its state, its model and folder. They no longer take a terminal each.
+- The terminal names the session in it, so `agents status` and `agents update --session` can find a session by its terminal.
+- In pi, `/herdr` reports how many subagents the sidebar shows and whether Herdr answers.

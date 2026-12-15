@@ -1153,6 +1153,9 @@ importers:
       '@agents/herdr':
         specifier: workspace:*
         version: link:../../packages/runtime/herdr
+      '@agents/kit-core':
+        specifier: workspace:*
+        version: link:../../packages/ui/core
       '@agents/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

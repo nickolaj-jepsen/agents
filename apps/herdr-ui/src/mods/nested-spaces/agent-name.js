@@ -1,4 +1,4 @@
-import { clean } from "./monitor-row.js";
+import { clean } from "./child-row.js";
 
 /** An agent's session name, from its terminal title, or "" when the title is not one:
  *  its program's own name ("Claude Code"), or a folder (Pi's "~/dev/x · 2m", "π - x"). */

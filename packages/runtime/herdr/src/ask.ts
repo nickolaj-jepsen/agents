@@ -1,13 +1,25 @@
 /**
- * pi's pending question as the value of the `ASK` label: what the bridge writes (`askValue`) and
- * what Herdr's UI reads back (`readAsk`). Both ends are here so they cannot disagree about the
+ * An agent's pending question as the value of the `ASK` label: what the bridge writes (`askValue`)
+ * and what Herdr's UI reads back (`readAsk`). Both ends are here so they cannot disagree about the
  * version, the caps or which characters are safe to draw; `ask.spec.ts` sends one through the other.
  *
+ * pi's `ask_user_question` (`plugins/questions`) and Claude Code's `AskUserQuestion` take the same
+ * input, so one value serves both.
+ *
  * The value is data. A reader draws it as plain text and never takes a key, or where a key goes,
- * from it: the only key ever sent is a letter picked by an option's position.
+ * from it: the only key ever sent is the one `answerKeys` gives the app for an option's position.
  */
+import { ASK, LEGACY_ASK } from "./labels.ts";
+import { bounded, isRecord, parseValue, plainText, written } from "./text.ts";
 
-/** The tool whose call is the question (`plugins/questions`). */
+export { plainText };
+
+/** The tool whose call is the question, by the app that reports it. */
+export const ASK_TOOLS: Readonly<Record<string, string>> = {
+  pi: "ask_user_question",
+  "claude-code": "AskUserQuestion",
+};
+/** pi's tool (`plugins/questions`). */
 export const ASK_TOOL = "ask_user_question";
 
 /** The value's version: a reader takes this one and no other. */
@@ -25,14 +37,22 @@ export const ASK_CAPS = { id: 200, header: 200, label: 200, question: 2000, desc
 /** More than the writer produces (four questions at their caps are about 28000 characters). */
 export const MAX_VALUE = 40000;
 
-/** The letters that answer the options, by position. */
+/** The letters a person picks the options by, by position, whichever app asked. */
 export const LETTERS = "abcd";
 
 /**
- * Control characters, every format character (zero-width, bidi, soft hyphen, tags…), the line and
- * paragraph separators, and the fillers that draw as blanks: all become spaces.
+ * The key each app's dialog takes to pick an option, by position: pi's dialog letters them, Claude
+ * Code's numbers them. An app not here is not answered from outside its terminal.
  */
-const UNSAFE = /[\x00-\x1f\x7f-\x9f\p{Cf}\p{Zl}\p{Zp}\u061c\u115f\u1160\u180e\u2800\u3164\uffa0]/gu;
+const ANSWER_KEYS: Readonly<Record<string, string>> = { pi: LETTERS, "claude-code": "1234" };
+
+/** The keys that pick the options of `app`'s dialog, by position, or null for an app not known. */
+export const answerKeys = (app: unknown): string | null =>
+  typeof app === "string" && Object.hasOwn(ANSWER_KEYS, app) ? (ANSWER_KEYS[app] ?? null) : null;
+
+/** The question label of a terminal's labels: `ASK`, else where an older pi bridge wrote it. */
+export const askLabel = (labels: unknown): unknown =>
+  isRecord(labels) ? labels[ASK] || labels[LEGACY_ASK] : undefined;
 
 export type AskOption = { label: string; description: string };
 export type AskQuestion = {
@@ -43,19 +63,10 @@ export type AskQuestion = {
 };
 export type Ask = { id: string; questions: AskQuestion[] };
 
-const plain = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
-/** A string from a terminal as plain one-line text: unsafe characters as spaces, trimmed, cut to `max`. */
-export const plainText = (v: unknown, max: number): string =>
-  typeof v === "string" ? v.replace(UNSAFE, " ").trim().slice(0, max) : "";
-
-/** What the writer keeps of a string a model wrote: unsafe characters as spaces, cut to `max`. */
-const written = (v: unknown, max: number): string =>
-  typeof v === "string" ? v.replace(UNSAFE, " ").slice(0, max) : "";
+const plain = isRecord;
 
 /**
- * The label value of one `ask_user_question` call, or nothing if its input has no questions.
+ * The label value of one question call (`ASK_TOOLS`), or nothing if its input has no questions.
  * A label holds 100 KB, so the caps only bound the noise.
  */
 export function askValue(id: string, args: unknown): string | undefined {
@@ -83,8 +94,7 @@ export function askValue(id: string, args: unknown): string | undefined {
   return JSON.stringify({ v: ASK_VERSION, id: written(id, ASK_CAPS.id), questions });
 }
 
-const text = (v: unknown, max: number): string | null =>
-  typeof v === "string" && v.length <= max ? v.replace(UNSAFE, " ") : null;
+const text = bounded;
 const shown = (v: unknown, max: number): string | null => {
   const t = text(v, max);
   return t !== null && t.trim() ? t : null;
@@ -98,13 +108,7 @@ const count = (v: unknown, min: number, max: number): v is unknown[] =>
  * with a label to show.
  */
 export function readAsk(value: unknown): Ask | null {
-  if (typeof value !== "string" || !value || value.length > MAX_VALUE) return null;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(value);
-  } catch {
-    return null;
-  }
+  const raw = parseValue(value, MAX_VALUE);
   if (!plain(raw) || raw.v !== ASK_VERSION || !count(raw.questions, 1, MAX_QUESTIONS)) return null;
   const id = text(raw.id, ASK_CAPS.id);
   if (!id) return null;

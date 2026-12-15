@@ -1,8 +1,8 @@
 /**
  * pi-agents' child lifecycle: the snapshots that package publishes on pi's event bus, read here so
- * each child agent gets a read-only monitor in Herdr. This is the consumer's half of that protocol
- * and imports nothing of pi-agents: a snapshot is checked whole before any of it is used. The
- * states are the ones a monitor's label carries (`@agents/herdr/labels.ts`).
+ * each child agent gets a row under pi's in Herdr's sidebar. This is the consumer's half of that
+ * protocol and imports nothing of pi-agents: a snapshot is checked whole before any of it is used.
+ * The states are the ones the children label carries (`@agents/herdr/labels.ts`).
  */
 import { isAgentState, type AgentState } from "@agents/herdr/labels.ts";
 
@@ -42,7 +42,7 @@ const isAgent = (value: unknown): value is AgentLifecycle =>
   typeof value.closed === "boolean" &&
   isAgentState(value.state);
 
-/** A whole snapshot, or `undefined`: a partial one would mislabel a monitor. */
+/** A whole snapshot, or `undefined`: a partial one would misstate a child. */
 export const parseSnapshot = (value: unknown): AgentsSnapshot | undefined => {
   if (!isRecord(value) || value.protocol !== PROTOCOL) return undefined;
   if (typeof value.sessionId !== "string" || value.sessionId === "") return undefined;
@@ -72,7 +72,7 @@ export const createAgentTracker = (
     accept(value) {
       const snapshot = parseSnapshot(value);
       if (!snapshot) return false;
-      // A snapshot from a replaced session would resurrect its monitors.
+      // A snapshot from a replaced session would bring its children back.
       const current = sessionId();
       if (current !== undefined && snapshot.sessionId !== current) return false;
       if (snapshot.instanceId === instanceId) {

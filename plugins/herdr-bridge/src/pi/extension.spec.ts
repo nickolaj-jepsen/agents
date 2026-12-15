@@ -37,10 +37,17 @@ const run = async (
 
 const fakePi = () => {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+  const listeners = new Map<string, (value: unknown) => void>();
   const pi = {
     on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => handlers.set(name, fn),
     registerCommand: () => {},
-    events: { emit: () => {}, on: () => () => {} },
+    events: {
+      emit: () => {},
+      on: (name: string, fn: (value: unknown) => void) => {
+        listeners.set(name, fn);
+        return () => listeners.delete(name);
+      },
+    },
   };
   const ctx = {
     mode: "tui",
@@ -48,7 +55,12 @@ const fakePi = () => {
     ui: { notify: () => {} },
     sessionManager: { getBranch: () => [], getSessionId: () => "s1" },
   };
-  return { pi, ctx, fire: (name: string, event: unknown = {}) => handlers.get(name)!(event, ctx) };
+  return {
+    pi,
+    ctx,
+    fire: (name: string, event: unknown = {}) => handlers.get(name)!(event, ctx),
+    publish: (name: string, value: unknown) => listeners.get(name)?.(value),
+  };
 };
 // The clear and the label are fire-and-forget: poll for them, so a slow machine waits longer instead of failing.
 const until = async (done: () => boolean) => {
@@ -71,23 +83,70 @@ test("outside Herdr nothing runs", async () => {
   });
 });
 
-test("inside Herdr: start clears, a question labels, shutdown clears", async () => {
+/** The value each `hc label` call gave `key`, in order. */
+const valuesOf = (log: string[][], key: string) =>
+  log
+    .filter((a) => a[0] === "label")
+    .flatMap((a) => a.slice(2).filter((kv) => kv.startsWith(`${key}=`)))
+    .map((kv) => kv.slice(key.length + 1));
+
+test("inside Herdr: start clears and names the session, a question labels, shutdown clears", async () => {
   await run("fake-terminal", async (log) => {
     const { pi, fire } = fakePi();
     herdr(pi as never);
     await fire("session_start");
-    const asks = () =>
-      log().filter((a) => a[0] === "label" && a[2]?.startsWith("fireproof.pi-ask="));
-    await until(() => asks().length > 0);
-    assert.deepEqual(asks()[0], ["label", "fake-terminal", "fireproof.pi-ask="]);
+    await until(() => valuesOf(log(), "agents.session").length > 0);
+    assert.deepEqual(JSON.parse(valuesOf(log(), "agents.session")[0]!), {
+      v: 1,
+      app: "pi",
+      id: "s1",
+    });
+    assert.deepEqual(valuesOf(log(), "agents.ask"), [""]);
+    assert.deepEqual(valuesOf(log(), "fireproof.pi-ask"), [""]);
     await fire("tool_execution_start", {
       toolCallId: "c1",
       toolName: "ask_user_question",
       args: questions,
     });
-    await until(() => asks().length > 1);
-    assert.match(asks().at(-1)![2]!, /^fireproof\.pi-ask=\{"v":1,"id":"c1"/);
+    await until(() => valuesOf(log(), "agents.ask").length > 1);
+    assert.match(valuesOf(log(), "agents.ask").at(-1)!, /^\{"v":1,"id":"c1"/);
     await fire("session_shutdown");
-    assert.deepEqual(asks().at(-1), ["label", "fake-terminal", "fireproof.pi-ask="]);
+    assert.equal(valuesOf(log(), "agents.ask").at(-1), "");
+    assert.equal(valuesOf(log(), "agents.session").at(-1), "");
+  });
+});
+
+test("inside Herdr: pi-agents' children become one label, and go with pi", async () => {
+  await run("fake-terminal", async (log) => {
+    const { pi, fire, publish } = fakePi();
+    herdr(pi as never);
+    await fire("session_start");
+    const snapshot = (sequence: number, agents: unknown[]) => ({
+      protocol: 1,
+      sessionId: "s1",
+      instanceId: "i1",
+      sequence,
+      type: "snapshot",
+      agents,
+    });
+    publish(
+      "pi-agents:state",
+      snapshot(1, [
+        { id: "a1", name: "scout", state: "working", closed: false },
+        { id: "a2", name: "gone", state: "idle", closed: true },
+      ]),
+    );
+    await until(() => valuesOf(log(), "agents.children").some(Boolean));
+    const value = JSON.parse(valuesOf(log(), "agents.children").filter(Boolean)[0]!);
+    assert.equal(value.app, "pi");
+    assert.deepEqual(
+      value.children.map((c: { name: string; state: string }) => [c.name, c.state]),
+      [["scout", "working"]],
+    );
+    // Another session's snapshot is not this pi's children.
+    publish("pi-agents:state", { ...snapshot(2, []), sessionId: "other" });
+    await fire("session_shutdown");
+    assert.equal(valuesOf(log(), "agents.children").at(-1), "");
+    assert.equal(valuesOf(log(), "agents.children").filter(Boolean).length, 1);
   });
 });
