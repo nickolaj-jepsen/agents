@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 - Reloads the pi session in a Herdr terminal by that terminal's address, where the installed `agents` takes one.
 
 ## [0.2.0] - 2026-12-15
