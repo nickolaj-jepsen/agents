@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A reload request gets its answer first: Claude Code loads at launch and needs a restart, a pi session takes a refresh and `/reload`, and Herdr reloads a deployed UI itself.
+- Finds the checkout in the `agents` wrapper in one step, and names `apps/herdr-ui` as the owner of the nested layout and its mods.
+- A question, a review or a design about the setup ends in the answer, with nothing applied.
 - Names the driver guide at `tools/drive/README.md` and expects `tools/` in a checkout, where `lib/tools/` was.
 - Points publication work at the updater's guide where it now is, `apps/agents-updates/README.md`.
 
