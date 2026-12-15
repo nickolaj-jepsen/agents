@@ -1,7 +1,6 @@
 {
   "name": "@nickolaj-jepsen/herdr-bridge",
   "version": "0.1.0",
-  "private": true,
   "description": "Tells Herdr what Claude Code and pi ask you and which subagents they run, through terminal labels.",
   "keywords": [
     "pi-package"

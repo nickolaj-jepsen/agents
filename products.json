@@ -13,7 +13,7 @@
       "claude": false,
       "pi": true,
       "subagents": false,
-      "private": true
+      "private": false
     },
     "bg": {
       "dir": "plugins/bg",
@@ -69,7 +69,7 @@
       "claude": true,
       "pi": true,
       "subagents": false,
-      "private": true
+      "private": false
     },
     "image-preview": {
       "dir": "plugins/image-preview",
@@ -90,21 +90,21 @@
       "claude": true,
       "pi": true,
       "subagents": true,
-      "private": true
+      "private": false
     },
     "open": {
       "dir": "plugins/open",
       "claude": true,
       "pi": true,
       "subagents": false,
-      "private": true
+      "private": false
     },
     "program-resume": {
       "dir": "plugins/program-resume",
       "claude": true,
       "pi": false,
       "subagents": false,
-      "private": true
+      "private": false
     },
     "questions": {
       "dir": "plugins/questions",

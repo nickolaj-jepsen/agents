@@ -18,16 +18,6 @@ prompt with a small background model. pi has `setSessionName` and names nothing 
 - Renaming or clearing the name later leaves the session as you left it: it is asked once, never
   again.
 
-### From a checkout
-
-This plugin is private and unreleased, so the published plugins don't include it. Build it and load
-it in a new interactive session:
-
-```bash
-pnpm turbo run build --filter=@nickolaj-jepsen/auto-name
-pi -e ./plugins/auto-name/dist/pi/index.ts
-```
-
 ## Limits
 
 - pi only, and only the session you started. Print, json and RPC runs, and the subagents other

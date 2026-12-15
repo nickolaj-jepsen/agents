@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-12-15
+
 - Claude Code: the menu pane's "keys here" hint is right after it opens on a busy machine, instead of staying wrong until you press a key.
 - The Git menu says `Git did not answer.` when git is too slow, cannot be started or fails in a repository it cannot read, where it said `Not a git repository.`; that line stays for a folder git itself says is no repository.
 - **Breaking:** needs Claude Code 2.1.337 or later.

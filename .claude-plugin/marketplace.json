@@ -46,6 +46,15 @@
       }
     },
     {
+      "name": "herdr-bridge",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "herdr-bridge",
+        "ref": "dist"
+      }
+    },
+    {
       "name": "image-preview",
       "source": {
         "source": "git-subdir",
@@ -60,6 +69,33 @@
         "source": "git-subdir",
         "url": "nickolaj-jepsen/agents",
         "path": "linear-issue",
+        "ref": "dist"
+      }
+    },
+    {
+      "name": "notes",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "notes",
+        "ref": "dist"
+      }
+    },
+    {
+      "name": "open",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "open",
+        "ref": "dist"
+      }
+    },
+    {
+      "name": "program-resume",
+      "source": {
+        "source": "git-subdir",
+        "url": "nickolaj-jepsen/agents",
+        "path": "program-resume",
         "ref": "dist"
       }
     },

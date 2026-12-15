@@ -1,7 +1,6 @@
 {
   "name": "@nickolaj-jepsen/open",
   "version": "0.0.1",
-  "private": true,
   "description": "Opens the checkout in your editor, file manager or terminal, and its branch or PR on the forge.",
   "keywords": [
     "pi-package"

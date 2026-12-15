@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-12-15
+
 - **Breaking:** needs Claude Code 2.1.337 or later.
 - Claude Code: each note in the terminal's list is one card, and the note the keyboard is on is drawn as a bar in inverse colours in place of the `❯` pointer.
 - Claude Code: a long note scrolls in the reader with the wheel and the arrow and page keys while the path above it and the buttons below it stay; Claude counts the rows hidden (`↑ 3 more · ↓ 72 more`).

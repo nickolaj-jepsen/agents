@@ -28,17 +28,6 @@ terminal, and shows a row per subagent. There is nothing to run, and outside Her
 If Herdr stops answering, the agent carries on, and the sidebar catches up with the next thing the
 bridge has to say. pi says so once and tries again every five seconds.
 
-### From a checkout
-
-This plugin is private and unreleased, so the published plugins don't include it. Build it and load
-it in a new interactive session, inside a Herdr terminal:
-
-```bash
-pnpm turbo run build --filter=@nickolaj-jepsen/herdr-bridge
-claude --plugin-dir ./plugins/herdr-bridge/dist
-pi -e ./plugins/herdr-bridge/dist/pi/index.ts
-```
-
 ## How it works
 
 The bridge starts only when `HC_TERMINAL_ID` is set, which Herdr sets in every terminal it runs,

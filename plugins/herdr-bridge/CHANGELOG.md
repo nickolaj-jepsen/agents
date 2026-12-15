@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 - In a Herdr terminal, the question Claude Code or pi is asking you can be answered from Herdr's sidebar.
 - The agent's row in the sidebar lists its subagents, Claude Code's and pi's: what each is doing, its state, its model and folder. They no longer take a terminal each.
 - The terminal names the session in it, so `agents status` and `agents update --session` can find a session by its terminal.
