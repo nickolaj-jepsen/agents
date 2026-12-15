@@ -1,8 +1,7 @@
 ---
 name: agent-setup
-description: "Change your agent setup: harnesses, Herdr, plugins, skills, MCP, and their configuration."
+description: "Change the user's own agent setup at its source and apply it: Claude Code, pi and Herdr, and their plugins, mods, skills, hooks, MCP servers and settings. Use to add, configure, repair, update or reload any of these, before editing a settings file. Not for other software's plugins or agents inside an app being built."
 argument-hint: "[what to change]"
-disable-model-invocation: true
 metadata:
   version: 0.3.0
   summary: "Changes, tests and safely applies your agent setup from one entry point."

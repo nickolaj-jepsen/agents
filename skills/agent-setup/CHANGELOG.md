@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Loads by itself when you ask to add, configure, repair, update or reload part of your agent setup. Typing `/agent-setup` still works.
+
 ## [0.3.0] - 2026-12-15
 
 - Reloads the pi session in a Herdr terminal by that terminal's address, where the installed `agents` takes one.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Loads by itself when you ask to prune or trim comments, and is told never to run unasked after writing code.
+
 ## [0.2.1] - 2026-12-01
 
 - Licensed under GPL-3.0-or-later. It stated no licence before.

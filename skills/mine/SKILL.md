@@ -1,7 +1,6 @@
 ---
 name: mine
-description: Answer a question or complaint about how your agents have been working, from your past Claude Code and pi sessions, then improve the skill, tool, CLI, hook, agent instructions or harness behind it.
-disable-model-invocation: true
+description: "Find out from past Claude Code and pi sessions how the user's agents have been working, and fix the cause. Use when agents keep doing something, when asked how well or how often a skill, plugin or tool works, or to improve one from session logs. Not for looking up what one session did, or log cleanup."
 argument-hint: "<question, complaint or target>"
 metadata:
   version: 0.0.2

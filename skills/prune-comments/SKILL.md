@@ -1,7 +1,6 @@
 ---
 name: prune-comments
-description: Cut the comments and docstrings in a diff, branch, repo or path down to what the code cannot say, keeping caller contracts and traps. `hard` keeps only the traps. Use prune-docs to decide whether a prose page should exist.
-disable-model-invocation: true
+description: "Cut comments and docstrings in a diff, branch, repo or path to what the code cannot say. Use only when the user asks to prune or trim comments, never unasked after writing code."
 argument-hint: "[hard] [diff|touched|branch|repo|<path>] [instruction]"
 metadata:
   version: 0.2.1

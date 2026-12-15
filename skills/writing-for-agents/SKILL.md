@@ -1,7 +1,6 @@
 ---
 name: writing-for-agents
-description: "Write instructions that agents can follow and verify."
-disable-model-invocation: true
+description: "Rules for writing instructions agents follow. Use before writing or editing a SKILL.md, AGENTS.md or CLAUDE.md, not for other docs."
 metadata:
   version: 0.1.1
   summary: "Writes instructions that agents can follow and verify."
