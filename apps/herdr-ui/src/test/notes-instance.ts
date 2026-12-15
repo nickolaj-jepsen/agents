@@ -117,12 +117,45 @@ export async function startNotes({
     return done.out;
   };
 
+  /** The shot `shot` took, after the guard looked at it. */
+  function guarded(file: string) {
+    const strip = stripIn(file);
+    if (strip)
+      throw new Error(
+        `Herdr stopped drawing a view (its strip at ${strip.x},${strip.y}, ${strip.width} px wide): ${file}`,
+      );
+    return file;
+  }
+  /** What Herdr logged of a script it stopped: a timer's or a task's run that went on too long. */
+  const stoppedTasks = () => {
+    const log = join(base, "app.log");
+    if (!existsSync(log)) return [];
+    return readFileSync(log, "utf8")
+      .split("\n")
+      .filter((line) => line.includes("interrupted"));
+  };
+
   let stopped = false;
-  /** Ends every process of the instance and removes its folder. Safe to call twice. */
-  function stop() {
+  /**
+   * Ends every process of the instance and removes its folder. Safe to call twice. First the guard
+   * every spec has: it throws, after the instance is gone, when Herdr shows its strip over a view
+   * it stopped drawing, or logged a script it stopped (`guard: false` for a spec that made one).
+   */
+  function stop({ guard = true } = {}) {
     if (stopped) return;
     stopped = true;
+    let seen = "";
+    if (guard) {
+      try {
+        guarded(must("shot", "guard").trim());
+      } catch (error) {
+        seen = String((error as Error).message);
+      }
+      const tasks = stoppedTasks();
+      if (tasks.length) seen += `\nHerdr stopped a script: ${tasks.slice(0, 3).join("\n")}`;
+    }
     sh("down");
+    if (seen) throw new Error(seen.trim());
     rmSync(base, { recursive: true, force: true });
   }
 
@@ -211,8 +244,12 @@ export async function startNotes({
         sh("run", "sh", "-c", 'setsid wl-copy -- "$1" </dev/null >/dev/null 2>&1 &', "sh", text),
       /** A terminal's text (`hc read`). */
       read: (terminal = "t1") => must("run", "hc", "read", terminal),
-      /** A PNG of the whole output; its path. */
-      shot: (name: string) => must("shot", name).trim(),
+      /** A PNG of the whole output; its path. Throws when Herdr shows a view it stopped drawing. */
+      shot: (name: string) => guarded(must("shot", name).trim()),
+      /** The same, without the guard: for a spec that makes Herdr stop a view. */
+      rawShot: (name: string) => must("shot", name).trim(),
+      /** Herdr's log lines of scripts it stopped. */
+      stoppedTasks,
       /** The middle of the tab bar's tab `id`; `badges` are what tabs show after their labels now. */
       tab(id: string, badges: Record<string, null | "dot" | number> = {}): Point {
         let x = panelLeft + TAB_INSET + TAB_PAD;
@@ -295,9 +332,47 @@ export async function startNotes({
       },
     };
   } catch (error) {
-    stop();
+    stop({ guard: false });
     throw error;
   }
+}
+
+/**
+ * Where Herdr shows "This view could not be re-rendered; showing the last version that worked" over
+ * a view whose drawing it stopped (Herdr 0.1.21 stops a `render` after about 50 ms, says nothing in
+ * `app status` or app.log, and keeps the last picture under the strip): the strip's top edge, a
+ * 2 px line of one saturated colour at least 120 px long, on a band of its own that is unlike what
+ * lies above the line (a line between two areas of one colour, such as a focus mark, is not it).
+ * Null when there is none.
+ */
+export function stripIn(file: string): (Point & { width: number }) | null {
+  const shot = readShot(file);
+  const near = (a: readonly number[], b: readonly number[], by = 24) =>
+    Math.abs(a[0]! - b[0]!) + Math.abs(a[1]! - b[1]!) + Math.abs(a[2]! - b[2]!) < by;
+  const vivid = (x: number, y: number) => {
+    const [r, g, b] = shot.rgb(x, y);
+    return Math.max(r, g, b) - Math.min(r, g, b) > 90;
+  };
+  /** The band under a line at `x`, `y`: one dark colour for 12 rows, unlike the row above the line. */
+  const band = (x: number, y: number) => {
+    const under = shot.rgb(x, y + 2);
+    if (vivid(x, y + 2) || shot.light(x, y + 2) > 60 || near(under, shot.rgb(x, y - 1), 12))
+      return false;
+    for (let dy = 3; dy < 14; dy++) if (!near(shot.rgb(x, y + dy), under, 6)) return false;
+    return true;
+  };
+  for (let y = 1; y + 14 < shot.height; y++) {
+    let run = 0;
+    for (let x = 0; x < shot.width; x++) {
+      const line =
+        vivid(x, y) &&
+        near(shot.rgb(x, y), shot.rgb(x, y + 1)) &&
+        (run === 0 || near(shot.rgb(x, y), shot.rgb(x - 1, y)));
+      run = line ? run + 1 : 0;
+      if (run >= 120 && band(x - run + 3, y)) return { x: x - run + 1, y, width: run };
+    }
+  }
+  return null;
 }
 
 /** An RGB screenshot (`instance.sh shot`), decoded: 8-bit RGB or RGBA, not interlaced, as grim writes. */
@@ -350,10 +425,16 @@ export function readShot(file: string) {
     const i = y * stride + x * channels;
     return ((out[i] ?? 0) + (out[i + 1] ?? 0) + (out[i + 2] ?? 0)) / 3;
   };
+  /** The colour of the pixel at `x`, `y`: red, green, blue. */
+  const rgb = (x: number, y: number) => {
+    const i = y * stride + x * channels;
+    return [out[i] ?? 0, out[i + 1] ?? 0, out[i + 2] ?? 0] as const;
+  };
   return {
     width,
     height,
     light,
+    rgb,
     /** The bright pixels (text on the dark theme) in a box, as one string: equal for equal text. */
     ink(box: { x: number; y: number; width: number; height: number }) {
       let marks = "";
