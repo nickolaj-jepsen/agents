@@ -2,10 +2,21 @@ import { Type } from "typebox";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { Key, Markdown, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { promisify } from "node:util";
+import { createHash } from "node:crypto";
+import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+// ../../packages/runtime/status/src/format.ts
+/**
+* What a status line says in words: a path as `~/a/b`, a coarse age, a token count, a cost, and a
+* line of text flattened. Pure, so a host's own tests can ask for a string instead of reading a
+* screen.
+*
+* `home` is handed in rather than read: a lib has no Node, and the session's own `$HOME` is what
+* decides whether a path is shown from `~`. Paths are the shell's, split on `/`.
+*/
+/** `text` on one line, whitespace collapsed. */
+const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 
 // src/lib/docfix.ts
 const TOOL_NAME = "docfix";
@@ -68,7 +79,6 @@ const INPUT_SCHEMA = {
 const CLAIM_MAX = 300;
 const EVIDENCE_MAX = 4e3;
 const SLUG_MAX = 48;
-const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 /** Lowercase words joined by `-`, cut at a word boundary within `max`. */
 function slugify(text, max = SLUG_MAX) {
 	const full = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -85,6 +95,10 @@ function suggestionId(target, claim, taken) {
 }
 const fileName = (id) => `${id}.md`;
 function normalizeTarget(file, root) {
+	if (/[\u0000-\u001f\u007f]/.test(file)) return {
+		ok: false,
+		error: "file has a control character in its name"
+	};
 	let path = file.trim().replace(/\\/g, "/");
 	const top = root.replace(/\/+$/, "");
 	if (path.startsWith(`${top}/`)) path = path.slice(top.length + 1);
@@ -92,6 +106,10 @@ function normalizeTarget(file, root) {
 	if (!path) return {
 		ok: false,
 		error: "file is empty"
+	};
+	if (path.endsWith("/")) return {
+		ok: false,
+		error: `${path} is a folder, not a file`
 	};
 	if (path.startsWith("/")) return {
 		ok: false,
@@ -493,7 +511,7 @@ function applyPrompt(picked) {
 	].join("\n");
 }
 
-// ../../lib/kits/core/src/tokens.ts
+// ../../packages/ui/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
 	/** Width classes: caps in columns, never targets. `wide` is the room less `wideMargin`. */
@@ -668,7 +686,7 @@ const tokens = {
 	}
 };
 
-// ../../lib/kits/core/src/icons.ts
+// ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
 /**
 * Every meaning the kit draws. Seeded from what `main`'s designs marked: a tracker's status and
@@ -831,7 +849,7 @@ const meanings = {
 	}
 };
 
-// ../../lib/kits/core/src/lines.ts
+// ../../packages/ui/core/src/lines.ts
 const span = (text, style = {}) => ({
 	text,
 	...style
@@ -1108,7 +1126,7 @@ function scrolled(lines, scroll) {
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 
-// ../../lib/kits/core/src/surfaces.ts
+// ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
 	value,
 	note,
@@ -1118,9 +1136,9 @@ const unverified = (hint) => ({
 	unverified: true,
 	hint
 });
-const README = "lib/kits/README.md, What still differs between the clients";
+const README = "packages/ui/README.md, What still differs between the clients";
 const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 /**
 * The table. Surfaces are the rows, capabilities the columns; each column's value type is
 * `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
@@ -1130,21 +1148,21 @@ const surfaces = {
 		drawing: "terminal",
 		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
 		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
 		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
 		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
 		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
 		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
@@ -1152,7 +1170,7 @@ const surfaces = {
 		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
 		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
@@ -1170,11 +1188,11 @@ const surfaces = {
 	},
 	vscode: {
 		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
 		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
@@ -1206,7 +1224,7 @@ const surfaces = {
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
 		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
@@ -1233,7 +1251,7 @@ const surfaces = {
 	}
 };
 
-// ../../lib/kits/core/src/paint/pi.ts
+// ../../packages/ui/core/src/paint/pi.ts
 /** Paints styled lines for pi: theme colours, and where each control is on its row. */
 const ROLE = {
 	text: "text",
@@ -1409,11 +1427,207 @@ const paintText = (theme, text, style = {}) => paintSpan(theme, {
 	text
 });
 
-// ../../lib/kits/core/src/manifest.ts
+// ../../packages/ui/core/src/paint/pi-host.ts
+/** Cells left of the screen: the divider, a blank cell on either side of it. */
+const GUTTER = 3;
+/** The divider's cell in the gutter. */
+const DIVIDER$1 = 1;
+/** Rows under the sidebar: the editor between its rules, and the footer. */
+const BELOW = 6;
+/** The narrowest the screen is, and the least a drag leaves of the transcript beside it. */
+const NARROWEST = 44;
+const BESIDE = 20;
+/**
+* The width of one plugin's sidebar. Each plugin makes its own, so a drag in one is not
+* remembered by another: it is kept while pi runs.
+*/
+function sidebarFrame() {
+	let dragged;
+	/**
+	* The screen's width: where a drag of the divider left it, else 64 columns or 45% of the
+	* terminal, whichever is smaller; never under 44, nor wider than leaves the transcript 20.
+	*/
+	const width = (columns) => {
+		const widest = Math.max(NARROWEST, columns - GUTTER - BESIDE);
+		return Math.max(NARROWEST, Math.min(widest, dragged ?? Math.min(64, Math.floor(columns * .45))));
+	};
+	return {
+		width,
+		/** The divider followed to `screenX`; whether the width changed. */
+		drag(columns, screenX) {
+			const before = width(columns);
+			dragged = columns - screenX - 2;
+			dragged = width(columns);
+			return dragged !== before;
+		},
+		/**
+		* The overlay's options: on the right from the top. Its width is read at each render, so it
+		* follows the terminal when it is resized, and the divider while it is dragged.
+		*/
+		options(columns) {
+			return {
+				anchor: "top-right",
+				get width() {
+					return Math.min(columns(), width(columns()) + GUTTER);
+				}
+			};
+		}
+	};
+}
+/** A key as a screen names it: `up`, `enter`, or the character typed. */
+function keyName(data) {
+	if (matchesKey(data, Key.up)) return "up";
+	if (matchesKey(data, Key.down)) return "down";
+	if (matchesKey(data, Key.pageUp)) return "pageup";
+	if (matchesKey(data, Key.pageDown)) return "pagedown";
+	if (matchesKey(data, Key.enter)) return "enter";
+	if (matchesKey(data, Key.escape)) return "escape";
+	return [...data].length === 1 ? data : void 0;
+}
+/**
+* A screen in an overlay on the right, from the top down to the editor, which stays in view,
+* behind a divider that a drag moves. Keys and the mouse go through the screen's reducer; the
+* subclass says what an effect of the reducer carries out, and may close with `done`.
+*/
+var Sidebar = class {
+	tui;
+	theme;
+	frame;
+	screen;
+	optionsFor;
+	close;
+	state;
+	width = 0;
+	cells = [];
+	zones = {};
+	/** The pointer is on the divider, or dragging it: it is drawn bright. */
+	grip;
+	constructor(tui, theme, frame, screen, optionsFor, state, close) {
+		this.tui = tui;
+		this.theme = theme;
+		this.frame = frame;
+		this.screen = screen;
+		this.optionsFor = optionsFor;
+		this.close = close;
+		this.state = state;
+	}
+	invalidate() {}
+	/** Whether intents are dropped: a main action is under way. */
+	isBusy() {
+		return false;
+	}
+	options() {
+		return this.optionsFor({
+			width: this.width || this.frame.width(this.tui.terminal.columns),
+			height: Math.max(12, this.tui.terminal.rows - BELOW)
+		});
+	}
+	act(intent) {
+		if (this.isBusy()) return;
+		const { state, effect } = this.screen.reduce(this.state, intent, this.options());
+		this.state = state;
+		if (effect !== void 0) this.carryOut(effect);
+		this.tui.requestRender();
+	}
+	handleInput(data) {
+		if (this.state.hover) this.state = {
+			...this.state,
+			hover: void 0
+		};
+		if (matchesKey(data, "ctrl+c")) return this.close();
+		const key = keyName(data);
+		const intent = key === void 0 ? void 0 : this.screen.keyIntent(key, this.state, this.options());
+		if (intent) this.act(intent);
+		else this.tui.requestRender();
+	}
+	/** A press on the divider takes the pointer until it is let go; `undefined` for any other event. */
+	handleGrip(event) {
+		if (this.grip === "dragging") {
+			if (event.type === "drag") return {
+				handled: true,
+				render: this.frame.drag(this.tui.terminal.columns, event.screenX)
+			};
+			this.grip = "over";
+			return {
+				handled: true,
+				render: true
+			};
+		}
+		const was = this.grip;
+		this.grip = event.x >= DIVIDER$1 && event.x < GUTTER ? "over" : void 0;
+		if (!this.grip) {
+			if (was) this.tui.requestRender();
+			return;
+		}
+		if (this.state.hover) this.act({
+			do: "hover",
+			hit: void 0
+		});
+		if (event.type === "press" && event.button === "left") {
+			this.grip = "dragging";
+			return {
+				capture: true,
+				focus: true
+			};
+		}
+		return {
+			handled: true,
+			render: was !== this.grip
+		};
+	}
+	handleMouse(event) {
+		const grip = this.handleGrip(event);
+		if (grip) return grip;
+		const x = event.x - GUTTER;
+		const hit = x >= 0 ? cellAt(this.cells[event.y], x)?.hit : void 0;
+		if (hit !== this.state.hover) this.act({
+			do: "hover",
+			hit
+		});
+		if (event.type === "move") return { handled: true };
+		if (event.type === "wheel") {
+			const zone = this.screen.zoneAt(this.zones, event.y);
+			if (zone && event.wheelDelta) this.act({
+				do: "scroll",
+				zone,
+				by: Math.sign(event.wheelDelta) * this.screen.wheelRows
+			});
+			return { handled: true };
+		}
+		if (event.button !== "left") return { handled: true };
+		if (event.type === "press") return {
+			handled: true,
+			focus: true
+		};
+		if (event.type === "click" && hit) this.act({
+			do: "press",
+			hit
+		});
+		return { handled: true };
+	}
+	render(width) {
+		this.width = Math.max(1, width - GUTTER);
+		const options = this.options();
+		const height = Math.max(12, this.tui.terminal.rows - BELOW);
+		const drawn = this.screen.draw(this.state, options);
+		const lines = [...drawn.lines, ...Array.from({ length: Math.max(0, height - drawn.lines.length) }, blank)];
+		const painted = paintLines(this.theme, lines, this.width, { fill: true });
+		this.cells = painted.cells;
+		this.zones = drawn.zones;
+		const divider = paintText(this.theme, tokens.glyph.rail, {
+			role: this.grip ? "text" : "border",
+			bold: this.grip === "dragging" || void 0
+		});
+		const gutter = " ".repeat(DIVIDER$1) + divider + " ".repeat(1);
+		return painted.lines.map((row) => gutter + row);
+	}
+};
+
+// ../../packages/ui/core/src/manifest.ts
 /** A contract's model fields, checked against the model type: a field left out is an error. */
 const modelFields = () => (keys) => keys;
 
-// ../../lib/kits/card/src/contract.ts
+// ../../packages/ui/components/card/src/contract.ts
 /**
 * The question card's contract: its model, what each drawing is given, and the intents a list of
 * choices sends back. No host imports.
@@ -1428,7 +1642,7 @@ const cardFields = modelFields()([
 	"width"
 ]);
 
-// ../../lib/kits/card/src/terminal.ts
+// ../../packages/ui/components/card/src/terminal.ts
 /** The question card's parts as styled lines: the one drawing both terminals paint. */
 const GAP$3 = " ".repeat(tokens.gutter);
 /**
@@ -1466,7 +1680,7 @@ function rail(state, row) {
 	};
 }
 
-// ../../lib/kits/buttons/src/model.ts
+// ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
 * Pure and plain: the drawings read it, and so does the snapshot that holds it across surfaces.
@@ -1497,7 +1711,7 @@ function settle(rows, confirming = false) {
 	}));
 }
 
-// ../../lib/kits/buttons/src/terminal.ts
+// ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
 /**
 * Actions left to right, label first with the key dim after it, the suggested one in the
@@ -1551,7 +1765,7 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 	return rows;
 }
 
-// ../../lib/kits/fields/src/terminal.ts
+// ../../packages/ui/components/fields/src/terminal.ts
 /** Fields as styled lines: the one drawing both terminals paint. */
 const GAP$2 = " ".repeat(tokens.gutter);
 /** What a person can press: in the accent where the keyboard is, quiet elsewhere. */
@@ -1613,7 +1827,7 @@ function fields(all, width, options = {}) {
 	});
 }
 
-// ../../lib/kits/frame/src/contract.ts
+// ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
 const closeHit = (action) => `frame:${action}`;
 /** The close action a `hit` names. */
@@ -1642,7 +1856,7 @@ const frameFields = modelFields()([
 	"actions"
 ]);
 
-// ../../lib/kits/frame/src/terminal.ts
+// ../../packages/ui/components/frame/src/terminal.ts
 /** The captioned frame as styled lines: the one drawing both terminals paint. */
 const confirmButtons = (keep) => [{
 	label: "Discard",
@@ -1775,7 +1989,7 @@ function captionFrame(f) {
 	];
 }
 
-// ../../lib/kits/prose/src/terminal.ts
+// ../../packages/ui/components/prose/src/terminal.ts
 /**
 * Prose as styled lines: the one drawing both terminals paint. A text of several blocks is set
 * here, not by each host's Markdown renderer, wherever its rows have to be counted: in a room
@@ -1786,7 +2000,7 @@ const GAP$1 = " ".repeat(tokens.gutter);
 const ITEM = /^(\s*)(?:([-*+])|(\d+)[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
 const ROW = /^\s*\|.*\|\s*$/;
-const DIVIDER$1 = /^:?-{2,}:?$/;
+const DIVIDER = /^:?-{2,}:?$/;
 const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
 /** A table row's cells. */
 const cellsOf = (row) => row.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
@@ -1795,7 +2009,7 @@ const cellsOf = (row) => row.trim().replace(/^\||\|$/g, "").split("|").map((cell
 * and sharing the room in proportion when they do not, cells wrapped, the first row bold.
 */
 function table(rows, width, base) {
-	const all = rows.map(cellsOf).filter((cells) => !cells.every((cell) => DIVIDER$1.test(cell)));
+	const all = rows.map(cellsOf).filter((cells) => !cells.every((cell) => DIVIDER.test(cell)));
 	const count = Math.max(0, ...all.map((cells) => cells.length));
 	if (!count) return [];
 	const plain = (cell) => inline(cell).reduce((n, s) => n + cellWidth(s.text), 0);
@@ -1929,7 +2143,7 @@ function prose({ text, width, isDim = false }) {
 	return out;
 }
 
-// ../../lib/kits/detail/src/terminal.ts
+// ../../packages/ui/components/detail/src/terminal.ts
 /** The detail as styled lines: the one drawing both terminals paint. */
 /** An action at a rule's end, drawn as a button row draws one. */
 const actionSpans$1 = (a) => buttonRow([a], Number.MAX_SAFE_INTEGER)[0]?.spans ?? [];
@@ -2027,7 +2241,7 @@ function detail(d, width) {
 	});
 }
 
-// ../../lib/kits/list/src/terminal.ts
+// ../../packages/ui/components/list/src/terminal.ts
 /** The list as styled lines: the one drawing both terminals paint. */
 const GAP = " ".repeat(tokens.gutter);
 /** Cells the rail and its gap take: where a group's label and a row's pointer start. */
@@ -2275,7 +2489,7 @@ const rowsIn = (entries) => entries.filter(isRow).length;
 * is never its last, a row its end cuts ends in `…` there, and its last row says how many rows
 * are above it and below.
 */
-function list(l, width) {
+function list$1(l, width) {
 	const entries = entriesOf(l, width);
 	/** Line `e.part` of its row, the row drawn in `rows` lines where the window has no more. */
 	const draw = (e, rows) => {
@@ -2737,7 +2951,7 @@ function drawScreen(s, o) {
 		body = padTo([inset(readerHead(s, q, o, l.innerWidth)), ...rows], l.body);
 		zones = { detail: [at + 1, at + l.body] };
 	} else {
-		const rows = list(listOf(s, l, o.isCards), l.innerWidth).map((row) => inset(row));
+		const rows = list$1(listOf(s, l, o.isCards), l.innerWidth).map((row) => inset(row));
 		const under = l.mode === "tiny" ? [] : [rule, ...focusedZone(s, o, l, l.zone)];
 		body = [...padTo(rows, l.body - under.length), ...under];
 		zones = { list: [at, at + l.list] };
@@ -3041,252 +3255,408 @@ function decided(s) {
 }
 
 // src/pi/panel.ts
-/** Cells left of the screen: the divider, a blank cell on either side of it. */
-const GUTTER = 3;
-/** The divider's cell in the gutter. */
-const DIVIDER = 1;
-/** Rows under the sidebar: the editor between its rules, and the footer. */
-const BELOW = 6;
-/** The narrowest the screen is, and the least a drag leaves of the transcript beside it. */
-const NARROWEST = 44;
-const BESIDE = 20;
-/** The width a drag of the divider left the screen at, kept while pi runs. */
-let dragged;
-/**
-* The screen's width: where a drag of the divider left it, else 64 columns or 45% of the
-* terminal, whichever is smaller; never under 44, nor wider than leaves the transcript 20.
-*/
-const sidebarWidth = (columns) => {
-	const widest = Math.max(NARROWEST, columns - GUTTER - BESIDE);
-	return Math.max(NARROWEST, Math.min(widest, dragged ?? Math.min(64, Math.floor(columns * .45))));
+const frame = sidebarFrame();
+const sidebarOptions = frame.options;
+const screen = {
+	draw: drawScreen,
+	reduce,
+	keyIntent,
+	zoneAt,
+	wheelRows: 3
 };
-/**
-* The overlay's options: on the right from the top. Its width is read at each render, so it
-* follows the terminal when it is resized, and the divider while it is dragged.
-*/
-function sidebarOptions(columns) {
-	return {
-		anchor: "top-right",
-		get width() {
-			return Math.min(columns(), sidebarWidth(columns()) + GUTTER);
-		}
-	};
-}
-/** A key as the screen names it: `up`, `enter`, or the character typed. */
-function keyName(data) {
-	if (matchesKey(data, Key.up)) return "up";
-	if (matchesKey(data, Key.down)) return "down";
-	if (matchesKey(data, Key.pageUp)) return "pageup";
-	if (matchesKey(data, Key.pageDown)) return "pagedown";
-	if (matchesKey(data, Key.enter)) return "enter";
-	if (matchesKey(data, Key.escape)) return "escape";
-	return [...data].length === 1 ? data : void 0;
-}
-var DocsPanel = class {
-	tui;
-	theme;
+var DocsPanel = class extends Sidebar {
 	deps;
 	done;
-	state;
-	width = 0;
-	cells = [];
-	zones = {};
-	isBusy = false;
-	/** The pointer is on the divider, or dragging it: it is drawn bright. */
-	grip;
+	busy = false;
 	constructor(tui, theme, deps, initial, done) {
-		this.tui = tui;
-		this.theme = theme;
-		this.deps = deps;
-		this.done = done;
-		this.state = startState(openQueue(initial), initial.filter((s) => s.status === "dismissed").length);
-	}
-	invalidate() {}
-	options() {
-		return {
-			width: this.width,
-			height: Math.max(12, this.tui.terminal.rows - BELOW),
+		super(tui, theme, frame, screen, (room) => ({
+			...room,
 			now: Date.now(),
 			wholeDoc: true
-		};
+		}), startState(openQueue(initial), initial.filter((s) => s.status === "dismissed").length), () => done(void 0));
+		this.deps = deps;
+		this.done = done;
 	}
-	act(intent) {
-		if (this.isBusy) return;
-		const { state, effect } = reduce(this.state, intent, this.options());
-		this.state = state;
+	isBusy() {
+		return this.busy;
+	}
+	carryOut(effect) {
 		if (effect === "close") this.done(void 0);
 		else if (effect === "submit") this.submit();
-		this.tui.requestRender();
 	}
 	/** Dismisses the dismissed ones, then closes with the applied ones; a failure stays open. */
 	submit() {
 		const { applied, dismissed } = decided(this.state);
 		if (dismissed.length === 0) return this.done({ applied });
-		this.isBusy = true;
+		this.busy = true;
 		this.deps.dismiss(dismissed).then(() => this.done({ applied }), (error) => {
-			this.isBusy = false;
+			this.busy = false;
+			const why = error instanceof Error ? error.message : String(error);
 			this.state = {
 				...this.state,
-				notice: `Dismiss failed: ${String(error)}`
+				notice: `Dismiss failed: ${why}`
 			};
 			this.tui.requestRender();
 		});
 	}
-	handleInput(data) {
-		if (this.state.hover) this.state = {
-			...this.state,
-			hover: void 0
-		};
-		if (matchesKey(data, "ctrl+c")) return this.done(void 0);
-		const key = keyName(data);
-		const intent = key === void 0 ? void 0 : keyIntent(key, this.state, this.options());
-		if (intent) this.act(intent);
-		else this.tui.requestRender();
-	}
-	/** The divider follows the pointer: the screen takes what is right of it. */
-	drag(screenX) {
-		const before = sidebarWidth(this.tui.terminal.columns);
-		dragged = this.tui.terminal.columns - screenX - 2;
-		dragged = sidebarWidth(this.tui.terminal.columns);
-		return dragged !== before;
-	}
-	/** A press on the divider takes the pointer until it is let go; `undefined` for any other event. */
-	handleGrip(event) {
-		if (this.grip === "dragging") {
-			if (event.type === "drag") return {
-				handled: true,
-				render: this.drag(event.screenX)
-			};
-			this.grip = "over";
-			return {
-				handled: true,
-				render: true
-			};
-		}
-		const was = this.grip;
-		this.grip = event.x >= DIVIDER && event.x < GUTTER ? "over" : void 0;
-		if (!this.grip) {
-			if (was) this.tui.requestRender();
-			return;
-		}
-		if (this.state.hover) this.act({
-			do: "hover",
-			hit: void 0
-		});
-		if (event.type === "press" && event.button === "left") {
-			this.grip = "dragging";
-			return {
-				capture: true,
-				focus: true
-			};
-		}
-		return {
-			handled: true,
-			render: was !== this.grip
-		};
-	}
-	handleMouse(event) {
-		const grip = this.handleGrip(event);
-		if (grip) return grip;
-		const x = event.x - GUTTER;
-		const hit = x >= 0 ? cellAt(this.cells[event.y], x)?.hit : void 0;
-		if (hit !== this.state.hover) this.act({
-			do: "hover",
-			hit
-		});
-		if (event.type === "move") return { handled: true };
-		if (event.type === "wheel") {
-			const zone = zoneAt(this.zones, event.y);
-			if (zone && event.wheelDelta) this.act({
-				do: "scroll",
-				zone,
-				by: Math.sign(event.wheelDelta) * 3
-			});
-			return { handled: true };
-		}
-		if (event.button !== "left") return { handled: true };
-		if (event.type === "press") return {
-			handled: true,
-			focus: true
-		};
-		if (event.type === "click" && hit) this.act({
-			do: "press",
-			hit
-		});
-		return { handled: true };
-	}
-	render(width) {
-		this.width = Math.max(1, width - GUTTER);
-		const drawn = drawScreen(this.state, this.options());
-		const lines = [...drawn.lines, ...Array.from({ length: Math.max(0, this.options().height - drawn.lines.length) }, blank)];
-		const painted = paintLines(this.theme, lines, this.width, { fill: true });
-		this.cells = painted.cells;
-		this.zones = drawn.zones;
-		const divider = paintText(this.theme, tokens.glyph.rail, {
-			role: this.grip ? "text" : "border",
-			bold: this.grip === "dragging" || void 0
-		});
-		const gutter = " ".repeat(DIVIDER) + divider + " ".repeat(1);
-		return painted.lines.map((row) => gutter + row);
-	}
 };
 
-// src/pi/store.ts
+// ../../packages/runtime/host/src/node.ts
 /**
-* Where a checkout's suggestions live and the file IO on them:
+* The host on Node, for a pi half: its own processes and files. A version is the file's SHA-256
+* up to `HASHED_MAX` bytes, so a rewrite of as many bytes within one tick of the clock is still a
+* change; past that, its device, inode, size and nanosecond times.
+*/
+/**
+* Most a program may print on each stream before it is stopped: the largest any pi caller allowed
+* before the host (the footer's `git status --porcelain` of a big dirty tree), not what the engine keeps.
+*/
+const MAX_OUTPUT = 33554432;
+/** The largest file whose version is its content's hash: as much as the engine reads at once. */
+const HASHED_MAX = 4194304;
+const isMissing = (error) => ["ENOENT", "ENOTDIR"].includes(error?.code);
+const hashOf = (bytes) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+/** What a file stands at now: `ABSENT` when there is none. Reads a file up to `HASHED_MAX` whole. */
+async function versionAt(path) {
+	const at = await stat(path, { bigint: true }).catch((error) => {
+		if (isMissing(error)) return void 0;
+		throw error;
+	});
+	if (!at) return "0";
+	if (at.isFile() && at.size <= BigInt(4194304)) return hashOf(await readFile(path));
+	return `meta:${at.dev}:${at.ino}:${at.size}:${at.mtimeNs}:${at.ctimeNs}`;
+}
+function runIn(env) {
+	return (argv, o = {}) => new Promise((resolve) => {
+		const [command, ...args] = argv;
+		if (!command) return resolve(void 0);
+		try {
+			const child = execFile(command, args, {
+				cwd: o.cwd,
+				env,
+				timeout: o.timeoutMs ?? 3e4,
+				killSignal: "SIGKILL",
+				encoding: "utf8",
+				maxBuffer: MAX_OUTPUT
+			}, (error, stdout, stderr) => {
+				if (!error) return resolve({
+					exitCode: 0,
+					stdout,
+					stderr
+				});
+				if (typeof error.code !== "number") return resolve(void 0);
+				resolve({
+					exitCode: error.code,
+					stdout,
+					stderr
+				});
+			});
+			child.stdin?.on("error", () => void 0);
+			child.stdin?.end(o.stdin ?? "");
+		} catch {
+			resolve(void 0);
+		}
+	});
+}
+async function readAt(path, o) {
+	if (o?.version === void 0) return readFile(path, "utf8");
+	const bytes = await readFile(path).catch((error) => {
+		if (isMissing(error)) return void 0;
+		throw error;
+	});
+	if (!bytes) return void 0;
+	return (bytes.length <= 4194304 ? hashOf(bytes) : await versionAt(path)) === o.version ? bytes.toString("utf8") : void 0;
+}
+async function writeAt(path, text, o) {
+	if (o?.version !== void 0 && o.version !== "0" && await versionAt(path) !== o.version) return false;
+	await mkdir(dirname(path), { recursive: true });
+	if (o?.version === "0") return writeFile(path, text, { flag: "wx" }).then(() => true, (error) => {
+		if (error?.code === "EEXIST") return false;
+		throw error;
+	});
+	await writeFile(path, text);
+	return true;
+}
+async function removeAt(path, o) {
+	if (o?.version !== void 0 && await versionAt(path) !== o.version) return false;
+	await rm(path, { force: true });
+	return true;
+}
+async function list(dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	return Promise.all(entries.map(async (entry) => {
+		if (entry.isDirectory()) return {
+			name: entry.name,
+			kind: "dir",
+			size: 0,
+			mtimeMs: 0
+		};
+		if (!entry.isFile()) return {
+			name: entry.name,
+			kind: "other",
+			size: 0,
+			mtimeMs: 0
+		};
+		const at = await lstat(join(dir, entry.name)).catch(() => void 0);
+		return {
+			name: entry.name,
+			kind: "file",
+			size: at?.size ?? 0,
+			mtimeMs: at?.mtimeMs ?? 0
+		};
+	}));
+}
+async function statAt(path, o) {
+	const at = await stat(path).catch((error) => {
+		if (isMissing(error)) return void 0;
+		throw error;
+	});
+	if (!at) return await lstat(path).catch(() => void 0) ? {
+		kind: "other",
+		size: 0
+	} : void 0;
+	const kind = at.isFile() ? "file" : at.isDirectory() ? "dir" : "other";
+	const realPath = await realpath(path).catch(() => void 0);
+	const version = kind === "file" && o?.version ? await versionAt(path).catch(() => void 0) : void 0;
+	return {
+		kind,
+		size: at.size,
+		...realPath ? { realPath } : {},
+		...version ? { version } : {}
+	};
+}
+/** The host over an environment: the session's own, or a test's. */
+function nodeHost(env = process.env) {
+	return {
+		run: runIn(env),
+		read: readAt,
+		write: writeAt,
+		remove: removeAt,
+		list,
+		stat: statAt,
+		env: async (name) => env[name],
+		platform: async () => process.platform === "darwin" ? "mac" : "linux"
+	};
+}
+
+// src/lib/store.ts
+/**
+* Where a checkout's suggestions live and the file IO on them, over a `Host`:
 * `<repo>/.agents/store/docfix/`, shared by every worktree of the repo when the notes plugin links
 * the store, so a gap one worktree hit is in the next one's queue too.
+*
+* A write or a removal lands only while the file stands where this session read it. The version
+* is looked at first and the file is read at it (a miss is a change), and the write is then
+* handed the same version. On Node those are two steps, so a writer between the check and the
+* write is not caught: accepted, the window being the time of one write. The engine checks at
+* the write itself.
 */
-const run = promisify(execFile);
-const git = async (cwd, args) => {
-	try {
-		const { stdout } = await run("git", args, {
-			cwd,
-			timeout: 1e4
-		});
-		return {
-			ok: true,
-			out: stdout.trim()
-		};
-	} catch {
-		return {
+const newVersions = () => /* @__PURE__ */ new Map();
+const GIT_TIMEOUT_MS = 1e4;
+/** The words for a write or removal that was refused because the file changed meanwhile. */
+const CHANGED = (s) => `${fileName(s.id)} was changed by another session since it was read; nothing was written, so look again`;
+/** An id that is one plain file name's stem: no folder, no `..`. */
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const isSafeId = (id) => SAFE_ID.test(id) && !id.includes("..");
+/** The checkout's top level, or undefined outside git. */
+async function repoRoot(host, cwd) {
+	const top = await host.run([
+		"git",
+		"rev-parse",
+		"--show-toplevel"
+	], {
+		cwd,
+		timeoutMs: GIT_TIMEOUT_MS
+	}).catch(() => void 0);
+	return (top?.exitCode === 0 ? top.stdout.trim() : "") || void 0;
+}
+/**
+* Whether git tracks `target` (repo-relative) in the checkout at `root`. Git takes the name
+* literally, never as a pathspec, so a glob or `:(top)` names no file; a folder is no tracked file
+* either, as `normalizeTarget` already turns away a trailing `/`.
+*/
+async function isTracked(host, root, target) {
+	return (await host.run([
+		"git",
+		"--literal-pathspecs",
+		"ls-files",
+		"--error-unmatch",
+		"--",
+		target
+	], {
+		cwd: root,
+		timeoutMs: GIT_TIMEOUT_MS
+	}).catch(() => void 0))?.exitCode === 0;
+}
+const exists = async (host, path) => await host.stat(path).catch(() => void 0) !== void 0;
+/** Whether the checkout has a store (`.agents/store`): a repository that never kept one is left quiet. */
+const hasStore = (host, root) => exists(host, `${root}/.agents/store`);
+/**
+* The suggestions folder under the checkout's store, or a sentence for why there is none. It is
+* under the root git names for the session's own folder, never anything the tool was handed;
+* `make` creates the folder when it is missing.
+*/
+async function placeStore(host, cwd, make = true) {
+	const root = await repoRoot(host, cwd);
+	if (!root) return "not inside a git repository, so there are no repo docs to file against";
+	const store = `${root}/.agents/store`;
+	const dir = `${store}/${STORE_DIR}`;
+	if (make && !await exists(host, dir)) {
+		if ((await host.run([
+			"mkdir",
+			"-p",
+			"--",
+			dir
+		]).catch(() => void 0))?.exitCode !== 0) return `cannot create ${dir}`;
+	}
+	const at = await host.stat(dir).catch(() => null);
+	if (at === void 0 && !make) return {
+		root,
+		dir
+	};
+	const base = (await host.stat(store).catch(() => void 0))?.realPath;
+	if (!at || !base || at.realPath !== `${base}/${"docfix"}`) return `${dir} is not a plain folder inside the store, so nothing is filed there`;
+	return {
+		root,
+		dir
+	};
+}
+/**
+* Every suggestion in the folder, remembering what each file stood at. A file that changes
+* between the look and the read is a miss, not a lost update, and is left out; so is a suggestion
+* whose id is no plain file name, which a save could not address.
+*/
+async function loadAll(host, versions, dir) {
+	const entries = await host.list(dir).catch(() => []);
+	return (await Promise.all(entries.filter((entry) => entry.kind === "file" && entry.name.endsWith(".md")).map(async (entry) => {
+		const path = `${dir}/${entry.name}`;
+		const at = await host.stat(path, { version: true }).catch(() => void 0);
+		if (at?.version === void 0) return null;
+		const text = await host.read(path, { version: at.version }).catch(() => void 0);
+		if (text === void 0) {
+			versions.delete(path);
+			return null;
+		}
+		versions.set(path, at.version);
+		const s = parse(text);
+		return s && isSafeId(s.id) ? s : null;
+	}))).filter((s) => s !== null);
+}
+function pathOf(dir, s) {
+	if (!isSafeId(s.id)) throw new Error(`${JSON.stringify(s.id)} is no suggestion id`);
+	return `${dir}/${fileName(s.id)}`;
+}
+/** False when another session changed the file since it was read: nothing is written then. */
+async function saveSuggestion(host, versions, dir, s) {
+	const path = pathOf(dir, s);
+	if (!await host.write(path, serialize(s), { version: versions.get(path) ?? "0" })) return false;
+	const now = await host.stat(path, { version: true }).catch(() => void 0);
+	if (now?.version !== void 0) versions.set(path, now.version);
+	else versions.delete(path);
+	return true;
+}
+/** False when another session changed the file since it was read: it is left as it is then. */
+async function removeSuggestion(host, versions, dir, s) {
+	const path = pathOf(dir, s);
+	const done = await host.remove(path, { version: versions.get(path) ?? "0" });
+	if (done) versions.delete(path);
+	return done;
+}
+/**
+* A sentence when `target` (repo-relative, already free of `..`) does not stay inside the
+* checkout: where it lands, every link followed, or where its nearest folder does for a file that
+* is not there yet, must be the repository's own real path or under it. `write` and `read` follow
+* links, so the names are not enough. A host that cannot say where a path lands refuses.
+*/
+async function confineTarget(host, root, target) {
+	const leaves = `${target} leaves the repo`;
+	const base = (await host.stat(root).catch(() => void 0))?.realPath;
+	if (!base) return leaves;
+	const parts = target.split("/");
+	while (parts.length > 0) {
+		const at = await host.stat(`${root}/${parts.join("/")}`).catch(() => null);
+		if (at === null) return leaves;
+		if (at) {
+			const real = at.realPath;
+			return real !== void 0 && (real === base || real.startsWith(`${base}/`)) ? void 0 : leaves;
+		}
+		parts.pop();
+	}
+}
+
+// src/lib/tool.ts
+/**
+* Files, changes or removes a suggestion for one call. `file` is the model's: it is made
+* repo-relative (`normalizeTarget` turns away `..` and an absolute path outside the repo), kept
+* inside the checkout once links are followed (`confineTarget`) and must be a file git tracks.
+* The store's place comes from the session's folder, not from the call. A half refreshes its
+* queue when the answer is `ok`.
+*/
+async function runTool(host, versions, call) {
+	const fail = (text) => ({
+		ok: false,
+		text
+	});
+	const where = await placeStore(host, call.cwd);
+	if (typeof where === "string") return fail(where);
+	let target = call.input.file ? normalizeTarget(call.input.file, where.root) : void 0;
+	if (target?.ok) {
+		const leaves = await confineTarget(host, where.root, target.target);
+		if (leaves) target = {
 			ok: false,
-			out: ""
+			error: leaves
 		};
 	}
-};
-/** The checkout's top level, or undefined outside git. */
-const repoRoot = async (cwd) => {
-	const top = await git(cwd, ["rev-parse", "--show-toplevel"]);
-	return top.ok && top.out ? top.out : void 0;
-};
-const isTracked = async (root, target) => (await git(root, [
-	"ls-files",
-	"--error-unmatch",
-	"--",
-	target
-])).ok;
-/** Whether the checkout has a store folder. */
-const hasStore = (root) => existsSync(join(root, ".agents", "store"));
-/** The suggestions folder; `make` creates it when it is missing, undefined when that fails. */
-async function storeDir(root, make = true) {
-	const dir = join(root, ".agents", "store", STORE_DIR);
-	if (make && !existsSync(dir)) try {
-		await mkdir(dir, { recursive: true });
+	if (target?.ok && !await isTracked(host, where.root, target.target)) target = {
+		ok: false,
+		error: `${target.target} is not a file git tracks in this repo`
+	};
+	const outcome = plan({
+		input: call.input,
+		existing: await loadAll(host, versions, where.dir),
+		target,
+		now: call.now,
+		session: call.session
+	});
+	if (outcome.kind === "error") return fail(outcome.text);
+	if (outcome.kind === "write" && !await saveSuggestion(host, versions, where.dir, outcome.suggestion)) return fail(CHANGED(outcome.suggestion));
+	if (outcome.kind === "remove" && !await removeSuggestion(host, versions, where.dir, outcome.suggestion)) return fail(CHANGED(outcome.suggestion));
+	return {
+		ok: true,
+		text: outcome.text
+	};
+}
+/** The open suggestions of the checkout, and how many are dismissed; none outside a store. */
+async function loadQueue(host, versions, cwd) {
+	const at = await placeStore(host, cwd, false);
+	const all = typeof at === "string" ? [] : await loadAll(host, versions, at.dir);
+	const open = openQueue(all);
+	return {
+		open,
+		dismissed: all.length - open.length,
+		place: at
+	};
+}
+/**
+* The reminder for docs this session has not read yet, or undefined; only in a checkout with a
+* store (`.agents/store`), so a repository that never kept one is left quiet, and only for what
+* git tracks. `reminded` holds what was said, so each doc is named once per session; never throws.
+*/
+async function reminderFor(host, reminded, read) {
+	try {
+		if (read.paths.length === 0) return void 0;
+		const root = await repoRoot(host, read.cwd);
+		if (!root || !await hasStore(host, root)) return void 0;
+		const key = (target) => `${read.session}\0${target}`;
+		const fresh = docTargets(read.paths, read.cwd, root).filter((t) => !reminded.has(key(t)));
+		const tracked = [];
+		for (const target of fresh) if (await isTracked(host, root, target)) tracked.push(target);
+		for (const target of tracked) reminded.add(key(target));
+		return tracked.length > 0 ? readReminder(tracked) : void 0;
 	} catch {
 		return;
 	}
-	return dir;
 }
-async function loadAll(dir) {
-	const names = await readdir(dir).catch(() => []);
-	return (await Promise.all(names.filter((name) => name.endsWith(".md")).map(async (name) => parse(await readFile(join(dir, name), "utf8").catch(() => ""))))).filter((s) => s !== null);
-}
-async function save(dir, suggestion) {
-	await mkdir(dir, { recursive: true });
-	await writeFile(join(dir, fileName(suggestion.id)), serialize(suggestion));
-}
-const remove = (dir, suggestion) => rm(join(dir, fileName(suggestion.id)), { force: true });
 
 // src/pi.ts
 const STATUS_KEY = "docfix";
@@ -3294,22 +3664,13 @@ const stringEnum = (values) => Type.Unsafe({
 	type: "string",
 	enum: [...values]
 });
-async function place(cwd, make = true) {
-	const root = await repoRoot(cwd);
-	if (!root) return "not inside a git repository, so there are no repo docs to file against";
-	const dir = await storeDir(root, make);
-	if (!dir) return `cannot create ${root}/.agents/store/docfix`;
-	return {
-		root,
-		dir
-	};
-}
 function pi_default(pi) {
+	const host = nodeHost();
+	const versions = newVersions();
 	async function refresh(ctx) {
 		if (!ctx.hasUI) return;
-		const where = await place(ctx.cwd, false);
-		const open = typeof where === "string" ? 0 : openQueue(await loadAll(where.dir)).length;
-		ctx.ui.setStatus(STATUS_KEY, statusText(open));
+		const { open } = await loadQueue(host, versions, ctx.cwd);
+		ctx.ui.setStatus(STATUS_KEY, statusText(open.length));
 	}
 	const reminded = /* @__PURE__ */ new Set();
 	pi.on("session_start", (_event, ctx) => {
@@ -3320,16 +3681,15 @@ function pi_default(pi) {
 	pi.on("tool_result", async (event, ctx) => {
 		if (event.isError) return;
 		const paths = event.toolName === "read" ? [String(event.input.path ?? "")] : event.toolName === "bash" ? readsInCommand(String(event.input.command ?? "")) : [];
-		if (paths.length === 0) return;
-		const root = await repoRoot(ctx.cwd);
-		if (!root || !hasStore(root)) return;
-		const tracked = [];
-		for (const target of docTargets(paths, ctx.cwd, root)) if (!reminded.has(target) && await isTracked(root, target)) tracked.push(target);
-		if (tracked.length === 0) return;
-		for (const target of tracked) reminded.add(target);
+		const text = await reminderFor(host, reminded, {
+			cwd: ctx.cwd,
+			session: ctx.sessionManager.getSessionId(),
+			paths
+		});
+		if (!text) return;
 		return { content: [...event.content, {
 			type: "text",
-			text: readReminder(tracked)
+			text
 		}] };
 	});
 	pi.registerTool({
@@ -3359,28 +3719,18 @@ function pi_default(pi) {
 				details: { ok: false },
 				isError: true
 			});
-			const where = await place(ctx.cwd);
-			if (typeof where === "string") return fail(where);
-			let target = params.file ? normalizeTarget(params.file, where.root) : void 0;
-			if (target?.ok && !await isTracked(where.root, target.target)) target = {
-				ok: false,
-				error: `${target.target} is not a file git tracks in this repo`
-			};
-			const outcome = plan({
-				input: params,
-				existing: await loadAll(where.dir),
-				target,
+			const answer = await runTool(host, versions, {
+				cwd: ctx.cwd,
 				now: (/* @__PURE__ */ new Date()).toISOString(),
-				session: `pi:${ctx.sessionManager.getSessionId()}`
+				session: `pi:${ctx.sessionManager.getSessionId()}`,
+				input: params
 			});
-			if (outcome.kind === "error") return fail(outcome.text);
-			if (outcome.kind === "write") await save(where.dir, outcome.suggestion);
-			if (outcome.kind === "remove") await remove(where.dir, outcome.suggestion);
+			if (!answer.ok) return fail(answer.text);
 			await refresh(ctx);
 			return {
 				content: [{
 					type: "text",
-					text: outcome.text
+					text: answer.text
 				}],
 				details: { ok: true }
 			};
@@ -3399,9 +3749,9 @@ function pi_default(pi) {
 	pi.registerCommand("docfix", {
 		description: "Review the doc suggestions agents filed for this repo",
 		handler: async (_args, ctx) => {
-			const where = await place(ctx.cwd, false);
+			const where = await placeStore(host, ctx.cwd, false);
 			if (typeof where === "string") return ctx.ui.notify(where, "warning");
-			const load = () => loadAll(where.dir);
+			const load = () => loadAll(host, versions, where.dir);
 			if (!ctx.hasUI || ctx.mode !== "tui") {
 				const queue = openQueue(await load());
 				ctx.ui.notify(queue.length === 0 ? "No open doc suggestions." : queue.map((s) => `${s.target}: ${s.claim} (${s.id})`).join("\n"), "info");
@@ -3413,8 +3763,10 @@ function pi_default(pi) {
 				columns = () => tui.terminal.columns;
 				return new DocsPanel(tui, theme, { dismiss: async (list) => {
 					const now = (/* @__PURE__ */ new Date()).toISOString();
-					for (const s of list) await save(where.dir, dismiss(s, now));
+					const refused = [];
+					for (const s of list) if (!await saveSuggestion(host, versions, where.dir, dismiss(s, now))) refused.push(s);
 					await refresh(ctx);
+					if (refused[0]) throw new Error(`${CHANGED(refused[0])}.`);
 				} }, initial, done);
 			}, {
 				overlay: true,

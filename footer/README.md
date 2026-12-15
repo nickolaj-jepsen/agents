@@ -19,7 +19,8 @@ with no configuration.
   the glyph, the name, an uncommitted change, an in-progress merge, untracked files, conflicts, how
   far it is from its upstream, and the branch's pull request. The pull request's
   checks end the block: `2/5` while they run (`✗1 2/5` once one has failed while others still run), `✓` once all passed, `✗1` once all finished and one failed. They are
-  read again after a push, a branch switch or a `gh pr` command. A click on the checkout opens
+  read again after a push, a branch switch or a `gh pr` command. In Claude Code the checkout follows
+  the session when it moves into a worktree or back. A click on the checkout opens
   `/open`, a click on the branch `/git`, and a click on the checks opens the first failing check,
   else the pull request's checks page, in the browser (only an `https://` address).
 - **The readings**: the share of the model's window the session has used and the window itself, what
@@ -90,30 +91,28 @@ native status-line command. Without a file, neither is drawn.
 ### Not beside Claude Code's native status line
 
 Claude Code can draw a row under the prompt itself, from the command its `statusLine` setting names.
-[claude-footer](../claude-footer/README.md) in this repository is such a command: one row, no
-controls and no mod to load, for a session that installs no plugin. **Do not run both at once**: the
-native row and this plugin's would show the line twice. With this plugin installed, leave the
+**Do not run both at once**: the native row and this plugin's would show the line twice. With this plugin installed, leave the
 `statusLine` block out of your settings.
 
 ## Limits
 
 A Claude Code mod is told less than a pi extension, so the Claude Code row is shorter.
 
-| pi's footer                                                     | Claude's hint row                  | from                                                 |
-| --------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------- |
-| provider, dim                                                   | **absent**                         | a Claude mod is given no provider name               |
-| no permission mode                                              | `⏸ plan`, `⏵⏵ auto`, …, no control | `$.state` (`engine`, `mode`), which a mod only reads |
-| the model, bold                                                 | the same                           | pi's model, or `$.session.model()`                   |
-| effort chip `⚡ medium`                                         | the same                           | pi's thinking level, or `turn.step`'s `effort`       |
-| extension statuses                                              | **absent**                         | a mod cannot read another's status line              |
-| cache alarm                                                     | **absent**                         | no cache reading is exposed to a mod                 |
-| context `42% / 200k`                                            | the same                           | pi's context usage, or `$.session.usage().context`   |
-| cost                                                            | the same, once something is spent  | pi's estimate, or `$.session.usage().cost`           |
-| speed                                                           | **absent**                         | no reading is exposed to a mod                       |
-| path, dimmed to its last segment                                | the same                           | pi's checkout, or `$.session.cwd()` and `$HOME`      |
-| branch: glyph, name, dirty mark, operation, conflicts, upstream | glyph, name, dirty mark            | git itself, read by each half                        |
-| pull-request glyph                                              | the same                           | `gh pr view`, once a branch and after `gh pr`        |
-| checks `2/5`, `✗1 2/5`, `✓`, `✗1`                               | the same                           | one `gh pr checks --watch` held at a time            |
+| pi's footer                                                     | Claude's hint row                  | from                                                                            |
+| --------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------- |
+| provider, dim                                                   | **absent**                         | a Claude mod is given no provider name                                          |
+| no permission mode                                              | `⏸ plan`, `⏵⏵ auto`, …, no control | `$.state` (`engine`, `mode`), which a mod only reads                            |
+| the model, bold                                                 | the same                           | pi's model, or `$.session.model()`                                              |
+| effort chip `⚡ medium`                                         | the same                           | pi's thinking level, or `turn.step`'s `effort`                                  |
+| extension statuses                                              | **absent**                         | a mod cannot read another's status line                                         |
+| cache alarm                                                     | **absent**                         | no cache reading is exposed to a mod                                            |
+| context `42% / 200k`                                            | the same                           | pi's context usage, or `$.session.usage().context`                              |
+| cost                                                            | the same, once something is spent  | pi's estimate, or `$.session.usage().cost`                                      |
+| speed                                                           | **absent**                         | no reading is exposed to a mod                                                  |
+| path, dimmed to its last segment                                | the same                           | pi's checkout, or `$.session.cwd()` and `$HOME`                                 |
+| branch: glyph, name, dirty mark, operation, conflicts, upstream | the same                           | git itself, read by each half                                                   |
+| pull-request glyph                                              | the same                           | `gh pr view`, once a branch, again when its upstream changes, and after `gh pr` |
+| checks `2/5`, `✗1 2/5`, `✓`, `✗1`                               | the same                           | one `gh pr checks --watch` held at a time                                       |
 
 - **A reading the host cannot give is left out**: no context before one is measured, no cost for a
   model that is free, no speed until a reply took long enough to measure, no cache rate from a
@@ -128,13 +127,13 @@ A Claude Code mod is told less than a pi extension, so the Claude Code row is sh
 ## How it works
 
 The words, the colours and the order in which a narrow row gives them away are
-[the shared status library](../../lib/shared/status/README.md), so the two harnesses say the same
+[the shared status library](../../packages/runtime/status/README.md), so the two harnesses say the same
 thing at the same width. The row fills the width it is given. In Claude Code that is
 `viewport.columns - 4`, the cells the engine keeps at each end of the prompt's own rows.
 
 Nothing is faked and nothing is copied. Each control runs the canonical command the plugin that owns
 the experience registered. In pi, `/open` and `/git` are invoked through
-[`@agents/actions`](../../lib/shared/actions/README.md), so the plugin that owns each experience
+[`@agents/actions`](../../packages/runtime/actions/README.md), so the plugin that owns each experience
 draws the menu.
 
 ### Beside the chrome plugin, in pi

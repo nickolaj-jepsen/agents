@@ -1,5 +1,17 @@
 import { atom, read, update } from "claude-code";
-import { t as tokens } from "./tokens-B6LwkIOZ.js";
+import { t as tokens } from "./tokens-BXQEE6ml.js";
+
+// ../../packages/runtime/status/src/format.ts
+/**
+* What a status line says in words: a path as `~/a/b`, a coarse age, a token count, a cost, and a
+* line of text flattened. Pure, so a host's own tests can ask for a string instead of reading a
+* screen.
+*
+* `home` is handed in rather than read: a lib has no Node, and the session's own `$HOME` is what
+* decides whether a path is shown from `~`. Paths are the shell's, split on `/`.
+*/
+/** `text` on one line, whitespace collapsed. */
+const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 
 // src/lib/docfix.ts
 const TOOL_NAME = "docfix";
@@ -68,7 +80,6 @@ const INPUT_SCHEMA = {
 const CLAIM_MAX = 300;
 const EVIDENCE_MAX = 4e3;
 const SLUG_MAX = 48;
-const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 /** Lowercase words joined by `-`, cut at a word boundary within `max`. */
 function slugify(text, max = SLUG_MAX) {
 	const full = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -85,6 +96,10 @@ function suggestionId(target, claim, taken) {
 }
 const fileName = (id) => `${id}.md`;
 function normalizeTarget(file, root) {
+	if (/[\u0000-\u001f\u007f]/.test(file)) return {
+		ok: false,
+		error: "file has a control character in its name"
+	};
 	let path = file.trim().replace(/\\/g, "/");
 	const top = root.replace(/\/+$/, "");
 	if (path.startsWith(`${top}/`)) path = path.slice(top.length + 1);
@@ -92,6 +107,10 @@ function normalizeTarget(file, root) {
 	if (!path) return {
 		ok: false,
 		error: "file is empty"
+	};
+	if (path.endsWith("/")) return {
+		ok: false,
+		error: `${path} is a folder, not a file`
 	};
 	if (path.startsWith("/")) return {
 		ok: false,
@@ -507,7 +526,341 @@ function applyPrompt(picked) {
 	].join("\n");
 }
 
-// ../../lib/kits/core/src/icons.ts
+// ../../packages/runtime/host/src/contract.ts
+/** The platform `uname -s` names; nothing for an answer that is no name. */
+function platformOfUname(ran) {
+	if (ran?.exitCode !== 0) return void 0;
+	const name = ran.stdout.trim();
+	return name === "Darwin" ? "mac" : name ? "linux" : void 0;
+}
+
+// src/lib/store.ts
+/**
+* Where a checkout's suggestions live and the file IO on them, over a `Host`:
+* `<repo>/.agents/store/docfix/`, shared by every worktree of the repo when the notes plugin links
+* the store, so a gap one worktree hit is in the next one's queue too.
+*
+* A write or a removal lands only while the file stands where this session read it. The version
+* is looked at first and the file is read at it (a miss is a change), and the write is then
+* handed the same version. On Node those are two steps, so a writer between the check and the
+* write is not caught: accepted, the window being the time of one write. The engine checks at
+* the write itself.
+*/
+const newVersions = () => /* @__PURE__ */ new Map();
+const GIT_TIMEOUT_MS = 1e4;
+/** The words for a write or removal that was refused because the file changed meanwhile. */
+const CHANGED = (s) => `${fileName(s.id)} was changed by another session since it was read; nothing was written, so look again`;
+/** An id that is one plain file name's stem: no folder, no `..`. */
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const isSafeId = (id) => SAFE_ID.test(id) && !id.includes("..");
+/** The checkout's top level, or undefined outside git. */
+async function repoRoot(host, cwd) {
+	const top = await host.run([
+		"git",
+		"rev-parse",
+		"--show-toplevel"
+	], {
+		cwd,
+		timeoutMs: GIT_TIMEOUT_MS
+	}).catch(() => void 0);
+	return (top?.exitCode === 0 ? top.stdout.trim() : "") || void 0;
+}
+/**
+* Whether git tracks `target` (repo-relative) in the checkout at `root`. Git takes the name
+* literally, never as a pathspec, so a glob or `:(top)` names no file; a folder is no tracked file
+* either, as `normalizeTarget` already turns away a trailing `/`.
+*/
+async function isTracked(host, root, target) {
+	return (await host.run([
+		"git",
+		"--literal-pathspecs",
+		"ls-files",
+		"--error-unmatch",
+		"--",
+		target
+	], {
+		cwd: root,
+		timeoutMs: GIT_TIMEOUT_MS
+	}).catch(() => void 0))?.exitCode === 0;
+}
+const exists = async (host, path) => await host.stat(path).catch(() => void 0) !== void 0;
+/** Whether the checkout has a store (`.agents/store`): a repository that never kept one is left quiet. */
+const hasStore = (host, root) => exists(host, `${root}/.agents/store`);
+/**
+* The suggestions folder under the checkout's store, or a sentence for why there is none. It is
+* under the root git names for the session's own folder, never anything the tool was handed;
+* `make` creates the folder when it is missing.
+*/
+async function placeStore(host, cwd, make = true) {
+	const root = await repoRoot(host, cwd);
+	if (!root) return "not inside a git repository, so there are no repo docs to file against";
+	const store = `${root}/.agents/store`;
+	const dir = `${store}/${STORE_DIR}`;
+	if (make && !await exists(host, dir)) {
+		if ((await host.run([
+			"mkdir",
+			"-p",
+			"--",
+			dir
+		]).catch(() => void 0))?.exitCode !== 0) return `cannot create ${dir}`;
+	}
+	const at = await host.stat(dir).catch(() => null);
+	if (at === void 0 && !make) return {
+		root,
+		dir
+	};
+	const base = (await host.stat(store).catch(() => void 0))?.realPath;
+	if (!at || !base || at.realPath !== `${base}/${"docfix"}`) return `${dir} is not a plain folder inside the store, so nothing is filed there`;
+	return {
+		root,
+		dir
+	};
+}
+/**
+* Every suggestion in the folder, remembering what each file stood at. A file that changes
+* between the look and the read is a miss, not a lost update, and is left out; so is a suggestion
+* whose id is no plain file name, which a save could not address.
+*/
+async function loadAll(host, versions, dir) {
+	const entries = await host.list(dir).catch(() => []);
+	return (await Promise.all(entries.filter((entry) => entry.kind === "file" && entry.name.endsWith(".md")).map(async (entry) => {
+		const path = `${dir}/${entry.name}`;
+		const at = await host.stat(path, { version: true }).catch(() => void 0);
+		if (at?.version === void 0) return null;
+		const text = await host.read(path, { version: at.version }).catch(() => void 0);
+		if (text === void 0) {
+			versions.delete(path);
+			return null;
+		}
+		versions.set(path, at.version);
+		const s = parse(text);
+		return s && isSafeId(s.id) ? s : null;
+	}))).filter((s) => s !== null);
+}
+function pathOf(dir, s) {
+	if (!isSafeId(s.id)) throw new Error(`${JSON.stringify(s.id)} is no suggestion id`);
+	return `${dir}/${fileName(s.id)}`;
+}
+/** False when another session changed the file since it was read: nothing is written then. */
+async function saveSuggestion(host, versions, dir, s) {
+	const path = pathOf(dir, s);
+	if (!await host.write(path, serialize(s), { version: versions.get(path) ?? "0" })) return false;
+	const now = await host.stat(path, { version: true }).catch(() => void 0);
+	if (now?.version !== void 0) versions.set(path, now.version);
+	else versions.delete(path);
+	return true;
+}
+/** False when another session changed the file since it was read: it is left as it is then. */
+async function removeSuggestion(host, versions, dir, s) {
+	const path = pathOf(dir, s);
+	const done = await host.remove(path, { version: versions.get(path) ?? "0" });
+	if (done) versions.delete(path);
+	return done;
+}
+/**
+* A sentence when `target` (repo-relative, already free of `..`) does not stay inside the
+* checkout: where it lands, every link followed, or where its nearest folder does for a file that
+* is not there yet, must be the repository's own real path or under it. `write` and `read` follow
+* links, so the names are not enough. A host that cannot say where a path lands refuses.
+*/
+async function confineTarget(host, root, target) {
+	const leaves = `${target} leaves the repo`;
+	const base = (await host.stat(root).catch(() => void 0))?.realPath;
+	if (!base) return leaves;
+	const parts = target.split("/");
+	while (parts.length > 0) {
+		const at = await host.stat(`${root}/${parts.join("/")}`).catch(() => null);
+		if (at === null) return leaves;
+		if (at) {
+			const real = at.realPath;
+			return real !== void 0 && (real === base || real.startsWith(`${base}/`)) ? void 0 : leaves;
+		}
+		parts.pop();
+	}
+}
+
+// src/lib/tool.ts
+/**
+* Files, changes or removes a suggestion for one call. `file` is the model's: it is made
+* repo-relative (`normalizeTarget` turns away `..` and an absolute path outside the repo), kept
+* inside the checkout once links are followed (`confineTarget`) and must be a file git tracks.
+* The store's place comes from the session's folder, not from the call. A half refreshes its
+* queue when the answer is `ok`.
+*/
+async function runTool(host, versions, call) {
+	const fail = (text) => ({
+		ok: false,
+		text
+	});
+	const where = await placeStore(host, call.cwd);
+	if (typeof where === "string") return fail(where);
+	let target = call.input.file ? normalizeTarget(call.input.file, where.root) : void 0;
+	if (target?.ok) {
+		const leaves = await confineTarget(host, where.root, target.target);
+		if (leaves) target = {
+			ok: false,
+			error: leaves
+		};
+	}
+	if (target?.ok && !await isTracked(host, where.root, target.target)) target = {
+		ok: false,
+		error: `${target.target} is not a file git tracks in this repo`
+	};
+	const outcome = plan({
+		input: call.input,
+		existing: await loadAll(host, versions, where.dir),
+		target,
+		now: call.now,
+		session: call.session
+	});
+	if (outcome.kind === "error") return fail(outcome.text);
+	if (outcome.kind === "write" && !await saveSuggestion(host, versions, where.dir, outcome.suggestion)) return fail(CHANGED(outcome.suggestion));
+	if (outcome.kind === "remove" && !await removeSuggestion(host, versions, where.dir, outcome.suggestion)) return fail(CHANGED(outcome.suggestion));
+	return {
+		ok: true,
+		text: outcome.text
+	};
+}
+/** The open suggestions of the checkout, and how many are dismissed; none outside a store. */
+async function loadQueue(host, versions, cwd) {
+	const at = await placeStore(host, cwd, false);
+	const all = typeof at === "string" ? [] : await loadAll(host, versions, at.dir);
+	const open = openQueue(all);
+	return {
+		open,
+		dismissed: all.length - open.length,
+		place: at
+	};
+}
+/**
+* The reminder for docs this session has not read yet, or undefined; only in a checkout with a
+* store (`.agents/store`), so a repository that never kept one is left quiet, and only for what
+* git tracks. `reminded` holds what was said, so each doc is named once per session; never throws.
+*/
+async function reminderFor(host, reminded, read) {
+	try {
+		if (read.paths.length === 0) return void 0;
+		const root = await repoRoot(host, read.cwd);
+		if (!root || !await hasStore(host, root)) return void 0;
+		const key = (target) => `${read.session}\0${target}`;
+		const fresh = docTargets(read.paths, read.cwd, root).filter((t) => !reminded.has(key(t)));
+		const tracked = [];
+		for (const target of fresh) if (await isTracked(host, root, target)) tracked.push(target);
+		for (const target of tracked) reminded.add(key(target));
+		return tracked.length > 0 ? readReminder(tracked) : void 0;
+	} catch {
+		return;
+	}
+}
+
+// ../../packages/runtime/host/src/engine.ts
+/**
+* The host over Claude Code's engine, for a mod: `$.process`, `$.fs` and `$.env`. A version is
+* the engine's own `$.fs` version, which it reads from the file's size and times: a rewrite of as
+* many bytes within one tick of the volume's clock can keep it, which the engine documents.
+*
+* The engine takes `$` handed only to a function declared at the top of a module, so a mod calls
+* `engineHost($)` in its hook and hands the lib what it answers.
+*/
+/** The engine's answer to a missing path ends ` failed: ENOENT`; a test engine's deny names it. */
+const isMissing = (error) => /\b(ENOENT|ENOTDIR)\b/.test(error instanceof Error ? error.message : String(error));
+/** The engine's version as the contract's, and back: a whole number above 0, or 0 for absent. */
+const versionOf = (n) => n === void 0 ? void 0 : String(n);
+const engineVersion = (v) => /^\d+$/.test(v) ? Number(v) : void 0;
+/** The platform, once it was answered: a call that got no answer leaves it to be asked again. */
+let platformAsked;
+/** The engine as the contract's host. */
+function engineHost($) {
+	const run = async (argv, o = {}) => {
+		try {
+			const r = await $.process.run(argv, {
+				timeoutMs: o.timeoutMs ?? 3e4,
+				...o.cwd ? { cwd: o.cwd } : {},
+				...o.stdin !== void 0 ? { stdin: o.stdin } : {}
+			});
+			return {
+				exitCode: r.exitCode,
+				stdout: r.stdout,
+				stderr: r.stderr
+			};
+		} catch {
+			return;
+		}
+	};
+	const stat = async (path) => {
+		const at = await $.fs.stat(path, { resolve: true }).catch((error) => {
+			if (isMissing(error)) return void 0;
+			throw error;
+		});
+		if (!at) return void 0;
+		const version = versionOf(at.version);
+		return {
+			kind: at.kind,
+			size: at.size,
+			...at.realPath !== void 0 ? { realPath: at.realPath } : {},
+			...version !== void 0 ? { version } : {}
+		};
+	};
+	const read = async (path, o) => {
+		if (o?.version === void 0) return $.fs.read(path);
+		const text = await $.fs.read(path).catch((error) => {
+			if (isMissing(error)) return void 0;
+			throw error;
+		});
+		return (text === void 0 ? void 0 : await stat(path))?.version === o.version ? text : void 0;
+	};
+	return {
+		run,
+		read,
+		write: async (path, text, o) => {
+			if (o?.version === void 0) {
+				await $.fs.write(path, text);
+				return true;
+			}
+			const ifVersion = engineVersion(o.version);
+			if (ifVersion === void 0) return false;
+			return (await $.fs.write(path, text, { ifVersion })).isSet;
+		},
+		remove: async (path, o) => {
+			if (o?.version === void 0) {
+				await $.fs.remove(path).catch((error) => {
+					if (!isMissing(error)) throw error;
+				});
+				return true;
+			}
+			const ifVersion = engineVersion(o.version);
+			if (ifVersion === void 0) return false;
+			if ((await $.fs.remove(path, { ifVersion }).catch((error) => {
+				if (!isMissing(error)) throw error;
+			}))?.isDeleted) return true;
+			return o.version === "0" && await stat(path) === void 0;
+		},
+		list: async (dir) => (await $.fs.list(dir)).map((e) => ({
+			name: e.name,
+			kind: e.kind,
+			size: e.size,
+			mtimeMs: e.mtimeMs
+		})),
+		stat,
+		env: (name) => {
+			switch (name) {
+				case "HOME": return $.env.get("HOME");
+				case "XDG_CONFIG_HOME": return $.env.get("XDG_CONFIG_HOME");
+				case "XDG_DATA_HOME": return $.env.get("XDG_DATA_HOME");
+				case "CLAUDE_CONFIG_DIR": return $.env.get("CLAUDE_CONFIG_DIR");
+			}
+		},
+		platform: () => {
+			const asked = platformAsked ??= run(["uname", "-s"], { timeoutMs: 2e3 }).then(platformOfUname);
+			return asked.then((platform) => {
+				if (platform === void 0 && platformAsked === asked) platformAsked = void 0;
+				return platform;
+			});
+		}
+	};
+}
+
+// ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
 /**
 * Every meaning the kit draws. Seeded from what `main`'s designs marked: a tracker's status and
@@ -672,7 +1025,7 @@ const meanings = {
 /** What a name draws as. */
 const meaningOf = (name) => meanings[name];
 
-// ../../lib/kits/core/src/lines.ts
+// ../../packages/ui/core/src/lines.ts
 const span = (text, style = {}) => ({
 	text,
 	...style
@@ -965,7 +1318,7 @@ function markdownOfSpans(list) {
 	}).join("");
 }
 
-// ../../lib/kits/core/src/surfaces.ts
+// ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
 	value,
 	note,
@@ -975,9 +1328,9 @@ const unverified = (hint) => ({
 	unverified: true,
 	hint
 });
-const README = "lib/kits/README.md, What still differs between the clients";
+const README = "packages/ui/README.md, What still differs between the clients";
 const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 /**
 * The table. Surfaces are the rows, capabilities the columns; each column's value type is
 * `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
@@ -987,21 +1340,21 @@ const surfaces = {
 		drawing: "terminal",
 		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
 		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
 		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
 		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
 		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
 		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
@@ -1009,7 +1362,7 @@ const surfaces = {
 		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
 		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
@@ -1027,11 +1380,11 @@ const surfaces = {
 	},
 	vscode: {
 		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
 		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
@@ -1063,7 +1416,7 @@ const surfaces = {
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
 		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
@@ -1139,11 +1492,11 @@ function can(ctx, need) {
 	return holds(ctx.surface, need);
 }
 
-// ../../lib/kits/core/src/manifest.ts
+// ../../packages/ui/core/src/manifest.ts
 /** A contract's model fields, checked against the model type: a field left out is an error. */
 const modelFields = () => (keys) => keys;
 
-// ../../lib/kits/card/src/contract.ts
+// ../../packages/ui/components/card/src/contract.ts
 /**
 * The question card's contract: its model, what each drawing is given, and the intents a list of
 * choices sends back. No host imports.
@@ -1158,7 +1511,7 @@ const cardFields = modelFields()([
 	"width"
 ]);
 
-// ../../lib/kits/card/src/terminal.ts
+// ../../packages/ui/components/card/src/terminal.ts
 /** The question card's parts as styled lines: the one drawing both terminals paint. */
 const GAP$3 = " ".repeat(tokens.gutter);
 /**
@@ -1196,7 +1549,7 @@ function rail(state, row) {
 	};
 }
 
-// ../../lib/kits/buttons/src/model.ts
+// ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
 * Pure and plain: the drawings read it, and so does the snapshot that holds it across surfaces.
@@ -1255,7 +1608,7 @@ function view$5(model, surface) {
 	};
 }
 
-// ../../lib/kits/buttons/src/terminal.ts
+// ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
 /**
 * Actions left to right, label first with the key dim after it, the suggested one in the
@@ -1309,7 +1662,7 @@ function buttonRow$1(keys, width, { wrap = false, lead = [], hover } = {}) {
 	return rows;
 }
 
-// ../../lib/kits/fields/src/terminal.ts
+// ../../packages/ui/components/fields/src/terminal.ts
 /** Fields as styled lines: the one drawing both terminals paint. */
 const GAP$2 = " ".repeat(tokens.gutter);
 /** What a person can press: in the accent where the keyboard is, quiet elsewhere. */
@@ -1371,7 +1724,7 @@ function fields(all, width, options = {}) {
 	});
 }
 
-// ../../lib/kits/frame/src/contract.ts
+// ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
 const closeHit = (action) => `frame:${action}`;
 /** The close action a `hit` names. */
@@ -1400,7 +1753,7 @@ const frameFields = modelFields()([
 	"actions"
 ]);
 
-// ../../lib/kits/frame/src/terminal.ts
+// ../../packages/ui/components/frame/src/terminal.ts
 /** The captioned frame as styled lines: the one drawing both terminals paint. */
 const confirmButtons = (keep) => [{
 	label: "Discard",
@@ -1533,7 +1886,7 @@ function captionFrame(f) {
 	];
 }
 
-// ../../lib/kits/prose/src/terminal.ts
+// ../../packages/ui/components/prose/src/terminal.ts
 /**
 * Prose as styled lines: the one drawing both terminals paint. A text of several blocks is set
 * here, not by each host's Markdown renderer, wherever its rows have to be counted: in a room
@@ -1687,7 +2040,7 @@ function prose({ text, width, isDim = false }) {
 	return out;
 }
 
-// ../../lib/kits/detail/src/terminal.ts
+// ../../packages/ui/components/detail/src/terminal.ts
 /** The detail as styled lines: the one drawing both terminals paint. */
 /** An action at a rule's end, drawn as a button row draws one. */
 const actionSpans$1 = (a) => buttonRow$1([a], Number.MAX_SAFE_INTEGER)[0]?.spans ?? [];
@@ -1785,7 +2138,7 @@ function detail$1(d, width) {
 	});
 }
 
-// ../../lib/kits/list/src/terminal.ts
+// ../../packages/ui/components/list/src/terminal.ts
 /** The list as styled lines: the one drawing both terminals paint. */
 const GAP = " ".repeat(tokens.gutter);
 /** Cells the rail and its gap take: where a group's label and a row's pointer start. */
@@ -2820,11 +3173,11 @@ function zoneAt(zones, y) {
 /** Every control's `hit` the screen draws, for a client that asks whether one is its own. */
 const isScreenHit = (hit) => /^(row|mark|doc|all|frame):/.test(hit) || hit === "detail" || Object.values(BUTTONS).includes(hit);
 
-// ../../lib/kits/band/src/internal.ts
+// ../../packages/ui/components/band/src/internal.ts
 /** The meaning each status marks the band with on a graphical surface. */
 const statusMeaning = (status) => `state:${status}`;
 
-// ../../lib/kits/band/src/terminal.ts
+// ../../packages/ui/components/band/src/terminal.ts
 /** The status band as styled lines: the one drawing both terminals paint. */
 /**
 * The band's line: the status mark and the text in the status's role, the hint dim after it,
@@ -2843,7 +3196,7 @@ function statusBand$1({ text, hint, hit, width, status = "warning", hovered }) {
 	})], hit)];
 }
 
-// ../../lib/kits/core/src/chords.ts
+// ../../packages/ui/core/src/chords.ts
 /**
 * The two-key chords of Claude Code's terminal, one per mod, as `ui.key` spells them: the
 * whole chord in one `key` (`ctrl+x n`). The engine raises one only when nothing of the
@@ -2872,31 +3225,7 @@ const CHORDS = {
 */
 const chordKey = (name) => `${CHORD_PREFIX} ${CHORDS[name]}`;
 
-// ../../lib/kits/core/src/paint/host.tsx
-/** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
-const isGui = (e) => e.surface !== "terminal";
-/**
-* The context of a `gui.tsx` function, from the event's resolved elements. Call it only where
-* `isGui(e)` holds.
-* @param els What `$.ui.resolve(e)` answered.
-* @param events What a control does: `press` with its `hit`, `input` and `submit` with a field's text.
-* The one reducer a mod wires for both surfaces. A bare function is `press` alone; events left out do nothing.
-*/
-const guiOf = (els, e, events = {}) => ({
-	...ctxOf(e.surface, typeof events === "function" ? { press: events } : events),
-	els
-});
-/**
-* The arguments of `$.ui.open` for a pane: yours, with the house style's (transparent, no fill)
-* added. A pane is always opened through this.
-* @param extra `id`, `title`, `focus`, `rows` and the rest of what the pane takes.
-*/
-const paneOptions = (extra) => ({
-	...extra,
-	backgroundColor: tokens.pane.backgroundColor
-});
-
-// ../../lib/kits/core/src/paint/keys.ts
+// ../../packages/ui/core/src/paint/keys.ts
 const LETTER = /^[a-z]$/;
 const DIGIT = /^[0-9]$/;
 const MARK = /^[!-/:-@[-`{-~]$/;
@@ -3003,7 +3332,137 @@ function ringLanding(element, isHeld, move) {
 	return true;
 }
 
-// ../../lib/kits/core/src/paint/claude.tsx
+// ../../packages/ui/core/src/paint/host.tsx
+/** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
+const isGui = (e) => e.surface !== "terminal";
+/**
+* The context of a `gui.tsx` function, from the event's resolved elements. Call it only where
+* `isGui(e)` holds.
+* @param els What `$.ui.resolve(e)` answered.
+* @param events What a control does: `press` with its `hit`, `input` and `submit` with a field's text.
+* The one reducer a mod wires for both surfaces. A bare function is `press` alone; events left out do nothing.
+*/
+const guiOf = (els, e, events = {}) => ({
+	...ctxOf(e.surface, typeof events === "function" ? { press: events } : events),
+	els
+});
+/**
+* The arguments of `$.ui.open` for a pane: yours, with the house style's (transparent, no fill)
+* added. A pane is always opened through this.
+* @param extra `id`, `title`, `focus`, `rows` and the rest of what the pane takes.
+*/
+const paneOptions = (extra) => ({
+	...extra,
+	backgroundColor: tokens.pane.backgroundColor
+});
+/** Says whether the pane holds the keyboard. */
+async function holdKeys(pane, isHeld) {
+	if (await pane.isHeld() !== isHeld) await pane.hold(isHeld);
+}
+/** Whether the pane `id` is drawn, as the engine records it: a band steps aside for it. */
+async function isPaneUp($, id) {
+	return (await $.ui.panes().catch(() => [])).some((p) => p.id === id && p.isPlaced);
+}
+/** Whether the pane `id` holds the keyboard, as the engine records it. */
+async function isPaneFocused($, id) {
+	return (await $.ui.panes().catch(() => [])).some((p) => p.id === id && p.isFocused);
+}
+/** Says the pane holds the keyboard once the engine records that it does. */
+async function holdIfFocused($, pane) {
+	if (await isPaneFocused($, pane.id)) await holdKeys(pane, true);
+}
+/**
+* How long after an open the pane's focus is read again. The engine can record the focus an open
+* gave a frame or more after the open resolves, later on a busy machine, and no `ui.focus` says so
+* then: read once, the pane says "Keys here" while it holds them.
+*/
+const REREAD_MS = [
+	100,
+	300,
+	1e3
+];
+/**
+* After an open with `focus` was placed: the pane takes the keyboard, unless a click left it in
+* the prompt, and the engine's record of it, which can come after the open, is read again then.
+* A key's hook has 50 ms to ask for the pane, and past that the engine opens it as unasked, which
+* below 144 columns is not drawn: ask for the pane first, read what it shows while it opens, and
+* call this once the open resolved.
+*/
+async function paneOpened($, pane) {
+	await holdKeys(pane, await isPaneFocused($, pane.id));
+	for (const ms of REREAD_MS) $.clock.after(ms, () => void holdIfFocused($, pane));
+}
+/**
+* Takes the keyboard back for the pane: asking to open the open pane with focus brings it back
+* while the prompt is empty.
+* @param args The open's arguments, `paneOptions` with `focus`.
+*/
+async function reclaimPane($, pane, args) {
+	await $.ui.open(await args()).catch(() => void 0);
+	await holdIfFocused($, pane);
+}
+/** How long after a refused close the keys are taken back: once the engine has moved them to the prompt. */
+const RECLAIM_MS = 50;
+/**
+* For a `ui.close` hook that refuses the close (an Escape the screen takes as its own): the
+* engine hands the keys to the prompt either way, so the pane takes them back once it has.
+* @param args As `reclaimPane`'s, read when the keys are taken back.
+*/
+function reclaimAfterRefusal($, pane, args) {
+	$.clock.after(RECLAIM_MS, () => void reclaimPane($, pane, args));
+}
+/**
+* The terminal's step in the pane's `ui.focus` hook, after any of the mod's own: the hook then
+* answers `{}`, which keeps the engine's ring off the rows it would invert. A landing that is a
+* step of the keys read with others, which no `ui.key` hook hears, is `move`; a person's click
+* on a control is `hit`, with the `#n` that tells a control drawn twice apart cut off. Either
+* way the pane now holds the keyboard.
+* @param move A step of the screen's focus: -1 back, 1 on.
+*/
+async function paneFocus(pane, e, move, hit) {
+	const at = e.element?.replace(/#\d+$/, "");
+	if (!ringLanding(e.element, await pane.isHeld(), move) && at && e.origin.kind === "person") await hit?.(at);
+	await holdKeys(pane, true);
+}
+/**
+* The terminal's step in the pane's `ui.key` hook, after any of the mod's own: the event to pass
+* on (`next`), or `undefined` when the screen took the key and the hook answers `{}`.
+* @param els The elements the pane's `ring` was drawn with last.
+* @param move A step of the screen's focus: -1 back, 1 on.
+* @param isScrolled Whether the engine scrolls the pane's body: the arrows and page keys are
+* passed on to it, and j and k as its scroll's.
+*/
+function paneKey(pane, e, els, move, isScrolled = false) {
+	if (isScrolled) {
+		if ([
+			"up",
+			"down",
+			"pageup",
+			"pagedown"
+		].includes(e.key)) return e;
+		if (e.key === "j") return {
+			...e,
+			action: "pane:scrollDown"
+		};
+		if (e.key === "k") return {
+			...e,
+			action: "pane:scrollUp"
+		};
+	}
+	if (!ringKey(e, els, move)) return e;
+	holdKeys(pane, true);
+}
+/**
+* The rows a `ui.scroll` on the terminal's screen moves what it shows by: `rows` a notch of the
+* wheel, else the engine's `by` (a page key). `undefined` when the move is the engine's to make:
+* a body it scrolls (`isScrolled`), or a move a mod asked for.
+*/
+function paneScrollBy(e, rows, isScrolled = false) {
+	if (isScrolled || e.origin.kind === "plugin") return void 0;
+	return e.pointer ? rows * Math.sign(e.by) : e.by;
+}
+
+// ../../packages/ui/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
 	text: void 0,
@@ -3283,7 +3742,7 @@ function keysHint(k, held, canLeave = false, indent = 0) {
 	}, way("Keys here", "ctrl+x tab", !held), canLeave ? way("Back to prompt", "esc", held) : null);
 }
 
-// ../../lib/kits/core/src/paint/gui.tsx
+// ../../packages/ui/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
 const roleProps = (role) => {
 	switch (role) {
@@ -3518,7 +3977,7 @@ function meaning(g, name, o = {}) {
 	});
 }
 
-// ../../lib/kits/band/src/model.ts
+// ../../packages/ui/components/band/src/model.ts
 const capital$1 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 function view$4(model, surface) {
 	if (holds(surface, "cells")) return {
@@ -3542,7 +4001,7 @@ function view$4(model, surface) {
 	};
 }
 
-// ../../lib/kits/band/src/gui.tsx
+// ../../packages/ui/components/band/src/gui.tsx
 /** The status band on the graphical surfaces: an icon, the text and quiet buttons. */
 /**
 * The band's line: the status mark, the text, a quiet way-in button (`hint`) and a quiet button
@@ -3593,7 +4052,7 @@ function statusBand(g, b) {
 	}, buttons))));
 }
 
-// ../../lib/kits/buttons/src/gui.tsx
+// ../../packages/ui/components/buttons/src/gui.tsx
 /** Before the label of the chosen button. */
 const CHECK = "✓";
 /**
@@ -3629,7 +4088,7 @@ function buttonRow(g, props) {
 	})))));
 }
 
-// ../../lib/kits/detail/src/gui.tsx
+// ../../packages/ui/components/detail/src/gui.tsx
 /**
 * The detail on the graphical surfaces: a meta caption, a heading, and sections whose headings
 * take the `section` role, with text and keyed items in an aligned two-column block.
@@ -3731,7 +4190,7 @@ function detail(g, d) {
 	}, rest));
 }
 
-// ../../lib/kits/frame/src/model.ts
+// ../../packages/ui/components/frame/src/model.ts
 /**
 * The frame's view model: what its head, its footer and its notice are on a surface. Pure and
 * plain: the graphical drawing reads it, and so does the snapshot that holds it across surfaces.
@@ -3775,7 +4234,7 @@ function view$3(model, surface) {
 	};
 }
 
-// ../../lib/kits/frame/src/gui.tsx
+// ../../packages/ui/components/frame/src/gui.tsx
 const asModel = (f) => ({
 	title: f.title ?? "",
 	caption: f.caption,
@@ -3847,7 +4306,7 @@ function frameTop(g, f) {
 	return head(g, f, view$3(asModel(f), g.surface));
 }
 
-// ../../lib/kits/list/src/model.ts
+// ../../packages/ui/components/list/src/model.ts
 /**
 * The list's view model: what each row and group is on a surface. Pure and plain: the graphical
 * drawing reads it, and so does the snapshot that holds it across surfaces. A terminal's rows
@@ -3928,7 +4387,7 @@ function view$2(model, surface) {
 	};
 }
 
-// ../../lib/kits/list/src/gui.tsx
+// ../../packages/ui/components/list/src/gui.tsx
 /**
 * The list on the graphical surfaces: groups under a `section` heading, rows of one height a
 * step apart, each led by an icon that says what it is.
@@ -4100,7 +4559,7 @@ function list(g, l) {
 	}, rowOf(g, {}, control(g, group.more, `g${i}:more:${group.more.hit}`))) : null)));
 }
 
-// ../../lib/kits/notice/src/model.ts
+// ../../packages/ui/components/notice/src/model.ts
 /** The meaning a state is marked with, on a surface that draws icons. */
 const MARKS = {
 	success: "state:success",
@@ -4137,7 +4596,7 @@ function view$1(model, surface) {
 	};
 }
 
-// ../../lib/kits/notice/src/gui.tsx
+// ../../packages/ui/components/notice/src/gui.tsx
 /** The notice and the empty state on the graphical surfaces: the same model, in native controls. */
 /**
 * The words in their type role. One plain span is a single `Text` carrying its role's colour;
@@ -4401,103 +4860,29 @@ const say = ($, text, status = "warning") => update($, said, () => ({
 	text,
 	status
 }));
-async function rootOf($, cwd) {
-	const top = await $.process.run([
-		"git",
-		"rev-parse",
-		"--show-toplevel"
-	], { cwd }).catch(() => null);
-	return top?.exitCode === 0 ? top.stdout.trim() : "";
-}
-/** The suggestions folder under the checkout's store; `make` creates it when it is missing. */
-async function place($, make = true) {
-	const root = await rootOf($, await $.session.cwd());
-	if (!root) return "not inside a git repository, so there are no repo docs to file against";
-	const dir = `${root}/.agents/store/${STORE_DIR}`;
-	if (make && !await $.fs.exists(dir)) {
-		if ((await $.process.run([
-			"mkdir",
-			"-p",
-			"--",
-			dir
-		]).catch(() => null))?.exitCode !== 0) return `cannot create ${dir}`;
-	}
-	return {
-		root,
-		dir
-	};
-}
 /** `<session>\0<doc>` for each doc a session was reminded of, so each gets one reminder. */
 const reminded = /* @__PURE__ */ new Set();
-/**
-* The reminder for docs this session hasn't read yet, or undefined; only in a checkout with a
-* store (`.agents/store`), so a repository that never kept one is left quiet.
-*/
-async function reminderFor($, paths) {
-	if (paths.length === 0) return void 0;
-	const cwd = await $.session.cwd();
-	const root = await rootOf($, cwd);
-	if (!root || !await $.fs.exists(`${root}/.agents/store`)) return void 0;
-	const session = await $.session.id();
-	const fresh = docTargets(paths, cwd, root).filter((t) => !reminded.has(`${session}\0${t}`));
-	const tracked = [];
-	for (const target of fresh) if ((await $.process.run([
-		"git",
-		"ls-files",
-		"--error-unmatch",
-		"--",
-		target
-	], { cwd: root })).exitCode === 0) tracked.push(target);
-	for (const target of tracked) reminded.add(`${session}\0${target}`);
-	return tracked.length > 0 ? readReminder(tracked) : void 0;
-}
+/** What each suggestion file stood at when it was last read, so a write lands only while it still does. */
+const versions = newVersions();
 /** `done` with the reminder after it, when the call read a doc for the first time. */
 async function withReminder($, done, paths) {
 	if (done.deny !== void 0 || done.isError) return done;
-	const text = await reminderFor($, paths).catch(() => void 0);
+	const text = await reminderFor(engineHost($), reminded, {
+		cwd: await $.session.cwd(),
+		session: await $.session.id(),
+		paths
+	});
 	return text ? {
 		...done,
 		context: [...done.context ?? [], text]
 	} : done;
 }
-/**
-* What each suggestion file stood at when it was last read (`$.fs.stat`'s `version`), so a write
-* or a removal lands only while the file still stands there. Another session that changed the
-* file meanwhile makes it a miss, and the later writer's older copy does not overwrite it.
-*/
-const versions = /* @__PURE__ */ new Map();
-async function loadAll($, dir) {
-	const entries = await $.fs.list(dir).catch(() => []);
-	return (await Promise.all(entries.filter((entry) => entry.kind === "file" && entry.name.endsWith(".md")).map(async (entry) => {
-		const path = `${dir}/${entry.name}`;
-		const at = await $.fs.stat(path).catch(() => void 0);
-		if (at?.version !== void 0) versions.set(path, at.version);
-		return parse(await $.fs.read(path).catch(() => ""));
-	}))).filter((s) => s !== null);
-}
-/** False when another session changed the file since it was read: nothing is written then. */
-async function save($, dir, s) {
-	const path = `${dir}/${fileName(s.id)}`;
-	const done = await $.fs.write(path, serialize(s), { ifVersion: versions.get(path) ?? 0 });
-	if (done.isSet) versions.set(path, done.version);
-	return done.isSet;
-}
-/** False when another session changed the file since it was read: it is left as it is then. */
-async function removeFile($, dir, s) {
-	const path = `${dir}/${fileName(s.id)}`;
-	const done = await $.fs.remove(path, { ifVersion: versions.get(path) ?? 0 });
-	if (done.isDeleted) versions.delete(path);
-	return done.isDeleted;
-}
-const CHANGED = (s) => `${fileName(s.id)} was changed by another session since it was read; nothing was written, so look again`;
-async function refresh($, where) {
-	const at = where ?? await place($, false);
-	const all = typeof at === "string" ? [] : await loadAll($, at.dir);
-	const open = openQueue(all);
+async function refresh($) {
+	const { open, dismissed } = await loadQueue(engineHost($), versions, await $.session.cwd());
 	await update($, queue, () => open);
 	return {
 		open,
-		dismissed: all.length - open.length
+		dismissed
 	};
 }
 /** The width a pane is asked to open at, docked or inline; the surface caps it. */
@@ -4521,40 +4906,13 @@ const openArgs = (list) => paneOptions({
 	rows: Math.max(wantedRows(list), 40),
 	columns: WANTED_COLUMNS
 });
-/**
-* Takes the keyboard back for the pane after an Escape it refused to close on: the engine hands
-* the keys to the prompt either way, and asking to open the open pane with focus brings them back
-* while the prompt is empty.
-*/
-async function reclaim($) {
-	await $.ui.open(openArgs(await read($, queue))).catch(() => void 0);
-	await holdIfFocused($);
-}
-/** Says the pane holds the keyboard once the engine records that it does. */
-async function holdIfFocused($) {
-	if (await isPaneFocused($)) await hold($, true);
-}
-/**
-* How long after an open the pane's focus is read again. The engine can record the focus an open
-* gave a frame or more after the open resolves, later on a busy machine, and no `ui.focus` says so
-* then: read once, the pane says "Keys here" while it holds them.
-*/
-const REREAD_MS = [
-	100,
-	300,
-	1e3
-];
-/** Reads the pane's focus again after an open: whatever moved the keyboard since, the engine says. */
-function holdOnceFocused($) {
-	for (const ms of REREAD_MS) $.clock.after(ms, () => void holdIfFocused($));
-}
-/** Whether the pane is drawn, as the engine records it: the band steps aside for it. */
-async function isPaneUp($) {
-	return (await $.ui.panes().catch(() => [])).some((p) => p.id === PANE && p.isPlaced);
-}
-/** Whether the pane holds the keyboard, as the engine records it. */
-async function isPaneFocused($) {
-	return (await $.ui.panes().catch(() => [])).some((p) => p.id === PANE && p.isFocused);
+/** The pane's keyboard, as the kit's helpers ask for it: whether it holds the keys is `keys`. */
+function paneKeys($) {
+	return {
+		id: PANE,
+		isHeld: () => read($, keys),
+		hold: (held) => update($, keys, () => held)
+	};
 }
 /**
 * Opens the pane on the queue read anew. The pane is asked for first, at the room the queue as it
@@ -4588,11 +4946,7 @@ async function openPane($, known) {
 		dismissed
 	}));
 	const opened = await opening;
-	if (opened.isPlaced) {
-		await hold($, await isPaneFocused($));
-		holdOnceFocused($);
-		return;
-	}
+	if (opened.isPlaced) return paneOpened($, paneKeys($));
 	$.ui.toast(`The doc suggestions pane can't show yet: ${opened.reason}`);
 }
 /**
@@ -4601,8 +4955,8 @@ async function openPane($, known) {
 * and the chord is one key from the pane's own `d`.
 */
 async function showPane($) {
-	const [isUp, list] = await Promise.all([isPaneUp($), read($, queue)]);
-	if (isUp) await reclaim($);
+	const [isUp, list] = await Promise.all([isPaneUp($, PANE), read($, queue)]);
+	if (isUp) await reclaimPane($, paneKeys($), () => openArgs(list));
 	else await openPane($, list);
 }
 /**
@@ -4616,21 +4970,22 @@ async function settle($, retry = "close again to retry, or set those rows back t
 	const applied = list.filter((s) => set[s.id] === "apply");
 	const dismissed = list.filter((s) => set[s.id] === "dismiss");
 	if (dismissed.length > 0) {
-		const where = await place($);
+		const host = engineHost($);
+		const where = await placeStore(host, await $.session.cwd());
 		if (typeof where === "string") {
 			await say($, where, "error");
 			return false;
 		}
 		const now = new Date(await $.clock.now()).toISOString();
 		const refused = [];
-		for (const s of dismissed) if (!await save($, where.dir, dismiss(s, now))) refused.push(s);
+		for (const s of dismissed) if (!await saveSuggestion(host, versions, where.dir, dismiss(s, now))) refused.push(s);
 		if (refused.length > 0) {
-			await refresh($, where);
+			await refresh($);
 			await say($, `${CHANGED(refused[0])}.`, "error");
 			return false;
 		}
 		await update($, choices, (cur) => toggleChoice(cur, dismissed.map((s) => s.id), void 0));
-		await refresh($, where);
+		await refresh($);
 	}
 	if (applied.length > 0) {
 		const text = applyPrompt(applied);
@@ -4714,9 +5069,6 @@ async function act($, intent) {
 async function press($, key) {
 	await act($, keyIntent(key, await screenState($), drawnAt));
 }
-async function hold($, held) {
-	if (await read($, keys) !== held) await update($, keys, () => held);
-}
 /** The keys the screen binds besides Enter and the arrows: one lowercase letter each. */
 const SCREEN_KEYS = [
 	"a",
@@ -4780,34 +5132,15 @@ const register = (on) => {
 		return done;
 	});
 	on("tool.call", { tool: "mcp__docfix__docfix" }, async ($, e) => {
-		const input = e;
-		const where = await place($);
-		if (typeof where === "string") return { deny: where };
-		let target = input.file ? normalizeTarget(input.file, where.root) : void 0;
-		if (target?.ok) {
-			if ((await $.process.run([
-				"git",
-				"ls-files",
-				"--error-unmatch",
-				"--",
-				target.target
-			], { cwd: where.root })).exitCode !== 0) target = {
-				ok: false,
-				error: `${target.target} is not a file git tracks in this repo`
-			};
-		}
-		const outcome = plan({
-			input,
-			existing: await loadAll($, where.dir),
-			target,
+		const answer = await runTool(engineHost($), versions, {
+			cwd: await $.session.cwd(),
 			now: new Date(await $.clock.now()).toISOString(),
-			session: `claude:${await $.session.id()}`
+			session: `claude:${await $.session.id()}`,
+			input: e
 		});
-		if (outcome.kind === "error") return { deny: outcome.text };
-		if (outcome.kind === "write" && !await save($, where.dir, outcome.suggestion)) return { deny: CHANGED(outcome.suggestion) };
-		if (outcome.kind === "remove" && !await removeFile($, where.dir, outcome.suggestion)) return { deny: CHANGED(outcome.suggestion) };
-		await refresh($, where);
-		return { result: outcome.text };
+		if (!answer.ok) return { deny: answer.text };
+		await refresh($);
+		return { result: answer.text };
 	}).catch((_$, _e, next) => ({ deny: `docfix failed: ${String(next.error)}` }));
 	on("tool.call", { tool: "Read" }, async ($, e, next) => withReminder($, await next(e), [e.file_path]));
 	on("tool.call", { tool: "Bash" }, async ($, e, next) => withReminder($, await next(e), readsInCommand(e.command)));
@@ -4825,7 +5158,7 @@ const register = (on) => {
 				const s = await screenState($);
 				if (s.reader !== void 0 || s.confirming || s.queue.some((q) => s.set[q.id])) {
 					await act($, { do: "escape" });
-					$.clock.after(50, () => void reclaim($));
+					reclaimAfterRefusal($, paneKeys($), async () => openArgs(await read($, queue)));
 					return { value: void 0 };
 				}
 			} else if (!await settle($)) return { value: void 0 };
@@ -4835,15 +5168,13 @@ const register = (on) => {
 	});
 	on("ui.focus", { requestId: PANE }, async ($, e, next) => {
 		if (paneSurface === "terminal") {
-			const hit = e.element?.replace(/#\d+$/, "");
-			if (!ringLanding(e.element, await read($, keys), (by) => act($, {
+			await paneFocus(paneKeys($), e, (by) => act($, {
 				do: "move",
 				by
-			})) && hit && isScreenHit(hit) && e.origin.kind === "person") await act($, {
+			}), (hit) => isScreenHit(hit) ? act($, {
 				do: "focus",
 				hit
-			});
-			await hold($, true);
+			}) : void 0);
 			return {};
 		}
 		const element = e.element ?? null;
@@ -4858,35 +5189,18 @@ const register = (on) => {
 		component: "Pane",
 		requestId: PANE
 	}, async ($, e, next) => {
-		if (isScrolling) {
-			if ([
-				"up",
-				"down",
-				"pageup",
-				"pagedown"
-			].includes(e.key)) return next(e);
-			if (e.key === "j") return next({
-				...e,
-				action: "pane:scrollDown"
-			});
-			if (e.key === "k") return next({
-				...e,
-				action: "pane:scrollUp"
-			});
-		}
-		if (!ringKey(e, paneEls, (by) => act($, {
+		const passed = paneKey(paneKeys($), e, paneEls, (by) => act($, {
 			do: "move",
 			by
-		}))) return next(e);
-		hold($, true);
-		return {};
+		}), isScrolling);
+		return passed ? next(passed) : {};
 	}).catch((_$, e, next) => next(e));
 	on("ui.scroll", { requestId: PANE }, async ($, e, next) => {
 		if (paneSurface !== "terminal") return next(e);
-		if (isScrolling || e.origin.kind === "plugin") return next(e);
+		const by = paneScrollBy(e, 3, isScrolling);
+		if (by === void 0) return next(e);
 		const reading = (await read($, view)).reader !== null;
 		const zone = e.pointer ? zoneAt(drawnScreen.zones, e.pointer.row) : reading ? "detail" : "list";
-		const by = e.pointer ? 3 * Math.sign(e.by) : e.by;
 		if (zone) await act($, {
 			do: "scroll",
 			zone,
@@ -4895,18 +5209,18 @@ const register = (on) => {
 		return {};
 	}).catch((_$, e, next) => next(e));
 	on("prompt.edit", async ($, e, next) => {
-		await hold($, false);
+		await holdKeys(paneKeys($), false);
 		return next(e);
 	});
 	on("prompt.change", async ($, e, next) => {
-		if (e.origin.kind !== "plugin") await hold($, false);
+		if (e.origin.kind !== "plugin") await holdKeys(paneKeys($), false);
 		return next(e);
 	});
 	on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
 		if (e.props.hasSurvey) return next(e);
 		const below = await next(e);
 		const n = (await read($, queue)).length;
-		if (n === 0 || await isPaneUp($)) return below;
+		if (n === 0 || await isPaneUp($, PANE)) return below;
 		const els = $.ui.resolve(e);
 		const open = () => openPane($);
 		const band = isGui(e) ? statusBand(guiOf(els, e, open), {

@@ -1,5 +1,5 @@
 import { atom, read as read$1, update } from "claude-code";
-import { n as widthCap, t as tokens } from "./tokens-BWSk26Ae.js";
+import { n as widthCap, t as tokens } from "./tokens-CUJCPvxX.js";
 
 // src/lib/parse/doc.ts
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
@@ -139,7 +139,7 @@ const isOption = (line) => line?.mark?.is === "option";
 /** What a line says after the marks that open it: a quote mark, heading marks, a list marker. */
 const textOf$1 = (line) => line.raw.trim().replace(QUOTE, "").replace(HEADING$1, "").replace(BULLET, "");
 /** What a line says, with its bold taken off too. */
-const wordsOf = (line) => unbold(textOf$1(line));
+const wordsOf$1 = (line) => unbold(textOf$1(line));
 /** Lines as markdown: blank runs made one, the ends trimmed. */
 const tidy = (lines) => lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 /** Lines with the indentation they all share taken off, and blank lines made empty. */
@@ -184,7 +184,7 @@ function linesIn(doc, from, end) {
 function lineAbove(doc, at) {
 	for (let up = at - 1; up >= Math.max(0, at - 3); up--) {
 		const line = doc.lines[up];
-		if (line && wordsOf(line)) return line;
+		if (line && wordsOf$1(line)) return line;
 	}
 }
 /** A paragraph as what comes before its last question (a lean, often), the question, and what follows it. */
@@ -218,7 +218,7 @@ function rowLines(doc, start) {
 	return [start, ...end < 0 ? under : under.slice(0, end)];
 }
 /** One row as an item: build it, or the route its last line names. Prose up to the next row stays with it. */
-function rowOf$2(label, own, between, route) {
+function rowOf$1(label, own, between, route) {
 	const [title = "", ...fields] = [label.title, label.rest].filter(Boolean).join(" ").split(" · ");
 	const said = between.filter((line) => line.kind !== "blank" && line.kind !== "rule");
 	const body = [fields.join(" · "), ...[...own.slice(1), ...said].map((line) => line.raw.trim())];
@@ -252,7 +252,7 @@ function picksOf(doc, run) {
 		const rowEnd = start.at + own.length;
 		const next = run[i + 1]?.at;
 		if (next === void 0) tail = rowEnd;
-		items.push(rowOf$2(start.mark, own, doc.lines.slice(rowEnd, next ?? rowEnd), route));
+		items.push(rowOf$1(start.mark, own, doc.lines.slice(rowEnd, next ?? rowEnd), route));
 	}
 	const starts = run.map((start) => start.at);
 	return items.length ? {
@@ -497,7 +497,7 @@ function asks(doc, first, items) {
 	if (first.mark.q) return doc.text.trimEnd().endsWith("?") || items.some(signals);
 	const asking = items.filter((item) => signals(item) || item.body.includes("?")).length;
 	const above = lineAbove(doc, first.at);
-	return asking * 2 > items.length || !!above && DECISION_CUE.test(wordsOf(above));
+	return asking * 2 > items.length || !!above && DECISION_CUE.test(wordsOf$1(above));
 }
 /** A run of labels as questions, or null when it asks nothing. Prose between two items is the earlier one's own. */
 function read(doc, run) {
@@ -656,7 +656,7 @@ function menuOf(doc, run, cued) {
 	const tail = sectionEnd(doc, last.at);
 	const listEnd = itemEnd(doc, last.at, tail);
 	const lead = lineAbove(doc, first.at);
-	const cue = lead && MENU_CUE.exec(wordsOf(lead))?.[1];
+	const cue = lead && MENU_CUE.exec(wordsOf$1(lead))?.[1];
 	const after = linesIn(doc, listEnd, tail);
 	const closing = closingOf(after);
 	const picking = closing && after.filter(isOption).length < 2 && (!closing.after || WHICH.test(closing.ask)) && selects(closing.ask) ? closing : null;
@@ -665,7 +665,7 @@ function menuOf(doc, run, cued) {
 		label: "Q1",
 		title: unbold(picking?.ask ?? cue ?? ""),
 		rest: ""
-	}, picking?.kept ?? after, picking ? [picking.before, picking.after] : [], listed(doc, run, listEnd)), !picking && lead && wordsOf(lead) === cue ? lead.at : first.at, tail);
+	}, picking?.kept ?? after, picking ? [picking.before, picking.after] : [], listed(doc, run, listEnd)), !picking && lead && wordsOf$1(lead) === cue ? lead.at : first.at, tail);
 }
 
 // src/lib/parse/index.ts
@@ -833,9 +833,11 @@ function setNote(form, draft, text) {
 *
 * `pick` takes `entry`, an index into the shown item's entries (a write-in has nothing to
 * record until `write`), and where the item takes several adds the option or takes it out;
+* `choose` is a pick that, on the answer already chosen of an item that takes one, goes on;
 * `write` records text and goes on;
 * `accept` takes the item's recommendation, whatever it names; `next` goes on to the next item
-* unanswered. Throws for a word it doesn't know.
+* unanswered; `move` goes `by` items, the review last; `flip` goes to the review, or from it
+* back to the item a move or a flip left. Throws for a word it doesn't know.
 */
 function apply(form, draft, action) {
 	const { step } = draft;
@@ -847,6 +849,26 @@ function apply(form, draft, action) {
 			if (row.kind === "option" && item && takesSeveral(item)) return toggle$1(form, draft, row.index);
 			return record(form, draft, row);
 		}
+		case "choose": {
+			const row = item ? entries(item)[action.entry] : void 0;
+			if (!item || !row || row.kind === "write") return draft;
+			return isChosen(item, draft.answers[step] ?? null, row) && !takesSeveral(item) ? onward(form, draft) : apply(form, draft, {
+				do: "pick",
+				entry: action.entry
+			});
+		}
+		case "move": {
+			const moved = go(form, draft, step + (action.by ?? 0));
+			if (moved.step === step) return draft;
+			return item && isReview(form, moved) ? {
+				...moved,
+				from: step
+			} : moved;
+		}
+		case "flip": return isReview(form, draft) ? go(form, draft, draft.from ?? 0) : {
+			...go(form, draft, form.items.length),
+			from: step
+		};
 		case "write": {
 			const written = record(form, draft, {
 				kind: "text",
@@ -959,18 +981,39 @@ function title(form) {
 	const plural = count === 1 ? "" : "s";
 	return form.kind === "round" ? `Answer ${count} question${plural}` : `Pick from ${count} item${plural}`;
 }
-function itemView(form, draft) {
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function letters(rows, lettering) {
+	if (lettering === "unused") {
+		const unused = [...rows.some((row) => /^[1-9]$/.test(row.key)) ? "123456789" : LETTERS].filter((letter) => !rows.some((row) => row.key === letter));
+		return rows.map((row) => row.key || unused.shift() || "");
+	}
+	const own = rows.map((row, i) => row.kind === "accept" ? "A" : row.key || (row.kind === "option" ? String.fromCharCode(65 + i) : ""));
+	const keys = own.filter((key) => /^[A-H1-9]$/.test(key));
+	const isNumbered = keys.length > 0 && keys.every((key) => /[1-9]/.test(key));
+	const last = Math.max(isNumbered ? 48 : 64, ...keys.map((key) => key.charCodeAt(0)));
+	return rows.map((row, i) => row.kind === "write" ? String.fromCharCode(last + 1) : own[i]);
+}
+function itemView(form, draft, lettering) {
 	const item = form.items[draft.step];
 	if (!item) return null;
 	const answer = draft.answers[draft.step] ?? null;
 	const recommended = item.recommendedOptions ?? [item.recommendedOption];
+	const rows = entries(item).map((entry) => ({
+		entry,
+		key: entry.kind === "option" && form.kind === "round" ? item.options[entry.index]?.key ?? "" : ""
+	}));
+	const keyed = letters(rows.map(({ entry, key }) => ({
+		kind: entry.kind,
+		key
+	})), lettering);
 	return {
 		label: item.label,
 		title: item.title,
 		body: item.body,
-		entries: entries(item).map((entry) => ({
+		entries: rows.map(({ entry, key }, i) => ({
 			kind: entry.kind,
-			key: entry.kind === "option" && form.kind === "round" ? item.options[entry.index]?.key ?? "" : "",
+			key,
+			letter: keyed[i] ?? "",
 			text: entryText(form, item, entry),
 			detail: entry.kind === "option" ? item.options[entry.index]?.detail ?? "" : "",
 			isRecommended: entry.kind === "option" && recommended.includes(entry.index),
@@ -985,7 +1028,7 @@ function itemView(form, draft) {
 		written: answer?.kind === "text" ? answer.text : ""
 	};
 }
-function view$5(form, draft) {
+function view$5(form, draft, lettering = "unused") {
 	return {
 		id: formId(form),
 		kind: form.kind,
@@ -994,7 +1037,7 @@ function view$5(form, draft) {
 		answered: draft.answers.filter(Boolean).length,
 		step: draft.step,
 		isReview: isReview(form, draft),
-		item: itemView(form, draft),
+		item: itemView(form, draft, lettering),
 		review: rowsOf(form, draft).map(({ item, answer, note }) => ({
 			label: item.label,
 			title: plain(item.title),
@@ -1037,19 +1080,296 @@ function step$1(held, action, id) {
 	};
 }
 
-// src/claude/terminal.ts
+// src/lib/draft.ts
 /**
-* The digits a terminal card takes: a row answers by its place on screen, as its letter does.
+* The prompt's draft while a round's reply is filled into it: the reply goes above what the
+* person typed, and a second fill replaces that reply instead of stacking another. Their own
+* text, whitespace included, is kept exactly as they left it.
 */
+/** What separates the reply from the person's own draft: one blank line. */
+const SEPARATOR = "\n\n";
+/** Whether the prompt's text carries `reply`: the text is the reply, or the reply above a draft. */
+const isReplyOf = (text, reply) => reply !== "" && (text === reply || text.startsWith(`${reply}\n`));
 /**
-* The digits that answer a row by its place on screen, so a keyboard-driven client can take a
-* number the reply never prints. The first nine rows take one each; the tenth on takes none.
+* The prompt's text with `reply` above what the person had typed. Only an untouched prompt is
+* replaced: a draft of nothing but whitespace is still theirs, and stays under the reply.
 */
-const POSITIONS = "123456789";
-/** The place a key names, counting the rows drawn top down; -1 for anything but a digit. */
-const rowOf$1 = (key) => key.length === 1 ? POSITIONS.indexOf(key) : -1;
+const placeReply = (draft, reply) => draft === "" ? reply : `${reply}${SEPARATOR}${draft}`;
+/**
+* What the person typed themselves: the prompt's text less the reply an earlier fill put above
+* it. Filling again writes the same text back, so the draft never drifts by a blank line.
+*/
+function ownDraft(text, filled) {
+	if (!filled || !isReplyOf(text, filled)) return text;
+	return text.slice(filled.length).replace(/^\n{1,2}/, "");
+}
 
-// ../../lib/kits/core/src/icons.ts
+// ../../packages/ui/core/src/surfaces.ts
+const fact = (value, note, source) => ({
+	value,
+	note,
+	source
+});
+const unverified = (hint) => ({
+	unverified: true,
+	hint
+});
+const README = "packages/ui/README.md, What still differs between the clients";
+const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+/**
+* The table. Surfaces are the rows, capabilities the columns; each column's value type is
+* `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
+*/
+const surfaces = {
+	pi: {
+		drawing: "terminal",
+		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
+		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
+		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
+		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
+	},
+	"claude-terminal": {
+		drawing: "terminal",
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
+		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
+		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
+		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
+		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
+		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
+		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
+		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
+		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
+		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
+		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
+	},
+	vscode: {
+		drawing: "gui",
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
+		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
+		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
+		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
+		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
+		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
+		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
+		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
+	},
+	desktop: {
+		drawing: "gui",
+		keyFocus: unverified(),
+		hover: unverified(),
+		hotkeys: unverified(),
+		window: unverified(),
+		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
+		inputRows: unverified(),
+		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
+		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
+		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
+		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
+		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: unverified(),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
+		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
+	},
+	mobile: {
+		drawing: "gui",
+		keyFocus: unverified(),
+		hover: unverified(),
+		hotkeys: unverified(),
+		window: unverified(),
+		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
+		inputRows: unverified(),
+		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
+		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
+		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
+		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
+		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: unverified(),
+		transcriptKeyScroll: unverified(),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
+		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
+	}
+};
+/** What the table says of one capability on one surface: `undefined` when unverified. */
+const factOf = (surface, cap) => {
+	const f = surfaces[surface][cap];
+	return "unverified" in f ? void 0 : f;
+};
+/** `undefined` when `surface` has the need, otherwise why not. */
+function lackOf(surface, need) {
+	const [cap, values] = need.split(":", 2);
+	const f = factOf(surface, cap);
+	if (!f) {
+		const hint = surfaces[surface][cap].hint;
+		return {
+			cap,
+			note: `${cap} has not been checked on ${surface}${hint ? ` (${hint})` : ""}`
+		};
+	}
+	return (values === void 0 ? !(f.value === false || f.value === 0 || f.value === "") : values.split("|").includes(String(f.value))) ? void 0 : {
+		cap,
+		note: f.note
+	};
+}
+/** Whether `surface` has the need. */
+const holds = (surface, need) => lackOf(surface, need) === void 0;
+/** Every fact a surface has, by name, for `ctx.caps`. */
+function capsOf(surface) {
+	const out = {};
+	for (const cap of Object.keys(surfaces[surface])) {
+		if (cap === "drawing") continue;
+		const f = factOf(surface, cap);
+		if (f) out[cap] = f.value;
+	}
+	return out;
+}
+const nothing = () => void 0;
+/** A context for `surface`; events left out do nothing. */
+const ctxOf = (surface, events = {}) => ({
+	surface,
+	caps: capsOf(surface),
+	press: events.press ?? nothing,
+	input: events.input ?? nothing,
+	submit: events.submit ?? nothing
+});
+/**
+* Whether the context's surface has the capability, narrowing it to the surfaces that do.
+* A drawing asks this, never which surface it is.
+*/
+function can(ctx, need) {
+	return holds(ctx.surface, need);
+}
+
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
+
+// ../../packages/ui/components/card/src/contract.ts
+/**
+* The question card's contract: its model, what each drawing is given, and the intents a list of
+* choices sends back. No host imports.
+*/
+/** The hit of the `line`th field of a write-in or a note that is one field per line. */
+const lineHit = (hit, line) => line ? `${hit}#${line}` : hit;
+/** A field's hit and its line, from what `g.input` or `g.submit` was given. */
+function lineOf(hit) {
+	const at = hit.lastIndexOf("#");
+	const line = at < 0 ? NaN : Number(hit.slice(at + 1));
+	return Number.isInteger(line) ? {
+		hit: hit.slice(0, at),
+		line
+	} : {
+		hit,
+		line: 0
+	};
+}
+const cardFields = modelFields()([
+	"heading",
+	"choices",
+	"note",
+	"steps",
+	"summaries",
+	"closing",
+	"width"
+]);
+/** A digit picks by a row's place, not by the letter printed on it. */
+function digitChoice(key) {
+	return /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
+}
+
+// src/lib/keys.ts
+/**
+* What a key does on a round's cards, for both harnesses: each names its keys as this file does
+* and carries out the action it gets back. Pure, as the rest of the core.
+*/
+/**
+* What `key` does on the round `view` shows; nothing for a key it doesn't take. `key` is the
+* character typed, or `"escape"` and `"enter"` for those keys.
+*
+* `j` and `k` move, `r` goes to the review and back, `n` opens the shown step's note. On the
+* review Enter fills the prompt (with nothing answered it goes to the top), `f` fills and `s`
+* sends. `x` clears an answered question and `y` takes a recommendation of several; otherwise
+* they are letters. A letter, in either case, picks the entry it keys, and a digit the entry at
+* that place, the write-in included.
+*/
+function keyAction(key, view) {
+	if (key === "escape") return { kind: "release" };
+	if (key === "r") return { kind: "review" };
+	if (key === "n") return {
+		kind: "note",
+		step: view.step
+	};
+	if (key === "j" || key === "k") return {
+		kind: "move",
+		delta: key === "j" ? 1 : -1
+	};
+	if (view.isReview) {
+		if (key === "enter") return view.reply ? { kind: "fill" } : { kind: "top" };
+		if (view.reply && key === "f") return { kind: "fill" };
+		if (view.reply && key === "s") return { kind: "send" };
+	}
+	const { item } = view;
+	if (!item) return void 0;
+	if (view.review[view.step]?.isAnswered && key === "x") return {
+		kind: "clear",
+		step: view.step
+	};
+	if (item.accepts.includes(",") && key === "y") return {
+		kind: "accept",
+		step: view.step
+	};
+	const digit = digitChoice(key);
+	const entry = digit >= 0 ? digit : key.length === 1 ? item.entries.map((row) => row.letter).lastIndexOf(key.toUpperCase()) : -1;
+	return entry < 0 || !item.entries[entry] ? void 0 : {
+		kind: "pick",
+		step: view.step,
+		entry
+	};
+}
+
+// src/lib/offer.ts
+/** What a send that sets the round aside says, counting the answers it keeps. */
+const asideNotice = (answered) => answered ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.` : "Answers set aside: /answer brings them back.";
+
+// ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
 /**
 * Every meaning the kit draws. Seeded from what `main`'s designs marked: a tracker's status and
@@ -1214,7 +1534,7 @@ const meanings = {
 /** What a name draws as. */
 const meaningOf = (name) => meanings[name];
 
-// ../../lib/kits/core/src/lines.ts
+// ../../packages/ui/core/src/lines.ts
 const span = (text, style = {}) => ({
 	text,
 	...style
@@ -1495,181 +1815,269 @@ const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 /** Markdown's own characters in words that are only words. */
 const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
 
-// ../../lib/kits/core/src/surfaces.ts
-const fact = (value, note, source) => ({
-	value,
-	note,
-	source
-});
-const unverified = (hint) => ({
-	unverified: true,
-	hint
-});
-const README = "lib/kits/README.md, What still differs between the clients";
-const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+// ../../packages/ui/components/card/src/terminal.ts
+/** The question card's parts as styled lines: the one drawing both terminals paint. */
+const GAP = " ".repeat(tokens.gutter);
 /**
-* The table. Surfaces are the rows, capabilities the columns; each column's value type is
-* `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
 */
-const surfaces = {
-	pi: {
-		drawing: "terminal",
-		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
-		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
-		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
-		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
-		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
-		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
-		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
-		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
-	},
-	"claude-terminal": {
-		drawing: "terminal",
-		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
-		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
-		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
-		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
-		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
-		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
-		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
-		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
-		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
-		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
-		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
-		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
-		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
-		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
-	},
-	vscode: {
-		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
-		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
-		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
-		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
-		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
-		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
-		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
-		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
-		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
-	},
-	desktop: {
-		drawing: "gui",
-		keyFocus: unverified(),
-		hover: unverified(),
-		hotkeys: unverified(),
-		window: unverified(),
-		framesPane: unverified(),
-		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
-		inputRows: unverified(),
-		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
-		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
-		progress: unverified("the table has a `Progress`"),
-		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
-		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
-		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
-		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
-		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
-	},
-	mobile: {
-		drawing: "gui",
-		keyFocus: unverified(),
-		hover: unverified(),
-		hotkeys: unverified(),
-		window: unverified(),
-		framesPane: unverified(),
-		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
-		inputRows: unverified(),
-		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
-		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
-		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
-		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
-		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
-		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
-		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
-	}
-};
-/** What the table says of one capability on one surface: `undefined` when unverified. */
-const factOf = (surface, cap) => {
-	const f = surfaces[surface][cap];
-	return "unverified" in f ? void 0 : f;
-};
-/** `undefined` when `surface` has the need, otherwise why not. */
-function lackOf(surface, need) {
-	const [cap, values] = need.split(":", 2);
-	const f = factOf(surface, cap);
-	if (!f) {
-		const hint = surfaces[surface][cap].hint;
-		return {
-			cap,
-			note: `${cap} has not been checked on ${surface}${hint ? ` (${hint})` : ""}`
-		};
-	}
-	return (values === void 0 ? !(f.value === false || f.value === 0 || f.value === "") : values.split("|").includes(String(f.value))) ? void 0 : {
-		cap,
-		note: f.note
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
 	};
 }
-/** Whether `surface` has the need. */
-const holds = (surface, need) => lackOf(surface, need) === void 0;
-/** Every fact a surface has, by name, for `ctx.caps`. */
-function capsOf(surface) {
-	const out = {};
-	for (const cap of Object.keys(surfaces[surface])) {
-		if (cap === "drawing") continue;
-		const f = factOf(surface, cap);
-		if (f) out[cap] = f.value;
-	}
-	return out;
-}
-const nothing = () => void 0;
-/** A context for `surface`; events left out do nothing. */
-const ctxOf = (surface, events = {}) => ({
-	surface,
-	caps: capsOf(surface),
-	press: events.press ?? nothing,
-	input: events.input ?? nothing,
-	submit: events.submit ?? nothing
-});
 /**
-* Whether the context's surface has the capability, narrowing it to the surfaces that do.
-* A drawing asks this, never which surface it is.
+* The rail's colour: the success colour beside a card that has its answer, else bright beside
+* the keyboard's card and quiet beside every other.
 */
-function can(ctx, need) {
-	return holds(ctx.surface, need);
+const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
+/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
+const keyRole = (state) => state.active ? "accent" : "dim";
+/**
+* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
+* before a row of its own, such as an input, to line it up with the card's.
+*/
+const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
+/** The pointer column of one row: the pointer where the keyboard is, else blank. */
+const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
+	role: "text",
+	bold: true
+}), span(" ")] : [span(CARD_INSET)];
+/**
+* The question: the pointer column, its label, then the title hanging from it. That it is
+* answered is the rail's to say.
+*/
+function heading$1(h, width) {
+	return block(inline(h.title, {
+		role: "text",
+		bold: true
+	}), width, { lead: [...pointerLead(h.focused), ...h.label ? [span(h.label + GAP, { role: keyRole(h) })] : []] });
+}
+/**
+* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
+* first line. Only a chosen one takes a colour, the accent.
+*/
+function choice$1(c, width) {
+	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
+	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
+	const isLit = chosen || focused || hovered;
+	const label = controlStyle({
+		primary: chosen,
+		highlighted: focused || hovered,
+		rest: isLiteral ? "dim" : "text"
+	});
+	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
+	const mark = chosen ? {
+		role: "accent",
+		bold: true
+	} : { role: "dim" };
+	const lead = [
+		...pointerLead(focused),
+		span(c.key || " ", { role: keyRole(c) }),
+		span(" "),
+		span(chosen ? marks.on : marks.off, mark),
+		span(" ")
+	];
+	const hang = [span(" ".repeat(spansWidth(lead)))];
+	return [...block(words, width, {
+		lead,
+		hang,
+		hit: c.hit
+	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
+		lead: hang,
+		hang,
+		max: c.detailLines ?? 3,
+		hit: c.hit
+	}) : []];
+}
+const NOTE_LABEL = "Note: ";
+/** The card's note after the pointer column and its label, or the invitation to add one. */
+function note$1(n, width) {
+	const isLit = n.focused || n.hovered;
+	const style = controlStyle({
+		highlighted: isLit,
+		rest: "dim"
+	});
+	const room = width - cellWidth(CARD_INSET) - cellWidth(NOTE_LABEL);
+	const words = isLit ? style : { role: n.value ? "text" : "dim" };
+	return clamp(n.value || "Add a note", room, { max: n.max }).map((text, i) => line([...i ? [span(CARD_INSET + " ".repeat(cellWidth(NOTE_LABEL)))] : [...pointerLead(n.focused), span(NOTE_LABEL, isLit ? style : { role: "dim" })], span(text, words)], n.hit));
+}
+const FILL_LABEL = "Fill prompt";
+/**
+* The row after a round's last card: the pointer column, then how many questions have an
+* answer, which goes to the first question, and Fill prompt, a button whose key (Enter on this
+* step) is not printed. Fill takes the accent only when there is a reply to fill; once the round
+* is sent the row says so instead. With no room beside the count, Fill goes under it.
+*/
+function closing$1(c, width) {
+	const { hits } = c;
+	const count = span(`${c.answered} of ${c.total} answered`, {
+		...controlStyle({ highlighted: c.focused || c.hovered === "count" }),
+		...hits ? { hit: hits.count } : {}
+	});
+	const head = [
+		...pointerLead(c.focused),
+		count,
+		...c.sent ? [span(` ${tokens.glyph.done} Sent`, { role: "success" })] : []
+	];
+	if (!hits || c.sent) return [line(truncateSpans(head, width))];
+	const fill = span(FILL_LABEL, {
+		...controlStyle({
+			primary: c.canFill,
+			highlighted: c.hovered === "fill"
+		}),
+		hit: hits.fill
+	});
+	if (spansWidth(head) + tokens.gutter + cellWidth(FILL_LABEL) <= width) return [line([
+		...head,
+		span(GAP),
+		fill
+	])];
+	return [line(truncateSpans(head, width)), line(truncateSpans([span(CARD_INSET), fill], width))];
 }
 
-// ../../lib/kits/core/src/paint/gui.tsx
+// src/lib/card.ts
+/**
+* Which rows a round's card has, for both harnesses: the question, its options with their marks
+* and letters, the write-in, the note, and the closing row's parts. The kit draws each row; a
+* half maps hits onto them and paints them, and sets the markdown blocks and open fields the
+* rows only name. Pure, as the rest of the core.
+*/
+/** Markdown that `inline` cannot set: a list, a heading, a quote, a fence or a table. */
+const BLOCKS = /^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|>|```|~~~|\|)/m;
+/** An option's words without the key a message printed before them. */
+const labelOf = (text) => text.replace(/^[A-H0-9]{1,2}[.)]\s*/, "");
+const wordsOf = (entry, item, state) => {
+	if (entry.kind === "write") return item.written || entry.text;
+	if (entry.kind === "accept") return entry.text;
+	if (state.strip === "any") return labelOf(entry.text);
+	return entry.key && entry.text.startsWith(`${entry.key}. `) ? entry.text.slice(entry.key.length + 2) : entry.text;
+};
+/**
+* The rows of one card, in the order they stand: a question's (`step` below `view.count`, with
+* `view` at that step) or the closing row's (`step` is `view.count`).
+*/
+function cardRows(view, step, state) {
+	const hit = (name) => state.hit?.(name);
+	const { here, live, hovered } = state;
+	if (step >= view.count) {
+		const isNoting = state.noting === true;
+		const hits = live ? {
+			count: hit("round-count"),
+			fill: hit("round-fill")
+		} : void 0;
+		return [{
+			kind: "closing",
+			lines: closing$1({
+				answered: view.answered,
+				total: view.count,
+				focused: here && !isNoting,
+				hovered: hovered?.kind === "top" ? "count" : hovered?.kind === "fill" ? "fill" : void 0,
+				canFill: !!view.reply,
+				sent: state.sent,
+				hits: hits?.count && hits.fill ? {
+					count: hits.count,
+					fill: hits.fill
+				} : void 0
+			}, state.width)
+		}, ...view.note || isNoting ? [{
+			kind: "note",
+			lines: note$1({
+				active: here,
+				value: view.note,
+				focused: isNoting,
+				hovered: hovered?.kind === "note" && hovered.step === view.count,
+				hit: live ? hit("round-note") : void 0
+			}, state.width)
+		}] : []];
+	}
+	const item = view.item;
+	if (!item) return [];
+	const answered = view.review[step]?.isAnswered ?? false;
+	const rows = [];
+	rows.push({
+		kind: "heading",
+		lines: heading$1({
+			title: item.title,
+			label: item.label,
+			active: here,
+			focused: here,
+			answered
+		}, state.width).map((row) => ({
+			...row,
+			...hit("activate") ? { hit: hit("activate") } : {}
+		}))
+	});
+	if (item.body && (state.body === "all" || view.kind === "picks")) rows.push({
+		kind: "body",
+		text: item.body
+	});
+	item.entries.forEach((entry, index) => {
+		const isWrite = entry.kind === "write";
+		if (isWrite && !live && !entry.isChosen) return;
+		const hasBlocks = state.detail === "whole" && !!entry.detail && BLOCKS.test(entry.detail);
+		rows.push({
+			kind: "choice",
+			entry: index,
+			isWrite,
+			lines: choice$1({
+				active: here,
+				key: entry.letter,
+				text: wordsOf(entry, item, state),
+				detail: hasBlocks ? void 0 : entry.detail || void 0,
+				detailLines: state.detail === "whole" ? 1e400 : void 0,
+				aside: entry.isRecommended ? "  Recommended" : void 0,
+				chosen: entry.isChosen,
+				hovered: live && hovered?.kind === "pick" && hovered.step === step && hovered.entry === index,
+				multiple: isWrite && state.writeMarks === "single" ? void 0 : item.isSeveral,
+				literal: isWrite,
+				hit: hit(isWrite ? "write" : `choose-${index}`)
+			}, state.width)
+		});
+		if (hasBlocks) rows.push({
+			kind: "detail",
+			entry: index,
+			text: entry.detail
+		});
+	});
+	if (live || item.note) rows.push({
+		kind: "note",
+		lines: note$1({
+			active: here,
+			answered,
+			value: item.note,
+			hovered: hovered?.kind === "note" && hovered.step === step,
+			hit: hit("note")
+		}, state.width)
+	});
+	if (item.recommended) rows.push({
+		kind: "recommended",
+		text: item.recommended
+	});
+	if (live && item.accepts.includes(",")) rows.push({
+		kind: "take",
+		text: `Take ${item.accepts}`,
+		hit: hit("accept")
+	});
+	return rows;
+}
+
+// src/claude/terminal.ts
+/**
+* The digits a terminal card takes: a row answers by its place on screen, as its letter does.
+*/
+/**
+* The digits that answer a row by its place on screen, so a keyboard-driven client can take a
+* number the reply never prints. The first nine rows take one each; the tenth on takes none.
+* The band binds them; `keyAction` in the core says which row each one picks.
+*/
+const POSITIONS = "123456789";
+
+// ../../packages/ui/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
 const roleProps = (role) => {
 	switch (role) {
@@ -1896,7 +2304,7 @@ function meaning(g, name, o = {}) {
 	});
 }
 
-// ../../lib/kits/buttons/src/model.ts
+// ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
 * Pure and plain: the drawings read it, and so does the snapshot that holds it across surfaces.
@@ -1955,7 +2363,7 @@ function view$4(model, surface) {
 	};
 }
 
-// ../../lib/kits/buttons/src/gui.tsx
+// ../../packages/ui/components/buttons/src/gui.tsx
 /** Before the label of the chosen button. */
 const CHECK = "✓";
 /**
@@ -1991,165 +2399,7 @@ function buttonRow(g, props) {
 	})))));
 }
 
-// ../../lib/kits/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../lib/kits/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-/** The hit of the `line`th field of a write-in or a note that is one field per line. */
-const lineHit = (hit, line) => line ? `${hit}#${line}` : hit;
-/** A field's hit and its line, from what `g.input` or `g.submit` was given. */
-function lineOf(hit) {
-	const at = hit.lastIndexOf("#");
-	const line = at < 0 ? NaN : Number(hit.slice(at + 1));
-	return Number.isInteger(line) ? {
-		hit: hit.slice(0, at),
-		line
-	} : {
-		hit,
-		line: 0
-	};
-}
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-
-// ../../lib/kits/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/**
-* The rail's colour: the success colour beside a card that has its answer, else bright beside
-* the keyboard's card and quiet beside every other.
-*/
-const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
-/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
-const keyRole = (state) => state.active ? "accent" : "dim";
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-/** The pointer column of one row: the pointer where the keyboard is, else blank. */
-const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
-	role: "text",
-	bold: true
-}), span(" ")] : [span(CARD_INSET)];
-/**
-* The question: the pointer column, its label, then the title hanging from it. That it is
-* answered is the rail's to say.
-*/
-function heading$1(h, width) {
-	return block(inline(h.title, {
-		role: "text",
-		bold: true
-	}), width, { lead: [...pointerLead(h.focused), ...h.label ? [span(h.label + GAP, { role: keyRole(h) })] : []] });
-}
-/**
-* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
-* first line. Only a chosen one takes a colour, the accent.
-*/
-function choice$1(c, width) {
-	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
-	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
-	const isLit = chosen || focused || hovered;
-	const label = controlStyle({
-		primary: chosen,
-		highlighted: focused || hovered,
-		rest: isLiteral ? "dim" : "text"
-	});
-	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
-	const mark = chosen ? {
-		role: "accent",
-		bold: true
-	} : { role: "dim" };
-	const lead = [
-		...pointerLead(focused),
-		span(c.key || " ", { role: keyRole(c) }),
-		span(" "),
-		span(chosen ? marks.on : marks.off, mark),
-		span(" ")
-	];
-	const hang = [span(" ".repeat(spansWidth(lead)))];
-	return [...block(words, width, {
-		lead,
-		hang,
-		hit: c.hit
-	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
-		lead: hang,
-		hang,
-		max: c.detailLines ?? 3,
-		hit: c.hit
-	}) : []];
-}
-const NOTE_LABEL = "Note: ";
-/** The card's note after the pointer column and its label, or the invitation to add one. */
-function note$1(n, width) {
-	const isLit = n.focused || n.hovered;
-	const style = controlStyle({
-		highlighted: isLit,
-		rest: "dim"
-	});
-	const room = width - cellWidth(CARD_INSET) - cellWidth(NOTE_LABEL);
-	const words = isLit ? style : { role: n.value ? "text" : "dim" };
-	return clamp(n.value || "Add a note", room, { max: n.max }).map((text, i) => line([...i ? [span(CARD_INSET + " ".repeat(cellWidth(NOTE_LABEL)))] : [...pointerLead(n.focused), span(NOTE_LABEL, isLit ? style : { role: "dim" })], span(text, words)], n.hit));
-}
-const FILL_LABEL = "Fill prompt";
-/**
-* The row after a round's last card: the pointer column, then how many questions have an
-* answer, which goes to the first question, and Fill prompt, a button whose key (Enter on this
-* step) is not printed. Fill takes the accent only when there is a reply to fill; once the round
-* is sent the row says so instead. With no room beside the count, Fill goes under it.
-*/
-function closing$1(c, width) {
-	const { hits } = c;
-	const count = span(`${c.answered} of ${c.total} answered`, {
-		...controlStyle({ highlighted: c.focused || c.hovered === "count" }),
-		...hits ? { hit: hits.count } : {}
-	});
-	const head = [
-		...pointerLead(c.focused),
-		count,
-		...c.sent ? [span(` ${tokens.glyph.done} Sent`, { role: "success" })] : []
-	];
-	if (!hits || c.sent) return [line(truncateSpans(head, width))];
-	const fill = span(FILL_LABEL, {
-		...controlStyle({
-			primary: c.canFill,
-			highlighted: c.hovered === "fill"
-		}),
-		hit: hits.fill
-	});
-	if (spansWidth(head) + tokens.gutter + cellWidth(FILL_LABEL) <= width) return [line([
-		...head,
-		span(GAP),
-		fill
-	])];
-	return [line(truncateSpans(head, width)), line(truncateSpans([span(CARD_INSET), fill], width))];
-}
-
-// ../../lib/kits/card/src/gui.tsx
+// ../../packages/ui/components/card/src/gui.tsx
 /**
 * The question card on the graphical surfaces. A question's answers stand as rows, each a
 * row of a mark (an icon: open or chosen), the key's Button and its words; the letter is a Button
@@ -2398,7 +2648,7 @@ function sections(g, ...parts) {
 	}, parts.filter(Boolean));
 }
 
-// ../../lib/kits/notice/src/model.ts
+// ../../packages/ui/components/notice/src/model.ts
 /** The meaning a state is marked with, on a surface that draws icons. */
 const MARKS = {
 	success: "state:success",
@@ -2435,7 +2685,7 @@ function view$3(model, surface) {
 	};
 }
 
-// ../../lib/kits/notice/src/gui.tsx
+// ../../packages/ui/components/notice/src/gui.tsx
 /** The notice and the empty state on the graphical surfaces: the same model, in native controls. */
 /**
 * The words in their type role. One plain span is a single `Text` carrying its role's colour;
@@ -2479,13 +2729,13 @@ function notice(g, n) {
 	}, v.mark ? meaning(g, v.mark) : null, /* @__PURE__ */ h(Box, { flexShrink: 1 }, said(g, v, v.rows === "cut" ? "truncate-end" : void 0)))));
 }
 
-// ../../lib/kits/core/src/paint/keys.ts
+// ../../packages/ui/core/src/paint/keys.ts
 /** The work of the keys taken so far, one after the other, in the order they came. */
 let taken = Promise.resolve();
 /** The address of a button that carries one key and draws nothing. */
 const keyAddress = (key) => `kit-key-${key}`;
 
-// ../../lib/kits/core/src/paint/claude.tsx
+// ../../packages/ui/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
 	text: void 0,
@@ -2689,7 +2939,7 @@ function stack(k, ...parts) {
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
 }
 
-// ../../lib/kits/prose/src/model.ts
+// ../../packages/ui/components/prose/src/model.ts
 /**
 * Prose's view model: whether a passage is drawn whole, folded to its first line or opened. Pure
 * and plain: the graphical drawing reads it, and so does the snapshot that holds it across
@@ -2706,7 +2956,7 @@ function view$2(model, surface) {
 	};
 }
 
-// ../../lib/kits/prose/src/gui.tsx
+// ../../packages/ui/components/prose/src/gui.tsx
 /** Prose on the graphical surfaces: the host's own `Markdown`, as it draws a reply. */
 /**
 * A text of several blocks, at the inset every block of a pane has. The host sets it and wraps
@@ -2781,22 +3031,22 @@ const eventsOf = (w) => ({ [w.hit]: {
 	input: w.onInput,
 	submit: w.onSubmit
 } });
-const labelOf = (text) => text.replace(/^[A-H0-9]{1,2}[.)]\s*/, "");
-/** Markdown that `inlineMarkdown` cannot set: a list, a heading, a quote, a fence or a table. */
-const BLOCKS = /^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|>|```|~~~|\|)/m;
+/** What this half chooses of what a card's rows leave to the half. */
+const HOUSE = {
+	body: "all",
+	detail: "whole",
+	strip: "any",
+	writeMarks: "single"
+};
 /**
-* The key a terminal card draws and binds: its own letter, `A` for a prose recommendation,
-* or its place in a pick list.
+* What a round draws as here: the core's view, its write-in keyed one past the last key printed
+* (`after`), as this half always has.
 */
-const entryLetter = (entry, index) => entry.kind === "accept" ? "A" : entry.key || (entry.kind === "option" ? String.fromCharCode(65 + index) : "");
+const viewOf = (form, draft) => view$5(form, draft, "after");
 /** The key a row of the card binds: a letter, or the number a list of alternatives printed. */
 const isKey = (key) => /^[A-H1-9]$/.test(key);
-function writeLetter(item) {
-	const keys = item.entries.map((entry, i) => entryLetter(entry, i)).filter(isKey);
-	const isNumbered = keys.length > 0 && keys.every((key) => /[1-9]/.test(key));
-	const last = Math.max(isNumbered ? 48 : 64, ...keys.map((key) => key.charCodeAt(0)));
-	return String.fromCharCode(last + 1);
-}
+/** The write-in's key. */
+const writeKey = (item) => item.entries.find((entry) => entry.kind === "write")?.letter ?? "";
 /** Whether a recommendation of several options has its own press: `Take A, B`. */
 const takesMany = (item) => item.canAccept && item.accepts.includes(",");
 /** A markdown block the engine sets, in the card's room: `indent` cells in, `inner` wide in all. */
@@ -2815,7 +3065,7 @@ const spaced = (blocks) => blocks.filter((rows) => rows.length).flatMap((rows, i
 * @param columns The band's or pane's room in cells.
 */
 function questionCard(els, columns, held, index, current, actions) {
-	const v = view$5(held.form, {
+	const v = viewOf(held.form, {
 		...held.draft,
 		step: index
 	});
@@ -2828,61 +3078,34 @@ function questionCard(els, columns, held, index, current, actions) {
 	const inner = room;
 	const prefix = `question-${index}`;
 	const answered = v.review[index]?.isAnswered;
-	const hasChoices = item.entries.some((entry) => entry.kind !== "write");
-	const state = {
-		active: isActive,
-		answered
-	};
 	const inset = cellWidth(CARD_INSET);
 	const hit = (name) => `${prefix}-${name}`;
-	const choices = [];
-	item.entries.forEach((entry, i) => {
-		if (entry.kind === "write") return;
-		const words = entry.kind === "accept" ? entry.text : labelOf(entry.text);
-		const isDetailInline = !!entry.detail && !BLOCKS.test(entry.detail);
-		choices.push(...choice$1({
-			...state,
-			key: entryLetter(entry, i),
-			text: words,
-			aside: entry.isRecommended ? "  Recommended" : void 0,
-			detail: isDetailInline ? entry.detail : void 0,
-			detailLines: 1e400,
-			chosen: entry.isChosen,
-			multiple: several,
-			hit: hit(`choose-${i}`)
-		}, room));
-		if (entry.detail && !isDetailInline) choices.push(markdown(entry.detail, 4 + inset, inner, true));
+	const drawn = cardRows(v, index, {
+		...HOUSE,
+		width: room,
+		here: isActive,
+		live: !!actions,
+		hit
 	});
-	if (actions || item.written) choices.push(...choice$1({
-		...state,
-		key: writeLetter(item),
-		text: item.written || item.entries.find((entry) => entry.kind === "write")?.text || "Write your own answer",
-		literal: true,
-		chosen: !!item.written,
-		hit: hit("write")
-	}, room));
-	if (actions || item.note) choices.push(...note$1({
-		...state,
-		value: item.note,
-		hit: hit("note")
-	}, room));
+	const lines = (row) => {
+		switch (row.kind) {
+			case "body": return [markdown(row.text, inset, inner)];
+			case "detail": return [markdown(row.text, 4 + inset, inner, true)];
+			case "recommended": return [markdown(`**Recommended:** ${row.text}`, inset, inner, true)];
+			case "take": return [line([span(CARD_INSET), span(row.text, {
+				role: "dim",
+				hit: row.hit
+			})])];
+			default: return row.lines;
+		}
+	};
+	const block = (...kinds) => drawn.filter((row) => kinds.includes(row.kind)).flatMap(lines);
 	const rows = spaced([
-		heading$1({
-			...state,
-			focused: isActive,
-			label: item.label,
-			title: item.title
-		}, room).map((row) => ({
-			...row,
-			hit: hit("activate")
-		})),
-		item.body ? [markdown(item.body, inset, inner)] : [],
-		hasChoices || actions || item.written || item.note ? choices : [],
-		item.recommended ? [markdown(`**Recommended:** ${item.recommended}`, inset, inner, true)] : [],
-		actions && takesMany(item) ? [line([span(CARD_INSET), span(`Take ${item.accepts}`, {
-			role: "dim",
-			hit: hit("accept")
-		})])] : []
+		block("heading"),
+		block("body"),
+		block("choice", "detail", "note"),
+		block("recommended"),
+		block("take")
 	]);
 	const press = (name) => {
 		if (name === hit("activate")) return actions?.go(index);
@@ -2917,22 +3140,15 @@ function closingRow(els, columns, view, current, actions, sent) {
 	const isActive = current?.view.isReview === true;
 	const isNoting = isActive && (current.writer ? current.editing === "note" : current.pending?.field === "note");
 	const press = (name) => name === CLOSING.count ? actions?.top() : name === CLOSING.fill ? actions?.fill() : actions?.edit(view.count, "note");
-	const rows = [...closing$1({
-		answered: view.answered,
-		total: view.count,
-		focused: isActive && !isNoting,
-		canFill: !!view.reply,
-		sent,
-		hits: actions ? {
-			count: CLOSING.count,
-			fill: CLOSING.fill
-		} : void 0
-	}, room), ...view.note || isNoting ? note$1({
-		active: isActive,
-		value: view.note,
-		focused: isNoting,
-		hit: actions ? CLOSING.note : void 0
-	}, room) : []];
+	const rows = cardRows(view, view.count, {
+		...HOUSE,
+		width: room,
+		here: isActive,
+		live: !!actions,
+		hit: (name) => name,
+		noting: isNoting,
+		sent
+	}).flatMap((row) => row.kind === "closing" || row.kind === "note" ? row.lines : []);
 	const rail = railRole({
 		active: isActive,
 		answered: view.answered === view.count
@@ -2967,18 +3183,33 @@ function roundRows(items, columns) {
 * keys back to the prompt, so while the band has the keys every letter is bound, and every digit
 * so a row answers by its place on screen.
 */
-function controlBar(els, current, home, press, jump) {
+function controlBar(els, current, columns, home, press, jump) {
 	const { view } = current;
 	const item = view.item;
-	const letters = item?.entries.flatMap((entry, i) => entry.kind !== "write" && isKey(entryLetter(entry, i)) ? [entryLetter(entry, i)] : []).sort() ?? [];
-	const write = item ? writeLetter(item) : "";
+	const letters = item?.entries.flatMap((entry) => entry.kind !== "write" && isKey(entry.letter) ? [entry.letter] : []).sort() ?? [];
+	const write = item ? writeKey(item) : "";
 	const first = letters[0]?.charCodeAt(0) ?? 0;
 	const picks = letters.length > 1 && letters.every((c, i) => c.charCodeAt(0) === first + i) ? `${letters[0]}–${letters.at(-1)}` : letters.join("");
 	const position = view.isReview ? `Review  ${view.answered}/${view.count} answered` : `${view.item?.label}/${view.count}`;
 	const hint = (hotkey, label) => [span(`${hotkey} ${label}`, { role: "dim" })];
 	/** The parts of one row, a cell apart. */
 	const row = (parts) => line(parts.flatMap((part, i) => i ? [span(" "), ...part] : part));
-	const painted = (parts) => stack(els, paintLines(els, [row(parts)], {
+	/** A hint the row drops, the last one first, where the band has no room for it. */
+	const spare = /* @__PURE__ */ new Set();
+	const optional = (part) => {
+		spare.add(part);
+		return part;
+	};
+	const fitted = (parts) => {
+		let kept = parts;
+		const dropped = parts.filter((part) => spare.has(part));
+		while (dropped.length && cellWidth(textOf(row(kept))) > columns) {
+			const last = dropped.pop();
+			kept = kept.filter((part) => part !== last);
+		}
+		return kept;
+	};
+	const painted = (parts) => stack(els, paintLines(els, [row(fitted(parts))], {
 		press: (name) => name === "round-current" ? home() : name === "below" ? jump?.() : void 0,
 		autoFocus: ROUND_FOCUS
 	}), hotkeys(els, Array.from(`${shortcuts}${POSITIONS}`, (key) => ({
@@ -3003,6 +3234,7 @@ function controlBar(els, current, home, press, jump) {
 		})],
 		hint("jk", "move"),
 		[span(`enter ${view.reply ? "fill" : "first question"}`, { hit: ROUND_FOCUS })],
+		...view.reply ? [optional(hint("s", "send"))] : [],
 		hint("n", "note"),
 		hint("r", "back"),
 		[span("keys here", { role: "dim" })]
@@ -3013,6 +3245,8 @@ function controlBar(els, current, home, press, jump) {
 		...picks ? [hint(picks, "pick")] : [],
 		hint(write, "write"),
 		hint("n", "note"),
+		...view.review[view.step]?.isAnswered ? [optional(hint("x", "clear"))] : [],
+		...item && takesMany(item) ? [optional(hint("y", "take"))] : [],
 		hint("r", "review"),
 		[span("keys here", { role: "dim" })]
 	]);
@@ -3075,7 +3309,7 @@ function roundPress(actions, writing, count) {
 }
 /** One question of the transcript, as the surface draws it: its heading, answers, field and actions. */
 function question$1(g, held, index, actions, writing, sent) {
-	const show = view$5(held.form, {
+	const show = viewOf(held.form, {
 		...held.draft,
 		step: index
 	});
@@ -3087,7 +3321,7 @@ function question$1(g, held, index, actions, writing, sent) {
 	const choices$2 = item.entries.flatMap((entry, i) => {
 		if (entry.kind === "write") return [];
 		const option = {
-			tag: entryLetter(entry, i),
+			tag: entry.letter,
 			label: entry.kind === "accept" ? entry.text : labelOf(entry.text)
 		};
 		return [{
@@ -3109,14 +3343,14 @@ function question$1(g, held, index, actions, writing, sent) {
 		status: "text"
 	}) : null;
 	const write = mine?.field === "write" ? choice(fieldEvents(g, eventsOf(mine)), {
-		key: writeLetter(item),
+		key: writeKey(item),
 		text: mine.value,
 		literal: true,
 		chosen: true,
 		hit: mine.hit,
 		...mine.props
 	}) : actions ? choice(g, {
-		key: writeLetter(item),
+		key: writeKey(item),
 		text: item.written ? "Edit answer" : "Write your own answer",
 		chosen: Boolean(item.written),
 		hit: `${prefix}-write`
@@ -3161,7 +3395,7 @@ function question$1(g, held, index, actions, writing, sent) {
 * offer a review with links back to its answers; otherwise end with the count and reply buttons.
 */
 function nativeRound(g, held, current, actions, writing, sent = false, epilogue = "") {
-	const view = current?.view ?? view$5(held.form, held.draft);
+	const view = current?.view ?? viewOf(held.form, held.draft);
 	const open = sent || (current ? view.isReview : true);
 	const reply = actions && view.reply ? [{
 		hotkey: "",
@@ -3225,11 +3459,11 @@ function nativeRound(g, held, current, actions, writing, sent = false, epilogue 
 	}, ...foot));
 }
 
-// ../../lib/kits/band/src/internal.ts
+// ../../packages/ui/components/band/src/internal.ts
 /** The meaning each status marks the band with on a graphical surface. */
 const statusMeaning = (status) => `state:${status}`;
 
-// ../../lib/kits/band/src/model.ts
+// ../../packages/ui/components/band/src/model.ts
 const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 function view$1(model, surface) {
 	if (holds(surface, "cells")) return {
@@ -3253,7 +3487,7 @@ function view$1(model, surface) {
 	};
 }
 
-// ../../lib/kits/band/src/gui.tsx
+// ../../packages/ui/components/band/src/gui.tsx
 /** The status band on the graphical surfaces: an icon, the text and quiet buttons. */
 /**
 * The band's line: the status mark, the text, a quiet way-in button (`hint`) and a quiet button
@@ -3304,7 +3538,7 @@ function statusBand(g, b) {
 	}, buttons))));
 }
 
-// ../../lib/kits/frame/src/model.ts
+// ../../packages/ui/components/frame/src/model.ts
 /**
 * The frame's view model: what its head, its footer and its notice are on a surface. Pure and
 * plain: the graphical drawing reads it, and so does the snapshot that holds it across surfaces.
@@ -3348,7 +3582,7 @@ function view(model, surface) {
 	};
 }
 
-// ../../lib/kits/frame/src/gui.tsx
+// ../../packages/ui/components/frame/src/gui.tsx
 const asModel = (f) => ({
 	title: f.title ?? "",
 	caption: f.caption,
@@ -3420,7 +3654,7 @@ function frameTop(g, f) {
 	return head(g, f, view(asModel(f), g.surface));
 }
 
-// ../../lib/kits/core/src/chords.ts
+// ../../packages/ui/core/src/chords.ts
 /**
 * The two-key chords of Claude Code's terminal, one per mod, as `ui.key` spells them: the
 * whole chord in one `key` (`ctrl+x n`). The engine raises one only when nothing of the
@@ -3449,7 +3683,7 @@ const CHORDS = {
 */
 const chordKey = (name) => `${CHORD_PREFIX} ${CHORDS[name]}`;
 
-// ../../lib/kits/core/src/paint/host.tsx
+// ../../packages/ui/core/src/paint/host.tsx
 /** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
 const isGui = (e) => e.surface !== "terminal";
 /**
@@ -3548,7 +3782,7 @@ const transcriptRows = /* @__PURE__ */ new Map();
 const complain = ($, error) => $.ui.log(`answer: ${String(error)}`, { to: "debug" });
 /** What is held over what was shown: the same item keeps its field and mode, the same form stays open. */
 const over = (c, held) => {
-	const view = view$5(held.form, held.draft);
+	const view = viewOf(held.form, held.draft);
 	const isSameForm = c?.view.id === view.id;
 	const isSameItem = isSameForm && c?.view.step === view.step;
 	return {
@@ -3562,9 +3796,16 @@ const over = (c, held) => {
 		round: isSameForm ? c?.round : void 0,
 		writer: isSameItem ? c?.writer : void 0,
 		hasKeys: isSameForm ? c?.hasKeys ?? false : false,
-		pending: isSameItem ? c?.pending : void 0,
-		reviewFrom: isSameForm ? c?.reviewFrom : void 0
+		pending: isSameItem ? c?.pending : void 0
 	};
+};
+/**
+* What is held, its view made by this code: a value an earlier version stored, which a reload or
+* a resume brings back, keeps the view that version drew, whose entries carry no letter.
+*/
+const fresh = (c) => c && {
+	...c,
+	view: viewOf(c.held.form, c.held.draft)
 };
 const edit = ($, fn) => keepCurrent($, (c) => c ? fn(c) : c);
 /** Moves the focus ring; the keyboard is the person's to give, so a band without it is left be. */
@@ -3697,17 +3938,6 @@ async function openForm($) {
 	}));
 	await focus($, home(c.view));
 }
-/** The reply above what the person had typed, never over it. */
-const placeReply = (draft, text) => draft.trim() ? `${text}\n\n${draft}` : text;
-/** What the person typed themselves: the prompt's text less the reply an earlier fill put on it. */
-const ownDraft = (text, filled) => filled && text.startsWith(filled) ? text.slice(filled.length).replace(/^\n+/, "") : text;
-/**
-* Whether a send carries the round's own reply: the text is what the reply says, or what the
-* form filled with the person's draft left under it (a fill puts the reply above the draft).
-*/
-const isOwnReply = (c, text) => [c.view.reply, c.filled ?? ""].some((reply) => reply !== "" && (text === reply || text.startsWith(`${reply}\n`)));
-/** What a send that sets the round aside says, counting the answers it keeps. */
-const asideNotice = (answered) => answered ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.` : "Answers set aside: /answer brings them back.";
 /** Folds the form back to its row, the answers kept. */
 async function close($) {
 	typed = null;
@@ -3800,13 +4030,14 @@ async function fill($, text) {
 }
 /** What the person did that sends the reply: the turn it starts is theirs (`isByPerson`). */
 const SENT_BY_PRESS = "Pressed Send on the answer card";
+const SENT_BY_KEY = "Pressed s on the answer card's review to send the answers";
 /**
 * Sends the reply as the person's message, leaving what they had typed in the prompt. The
 * round is answered, so it is dropped as their own send would drop it; a submit the engine
 * refuses puts the round and the box back as they were. Called only from the person's press on
-* Send, whose act `consent` names.
+* Send, or their `s` on the review, whose act `consent` names.
 */
-async function send($, text) {
+async function send($, text, consent = SENT_BY_PRESS) {
 	const c = await read$1($, current);
 	if (!c) return false;
 	const box = await $.prompt.read();
@@ -3819,7 +4050,7 @@ async function send($, text) {
 	}).catch(() => void 0);
 	if (!await $.prompt.submit({
 		text,
-		consent: SENT_BY_PRESS,
+		consent,
 		...c.transcript ? { asUser: true } : {}
 	}).then((result) => !("drop" in result), (error) => {
 		complain($, error);
@@ -3937,13 +4168,6 @@ async function changeRound($, id, index, action) {
 			do: "go",
 			step: typeof index === "number" ? index : index(c.view)
 		}));
-		if (action && typeof action === "object" && "letter" in action) {
-			const entry = here.view.item?.entries.findIndex((row, i) => row.kind !== "write" && entryLetter(row, i) === action.letter);
-			return entry === void 0 || entry < 0 ? here : over(here, step$1(here.held, {
-				do: "pick",
-				entry
-			}));
-		}
 		return action ? over(here, step$1(here.held, action)) : here;
 	});
 }
@@ -4026,13 +4250,13 @@ async function finishWriting($, id, text) {
 		else await revealRound($, id, c.view.step);
 	}
 }
-async function replyToRound($, id, surface, action) {
+async function replyToRound($, id, surface, action, consent) {
 	const c = await read$1($, current);
 	if (c?.transcript !== id || c.writer || !c.view.reply) return;
 	if (action === "fill") await fill($, c.view.reply);
 	else {
 		await freezeRound($, c);
-		const sent = await send($, c.view.reply);
+		const sent = await send($, c.view.reply, consent);
 		if (sent) await freezeRound($, c, c.held);
 		if (sent && surface === "terminal") {
 			await $.clock.sleep(60);
@@ -4101,64 +4325,47 @@ async function revealReview($, id, c) {
 		block: "start"
 	}).catch(() => void 0);
 }
-async function toggleReview($, id, surface = "terminal") {
-	const c = await keepCurrent($, (was) => {
-		if (was?.transcript !== id || was.writer) return was;
-		if (was.view.isReview) return over(was, step$1(was.held, {
-			do: "go",
-			step: was.reviewFrom ?? 0
-		}));
-		return {
-			...over(was, step$1(was.held, {
-				do: "go",
-				step: was.view.count
-			})),
-			reviewFrom: was.view.step
-		};
-	});
+/** A step of the round from where it stands, a move or a flip, with the card it lands on in view. */
+async function shiftRound($, id, action, surface = "terminal") {
+	const c = await keepCurrent($, (was) => was?.transcript !== id || was.writer ? was : over(was, step$1(was.held, action)));
 	if (c?.transcript !== id || c.writer || surface !== "terminal") return;
 	if (c.view.isReview) await revealReview($, id, c);
 	else await revealRound($, id, c.view.step);
 }
+/** The review, or from it back to the question it was opened from. */
+const toggleReview = ($, id, surface) => shiftRound($, id, { do: "flip" }, surface);
 /**
-* A key on the last step: `k` goes back to the last question, `n` writes the round's note, Enter
-* fills the prompt.
+* A key the band took while the cards have its keys, as `keyAction` reads it. What fills the
+* prompt, sends or leaves the review for the top waits until the band is known to have the keys.
 */
-async function pressReview($, id, c, key) {
-	if (key === "k") return moveRound($, id, "terminal", c.view.count - 1);
-	if (key === "n") return writeRound($, id, c.view.count, NOTE, "terminal");
-	if (!c.hasKeys) return;
-	if (c.view.reply && (key === "f" || key === "enter")) return replyToRound($, id, "terminal", "fill");
-	if (key === "enter") return toTop($, id, "terminal");
-}
-/**
-* What a digit presses: the row at that place on screen, counting from the top of what is drawn:
-* an option or the write-in. A click on the row does the same, so a number answers wherever the
-* letters do. The last step has no rows to number.
-*/
-async function pressRowAt($, id, c, at) {
-	const { view } = c;
-	if (view.isReview) return;
-	const entry = view.item?.entries[at];
-	if (!entry) return;
-	if (entry.kind === "write") return writeRound($, id, view.step, WRITE, "terminal");
-	return changeRound($, id, view.step, {
-		do: "pick",
-		entry: at
-	});
-}
-async function pressRoundKey($, id, key) {
-	const c = await read$1($, current);
+async function roundKey($, id, key) {
+	const c = fresh(await read$1($, current));
 	if (c?.transcript !== id || c.writer) return;
-	if (key === "r") return toggleReview($, id);
-	const at = rowOf$1(key);
-	if (at >= 0) return pressRowAt($, id, c, at);
-	if (c.view.isReview) return pressReview($, id, c, key);
-	if (key === "j" && c.view.step === c.view.count - 1) return toggleReview($, id, "terminal");
-	if (key === "j" || key === "k") return moveRound($, id, "terminal", (view) => Math.max(0, Math.min(view.count - 1, view.step + (key === "j" ? 1 : -1))));
-	if (key === "n") return writeRound($, id, c.view.step, NOTE, "terminal");
-	if (c.view.item && key.toUpperCase() === writeLetter(c.view.item)) return writeRound($, id, c.view.step, WRITE, "terminal");
-	if (c.view.item?.entries.some((entry, i) => entry.kind !== "write" && entryLetter(entry, i) === key.toUpperCase())) return changeRound($, id, (view) => view.step, { letter: key.toUpperCase() });
+	const action = keyAction(key, c.view);
+	switch (action?.kind) {
+		case "review": return toggleReview($, id);
+		case "move":
+			if (c.view.isReview && action.delta > 0) return;
+			return shiftRound($, id, {
+				do: "move",
+				by: action.delta
+			});
+		case "note": return writeRound($, id, action.step, NOTE, "terminal");
+		case "pick":
+			if ((c.view.item?.entries[action.entry])?.kind === "write") return writeRound($, id, action.step, WRITE, "terminal");
+			return changeRound($, id, action.step, {
+				do: "pick",
+				entry: action.entry
+			});
+		case "clear":
+		case "accept": return changeRound($, id, action.step, { do: action.kind });
+		case "fill":
+		case "send":
+		case "top":
+			if (!c.hasKeys) return;
+			if (action.kind === "top") return toTop($, id, "terminal");
+			return replyToRound($, id, "terminal", action.kind, SENT_BY_KEY);
+	}
 }
 /** `text` with line `line` replaced: a one-line field's part of a longer text. */
 function withLine(text, line, part) {
@@ -4279,7 +4486,7 @@ function writerOf($, els, columns, c, maxRows) {
 }
 function roundBody(els, columns, held, current, index, actions, sent = false, epilogue = "") {
 	if (index !== held.form.items.length) return questionCard(els, columns, held, index, current, actions);
-	const closing = closingRow(els, columns, view$5(held.form, held.draft), current, current?.writer ? void 0 : actions, sent);
+	const closing = closingRow(els, columns, viewOf(held.form, held.draft), current, current?.writer ? void 0 : actions, sent);
 	return epilogue ? stack(els, preamble(els, columns, epilogue), spacer(els), closing) : closing;
 }
 /** The band's or pane's room in cells, as the event measured it. */
@@ -4401,7 +4608,7 @@ function form($, c, base) {
 			invitation: row.text
 		};
 		return {
-			key: entryLetter(row, k),
+			key: row.letter,
 			text: row.kind === "accept" ? row.text : row.text.replace(/^[A-H0-9]{1,2}[.)]\s*/, ""),
 			aside: row.isRecommended ? "Recommended" : void 0,
 			detail: row.detail || void 0,
@@ -4494,7 +4701,7 @@ const register = (on) => {
 		const text = e.text;
 		if (!text.trim()) return next(e);
 		if (c.transcript) await freezeRound($, c);
-		const own = isOwnReply(c, text);
+		const own = [c.view.reply, c.filled ?? ""].some((reply) => isReplyOf(text, reply));
 		if (own) await keepCurrent($, () => null);
 		else {
 			if (hasWork(c.held)) {
@@ -4563,7 +4770,7 @@ const register = (on) => {
 	});
 	on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
 		if (e.props.hasSurvey) return next(e);
-		const c = await read$1($, current);
+		const c = fresh(await read$1($, current));
 		if (!c) return next(e);
 		band = e.requestId;
 		const els = $.ui.resolve(e);
@@ -4580,7 +4787,7 @@ const register = (on) => {
 				},
 				editing: c.pending.field
 			}, e.props.maxRows) ?? next(e);
-			return controlBar(els, c, () => c.view.isReview && c.hasKeys ? pressRoundKey($, id, "enter") : moveRound($, id, "terminal", (view) => view.step), (key) => pressRoundKey($, id, key), e.props.view?.isScrolledBack && e.viewport?.rows !== void 0 && roundRows(c.held.form.items, columns) <= e.viewport.rows - 7 ? () => revealRoundFoot($, id) : void 0);
+			return controlBar(els, c, columns, () => c.view.isReview && c.hasKeys ? roundKey($, id, "enter") : moveRound($, id, "terminal", (view) => view.step), (key) => roundKey($, id, key), e.props.view?.isScrolledBack && e.viewport?.rows !== void 0 && roundRows(c.held.form.items, columns) <= e.viewport.rows - 7 ? () => revealRoundFoot($, id) : void 0);
 		}
 		if (c.transcript && !c.isOpen) return next(e);
 		const g = guiOf(els, e, (hit) => pressForm($, hit));

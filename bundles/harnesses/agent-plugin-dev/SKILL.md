@@ -3,18 +3,18 @@ name: agent-plugin-dev
 description: "Design, build and check the UI of a plugin in this repo, for Claude Code (a mod's pane, band, status, in the terminal, the desktop app and VS Code) and pi (an extension's overlay, form, widget): the house style, the shared UI kit, and drivers that park a real session (terminal or VS Code) on any screen and photograph it. Use when developing, fixing or reviewing what a mod or pi extension draws, its keys, mouse or focus; before handing any plugin UI change back; when a plugin seems to do nothing; or when asking how one renders."
 compatibility: Works in a checkout of nickolaj-jepsen/agents, with node 24, pnpm and Claude Code signed in; VS Code pictures and site media also need nix.
 metadata:
-  version: 0.3.0
+  version: 0.3.1
   summary: "Designs, builds and checks the UI of a Claude Code mod or pi extension in a real session."
   category: harnesses
 ---
 
-Start with the [layout reference](references/style.md) and an example from the [kit catalogue](../../lib/kits/catalog/COMPONENTS.md). Sketch the busiest state at the narrowest and widest sizes. Design for each harness's controls rather than forcing one layout onto both.
+Start with the [layout reference](references/style.md) and an example from the [kit catalogue](../../packages/ui/catalog/COMPONENTS.md). Sketch the busiest state at the narrowest and widest sizes. Design for each harness's controls rather than forcing one layout onto both.
 
 - [Claude](references/claude.md): available surfaces, focus, graphical controls and their traps. Load `plugin-authoring` for the API.
 - [pi](references/pi.md): available surfaces, runtime traps and session logs.
 - [Offline upstream manuals](references/upstream.md): packaging and extension APIs.
-- [Kit guide](../../lib/kits/README.md): change the shared kit instead of maintaining separate frames, text clamping or key hints in plugins.
-- [Driver guide](../../lib/tools/drive/README.md): write scenarios, drive a screen, take pictures and check snapshots.
+- [Kit guide](../../packages/ui/README.md): change the shared kit instead of maintaining separate frames, text clamping or key hints in plugins.
+- [Driver guide](../../tools/drive/README.md): write scenarios, drive a screen, take pictures and check snapshots.
 
 Run repo tasks as `pnpm turbo run <task>`. Drive a session with `pnpm drive <verb>` instead (`pnpm drive --help` lists them): it is not a turbo task, because turbo stops what a task leaves running and `goto` would park nothing. A parked claude or pi session is read and driven through the tui-test CLI with `pnpm drive terminal <command>`; a VS Code session with drive's own `cap`, `click`, `wait`, `shot` and `resize`.
 

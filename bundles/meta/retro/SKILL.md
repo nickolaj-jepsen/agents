@@ -3,9 +3,9 @@ name: retro
 description: "Find changes to the agent environment that would have helped a session."
 disable-model-invocation: true
 metadata:
-  version: 0.1.0
+  version: 0.1.1
   uses: [writing-for-agents]
-  summary: "Find changes to the agent environment that would have helped a session."
+  summary: "Finds changes to the agent environment that would have helped a session."
   category: modified-public
   credit: "Adapted from [Matt Pocock’s retro](https://github.com/mattpocock/skills)."
 ---

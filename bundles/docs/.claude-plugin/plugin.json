@@ -1,6 +1,6 @@
 {
   "name": "docs",
-  "version": "6b98be0b6544",
+  "version": "14cf148ab0b3",
   "description": "Writes docs that are read, cuts the ones that are not, and draws what prose cannot.",
   "author": {
     "name": "Nickolaj Jepsen"

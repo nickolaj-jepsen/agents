@@ -34,8 +34,9 @@ To use the keys below, give the cards the keyboard first: in Claude Code press `
 | `r`                        | Go to the closing row or back to the question                    |
 | `Enter` on the closing row | Fill the prompt; with nothing answered, go to the first question |
 | `f`                        | Fill the prompt without sending                                  |
-| `x` in pi                  | Clear the answer and keep its note                               |
-| `s` in pi                  | Send the answers you have                                        |
+| `x`                        | Clear the answer and keep its note                               |
+| `y`                        | Take the recommended options, where several are recommended      |
+| `s` on the closing row     | Send the answers you have                                        |
 
 The row after the last card counts the answered questions. Click the count to go back to the first
 question, or **Fill prompt** to put the reply in the prompt. A card with an answer has a green rail.

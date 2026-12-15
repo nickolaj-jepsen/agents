@@ -1,0 +1,13 @@
+{
+  "name": "notes",
+  "author": {
+    "name": "Nickolaj Jepsen"
+  },
+  "types": "./types.d.ts",
+  "description": "Keeps what agents write beside the code in one store per repository, shared by its worktrees.",
+  "version": "0.0.1",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
+}

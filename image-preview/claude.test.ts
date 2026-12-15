@@ -1,5 +1,5 @@
 import { expect, mock, test } from "claude-code/testing";
-import { g as openTarget, n as notice, r as paintLines, y as DETACH } from "./terminal-DkUiKtm5.js";
+import { g as openTarget, n as notice, r as paintLines, y as DETACH } from "./terminal-Dn7U4jAh.js";
 
 // src/claude/sheet.test.tsx
 const PNG$3 = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAkCAYAAAA5DDySAAAAdklEQVR42u3ZsRGAIAwFUIZxAAtHsLO2ZyVXYyHcAAu5Q8wrfpm78JrkQtqOXFtZ1r2Z2esTAAAAAAAAEBjg7w98qgfQo4FyncMCAAAAAADeAPQYMyMBPrEJAgAAAAAAAJMC2AQBAHARAgAAQFwAP0MAAIQGuAEhKJcojry0RgAAAABJRU5ErkJggg==";

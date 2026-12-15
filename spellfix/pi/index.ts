@@ -1,12 +1,150 @@
-import { spawn } from "node:child_process";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { mkdir, open } from "node:fs/promises";
-import { dirname } from "node:path";
 import { Key, Markdown, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { contentText } from "@earendil-works/pi-ai";
 
-// ../../lib/kits/core/src/tokens.ts
+// ../../packages/runtime/host/src/node.ts
+/**
+* The host on Node, for a pi half: its own processes and files. A version is the file's SHA-256
+* up to `HASHED_MAX` bytes, so a rewrite of as many bytes within one tick of the clock is still a
+* change; past that, its device, inode, size and nanosecond times.
+*/
+/**
+* Most a program may print on each stream before it is stopped: the largest any pi caller allowed
+* before the host (the footer's `git status --porcelain` of a big dirty tree), not what the engine keeps.
+*/
+const MAX_OUTPUT = 33554432;
+/** The largest file whose version is its content's hash: as much as the engine reads at once. */
+const HASHED_MAX = 4194304;
+const isMissing = (error) => ["ENOENT", "ENOTDIR"].includes(error?.code);
+const hashOf = (bytes) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+/** What a file stands at now: `ABSENT` when there is none. Reads a file up to `HASHED_MAX` whole. */
+async function versionAt(path) {
+	const at = await stat(path, { bigint: true }).catch((error) => {
+		if (isMissing(error)) return void 0;
+		throw error;
+	});
+	if (!at) return "0";
+	if (at.isFile() && at.size <= BigInt(4194304)) return hashOf(await readFile(path));
+	return `meta:${at.dev}:${at.ino}:${at.size}:${at.mtimeNs}:${at.ctimeNs}`;
+}
+function runIn(env) {
+	return (argv, o = {}) => new Promise((resolve) => {
+		const [command, ...args] = argv;
+		if (!command) return resolve(void 0);
+		try {
+			const child = execFile(command, args, {
+				cwd: o.cwd,
+				env,
+				timeout: o.timeoutMs ?? 3e4,
+				killSignal: "SIGKILL",
+				encoding: "utf8",
+				maxBuffer: MAX_OUTPUT
+			}, (error, stdout, stderr) => {
+				if (!error) return resolve({
+					exitCode: 0,
+					stdout,
+					stderr
+				});
+				if (typeof error.code !== "number") return resolve(void 0);
+				resolve({
+					exitCode: error.code,
+					stdout,
+					stderr
+				});
+			});
+			child.stdin?.on("error", () => void 0);
+			child.stdin?.end(o.stdin ?? "");
+		} catch {
+			resolve(void 0);
+		}
+	});
+}
+async function readAt(path, o) {
+	if (o?.version === void 0) return readFile(path, "utf8");
+	const bytes = await readFile(path).catch((error) => {
+		if (isMissing(error)) return void 0;
+		throw error;
+	});
+	if (!bytes) return void 0;
+	return (bytes.length <= 4194304 ? hashOf(bytes) : await versionAt(path)) === o.version ? bytes.toString("utf8") : void 0;
+}
+async function writeAt(path, text, o) {
+	if (o?.version !== void 0 && o.version !== "0" && await versionAt(path) !== o.version) return false;
+	await mkdir(dirname(path), { recursive: true });
+	if (o?.version === "0") return writeFile(path, text, { flag: "wx" }).then(() => true, (error) => {
+		if (error?.code === "EEXIST") return false;
+		throw error;
+	});
+	await writeFile(path, text);
+	return true;
+}
+async function removeAt(path, o) {
+	if (o?.version !== void 0 && await versionAt(path) !== o.version) return false;
+	await rm(path, { force: true });
+	return true;
+}
+async function list(dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	return Promise.all(entries.map(async (entry) => {
+		if (entry.isDirectory()) return {
+			name: entry.name,
+			kind: "dir",
+			size: 0,
+			mtimeMs: 0
+		};
+		if (!entry.isFile()) return {
+			name: entry.name,
+			kind: "other",
+			size: 0,
+			mtimeMs: 0
+		};
+		const at = await lstat(join(dir, entry.name)).catch(() => void 0);
+		return {
+			name: entry.name,
+			kind: "file",
+			size: at?.size ?? 0,
+			mtimeMs: at?.mtimeMs ?? 0
+		};
+	}));
+}
+async function statAt(path, o) {
+	const at = await stat(path).catch((error) => {
+		if (isMissing(error)) return void 0;
+		throw error;
+	});
+	if (!at) return await lstat(path).catch(() => void 0) ? {
+		kind: "other",
+		size: 0
+	} : void 0;
+	const kind = at.isFile() ? "file" : at.isDirectory() ? "dir" : "other";
+	const realPath = await realpath(path).catch(() => void 0);
+	const version = kind === "file" && o?.version ? await versionAt(path).catch(() => void 0) : void 0;
+	return {
+		kind,
+		size: at.size,
+		...realPath ? { realPath } : {},
+		...version ? { version } : {}
+	};
+}
+/** The host over an environment: the session's own, or a test's. */
+function nodeHost(env = process.env) {
+	return {
+		run: runIn(env),
+		read: readAt,
+		write: writeAt,
+		remove: removeAt,
+		list,
+		stat: statAt,
+		env: async (name) => env[name],
+		platform: async () => process.platform === "darwin" ? "mac" : "linux"
+	};
+}
+
+// ../../packages/ui/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
 	/** Width classes: caps in columns, never targets. `wide` is the room less `wideMargin`. */
@@ -191,7 +329,7 @@ function widthCap(cls, columns, content = 0) {
 	return cap(tokens.width[cls]);
 }
 
-// ../../lib/kits/core/src/icons.ts
+// ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
 /**
 * Every meaning the kit draws. Seeded from what `main`'s designs marked: a tracker's status and
@@ -354,7 +492,7 @@ const meanings = {
 	}
 };
 
-// ../../lib/kits/core/src/lines.ts
+// ../../packages/ui/core/src/lines.ts
 const span = (text, style = {}) => ({
 	text,
 	...style
@@ -563,7 +701,7 @@ const moreText = (glyph, count) => `${glyph} ${count} more`;
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 
-// ../../lib/kits/core/src/surfaces.ts
+// ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
 	value,
 	note,
@@ -573,9 +711,9 @@ const unverified = (hint) => ({
 	unverified: true,
 	hint
 });
-const README = "lib/kits/README.md, What still differs between the clients";
+const README = "packages/ui/README.md, What still differs between the clients";
 const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 /**
 * The table. Surfaces are the rows, capabilities the columns; each column's value type is
 * `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
@@ -585,21 +723,21 @@ const surfaces = {
 		drawing: "terminal",
 		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
 		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
 		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
 		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
 		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
 		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
@@ -607,7 +745,7 @@ const surfaces = {
 		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
 		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
@@ -625,11 +763,11 @@ const surfaces = {
 	},
 	vscode: {
 		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
 		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
@@ -661,7 +799,7 @@ const surfaces = {
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
 		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
@@ -688,11 +826,11 @@ const surfaces = {
 	}
 };
 
-// ../../lib/kits/core/src/manifest.ts
+// ../../packages/ui/core/src/manifest.ts
 /** A contract's model fields, checked against the model type: a field left out is an error. */
 const modelFields = () => (keys) => keys;
 
-// ../../lib/kits/card/src/contract.ts
+// ../../packages/ui/components/card/src/contract.ts
 /**
 * The question card's contract: its model, what each drawing is given, and the intents a list of
 * choices sends back. No host imports.
@@ -707,7 +845,7 @@ const cardFields = modelFields()([
 	"width"
 ]);
 
-// ../../lib/kits/card/src/terminal.ts
+// ../../packages/ui/components/card/src/terminal.ts
 /** The question card's parts as styled lines: the one drawing both terminals paint. */
 const GAP = " ".repeat(tokens.gutter);
 /**
@@ -728,7 +866,7 @@ function controlStyle({ primary = false, highlighted = false, rest = "text", pri
 */
 const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
 
-// ../../lib/kits/buttons/src/model.ts
+// ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
 * Pure and plain: the drawings read it, and so does the snapshot that holds it across surfaces.
@@ -759,7 +897,7 @@ function settle(rows, confirming = false) {
 	}));
 }
 
-// ../../lib/kits/buttons/src/terminal.ts
+// ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
 /**
 * Actions left to right, label first with the key dim after it, the suggested one in the
@@ -826,7 +964,7 @@ function buttonRows(model, width) {
 	}));
 }
 
-// ../../lib/kits/frame/src/contract.ts
+// ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
 const closeHit = (action) => `frame:${action}`;
 /** The close action a `hit` names. */
@@ -852,7 +990,7 @@ const frameFields = modelFields()([
 	"actions"
 ]);
 
-// ../../lib/kits/core/src/paint/pi.ts
+// ../../packages/ui/core/src/paint/pi.ts
 /** Paints styled lines for pi: theme colours, and where each control is on its row. */
 const ROLE = {
 	text: "text",
@@ -1021,7 +1159,71 @@ function paintLines(theme, lines, width, { fill = false, frame } = {}) {
 /** The control at cell `x` of a painted row. */
 const cellAt = (cells, x) => cells?.find((cell) => x >= cell.start && x < cell.end);
 
-// ../../lib/kits/sheet/src/contract.ts
+// ../../packages/ui/core/src/paint/pi-host.ts
+/** Mounted above the prompt and drawing nothing: the mark the prompt is found by. */
+var PromptMark = class {
+	invalidate() {}
+	render() {
+		return [];
+	}
+};
+/**
+* Rows from the prompt's top rule to the bottom of the terminal: the prompt, and whatever pi
+* draws under it. pi stacks its screen as one list, with the widgets above the prompt as the
+* entry before it, so everything after the entry holding `mark` is counted. Undefined when pi's
+* screen is not laid out that way: the caller then keeps to the bottom edge.
+*/
+function rowsFromPrompt(tui, mark) {
+	const stack = tui.children;
+	if (!Array.isArray(stack)) return void 0;
+	const at = stack.findIndex((entry) => entry.children?.includes(mark));
+	if (at < 0 || at === stack.length - 1) return void 0;
+	let rows = 0;
+	for (const entry of stack.slice(at + 1)) rows += entry.render(tui.terminal.columns).length;
+	return rows;
+}
+/**
+* Stands an overlay on the prompt's rule: centred, its sides running down to the rule `below()`
+* rows over the bottom edge. `tui` answers the overlay's screen, known once pi has built it;
+* until then the stand counts no rows.
+*/
+function promptStand(tui, options) {
+	const own = new PromptMark();
+	const markOf = options.mark ?? (() => own);
+	const above = options.above ?? 1;
+	let measured;
+	const below = () => {
+		if (measured === void 0) {
+			const screen = tui();
+			const mark = markOf();
+			measured = screen && mark && rowsFromPrompt(screen, mark) || 0;
+			queueMicrotask(() => {
+				measured = void 0;
+			});
+		}
+		return measured;
+	};
+	return {
+		mark: own,
+		below,
+		overlayOptions: () => ({
+			anchor: "bottom-center",
+			get width() {
+				const screen = tui();
+				return screen && options.width(screen.terminal.columns);
+			},
+			get maxHeight() {
+				const screen = tui();
+				return screen && Math.max(1, screen.terminal.rows - above - below());
+			},
+			get margin() {
+				return { bottom: below() };
+			}
+		})
+	};
+}
+
+// ../../packages/ui/components/sheet/src/contract.ts
 /** The sheet's contract: its model and what each drawing is given. No host imports. */
 /** Where the sheet puts its body, and the rows it takes besides. */
 const sheetLayout = {
@@ -1050,7 +1252,7 @@ const sheetFields = modelFields()([
 	"isDense"
 ]);
 
-// ../../lib/kits/frame/src/terminal.ts
+// ../../packages/ui/components/frame/src/terminal.ts
 /** The captioned frame as styled lines: the one drawing both terminals paint. */
 const confirmButtons = (keep) => [{
 	label: "Discard",
@@ -1144,7 +1346,7 @@ function frameTop(f) {
 	});
 }
 
-// ../../lib/kits/sheet/src/terminal.ts
+// ../../packages/ui/components/sheet/src/terminal.ts
 /** The sheet as styled lines: the one drawing both terminals paint. */
 const EDGE = {
 	topLeft: "╭",
@@ -1270,6 +1472,14 @@ function candidates(text) {
 		}
 	}
 	return out;
+}
+/** hunspell `-a` input asking for `word`'s suggestions; `^` keeps the word from being read as a command. */
+function suggestInput(word) {
+	return `^${word}\n`;
+}
+/** The first `limit` suggestions in hunspell `-a` output; none when the word was accepted. */
+function parseSuggestions(stdout, limit) {
+	return stdout.split("\n").find((l) => l.startsWith("& "))?.split(": ")[1]?.split(", ").filter(Boolean).slice(0, limit) ?? [];
 }
 /** hunspell `-a` input adding `words` to the personal dictionary (`*`) and saving it (`#`). */
 function addInput(words) {
@@ -1411,6 +1621,63 @@ function isSafeFix(word, fix) {
 	const allowed = scriptsOf(word);
 	return [...scriptsOf(fix)].every((s) => allowed.has(s));
 }
+const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+/**
+* A JSON reply to CHECK_JSON, read like `parseReply` reads the XML one: a verdict per flagged
+* word in `distinct`, and the typos found outside them. The reply is model text: anything that
+* isn't the schema's shape, or that names a replacement longer than a short plain phrase, is
+* dropped, so the draft is only ever changed at the words it flagged or `locate` can place.
+*/
+function parseJsonReply(reply, text, distinct) {
+	const verdicts = /* @__PURE__ */ new Map();
+	const found = [];
+	let data;
+	try {
+		data = JSON.parse(reply);
+	} catch {
+		return {
+			verdicts,
+			found
+		};
+	}
+	if (!isRecord(data)) return {
+		verdicts,
+		found
+	};
+	const words = Array.isArray(data.words) ? data.words : [];
+	const extras = Array.isArray(data.extras) ? data.extras : [];
+	for (const w of words.slice(0, 500)) {
+		if (!isRecord(w) || typeof w.text !== "string") continue;
+		const { text: word, verdict, fix } = w;
+		if (verdict !== "fix" && verdict !== "correct" && verdict !== "unsure") continue;
+		if (!distinct.has(word)) {
+			if (verdict === "fix" && isSafeFix(word, fix) && locate(text, word, 2) === void 0) found.push({
+				word,
+				nth: 1,
+				fix
+			});
+			continue;
+		}
+		const isFix = verdict === "fix" && isSafeFix(word, fix) && fix.trim() !== word;
+		verdicts.set(word, isFix ? {
+			kind: "fix",
+			word: fix.trim()
+		} : verdict === "correct" ? { kind: verdict } : { kind: "unsure" });
+	}
+	for (const x of extras.slice(0, 500)) {
+		if (!isRecord(x) || typeof x.word !== "string" || !isSafeFix(x.word, x.fix)) continue;
+		if (!Number.isInteger(x.nth)) continue;
+		found.push({
+			word: x.word,
+			nth: x.nth,
+			fix: x.fix
+		});
+	}
+	return {
+		verdicts,
+		found
+	};
+}
 /**
 * `word`'s nth whole-word occurrence in `text`, counting code too, as the model does; undefined
 * when that lands in code, a URL, a command, a mention or a flag. Unlike `candidates`, a word in
@@ -1514,7 +1781,115 @@ function wordDiff(before, after) {
 	return runs;
 }
 
-// ../../lib/kits/notice/src/terminal.ts
+// src/lib/words.ts
+/**
+* Spellfix's word layer, which both halves share: finding the words hunspell rejects, the personal
+* dictionary, the model's answer read once, and the state a session keeps about the words. It runs
+* `hunspell` and reads and writes the dictionary through a small host, a `Pick` of the host
+* contract, so a spec hands in a fake and each half hands in its own.
+*/
+/** How long hunspell may take for one call. */
+const HUNSPELL_MS = 5e3;
+function createWordState() {
+	return {
+		ignored: /* @__PURE__ */ new Set(),
+		unadded: /* @__PURE__ */ new Set(),
+		warned: false
+	};
+}
+/** A submitted or cleared draft starts with no skipped and no taken-back words. */
+function forgetDraft(state) {
+	state.ignored.clear();
+	state.unadded.clear();
+}
+/** A draft the harness runs as a shell command (`!cmd`, `!!cmd`) is not prose to check. */
+function isShellDraft(text) {
+	return text.trimStart().startsWith("!");
+}
+function wordsOver(host, config, state) {
+	async function hunspell(mode, stdin) {
+		const ran = await host.run([config.hunspell, ...hunspellArgs(mode, config.dictionaries, config.personal)], {
+			stdin,
+			timeoutMs: HUNSPELL_MS
+		});
+		if (ran?.exitCode === 0) return ran.stdout;
+		if (!state.warned) {
+			const why = ran ? ran.stderr.trim() || `exit ${ran.exitCode}` : `could not run ${config.hunspell}`;
+			state.warned = config.say(`spellfix: hunspell failed: ${why}`) !== false;
+		}
+	}
+	async function ensurePersonal() {
+		if (!config.personal) return;
+		await host.write(config.personal, "", { version: "0" }).catch(() => false);
+	}
+	async function knownWords(words) {
+		if (words.length === 0) return /* @__PURE__ */ new Set();
+		const stdout = await hunspell("-l", `${words.join("\n")}\n`);
+		if (stdout === void 0) return /* @__PURE__ */ new Set();
+		const bad = new Set(stdout.split("\n"));
+		return new Set(words.filter((w) => !bad.has(w)));
+	}
+	return {
+		async findMisses(text) {
+			if (isShellDraft(text)) return [];
+			const words = candidates(text).filter((w) => !state.ignored.has(w.word));
+			if (words.length === 0) return [];
+			const stdout = await hunspell("-l", `${[...new Set(words.map((w) => w.word))].join("\n")}\n`);
+			if (stdout === void 0) return [];
+			const bad = new Set(stdout.split("\n").filter(Boolean));
+			return words.filter((w) => bad.has(w.word));
+		},
+		knownWords,
+		async suggest(word, limit) {
+			const stdout = await hunspell("-a", suggestInput(word));
+			return stdout === void 0 ? [] : parseSuggestions(stdout, limit);
+		},
+		async addWords(words) {
+			for (const word of words) state.ignored.add(word);
+			if (!config.personal || words.length === 0) return false;
+			await ensurePersonal();
+			return await hunspell("-a", addInput(words)) !== void 0;
+		},
+		async removeWords(words) {
+			for (const word of words) {
+				state.ignored.delete(word);
+				state.unadded.add(word);
+			}
+			const path = config.personal;
+			if (!path) return;
+			try {
+				for (let attempt = 0; attempt < 3; attempt++) {
+					const version = (await host.stat(path, { version: true }))?.version;
+					const before = version === void 0 ? await host.read(path) : await host.read(path, { version });
+					if (before === void 0) continue;
+					const after = withoutWords(before, words);
+					if (after === before) return;
+					if (await host.write(path, after, version === void 0 ? void 0 : { version })) return;
+				}
+				config.say(`spellfix: couldn't edit ${path}: it kept changing`);
+			} catch (error) {
+				config.say(`spellfix: couldn't edit ${path}: ${String(error)}`);
+			}
+		},
+		ensurePersonal,
+		async readAnswer(reply, draft, flagged, isJson) {
+			const distinct = new Set(flagged.map((m) => m.word));
+			const { verdicts, found } = (isJson ? parseJsonReply : parseReply)(reply, draft, distinct);
+			const variants = [...verdicts].flatMap(([word, v]) => v.kind === "correct" ? caseVariants(word) : []);
+			recase(verdicts, await knownWords(variants));
+			return {
+				verdicts,
+				extras: placeExtras(draft, found, flagged)
+			};
+		}
+	};
+}
+/** The words the model calls correct, for the personal dictionary: none a person skipped or took back. */
+function wordsToAdd(state, verdicts) {
+	return autoAdds(verdicts, (word) => state.unadded.has(word) || state.ignored.has(word));
+}
+
+// ../../packages/ui/components/notice/src/terminal.ts
 /** The notice and the empty state as styled lines: the one drawing both terminals paint. */
 /** The cells a moving state keeps for its mark, ahead of its words. */
 const MARK_CELLS = "  ";
@@ -1865,46 +2240,41 @@ const followEditor = (pi, use) => {
 	pi.on("session_start", () => pi.events.emit(REQUEST, void 0));
 };
 
-// src/pi/prompt.ts
-/** Mounted above the prompt and drawing nothing: the mark the prompt is found by. */
-var PromptMark = class {
-	invalidate() {}
-	render() {
-		return [];
+// ../../packages/runtime/host/src/pi.ts
+/**
+* The one-shot model call on pi, for a pi half: one user message in, the reply's text out, and
+* never a throw. The caller picks the model and the options; this keeps what every caller
+* repeated: the message, the `error` and `aborted` stop reasons, and a call that throws.
+*/
+/** Asks `model` once; never throws. A call that threw, ended `error` or was `aborted` is an `error`. */
+async function oneShot(registry, model, { system, prompt, options }) {
+	try {
+		const reply = await registry.streamSimple(model, {
+			systemPrompt: system,
+			messages: [{
+				role: "user",
+				content: [{
+					type: "text",
+					text: prompt
+				}],
+				timestamp: Date.now()
+			}]
+		}, options).result();
+		const cost = reply.usage?.cost?.total ?? 0;
+		if (reply.stopReason === "error" || reply.stopReason === "aborted") return {
+			error: reply.errorMessage ?? reply.stopReason,
+			cost
+		};
+		return {
+			text: contentText(reply.content),
+			cost
+		};
+	} catch (error) {
+		return {
+			error: error instanceof Error ? error.message : String(error),
+			cost: 0
+		};
 	}
-};
-/**
-* Rows from the prompt's top rule to the bottom of the terminal: the prompt, and whatever pi
-* draws under it. Undefined when pi's screen is not laid out that way; the caller then keeps to
-* the bottom edge, with the sheet covering the prompt as it did before.
-*/
-function rowsFromPrompt(tui, mark) {
-	const stack = tui.children;
-	if (!Array.isArray(stack)) return void 0;
-	const at = stack.findIndex((entry) => entry.children?.includes(mark));
-	if (at < 0 || at === stack.length - 1) return void 0;
-	let rows = 0;
-	for (const entry of stack.slice(at + 1)) rows += entry.render(tui.terminal.columns).length;
-	return rows;
-}
-/**
-* Where the sheet stands: centred, its sides running down to the prompt's rule `below()` rows
-* over the bottom edge. The numbers are read at every render, since a resize or a taller draft
-* moves the rule while the sheet is open.
-*/
-function sheetOptions(tui, below) {
-	return {
-		anchor: "bottom-center",
-		get width() {
-			return reviewWidth(tui.terminal.columns);
-		},
-		get maxHeight() {
-			return Math.max(1, tui.terminal.rows - 1 - below());
-		},
-		get margin() {
-			return { bottom: below() };
-		}
-	};
 }
 
 // src/pi/side-call.ts
@@ -1919,37 +2289,15 @@ const sideCall = async (ctx, { system, prompt, model = SIDE_MODEL, ...options })
 		error: `${model} is not in the catalog`,
 		cost: 0
 	};
-	try {
-		const response = await ctx.modelRegistry.streamSimple(found, {
-			systemPrompt: system,
-			messages: [{
-				role: "user",
-				content: [{
-					type: "text",
-					text: prompt
-				}],
-				timestamp: Date.now()
-			}]
-		}, {
+	return oneShot(ctx.modelRegistry, found, {
+		system,
+		prompt,
+		options: {
 			...options,
 			temperature: 0,
 			sessionId: ctx.sessionManager.getSessionId()
-		}).result();
-		const cost = response.usage?.cost?.total ?? 0;
-		if (response.stopReason === "error" || response.stopReason === "aborted") return {
-			error: response.errorMessage ?? response.stopReason,
-			cost
-		};
-		return {
-			text: contentText(response.content),
-			cost
-		};
-	} catch (error) {
-		return {
-			error: error instanceof Error ? error.message : String(error),
-			cost: 0
-		};
-	}
+		}
+	});
 };
 
 // src/pi.ts
@@ -1957,14 +2305,16 @@ const HUNSPELL = process.env.PI_SPELLFIX_HUNSPELL || "hunspell";
 const DICTIONARIES = process.env.PI_SPELLFIX_DICTS || "en_US";
 const PERSONAL = process.env.PI_SPELLFIX_PERSONAL || "";
 const MODEL = process.env.PI_SPELLFIX_MODEL || "anthropic/claude-haiku-5-5";
-const CHECK_DELAY_MS = 300;
 /** The widget's key: the empty mark above the prompt the review stands on. While closed, none. */
 const WIDGET = "spellfix-review";
 const WORD_IN_TEXT = /[\p{L}]+(?:['’][\p{L}]+)*/gu;
 const ESCAPE = /\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b_[^\x07]*\x07/g;
-/** Words skipped in the review, forgotten once the draft is submitted or cleared. */
-const ignored = /* @__PURE__ */ new Set();
-const unadded = /* @__PURE__ */ new Set();
+/**
+* Words skipped in the review (forgotten once the draft is submitted or cleared) and auto-added
+* words taken back with `u`: the model's "correct" leaves those flagged for this draft.
+*/
+const state = createWordState();
+const { ignored, unadded } = state;
 /** What the last answer added to the personal dictionary, for `/spellfix undo`. */
 let lastAdded = [];
 /** The live TUI session; the bridge's hooks act only while there is one. */
@@ -1987,7 +2337,6 @@ let checkId = 0;
 */
 let sessionGen = 0;
 let suspended = false;
-let warnedHunspell = false;
 /**
 * The last model answer, kept for reopening the review on the same draft
 * without paying for it again; `text` follows the review's own fixes.
@@ -1996,96 +2345,25 @@ let batch;
 function toast(ctx, message, level = "info") {
 	ctx.ui.notify(message, level);
 }
-function warnHunspell(ctx, error) {
-	if (warnedHunspell) return;
-	warnedHunspell = true;
-	toast(ctx, `spellfix: hunspell failed: ${error instanceof Error ? error.message : String(error)}`, "error");
+/** The word layer over this machine's processes and files, with the settings `PI_SPELLFIX_*` give. */
+function wordsOf(gen, ctx) {
+	return wordsOver(nodeHost(), {
+		hunspell: HUNSPELL,
+		dictionaries: DICTIONARIES,
+		personal: PERSONAL,
+		say: (message) => {
+			if (gen !== sessionGen) return false;
+			toast(ctx, message, "error");
+		}
+	}, state);
 }
-function ensurePersonal() {
-	if (!PERSONAL) return Promise.resolve();
-	return mkdir(dirname(PERSONAL), { recursive: true }).then(() => open(PERSONAL, "a")).then((file) => file.close()).catch(() => void 0);
+/** The addition goes to `lastAdded` once a dictionary took the words, for `/spellfix undo`. */
+async function learnWords(gen, ctx, words) {
+	const isAdded = await wordsOf(gen, ctx).addWords(words);
+	if (isAdded) lastAdded = [.../* @__PURE__ */ new Set([...lastAdded, ...words])];
+	return isAdded;
 }
-async function runHunspell(gen, ctx, mode, stdin) {
-	try {
-		return await new Promise((resolve, reject) => {
-			const child = spawn(HUNSPELL, hunspellArgs(mode, DICTIONARIES, PERSONAL), { stdio: [
-				"pipe",
-				"pipe",
-				"pipe"
-			] });
-			let stdout = "";
-			let stderr = "";
-			let settled = false;
-			const finish = (fn) => {
-				if (settled) return;
-				settled = true;
-				clearTimeout(timeout);
-				fn();
-			};
-			const timeout = setTimeout(() => child.kill("SIGKILL"), 5e3);
-			child.stdout.on("data", (data) => stdout += data.toString());
-			child.stderr.on("data", (data) => stderr += data.toString());
-			child.on("error", (error) => finish(() => reject(error)));
-			child.on("close", (code) => finish(() => code === 0 ? resolve(stdout) : reject(new Error(stderr.trim() || `exit ${code}`))));
-			child.stdin.on("error", () => void 0);
-			child.stdin.end(stdin);
-		});
-	} catch (error) {
-		if (gen === sessionGen) warnHunspell(ctx, error);
-		return;
-	}
-}
-/** The candidates hunspell rejects, skipped words excluded; none when hunspell fails. */
-async function findMisses(gen, ctx, text) {
-	const words = candidates(text).filter((w) => !ignored.has(w.word));
-	if (words.length === 0) return [];
-	const stdout = await runHunspell(gen, ctx, "-l", `${[...new Set(words.map((w) => w.word))].join("\n")}\n`);
-	if (stdout === void 0) return [];
-	const bad = new Set(stdout.split("\n").filter(Boolean));
-	return words.filter((w) => bad.has(w.word));
-}
-/** The words of `words` hunspell accepts; none when it fails. */
-async function knownWords(gen, ctx, words) {
-	if (words.length === 0) return /* @__PURE__ */ new Set();
-	const stdout = await runHunspell(gen, ctx, "-l", `${words.join("\n")}\n`);
-	if (stdout === void 0) return /* @__PURE__ */ new Set();
-	const bad = new Set(stdout.split("\n"));
-	return new Set(words.filter((w) => !bad.has(w)));
-}
-/**
-* Takes `words` out of the file at `path`, renaming a temporary file over it so no reader sees it
-* half-written. Hunspell appends to this file from its own process, and a word it adds between
-* our read and the rename would be lost, so the three steps run without yielding and a file
-* that holds none of the words is left alone.
-*/
-function removeFromFile(path, words) {
-	const before = readFileSync(path, "utf8");
-	const after = withoutWords(before, words);
-	if (after === before) return;
-	const tmp = `${path}.${process.pid}.tmp`;
-	writeFileSync(tmp, after);
-	renameSync(tmp, path);
-}
-async function addWords(gen, ctx, words) {
-	for (const word of words) ignored.add(word);
-	lastAdded = [.../* @__PURE__ */ new Set([...lastAdded, ...words])];
-	if (!PERSONAL || words.length === 0) return;
-	await ensurePersonal();
-	await runHunspell(gen, ctx, "-a", addInput(words));
-}
-/** Takes auto-added words back out of the personal dictionary; hunspell itself cannot remove one. */
-async function removeWords(gen, ctx, words) {
-	for (const word of words) {
-		ignored.delete(word);
-		unadded.add(word);
-	}
-	if (!PERSONAL) return;
-	try {
-		removeFromFile(PERSONAL, words);
-	} catch (error) {
-		if (gen === sessionGen) toast(ctx, `spellfix: couldn't edit ${PERSONAL}: ${String(error)}`, "error");
-	}
-}
+/** The model's reply to a check of `text`, or nothing when it failed or the review was closed. */
 async function askModel(gen, ctx, text, flagged, signal) {
 	const distinct = new Set(flagged.map((m) => m.word));
 	const reply = await sideCall(ctx, {
@@ -2096,7 +2374,7 @@ async function askModel(gen, ctx, text, flagged, signal) {
 		timeoutMs: 2e4,
 		signal
 	});
-	if ("text" in reply) return parseReply(reply.text, text, distinct);
+	if ("text" in reply) return reply.text;
 	if (signal.aborted || gen !== sessionGen) return void 0;
 	toast(ctx, `spellfix: ${MODEL} failed: ${reply.error}`, "warning");
 }
@@ -2117,10 +2395,6 @@ function cachedExtras(text) {
 function draftText(ctx) {
 	return promptEditor()?.getText() ?? ctx.ui.getEditorText();
 }
-/** pi's own test for a draft it runs as a shell command (`!cmd`, `!!cmd`). */
-function isShellDraft(text) {
-	return text.trimStart().startsWith("!");
-}
 /** The cursor as an offset into `getText`, for "nearest misspelling". */
 function cursorOffset(draft) {
 	const { line, col } = draft.getCursor();
@@ -2137,7 +2411,7 @@ function writeDraft(ui, text) {
 }
 /** Hunspell's misses plus the cached model extras, in draft order. */
 async function allMisses(gen, ctx, text) {
-	return withExtras(await findMisses(gen, ctx, text), cachedExtras(text));
+	return withExtras(await wordsOf(gen, ctx).findMisses(text), cachedExtras(text));
 }
 function styleWords(line, words, style) {
 	let out = "";
@@ -2211,7 +2485,7 @@ var Review = class {
 		return this.gen === sessionGen && !this.closed;
 	}
 	async start() {
-		this.flagged = await findMisses(this.gen, this.ctx, this.text);
+		this.flagged = await wordsOf(this.gen, this.ctx).findMisses(this.text);
 		if (!this.live) return;
 		this.findings = toFindings(this.flagged, [], /* @__PURE__ */ new Map());
 		this.focusNearest();
@@ -2257,10 +2531,10 @@ var Review = class {
 	}
 	/** Acts on a fresh answer, which may add words to the personal dictionary. */
 	async applyFresh(verdicts, extras) {
-		const correct = autoAdds(verdicts, (word) => ignored.has(word) || unadded.has(word));
-		if (correct.length) await addWords(this.gen, this.ctx, correct);
+		const correct = wordsToAdd(state, verdicts);
+		const isAdded = await learnWords(this.gen, this.ctx, correct);
 		if (!this.live) return;
-		for (const word of correct) this.added.add(word);
+		if (isAdded) for (const word of correct) this.added.add(word);
 		this.fill(verdicts, extras);
 		this.settle();
 	}
@@ -2287,18 +2561,15 @@ var Review = class {
 	/** The model's batch for the draft at open; fixes found for words already gone are ignored. */
 	async runModel() {
 		const sent = this.text;
-		const answer = await askModel(this.gen, this.ctx, sent, this.flagged, this.abort.signal);
+		const reply = await askModel(this.gen, this.ctx, sent, this.flagged, this.abort.signal);
 		if (!this.live) return;
-		if (!answer) {
+		if (reply === void 0) {
 			this.aiError = "no answer";
 			this.settle();
 			return;
 		}
-		const { verdicts, found } = answer;
-		const variants = [...verdicts].flatMap(([word, v]) => v.kind === "correct" ? caseVariants(word) : []);
-		recase(verdicts, await knownWords(this.gen, this.ctx, variants));
+		const { verdicts, extras } = await wordsOf(this.gen, this.ctx).readAnswer(reply, sent, this.flagged, false);
 		if (!this.live) return;
-		const extras = placeExtras(sent, found, this.flagged);
 		batch = {
 			text: sent,
 			verdicts,
@@ -2369,7 +2640,7 @@ var Review = class {
 			toast(this.ctx, "spellfix: no personal dictionary configured", "warning");
 			return;
 		}
-		await addWords(this.gen, this.ctx, [finding.word]);
+		await learnWords(this.gen, this.ctx, [finding.word]);
 		if (!this.live) return;
 		this.findings = this.findings.filter((f) => f.word !== finding.word);
 		this.clampIndex();
@@ -2382,9 +2653,9 @@ var Review = class {
 		const words = [...this.added];
 		this.added.clear();
 		lastAdded = lastAdded.filter((w) => !words.includes(w));
-		await removeWords(this.gen, this.ctx, words);
+		await wordsOf(this.gen, this.ctx).removeWords(words);
 		if (!this.live) return;
-		this.flagged = await findMisses(this.gen, this.ctx, this.text);
+		this.flagged = await wordsOf(this.gen, this.ctx).findMisses(this.text);
 		if (!this.live) return;
 		this.fill(batch?.verdicts ?? /* @__PURE__ */ new Map(), cachedExtras(this.text));
 		this.repaint();
@@ -2565,7 +2836,7 @@ function scheduleCheck(gen, ctx) {
 	timer = setTimeout(() => {
 		timer = void 0;
 		refreshUnderlines(gen, ctx);
-	}, CHECK_DELAY_MS);
+	}, 300);
 }
 /** Underlines the draft's misspellings. */
 async function refreshUnderlines(gen, ctx) {
@@ -2599,31 +2870,21 @@ async function openReview(ctx) {
 	const cursor = focused ? cursorOffset(focused) : text.length;
 	suspended = true;
 	if (timer) clearTimeout(timer);
-	let mark;
-	ctx.ui.setWidget(WIDGET, () => {
-		mark = new PromptMark();
-		return mark;
-	});
 	let surface;
-	let measured;
-	const below = () => {
-		if (measured === void 0) {
-			measured = surface && mark && rowsFromPrompt(surface, mark) || 0;
-			queueMicrotask(() => {
-				measured = void 0;
-			});
-		}
-		return measured;
-	};
+	const stand = promptStand(() => surface, {
+		width: reviewWidth,
+		above: 1
+	});
+	ctx.ui.setWidget(WIDGET, () => stand.mark);
 	try {
 		await ctx.ui.custom((tui, _theme, _kb, done) => {
 			surface = tui;
-			const review = new Review(tui, gen, ctx, ctx.ui, text, cursor, below, done);
+			const review = new Review(tui, gen, ctx, ctx.ui, text, cursor, stand.below, done);
 			review.start();
 			return review;
 		}, {
 			overlay: true,
-			overlayOptions: () => sheetOptions(surface, below)
+			overlayOptions: stand.overlayOptions
 		});
 	} finally {
 		ctx.ui.setWidget(WIDGET, void 0);
@@ -2639,7 +2900,7 @@ async function undoLastAdded(ctx) {
 		return;
 	}
 	lastAdded = [];
-	await removeWords(sessionGen, ctx, words);
+	await wordsOf(sessionGen, ctx).removeWords(words);
 	toast(ctx, `spellfix: removed ${words.join(", ")} from the dictionary`, "info");
 }
 function pi_default(pi) {
@@ -2669,15 +2930,14 @@ function pi_default(pi) {
 	pi.on("session_start", (_event, ctx) => {
 		sessionGen++;
 		const gen = sessionGen;
-		ignored.clear();
-		unadded.clear();
+		forgetDraft(state);
+		state.warned = false;
 		lastAdded = [];
 		batch = void 0;
-		warnedHunspell = false;
 		suspended = false;
 		if (ctx.mode !== "tui") return;
 		live = ctx;
-		ensurePersonal();
+		wordsOf(gen, ctx).ensurePersonal();
 		scheduleCheck(gen, ctx);
 	});
 	pi.on("session_shutdown", () => {
@@ -2693,8 +2953,7 @@ function pi_default(pi) {
 		batch = void 0;
 	});
 	pi.on("input", () => {
-		ignored.clear();
-		unadded.clear();
+		forgetDraft(state);
 		lastAdded = [];
 	});
 }

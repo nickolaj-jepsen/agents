@@ -1,4 +1,4 @@
-// ../../lib/kits/core/src/tokens.ts
+// ../../packages/ui/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
 	/** Width classes: caps in columns, never targets. `wide` is the room less `wideMargin`. */

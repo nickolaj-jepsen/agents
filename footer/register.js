@@ -1,6 +1,121 @@
-import { n as opener } from "./apps-DP80__M4.js";
+import { n as opener } from "./apps-CA-KHlHG.js";
 
-// ../../lib/kits/core/src/tokens.ts
+// ../../packages/runtime/host/src/contract.ts
+/** The platform `uname -s` names; nothing for an answer that is no name. */
+function platformOfUname(ran) {
+	if (ran?.exitCode !== 0) return void 0;
+	const name = ran.stdout.trim();
+	return name === "Darwin" ? "mac" : name ? "linux" : void 0;
+}
+
+// ../../packages/runtime/host/src/engine.ts
+/**
+* The host over Claude Code's engine, for a mod: `$.process`, `$.fs` and `$.env`. A version is
+* the engine's own `$.fs` version, which it reads from the file's size and times: a rewrite of as
+* many bytes within one tick of the volume's clock can keep it, which the engine documents.
+*
+* The engine takes `$` handed only to a function declared at the top of a module, so a mod calls
+* `engineHost($)` in its hook and hands the lib what it answers.
+*/
+/** The engine's answer to a missing path ends ` failed: ENOENT`; a test engine's deny names it. */
+const isMissing = (error) => /\b(ENOENT|ENOTDIR)\b/.test(error instanceof Error ? error.message : String(error));
+/** The engine's version as the contract's, and back: a whole number above 0, or 0 for absent. */
+const versionOf = (n) => n === void 0 ? void 0 : String(n);
+const engineVersion = (v) => /^\d+$/.test(v) ? Number(v) : void 0;
+/** The platform, once it was answered: a call that got no answer leaves it to be asked again. */
+let platformAsked;
+/** The engine as the contract's host. */
+function engineHost($) {
+	const run = async (argv, o = {}) => {
+		try {
+			const r = await $.process.run(argv, {
+				timeoutMs: o.timeoutMs ?? 3e4,
+				...o.cwd ? { cwd: o.cwd } : {},
+				...o.stdin !== void 0 ? { stdin: o.stdin } : {}
+			});
+			return {
+				exitCode: r.exitCode,
+				stdout: r.stdout,
+				stderr: r.stderr
+			};
+		} catch {
+			return;
+		}
+	};
+	const stat = async (path) => {
+		const at = await $.fs.stat(path, { resolve: true }).catch((error) => {
+			if (isMissing(error)) return void 0;
+			throw error;
+		});
+		if (!at) return void 0;
+		const version = versionOf(at.version);
+		return {
+			kind: at.kind,
+			size: at.size,
+			...at.realPath !== void 0 ? { realPath: at.realPath } : {},
+			...version !== void 0 ? { version } : {}
+		};
+	};
+	const read = async (path, o) => {
+		if (o?.version === void 0) return $.fs.read(path);
+		const text = await $.fs.read(path).catch((error) => {
+			if (isMissing(error)) return void 0;
+			throw error;
+		});
+		return (text === void 0 ? void 0 : await stat(path))?.version === o.version ? text : void 0;
+	};
+	return {
+		run,
+		read,
+		write: async (path, text, o) => {
+			if (o?.version === void 0) {
+				await $.fs.write(path, text);
+				return true;
+			}
+			const ifVersion = engineVersion(o.version);
+			if (ifVersion === void 0) return false;
+			return (await $.fs.write(path, text, { ifVersion })).isSet;
+		},
+		remove: async (path, o) => {
+			if (o?.version === void 0) {
+				await $.fs.remove(path).catch((error) => {
+					if (!isMissing(error)) throw error;
+				});
+				return true;
+			}
+			const ifVersion = engineVersion(o.version);
+			if (ifVersion === void 0) return false;
+			if ((await $.fs.remove(path, { ifVersion }).catch((error) => {
+				if (!isMissing(error)) throw error;
+			}))?.isDeleted) return true;
+			return o.version === "0" && await stat(path) === void 0;
+		},
+		list: async (dir) => (await $.fs.list(dir)).map((e) => ({
+			name: e.name,
+			kind: e.kind,
+			size: e.size,
+			mtimeMs: e.mtimeMs
+		})),
+		stat,
+		env: (name) => {
+			switch (name) {
+				case "HOME": return $.env.get("HOME");
+				case "XDG_CONFIG_HOME": return $.env.get("XDG_CONFIG_HOME");
+				case "XDG_DATA_HOME": return $.env.get("XDG_DATA_HOME");
+				case "CLAUDE_CONFIG_DIR": return $.env.get("CLAUDE_CONFIG_DIR");
+			}
+		},
+		platform: () => {
+			const asked = platformAsked ??= run(["uname", "-s"], { timeoutMs: 2e3 }).then(platformOfUname);
+			return asked.then((platform) => {
+				if (platform === void 0 && platformAsked === asked) platformAsked = void 0;
+				return platform;
+			});
+		}
+	};
+}
+
+// ../../packages/ui/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
 	/** Width classes: caps in columns, never targets. `wide` is the room less `wideMargin`. */
@@ -175,7 +290,7 @@ const tokens = {
 	}
 };
 
-// ../../lib/kits/core/src/icons.ts
+// ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
 /**
 * Every meaning the kit draws. Seeded from what `main`'s designs marked: a tracker's status and
@@ -338,7 +453,7 @@ const meanings = {
 	}
 };
 
-// ../../lib/kits/core/src/lines.ts
+// ../../packages/ui/core/src/lines.ts
 /** Cells a code point takes: 0 for marks and joiners, 2 for East Asian wide and emoji. */
 const cellsOf = (c) => {
 	if (c < 32 || c >= 127 && c < 160) return 0;
@@ -374,7 +489,7 @@ function truncate(text, width) {
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 
-// ../../lib/kits/core/src/surfaces.ts
+// ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
 	value,
 	note,
@@ -384,9 +499,9 @@ const unverified = (hint) => ({
 	unverified: true,
 	hint
 });
-const README = "lib/kits/README.md, What still differs between the clients";
+const README = "packages/ui/README.md, What still differs between the clients";
 const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 /**
 * The table. Surfaces are the rows, capabilities the columns; each column's value type is
 * `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
@@ -396,21 +511,21 @@ const surfaces = {
 		drawing: "terminal",
 		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
 		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
 		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
 		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
 		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
 		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
@@ -418,7 +533,7 @@ const surfaces = {
 		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
 		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
@@ -436,11 +551,11 @@ const surfaces = {
 	},
 	vscode: {
 		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
 		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
@@ -472,7 +587,7 @@ const surfaces = {
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
 		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
@@ -499,11 +614,11 @@ const surfaces = {
 	}
 };
 
-// ../../lib/kits/core/src/paint/keys.ts
+// ../../packages/ui/core/src/paint/keys.ts
 /** The work of the keys taken so far, one after the other, in the order they came. */
 let taken = Promise.resolve();
 
-// ../../lib/kits/core/src/paint/claude.tsx
+// ../../packages/ui/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
 	text: void 0,
@@ -669,7 +784,7 @@ function stack(k, ...parts) {
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
 }
 
-// ../../lib/shared/status/src/format.ts
+// ../../packages/runtime/status/src/format.ts
 /**
 * What a status line says in words: a path as `~/a/b`, a coarse age, a token count, a cost, and a
 * line of text flattened. Pure, so a host's own tests can ask for a string instead of reading a
@@ -751,7 +866,39 @@ const splitPath = (cwd, home) => {
 	};
 };
 
-// ../../lib/shared/status/src/git.ts
+// ../../packages/runtime/status/src/git.ts
+const trim = (text) => text.trim();
+const step = (files, numFile, endFile) => {
+	const num = trim(files.read(numFile));
+	const end = trim(files.read(endFile));
+	return num && end ? `${num}/${end}` : void 0;
+};
+/**
+* The operation the repository is in the middle of, from the files git leaves under its dir: a
+* rebase's step, an `am`, a merge, a cherry-pick or a revert, named the way git's own prompts do.
+*/
+const detectOperation = (files, gitDir) => {
+	const rebaseMerge = `${gitDir}/rebase-merge`;
+	if (files.exists(rebaseMerge)) {
+		const at = step(files, `${rebaseMerge}/msgnum`, `${rebaseMerge}/end`);
+		return at ? `rebase ${at}` : "rebase";
+	}
+	const rebaseApply = `${gitDir}/rebase-apply`;
+	if (files.exists(rebaseApply)) {
+		const op = files.exists(`${rebaseApply}/applying`) ? "am" : "rebase";
+		const at = step(files, `${rebaseApply}/next`, `${rebaseApply}/last`);
+		return at ? `${op} ${at}` : op;
+	}
+	if (files.exists(`${gitDir}/MERGE_HEAD`)) return "merge";
+	if (files.exists(`${gitDir}/CHERRY_PICK_HEAD`)) return "cherry-pick";
+	if (files.exists(`${gitDir}/REVERT_HEAD`)) return "revert";
+	const next = trim(files.read(`${gitDir}/sequencer/todo`)).split("\n").find((line) => {
+		const trimmed = line.trim();
+		return trimmed !== "" && !trimmed.startsWith("#");
+	});
+	if (next?.startsWith("pick ") || next?.startsWith("p ")) return "cherry-pick";
+	if (next?.startsWith("revert ")) return "revert";
+};
 /**
 * `gh pr view --json url,number,state,isDraft` as the branch's pull request; `undefined` for output
 * that is not that document.
@@ -852,6 +999,7 @@ const parseStatus = (output, operation) => {
 	let detached = false;
 	let oid = "";
 	let upstream = false;
+	let upstreamRef;
 	let compared = false;
 	let ahead = 0;
 	let behind = 0;
@@ -864,8 +1012,10 @@ const parseStatus = (output, operation) => {
 		if (head === "(detached)") detached = true;
 		else branch = head;
 	} else if (line.startsWith("# branch.oid ")) oid = line.slice(13);
-	else if (line.startsWith("# branch.upstream ")) upstream = true;
-	else if (line.startsWith("# branch.ab ")) {
+	else if (line.startsWith("# branch.upstream ")) {
+		upstream = true;
+		upstreamRef = line.slice(18).trim() || void 0;
+	} else if (line.startsWith("# branch.ab ")) {
 		const match = /\+(\d+) -(\d+)/.exec(line);
 		if (match) {
 			compared = true;
@@ -884,6 +1034,7 @@ const parseStatus = (output, operation) => {
 		detached,
 		oid,
 		upstream,
+		...upstreamRef ? { upstreamRef } : {},
 		compared,
 		staged,
 		unstaged,
@@ -940,7 +1091,179 @@ const branchPart = (state, pr, mode, folder, checks, checksHit) => {
 	};
 };
 
-// ../../lib/shared/status/src/plan.ts
+// ../../packages/runtime/status/src/gather.ts
+/**
+* Asking git and `gh` for the checkout's state: the one gatherer the footer's two halves and open
+* share. Pure: a host hands in `run`, which starts a program and answers with how it ended, and the
+* files under `.git` as it can read them. The arguments, the timeouts and what each answer means
+* are here, so a spec with a fake `run` is the whole test.
+*
+* `run` answers `undefined` when the program could not be started or ran out of time. That is not
+* an answer: git is then reported apart from a folder that is no repository, and `gh` leaves the
+* last pull request in place.
+*/
+/** How long git may take, and `gh`, which asks the network. */
+const GIT_TIMEOUT_MS = 3e3;
+const GH_TIMEOUT_MS = 5e3;
+const MARKERS = [
+	"rebase-merge",
+	"rebase-apply",
+	"MERGE_HEAD",
+	"CHERRY_PICK_HEAD",
+	"REVERT_HEAD"
+];
+/** The operation under `gitDir`: the files `detectOperation` looks at, read first. */
+async function operationIn(files, gitDir) {
+	const safe = async (read, fallback) => {
+		try {
+			return await read();
+		} catch {
+			return fallback;
+		}
+	};
+	const present = /* @__PURE__ */ new Set();
+	const text = /* @__PURE__ */ new Map();
+	const has = async (name) => {
+		const path = `${gitDir}/${name}`;
+		if (await safe(() => files.exists(path), false)) present.add(path);
+		return present.has(path);
+	};
+	const load = async (name) => {
+		const path = `${gitDir}/${name}`;
+		text.set(path, await safe(() => files.read(path), ""));
+	};
+	const found = await Promise.all(MARKERS.map(has));
+	const [merging, applying] = found;
+	await Promise.all([
+		merging ? Promise.all([load("rebase-merge/msgnum"), load("rebase-merge/end")]) : void 0,
+		applying ? Promise.all([
+			has("rebase-apply/applying"),
+			load("rebase-apply/next"),
+			load("rebase-apply/last")
+		]) : void 0,
+		found.some(Boolean) ? void 0 : load("sequencer/todo")
+	]);
+	return detectOperation({
+		exists: (path) => present.has(path),
+		read: (path) => text.get(path) ?? ""
+	}, gitDir);
+}
+/**
+* The checkout's git state in `cwd`. With `files`, a rebase, merge or cherry-pick in progress is
+* the state's `operation`; without, there is none. `untracked: false` leaves untracked files out of
+* the count, which costs a big tree less. `gitDir` is the last reading's git directory: with it,
+* git is not asked for it again.
+*
+* A failing `status` is "no repository" only when `rev-parse --git-dir` also fails; the answer
+* never rests on git's words, which are translated.
+*/
+async function gatherGit(run, cwd, options = {}) {
+	const git = (...args) => run([
+		"git",
+		"--no-optional-locks",
+		"-C",
+		cwd,
+		...args
+	], { timeoutMs: GIT_TIMEOUT_MS });
+	const gitDirOf = (...flags) => git("rev-parse", ...flags, "--git-dir");
+	const status = await git("status", "--porcelain=v2", "--branch", ...options.untracked === false ? ["--untracked-files=no"] : []);
+	if (!status) return { kind: "silent" };
+	if (status.exitCode !== 0) {
+		const probe = await gitDirOf();
+		return probe && probe.exitCode !== 0 ? { kind: "none" } : { kind: "silent" };
+	}
+	if (!status.stdout.trim()) return { kind: "silent" };
+	if (!options.files) return {
+		kind: "repo",
+		state: parseStatus(status.stdout)
+	};
+	let gitDir = options.gitDir;
+	if (!gitDir) {
+		const dir = await gitDirOf("--path-format=absolute");
+		gitDir = dir?.exitCode === 0 ? dir.stdout.trim() : "";
+		if (!gitDir) return { kind: "silent" };
+	}
+	const operation = await operationIn(options.files, gitDir);
+	return {
+		kind: "repo",
+		state: parseStatus(status.stdout, operation),
+		gitDir
+	};
+}
+/** What a lookup is made for: the branch, and the upstream it is made against. */
+const prKey = (state) => ({
+	branch: state.detached ? null : state.branch,
+	upstreamRef: state.upstreamRef ?? (state.upstream ? "" : void 0)
+});
+/**
+* Whether `lookup` is still for the checkout's `current` state: the same branch and upstream, and
+* the folder still a repository (`current` is null or undefined when it is not). An answer that
+* comes back after the branch moved is dropped, not shown and not remembered.
+*/
+function lookupIsCurrent(lookup, current) {
+	if (!current) return false;
+	const key = prKey(current);
+	return lookup.branch === key.branch && lookup.upstreamRef === key.upstreamRef;
+}
+/** The two answers `gh pr view` gives for a branch that has no pull request: they are answers. */
+const NO_PR = /no pull requests found|no git remotes found/;
+/**
+* The branch's pull request. A branch with no upstream has none and gh is not asked. With
+* `previous`, nothing is asked again for the same branch and upstream unless `force` (a `gh pr`
+* command or a push ran); a new branch drops the old one's pull request, a changed upstream does
+* not.
+*/
+async function lookupPr(run, cwd, state, previous, options = {}) {
+	const { branch, upstreamRef } = prKey(state);
+	const base = {
+		branch,
+		upstreamRef
+	};
+	if (!branch || !state.upstream) return {
+		...base,
+		pr: null,
+		status: "answered"
+	};
+	const same = previous?.branch === branch;
+	if (previous && same && previous.upstreamRef === upstreamRef && !options.force) return previous;
+	const kept = same ? previous?.pr ?? null : null;
+	const ran = await run([
+		"gh",
+		"pr",
+		"view",
+		"--json",
+		"url,number,state,isDraft"
+	], {
+		cwd,
+		timeoutMs: GH_TIMEOUT_MS
+	});
+	if (!ran) return {
+		...base,
+		pr: kept,
+		status: "silent"
+	};
+	if (ran.exitCode !== 0) return NO_PR.test(ran.stderr) ? {
+		...base,
+		pr: null,
+		status: "answered"
+	} : {
+		...base,
+		pr: kept,
+		status: "failed"
+	};
+	const pr = parsePrView(ran.stdout);
+	return pr ? {
+		...base,
+		pr,
+		status: "answered"
+	} : {
+		...base,
+		pr: kept,
+		status: "failed"
+	};
+}
+
+// ../../packages/runtime/status/src/plan.ts
 /**
 * The words a machine adds to a session's line, and nothing else: the profile badge a session's
 * account is known by, fast mode, and a plan's rate-limit windows with the fill at which one is
@@ -948,10 +1271,9 @@ const branchPart = (state, pr, mode, folder, checks, checksHit) => {
 * more than one account or a limit to watch, so the row draws none of them unless a configuration
 * asks for it — the neutral document is the row everyone gets.
 *
-* One document serves both hosts, read from the file the machine names, because the choice belongs
-* to the machine and not to the row: `apps/claude-footer` (Claude's native status line, whose input
-* reports `fast_mode` and `rate_limits`) and `apps/footer` (Claude's prompt hint row, whose mods API
-* reports the account and the windows and no fast-mode reading at all). A host that has no reading
+* The document is read from the file the machine names, because the choice belongs to the machine
+* and not to the row. Its one host is `plugins/footer` (Claude's prompt hint row), whose mods API
+* reports the account and the windows and no fast-mode reading at all. A host that has no reading
 * for a word leaves it out however the document reads; nothing is invented to fill the gap, which is
 * why the mod draws the badge and the windows and never `fast`.
 *
@@ -1242,6 +1564,139 @@ const safeAddress = (url) => {
 	}
 };
 
+// src/lib/checks-watch.ts
+/** How much of the output is kept, in characters: `--watch` prints the whole table each interval. */
+const KEEP = 65536;
+/** The process's own timer, which does not keep the process alive for a try. */
+const timeout = (ms, fn) => {
+	const { setTimeout, clearTimeout } = globalThis;
+	const timer = setTimeout(fn, ms);
+	timer.unref?.();
+	return () => clearTimeout(timer);
+};
+const createChecksWatch = (options) => {
+	const { start, later = timeout } = options;
+	let state = WATCH_IDLE;
+	let child;
+	let checks;
+	/** The checkout the last event came from: a try starts its child there. */
+	let folder = "";
+	/** Stops the wait for the next try, when one is pending. */
+	let cancelRetry;
+	const closeChild = () => {
+		const held = child;
+		child = void 0;
+		try {
+			held?.kill();
+		} catch {}
+	};
+	const clear = () => {
+		if (!checks) return;
+		checks = void 0;
+		options.changed();
+	};
+	const read = (held, generation) => {
+		const current = () => state.generation === generation && child === held;
+		let text = "";
+		let printed = false;
+		let ended = false;
+		const end = (kind) => {
+			if (ended) return;
+			ended = true;
+			if (current()) feed({
+				kind,
+				generation
+			});
+		};
+		held.stdout?.on("data", (chunk) => {
+			if (!current()) return;
+			text += String(chunk);
+			if (text.length > KEEP) {
+				const cut = text.indexOf("\n", text.length - KEEP);
+				text = cut < 0 ? "" : text.slice(cut + 1);
+			}
+			const read = parseChecks(text.slice(0, text.lastIndexOf("\n") + 1));
+			if (read.total === 0) return;
+			printed = true;
+			if (JSON.stringify(read) === JSON.stringify(checks)) return;
+			checks = read;
+			options.changed();
+		});
+		held.stderr?.resume();
+		held.on("error", (error) => {
+			options.log?.(`gh pr checks refused: ${String(error)}`);
+			if (current()) state = {
+				...state,
+				retries: 0
+			};
+			end("failed");
+		});
+		held.on("close", () => end(printed ? "exited" : "failed"));
+	};
+	/**
+	* Hands the watch one event and does what it answers, in its order: close, clear, start, and the
+	* wait for another try. `cwd` is the checkout; left out, the last one given.
+	*/
+	const feed = (event, cwd = folder) => {
+		folder = cwd;
+		const step = stepWatch(state, event);
+		state = step.state;
+		if (step.close) closeChild();
+		if (step.clear) clear();
+		options.onStep?.(step, event);
+		if (step.close || step.start) {
+			cancelRetry?.();
+			cancelRetry = void 0;
+		}
+		if (step.start) try {
+			const held = start([
+				"gh",
+				"pr",
+				"checks",
+				"--watch"
+			], cwd);
+			child = held;
+			held.unref?.();
+			read(held, state.generation);
+		} catch (error) {
+			options.log?.(`gh pr checks refused: ${String(error)}`);
+			state = {
+				...state,
+				running: false,
+				retries: 0
+			};
+		}
+		if (step.retryMs !== void 0) {
+			const generation = state.generation;
+			cancelRetry = later(step.retryMs, () => {
+				cancelRetry = void 0;
+				feed({
+					kind: "retry",
+					generation
+				});
+			});
+		}
+	};
+	return {
+		feed,
+		get checks() {
+			return checks;
+		},
+		/** Ends the child. What follows starts afresh. */
+		dispose: () => {
+			cancelRetry?.();
+			cancelRetry = void 0;
+			closeChild();
+			state = WATCH_IDLE;
+			checks = void 0;
+		},
+		/** Whether a child is held now. */
+		get running() {
+			return child !== void 0;
+		}
+	};
+};
+
 // src/lib/plan.ts
 /** The plan's two windows, or nothing where the host reported neither. */
 const planWindows = (limits) => {
@@ -1268,7 +1723,7 @@ const planWindows = (limits) => {
 /** How much of a configuration file is read: more than a document of these words can need. */
 const PLAN_MAX_BYTES = 65536;
 
-// ../../lib/shared/status/src/line.ts
+// ../../packages/runtime/status/src/line.ts
 /**
 * The vocabulary the frame's two lines share: one part of a row, and where on the row a control
 * sits. The footer and the editor's top border are both a row of parts painted into a width, with
@@ -1302,7 +1757,7 @@ const splitOverlaps = (regions) => {
 /** Cells `parts` take, with the gap between each two. */
 const partsWidth = (parts, gap = 2) => parts.reduce((sum, part, i) => sum + (i === 0 ? 0 : gap) + cellWidth(part.text), 0);
 
-// ../../lib/shared/status/src/footer.ts
+// ../../packages/runtime/status/src/footer.ts
 /**
 * The line under the editor: what is answering on the left, where the session is on the right, and
 * git after it. Pure: it is given the parts and a width and says which spans to paint and where the
@@ -1512,7 +1967,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 	};
 };
 
-// ../../lib/shared/status/src/model-names.ts
+// ../../packages/runtime/status/src/model-names.ts
 /**
 * Long, well-known lab names only; Qwen, GLM, Kimi, Nemotron and LongCat keep their catalogue
 * names. Claude is redundant next to the spelled-out provider.
@@ -1531,7 +1986,7 @@ const modelAlias = (model) => {
 	return alias.replace(/\s+/g, " ").trim() || modelName(model);
 };
 
-// ../../lib/shared/status/src/readings.ts
+// ../../packages/runtime/status/src/readings.ts
 /** A fill at or above these is worth looking at. */
 const WARN_PCT = 60;
 const ERROR_PCT = 85;
@@ -1573,7 +2028,7 @@ const effortPart = (level, style = {}) => {
 	};
 };
 
-// ../../lib/shared/status/src/words.ts
+// ../../packages/runtime/status/src/words.ts
 /** A hit rate under these is worth a word, and under the second an alarm. */
 const CACHE_WARN_PCT = 90;
 const CACHE_ERROR_PCT = 50;
@@ -1650,8 +2105,8 @@ const modeWord = (mode) => {
 * | cost | the same, once something is spent | `$.session.usage().cost`, an estimate |
 * | speed | absent | no reading is exposed |
 * | path, dimmed to its last segment | the same | `$.session.cwd()` and `$HOME` |
-* | branch, its glyph and dirty mark | the same | `git status --porcelain=v2 --branch` |
-* | pull-request glyph | the same | one `gh pr view` per branch, and after a `gh pr` command |
+* | branch: its glyph, dirty mark, operation, conflicts and upstream | the same | `gatherGit` (`git status`) |
+* | pull-request glyph | the same | one `gh pr view` per branch, again when its upstream changes, and after a `gh pr` command |
 * | absent | the pull request's checks at the end of the branch block: done over total (led by `✗` and the failed count once one failed), then `✓`, or `✗` and the count, a control of its own | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
 *
 * Nothing is filled in for a gap: a reading the host did not report is left out, never drawn as a
@@ -1689,7 +2144,7 @@ const HIT_CHECKS = "checks";
 */
 function footerParts(host, config = NEUTRAL_PLAN) {
 	const folder = host.cwd ? splitPath(host.cwd, host.home) : void 0;
-	const git = host.gitOutput === void 0 ? null : parseStatus(host.gitOutput);
+	const git = host.git ?? null;
 	const name = sanitizeLabel(host.model);
 	const effort = effortPart(host.effort, {
 		role: "dim",
@@ -1775,11 +2230,6 @@ const POLL_MS = 2e3;
 * often (a keystroke in the prompt is one), and none of them may become a request of its own.
 */
 const RETRY_MS = 1e3;
-/**
-* How much of the watch's output is kept, in characters: `--watch` prints the whole table again on
-* each interval, so the newest tables say everything and the oldest can go.
-*/
-const WATCH_KEEP = 65536;
 /** The command each control runs, by the part id the layout carries: pi's own map, Claude's names. */
 const COMMAND_OF = {
 	[HIT_MODEL]: "model",
@@ -1805,18 +2255,16 @@ let loading;
 * undefined until the first ask, which is never throttled.
 */
 let askedAt;
-/**
-* The session's one `gh pr checks --watch`: the watch's state (`lib/ci.ts`) and the token of the
-* child held for it, kept here so a later hook can close it. A reload starts from `WATCH_IDLE`, and
-* the engine has ended the old child with the old module.
-*/
-let watch = { state: WATCH_IDLE };
-/** The watch's events, one at a time, so a child is closed before the next one is started. */
-let watchQueue = Promise.resolve();
-/** The wait before a failed watch is tried again, when one is pending (`WatchStep.retryMs`). */
-let retryTimer;
-/** Bumped per pull request lookup, so only the latest one's answer is kept. */
-let prLookup = 0;
+/** The child closes asked for and not yet done: the next child opens after them. */
+let closing = Promise.resolve();
+/** The session's one `gh pr checks --watch`, made by `watching` at the first event. */
+let watch;
+/** What the last pull request lookup was made for and said, handed back so a branch is asked once. */
+let prMemory;
+/** The lookups, one at a time, so a second sees what the first learned and asks nothing twice. */
+let prQueue = Promise.resolve();
+/** The git directory the last reading found, and the folder it was for; handed back to spare asking. */
+let gitDirOf;
 /** The readings the host has refused, so one failure is one line in the debug log, not a stream. */
 const refused = /* @__PURE__ */ new Set();
 /** One reading, and whether the host answered: a refusal keeps what was known and is not a value. */
@@ -1878,6 +2326,42 @@ async function loadEssentials($, seed) {
 	ready = model.read && cwd.read;
 }
 /**
+* The session's directory, asked again: EnterWorktree, ExitWorktree and `/cd` move it without a
+* `session.start`. A new checkout drops the old one's branch and pull request, so the row never
+* draws one checkout's branch beside another's path; the caller reads git again. Only from the
+* timer or a main-loop hook: in a subagent's hook the call answers the subagent's own directory.
+*/
+async function loadCwd($) {
+	const cwd = await ask($, "session.cwd", () => $.session.cwd(), host.cwd);
+	if (!cwd.read || cwd.value === "" || cwd.value === host.cwd) return;
+	const moved = withoutPr({
+		...host,
+		cwd: cwd.value
+	});
+	delete moved.git;
+	host = moved;
+	prMemory = void 0;
+}
+/**
+* The checkout read again after the session may have moved, and the row redrawn if it did. It never
+* throws: the tool's own result is not the row's to hold up.
+*/
+async function followSession($) {
+	try {
+		await redrawIfChanged($, async () => {
+			await loadCwd($);
+			await loadGit($);
+		});
+		sendWatch($, {
+			kind: "git",
+			...gitReading()
+		});
+		refreshPr($);
+	} catch (error) {
+		$.ui.log(`footer: following the session: ${String(error)}`, { to: "debug" });
+	}
+}
+/**
 * The context window's share, what the session has spent, and the plan's windows, as `/cost` totals
 * them and the status line has them.
 */
@@ -1903,75 +2387,93 @@ async function loadMode($) {
 		mode: read.value.value
 	};
 }
-/** The checkout's git state, as pi's footer polls it: branch, dirty mark, operation. */
+/** The files under `.git`, as the engine reads them; one it refuses is a file that is not there. */
+const engineFiles = ($) => ({
+	exists: (path) => $.fs.exists(path).catch(() => false),
+	read: (path) => $.fs.read(path).catch(() => "")
+});
+/**
+* The checkout's git state, as pi's footer polls it: branch, dirty mark, operation. A git that did
+* not answer leaves the last state; a folder that is no repository has none.
+*/
 async function loadGit($) {
 	if (!host.cwd) return;
-	const ran = await $.process.run([
-		"git",
-		"status",
-		"--porcelain=v2",
-		"--branch"
-	]).catch(() => void 0);
-	host = {
+	const cwd = host.cwd;
+	const known = gitDirOf?.cwd === cwd ? gitDirOf.dir : void 0;
+	const reading = await gatherGit(engineHost($).run, cwd, {
+		files: engineFiles($),
+		...known ? { gitDir: known } : {}
+	});
+	gitDirOf = reading.kind === "repo" && reading.gitDir ? {
+		cwd,
+		dir: reading.gitDir
+	} : void 0;
+	if (reading.kind === "silent") return;
+	if (reading.kind === "repo") host = {
 		...host,
-		gitOutput: ran && ran.exitCode === 0 ? ran.stdout : void 0
+		git: reading.state
 	};
+	else {
+		const rest = { ...host };
+		delete rest.git;
+		host = rest;
+	}
 }
 /**
 * The checkout as the watch reads it: its branch, and the commit its upstream holds once nothing is
 * ahead of it, which is what a push changes.
 */
 function gitReading() {
-	if (host.gitOutput === void 0) return {
+	const state = host.git;
+	if (!state) return {
 		branch: null,
 		pushed: null
 	};
-	const state = parseStatus(host.gitOutput);
 	return {
 		branch: state.detached ? null : state.branch,
 		pushed: pushedCommit(state)
 	};
 }
 /**
-* Hands the watch one event, after those before it: from a hook or the clock tick, never from a
-* frame. What `stepWatch` answers is done in its order — the held child closed first, the old
-* branch's mark and pull request forgotten, the pull request looked up, a child started, and the
-* wait set for another try of one that failed.
+* Hands the watch one event, from a hook or the clock tick, never from a frame. `createChecksWatch`
+* (`lib/checks-watch.ts`) does what `stepWatch` answers in its order: the held child closed, the
+* old branch's checks forgotten, a child started, and the wait set for another try of one that
+* failed. What it leaves to this half (`watchStep`) is the pull request: a new branch's is not the
+* old one's, and a command's is looked up again.
 */
-function feedWatch($, event) {
-	watchQueue = watchQueue.then(() => applyWatch($, event)).catch((error) => {
-		$.ui.log(`footer: checks watch: ${String(error)}`, { to: "debug" });
-	});
-	return watchQueue;
-}
-async function applyWatch($, event) {
+function sendWatch($, event) {
 	if (!host.cwd) return;
-	const step = stepWatch(watch.state, event);
-	const held = watch.token;
-	watch = {
-		state: step.state,
-		...held && step.state.running && !step.start ? { token: held } : {}
-	};
-	if (step.close && held) await $.process.close({ token: held }).catch(() => void 0);
-	if (step.close || step.start) {
-		retryTimer?.cancel();
-		retryTimer = void 0;
+	watching($).feed(event, host.cwd);
+}
+/** The session's one watch, made at the first event: a reload starts afresh, as the engine ended the old child. */
+function watching($) {
+	watch ??= createChecksWatch({
+		changed: () => void showChecks($),
+		start: (argv, cwd) => engineChild($, argv, cwd),
+		log: (message) => $.ui.log(`footer: ${message}`, { to: "debug" }),
+		later: (ms, fn) => {
+			const wait = $.clock.after(ms, fn);
+			return () => wait.cancel();
+		},
+		onStep: (step, event) => watchStep($, step, event)
+	});
+	return watch;
+}
+/** What a step of the watch means for the pull request. */
+function watchStep($, step, event) {
+	if (step.view && event.kind === "git") {
+		host = withoutPr(host);
+		$.ui.invalidate("ui.render");
 	}
+	if (step.view && event.kind === "command") refreshPr($, true);
+}
+/** Puts the watch's checks in the row's readings, and asks for the frame when they differ. */
+async function showChecks($) {
 	const before = JSON.stringify(host);
-	if (step.clear) host = withoutChecks(host);
-	if (step.view && event.kind === "git") host = withoutPr(host);
-	if (step.view) lookupPr($);
-	if (step.start) await startChild($, step.state.generation, host.cwd);
-	if (step.retryMs !== void 0) {
-		const generation = step.state.generation;
-		retryTimer = $.clock.after(step.retryMs, () => {
-			retryTimer = void 0;
-			feedWatch($, {
-				kind: "retry",
-				generation
-			});
-		});
-	}
+	host = watch?.checks ? {
+		...host,
+		checks: watch.checks
+	} : withoutChecks(host);
 	if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
 }
 /** The snapshot without one of its readings: absent, not undefined, so a comparison sees no change. */
@@ -1984,112 +2486,82 @@ const withoutChecks = (snapshot) => without(snapshot, "checks");
 const withoutPr = (snapshot) => without(snapshot, "pr");
 /**
 * The branch's pull request, for its glyph and for the checks page a press opens: one `gh pr view`
-* per branch, and one after each `gh pr` command. No `gh`, no pull request or a failing `gh` is no
-* glyph and no error.
+* per branch, again when its upstream changes (a first push from another terminal), and after each
+* `gh pr` command (`force`). A `gh` that is missing or fails leaves the glyph as it was.
 */
-async function lookupPr($) {
-	const lookup = ++prLookup;
-	const ran = await $.process.run([
-		"gh",
-		"pr",
-		"view",
-		"--json",
-		"url,number,state,isDraft"
-	], { timeoutMs: 5e3 }).catch(() => void 0);
-	if (lookup !== prLookup) return;
-	const pr = ran && ran.exitCode === 0 ? parsePrView(ran.stdout) : void 0;
-	if (JSON.stringify(pr) === JSON.stringify(host.pr)) return;
-	host = pr ? {
-		...host,
-		pr
-	} : withoutPr(host);
-	await $.ui.invalidate("ui.render");
-}
-/**
-* Opens the watch's child for `generation`; one that cannot start is the watch failing (D7), and
-* not one GitHub was too slow for: no try follows.
-*/
-async function startChild($, generation, cwd) {
-	try {
-		const { token } = await $.process.open({
-			argv: [
-				"gh",
-				"pr",
-				"checks",
-				"--watch"
-			],
-			cwd
-		});
-		watch = {
-			...watch,
-			token
-		};
-		readWatch($, token, generation);
-	} catch (error) {
-		$.ui.log(`footer: gh pr checks refused: ${String(error)}`, { to: "debug" });
-		if (watch.state.generation === generation) watch = { state: {
-			...watch.state,
-			running: false,
-			retries: 0
-		} };
-	}
-}
-/**
-* One child's life: each piece of its output joined to what came before, and the row redrawn when
-* the counts change. A piece that arrives after the watch moved on — the child was closed for a new
-* branch or a push — is dropped, and so is the end a close brings: neither is this watch's. Without
-* a pull request, or when `gh` fails, it prints no check and the row draws no mark.
-*/
-async function readWatch($, token, generation) {
-	const current = () => watch.state.generation === generation;
-	let text = "";
-	let printed = false;
-	try {
-		for (;;) {
-			const piece = await $.process.read({ token });
-			if (!current()) return;
-			if ("exit" in piece) {
-				feedWatch($, {
-					kind: printed ? "exited" : "failed",
-					generation
-				});
-				return;
+function refreshPr($, force = false) {
+	prQueue = prQueue.then(async () => {
+		const state = host.git;
+		if (!state || !host.cwd) {
+			prMemory = void 0;
+			if (host.pr) {
+				host = withoutPr(host);
+				await $.ui.invalidate("ui.render");
 			}
-			if (piece.stream !== "stdout" || !("text" in piece)) continue;
-			text += piece.text;
-			if (text.length > WATCH_KEEP) {
-				const cut = text.indexOf("\n", text.length - WATCH_KEEP);
-				text = cut < 0 ? "" : text.slice(cut + 1);
-			}
-			const checks = parseChecks(text.slice(0, text.lastIndexOf("\n") + 1));
-			if (checks.total === 0) continue;
-			printed = true;
-			if (JSON.stringify(checks) === JSON.stringify(host.checks)) continue;
-			host = {
-				...host,
-				checks
-			};
-			await $.ui.invalidate("ui.render");
+			return;
 		}
-	} catch (error) {
-		if (!current()) return;
-		$.ui.log(`footer: gh pr checks refused: ${String(error)}`, { to: "debug" });
-		feedWatch($, {
-			kind: "failed",
-			generation
-		});
-	}
-}
-let platformAsked;
-/** `darwin` or `linux`, asked of the host once: a mod has no `process` of its own. A failed ask is asked again. */
-function platformOf($) {
-	if (platformAsked) return platformAsked;
-	const asked = $.process.run(["uname", "-s"], { timeoutMs: 2e3 }).then((r) => r.stdout.trim() === "Darwin" ? "darwin" : "linux");
-	platformAsked = asked;
-	asked.catch(() => {
-		if (platformAsked === asked) platformAsked = void 0;
+		const lookup = await lookupPr(engineHost($).run, host.cwd, state, prMemory, { force });
+		if (!lookupIsCurrent(lookup, host.git)) return;
+		prMemory = lookup;
+		if (JSON.stringify(lookup.pr ?? void 0) === JSON.stringify(host.pr)) return;
+		host = lookup.pr ? {
+			...host,
+			pr: lookup.pr
+		} : withoutPr(host);
+		await $.ui.invalidate("ui.render");
+	}).catch((error) => {
+		$.ui.log(`footer: gh pr view: ${String(error)}`, { to: "debug" });
 	});
-	return asked;
+	return prQueue;
+}
+/**
+* A held child over the engine's process calls, in the shape `createChecksWatch` holds: its stdout
+* pieces to `data` listeners, a child that could not start or a read that failed to `error`, its
+* exit to `close`, and `kill` to close it, also when it is still being opened. Only stdout is
+* read; the engine keeps stderr apart.
+*/
+function engineChild($, argv, cwd) {
+	const data = [];
+	const errors = [];
+	const closes = [];
+	let killed = false;
+	let token;
+	const fail = (error) => {
+		if (!killed) errors.forEach((fn) => fn(error instanceof Error ? error : new Error(String(error))));
+	};
+	const pump = async (held) => {
+		for (;;) {
+			const piece = await $.process.read({ token: held });
+			if (killed) return;
+			if ("exit" in piece) return closes.forEach((fn) => fn());
+			if (piece.stream === "stdout" && "text" in piece) data.forEach((fn) => fn(piece.text));
+		}
+	};
+	const opened = (async () => {
+		await closing;
+		if (killed) return;
+		try {
+			token = (await $.process.open({
+				argv: [...argv],
+				cwd
+			})).token;
+		} catch (error) {
+			fail(error);
+		}
+	})();
+	opened.then(() => token && !killed ? pump(token).catch(fail) : void 0);
+	return {
+		stdout: { on: (_event, listener) => void data.push(listener) },
+		stderr: { resume: () => void 0 },
+		on: ((event, listener) => {
+			if (event === "error") errors.push(listener);
+			else closes.push(listener);
+		}),
+		kill: () => {
+			killed = true;
+			closing = Promise.all([closing, opened.then(() => token ? $.process.close({ token }).catch(() => void 0) : void 0)]).then(() => void 0);
+		}
+	};
 }
 /**
 * Opens what the checks' mark points at — the first failing check, else the pull request's checks
@@ -2102,7 +2574,9 @@ function openChecks($) {
 	if (!url) return;
 	(async () => {
 		try {
-			const argv = opener(url, await platformOf($));
+			const platform = await engineHost($).platform();
+			if (!platform) throw new Error("the platform could not be asked");
+			const argv = opener(url, platform === "mac" ? "darwin" : "linux");
 			if (argv) await $.process.run(argv, { timeoutMs: 5e3 });
 		} catch (error) {
 			$.ui.log(`footer: could not open ${url}: ${String(error)}`, { to: "debug" });
@@ -2142,23 +2616,23 @@ async function redrawIfChanged($, load) {
 * One poll of everything that moves without a turn: the readings, the checkout, and a retry. An
 * empty answer for the model or the checkout is asked for again from here: a host can answer
 * before it knows either, and a row that kept the first empty word would say nothing until a turn.
+* The directory is asked every poll, and before git, which reads in it.
 */
 async function refresh($) {
-	const missing = !ready || host.model === "" || host.cwd === "";
+	await (!ready || host.model === "" || host.cwd === "" ? loadEssentials($) : loadCwd($));
 	await Promise.all([
-		missing ? loadEssentials($) : void 0,
 		loadReadings($),
 		loadGit($),
 		loadMode($)
 	]);
-	await feedWatch($, {
+	sendWatch($, {
 		kind: "git",
 		...gitReading()
 	});
+	refreshPr($);
 }
 /**
-* The machine's own words, from the file `$CLAUDE_FOOTER_CONFIG` names: the document Claude's
-* native status line reads, so one file on a machine says the same thing to both rows. Read once a
+* The machine's own words, from the file `$CLAUDE_FOOTER_CONFIG` names. Read once a
 * session and never in a frame; a document that does not parse costs the word it configures, and
 * the debug log says what was refused.
 */
@@ -2186,7 +2660,7 @@ async function forgetConversation($) {
 		model: host.model,
 		cwd: host.cwd,
 		home: host.home,
-		gitOutput: host.gitOutput,
+		...host.git ? { git: host.git } : {},
 		...host.checks ? { checks: host.checks } : {},
 		...host.pr ? { pr: host.pr } : {},
 		...host.mode === void 0 ? {} : { mode: host.mode },
@@ -2226,10 +2700,11 @@ const register = (on) => {
 			loadGit($),
 			loadMode($)
 		]);
-		await feedWatch($, {
+		sendWatch($, {
 			kind: "git",
 			...gitReading()
 		});
+		refreshPr($);
 		await $.ui.invalidate("ui.render");
 		timer?.cancel();
 		const every = Number(await $.env.get("CLAUDE_FOOTER_POLL_MS").catch(() => void 0));
@@ -2259,11 +2734,21 @@ const register = (on) => {
 		const result = await next(e);
 		if (typeof e.command === "string" && PR_COMMAND.test(e.command)) {
 			await loadGit($);
-			await feedWatch($, {
+			sendWatch($, {
 				kind: "command",
 				...gitReading()
 			});
 		}
+		return result;
+	});
+	on("tool.call", { tool: "EnterWorktree" }, async ($, e, next) => {
+		const result = await next(e);
+		if (!e.agentId) await followSession($);
+		return result;
+	});
+	on("tool.call", { tool: "ExitWorktree" }, async ($, e, next) => {
+		const result = await next(e);
+		if (!e.agentId) await followSession($);
 		return result;
 	});
 	on("turn.complete", async ($, e, next) => {

@@ -1,0 +1,19 @@
+{
+  "name": "@nickolaj-jepsen/auto-name",
+  "version": "0.0.1",
+  "description": "Names a pi session after its first exchange, with one small request on the session's model.",
+  "license": "GPL-3.0-or-later",
+  "keywords": [
+    "pi-package"
+  ],
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./pi/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}

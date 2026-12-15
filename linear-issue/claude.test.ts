@@ -1,7 +1,7 @@
 import { expect, mock, test } from "claude-code/testing";
-import { t as tokens } from "./tokens-B6LwkIOZ.js";
+import { t as tokens } from "./tokens-BXQEE6ml.js";
 
-// ../../lib/kits/core/src/paint/checks.tsx
+// ../../packages/ui/core/src/paint/checks.tsx
 /**
 * The house style's graphical rules as test assertions, for a mod's `claude plugin test`: a mod's
 * test imports it from `@agents/kit-core/paint/checks.tsx` and the build bundles it. A `.tsx` file
@@ -168,7 +168,7 @@ const usage = {
 	cache_creation_input_tokens: 0
 };
 /** Stands in for the engine beneath both plugins. */
-function world(on, servers = LINEAR_SERVERS, env = {}) {
+function world(on, servers = LINEAR_SERVERS, env = {}, lateMs = 0) {
 	const w = {
 		clock: mock.clock(on),
 		toasts: [],
@@ -179,7 +179,12 @@ function world(on, servers = LINEAR_SERVERS, env = {}) {
 		draft: DRAFT,
 		verdict: { duplicate: null },
 		servers,
-		toolLists: 0
+		toolLists: 0,
+		isFocused: (id) => focus.pane === id && w.clock.now() >= focus.from
+	};
+	const focus = {
+		pane: null,
+		from: 0
 	};
 	mock.store(on);
 	mock.env(on, env);
@@ -201,6 +206,10 @@ function world(on, servers = LINEAR_SERVERS, env = {}) {
 	const up = /* @__PURE__ */ new Set();
 	on("ui.open", (_$, e) => {
 		up.add(e.id);
+		if (e.focus) {
+			focus.pane = e.id;
+			focus.from = w.clock.now() + lateMs;
+		}
 		return { value: { isPlaced: true } };
 	});
 	on("ui.close", (_$, e) => {
@@ -211,7 +220,7 @@ function world(on, servers = LINEAR_SERVERS, env = {}) {
 		id,
 		title: id,
 		isShown: true,
-		isFocused: true,
+		isFocused: w.isFocused(id),
 		isPlaced: true
 	})) }));
 	on("ui.copy", () => ({ value: { isCopied: true } }));
@@ -586,6 +595,22 @@ test("an open draft is reopened by /linear until Discard drops it", async ($, on
 	await w.clock.settle();
 	expect(w.prompts).toHaveLength(2);
 	expect(w.prompts[1]).toContain("something else");
+});
+test("the engine records the pane's focus after the open resolved: the pane still holds the keys", async ($, on) => {
+	const w = world(on, LINEAR_SERVERS, {}, 200);
+	await startSession($, on);
+	await $.command.run({
+		...RUN,
+		args: "rates"
+	});
+	await w.clock.settle();
+	const pane = await $.ui.mount(PANE);
+	expect(w.isFocused("linear-draft")).toBe(false);
+	expect(await shows(pane, /Keys here/)).toBe(true);
+	await w.clock.advance(1e3);
+	expect(w.isFocused("linear-draft")).toBe(true);
+	expect(await shows(pane, /Keys here/)).toBe(false);
+	await pane.unmount();
 });
 test("a pasted multi-line title is filed as one line, without a removed label", async ($, on) => {
 	const w = world(on);

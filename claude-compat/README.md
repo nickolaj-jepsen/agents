@@ -17,6 +17,10 @@ the model as a prompt.
 | `/skill-name`     | Runs that skill from anywhere in a prompt. pi's own form is `/skill:name` at the start.               |
 | `ctrl+s`          | Stashes the draft and clears the editor. On an empty editor it brings the draft back.                 |
 
+Type `/` after a space to see matching skills as you type. For example, type `Please /gri`,
+choose `/grill-me` with the arrow keys and press Tab to keep writing. Esc dismisses the menu.
+At the start of a prompt, pi keeps its usual command menu.
+
 A stashed draft also comes back when you send a prompt. It is kept in one file per repository, which
 its worktrees share, so it is still there after `/new`, `/resume` and a restart.
 

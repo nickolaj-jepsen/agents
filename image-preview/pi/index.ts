@@ -2,7 +2,7 @@ import "@earendil-works/pi-coding-agent";
 import { Image, getCapabilities, getImageDimensions, hyperlink } from "@earendil-works/pi-tui";
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from "node:fs";
 
-// ../../lib/kits/core/src/tokens.ts
+// ../../packages/ui/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
 	/** Width classes: caps in columns, never targets. `wide` is the room less `wideMargin`. */
@@ -177,7 +177,7 @@ const tokens = {
 	}
 };
 
-// ../../lib/kits/core/src/icons.ts
+// ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
 /**
 * Every meaning the kit draws. Seeded from what `main`'s designs marked: a tracker's status and
@@ -340,7 +340,7 @@ const meanings = {
 	}
 };
 
-// ../../lib/kits/core/src/lines.ts
+// ../../packages/ui/core/src/lines.ts
 const span = (text, style = {}) => ({
 	text,
 	...style
@@ -458,7 +458,7 @@ function clamp(text, width, options = {}) {
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 
-// ../../lib/kits/core/src/surfaces.ts
+// ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
 	value,
 	note,
@@ -468,9 +468,9 @@ const unverified = (hint) => ({
 	unverified: true,
 	hint
 });
-const README = "lib/kits/README.md, What still differs between the clients";
+const README = "packages/ui/README.md, What still differs between the clients";
 const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 /**
 * The table. Surfaces are the rows, capabilities the columns; each column's value type is
 * `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
@@ -480,21 +480,21 @@ const surfaces = {
 		drawing: "terminal",
 		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
 		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
 		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
 		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
 		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
 		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
@@ -502,7 +502,7 @@ const surfaces = {
 		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
 		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
@@ -520,11 +520,11 @@ const surfaces = {
 	},
 	vscode: {
 		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
 		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
@@ -556,7 +556,7 @@ const surfaces = {
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
 		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
@@ -583,7 +583,7 @@ const surfaces = {
 	}
 };
 
-// ../../lib/kits/core/src/paint/pi.ts
+// ../../packages/ui/core/src/paint/pi.ts
 const ROLE = {
 	text: "text",
 	dim: "dim",
@@ -613,7 +613,7 @@ const paintText = (theme, text, style = {}) => paintSpan(theme, {
 	text
 });
 
-// ../../lib/kits/image/src/internal.ts
+// ../../packages/ui/components/image/src/internal.ts
 /** Fits an image inside a terminal cell box without changing its aspect ratio. */
 function fitImage(size, options) {
 	const bound = (value, fallback) => Math.max(1, Math.min(255, Math.floor(Number.isFinite(value) ? value : fallback)));
@@ -639,7 +639,7 @@ function fitImage(size, options) {
 /** Encodes an absolute path as a file URL without escaping its slashes. */
 const fileUrl = (path) => `file://${path.split("/").map(encodeURIComponent).join("/")}`;
 
-// ../../lib/kits/image/src/terminal.ts
+// ../../packages/ui/components/image/src/terminal.ts
 /**
 * Images as styled lines, for the terminal only: the graphical clients show images themselves.
 * An image is one line with an `image` slot, whose alt text stands in where the client cannot
@@ -706,48 +706,6 @@ function imageGallery(gallery) {
 	return parts.flatMap((part, i) => i ? [blank(), ...part] : part);
 }
 
-// src/lib/images.ts
-const MAX_INLINE_BYTES = 2097152;
-/** The words on the link that opens a file the terminal cannot draw. */
-const ORIGINAL_LABEL = "Open original";
-const imageAlt = (path) => {
-	const name = path?.split("/").pop();
-	return `[image] ${name && !HIDDEN_CHARS.test(name) ? name : "image"}`;
-};
-/**
-* A Preview of a local file alone, for one the terminal cannot draw: its name, and a link to open
-* the original. Only a safe local path: anything else is left to the host.
-*/
-const originalPreview = (path, key) => safeLocalPath(path) ? {
-	key: key ?? path,
-	size: null,
-	alt: imageAlt(path),
-	path,
-	linkLabel: ORIGINAL_LABEL
-} : null;
-const EXTENSIONS = /* @__PURE__ */ new Map([
-	["png", "png"],
-	["jpg", "jpeg"],
-	["jpeg", "jpeg"],
-	["gif", "gif"],
-	["webp", "webp"]
-]);
-/** The image format a path names, drawn or opened, or null for a file we do not know. */
-const imageFormat = (path) => EXTENSIONS.get(/\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "") ?? null;
-/** Whether the terminal draws that format, rather than handing out a link to open it. */
-const drawnFormat = (format) => format === "png" || format === "jpeg";
-/** Join without resolving symlinks or turning a network path into a local path. */
-const localAbsolute = (cwd, path) => (path.startsWith("/") ? path : `${cwd.replace(/\/+$/, "")}/${path}`).replace(/(?:\/\.)+(?=\/)/g, "");
-/** Controls (C0, DEL, C1), line and paragraph separators and bidi controls: never drawn or opened. */
-const HIDDEN_CHARS = /[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
-const UNSAFE_CHARS = /[\x00-\x1f\x7f\\]/;
-const UNSAFE_ROOT = /^\/(?:\.?\/)*(?:dev|proc|sys)(?:\/|$)/;
-/**
-* An absolute local path a link may point at: no network host, device, kernel file, escape or
-* control character.
-*/
-const safeLocalPath = (path) => path.startsWith("/") && !path.startsWith("//") && !UNSAFE_CHARS.test(path) && !HIDDEN_CHARS.test(path) && !UNSAFE_ROOT.test(path) && !path.split("/").includes("..");
-
 // src/lib/links.ts
 const imageExtension = /\.(png|jpe?g|webp|gif)$/i;
 const unsafePath = /[\x00-\x1f\x7f\\]/;
@@ -790,17 +748,59 @@ function* imageLinks(markdown) {
 	}
 }
 
-// src/pi-files.ts
-const MAX_LINKS = 24;
-function replyPaths(markdown, cwd) {
+// src/lib/images.ts
+const MAX_INLINE_BYTES = 2097152;
+/** The words on the link that opens a file the terminal cannot draw. */
+const ORIGINAL_LABEL = "Open original";
+const imageAlt = (path) => {
+	const name = path?.split("/").pop();
+	return `[image] ${name && !HIDDEN_CHARS.test(name) ? name : "image"}`;
+};
+/**
+* A Preview of a local file alone, for one the terminal cannot draw: its name, and a link to open
+* the original. Only a safe local path: anything else is left to the host.
+*/
+const originalPreview = (path, key) => safeLocalPath(path) ? {
+	key: key ?? path,
+	size: null,
+	alt: imageAlt(path),
+	path,
+	linkLabel: ORIGINAL_LABEL
+} : null;
+const EXTENSIONS = /* @__PURE__ */ new Map([
+	["png", "png"],
+	["jpg", "jpeg"],
+	["jpeg", "jpeg"],
+	["gif", "gif"],
+	["webp", "webp"]
+]);
+/** The image format a path names, drawn or opened, or null for a file we do not know. */
+const imageFormat = (path) => EXTENSIONS.get(/\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "") ?? null;
+/** Whether the terminal draws that format, rather than handing out a link to open it. */
+const drawnFormat = (format) => format === "png" || format === "jpeg";
+/** Join without resolving symlinks or turning a network path into a local path. */
+const localAbsolute = (cwd, path) => (path.startsWith("/") ? path : `${cwd.replace(/\/+$/, "")}/${path}`).replace(/(?:\/\.)+(?=\/)/g, "");
+/** Controls (C0, DEL, C1), line and paragraph separators and bidi controls: never drawn or opened. */
+const HIDDEN_CHARS = /[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const UNSAFE_CHARS = /[\x00-\x1f\x7f\\]/;
+const UNSAFE_ROOT = /^\/(?:\.?\/)*(?:dev|proc|sys)(?:\/|$)/;
+/**
+* An absolute local path a link may point at: no network host, device, kernel file, escape or
+* control character.
+*/
+const safeLocalPath = (path) => path.startsWith("/") && !path.startsWith("//") && !UNSAFE_CHARS.test(path) && !HIDDEN_CHARS.test(path) && !UNSAFE_ROOT.test(path) && !path.split("/").includes("..");
+/** The distinct safe local image files a reply links, absolute, in order, at most `max`. */
+function replyLinks(markdown, cwd, max) {
 	const paths = /* @__PURE__ */ new Set();
 	for (const link of imageLinks(markdown)) {
+		if (paths.size >= max) break;
 		const path = localAbsolute(cwd, link);
 		if (safeLocalPath(path)) paths.add(path);
-		if (paths.size >= 24) break;
 	}
 	return [...paths];
 }
+
+// src/pi-files.ts
 /** Never block on a FIFO, follow a link into /proc, or allocate an unbounded file or bitmap. */
 function loadPicture(path) {
 	const format = imageFormat(path);
@@ -836,7 +836,7 @@ function imagePreview(pi) {
 	});
 	pi.on("turn_end", (event, ctx) => {
 		if (ctx.mode !== "tui" || event.message.role !== "assistant") return;
-		const paths = replyPaths(event.message.content.filter((part) => part.type === "text").map((part) => part.text).join("\n\n"), ctx.cwd);
+		const paths = replyLinks(event.message.content.filter((part) => part.type === "text").map((part) => part.text).join("\n\n"), ctx.cwd, 24);
 		if (paths.length) return { entries: [...event.entries, {
 			type: "custom",
 			customType: TYPE,

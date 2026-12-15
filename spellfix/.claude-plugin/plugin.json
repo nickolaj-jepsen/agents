@@ -19,13 +19,13 @@
     "personalDictionary": {
       "type": "string",
       "title": "Personal dictionary",
-      "description": "An existing word list file the picker's add key writes to (hunspell -p), and where words Haiku calls correct are added; empty turns adding off",
+      "description": "A word list file, made when it is missing, that the picker's add key writes to (hunspell -p) and where words Haiku calls correct are added; empty turns adding off",
       "default": ""
     }
   },
   "types": "./types.d.ts",
   "description": "Picks fixes for misspelled words in the prompt draft with hunspell and Haiku.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "GPL-3.0-or-later",
   "engines": {
     "claude-code": ">=2.1.337"

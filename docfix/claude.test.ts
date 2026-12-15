@@ -1,7 +1,7 @@
-import { expect, test } from "claude-code/testing";
-import { t as tokens } from "./tokens-B6LwkIOZ.js";
+import { expect, mock, test } from "claude-code/testing";
+import { t as tokens } from "./tokens-BXQEE6ml.js";
 
-// ../../lib/kits/core/src/paint/checks.tsx
+// ../../packages/ui/core/src/paint/checks.tsx
 /**
 * The house style's graphical rules as test assertions, for a mod's `claude plugin test`: a mod's
 * test imports it from `@agents/kit-core/paint/checks.tsx` and the build bundles it. A `.tsx` file
@@ -50,6 +50,7 @@ async function expectNative(ui, options = {}) {
 // src/claude.test.tsx
 const ROOT = "/repo";
 const DIR = `${ROOT}/.agents/store/docfix`;
+const NOW = Date.parse("2026-11-15T10:00:00Z");
 const PANE = {
 	plugin: "docfix",
 	component: "Pane",
@@ -66,8 +67,12 @@ const PANE = {
 		view: {}
 	}
 };
-/** An engine with a repo at ROOT tracking AGENTS.md, its files in a Map. */
-function engine(on, refuse) {
+/**
+* An engine with a repo at ROOT tracking AGENTS.md, its files in a Map.
+* @param keys With a clock the test moves, the engine keeps a record of which pane holds the
+* keyboard: an open with `focus` gives it, `lateMs` after the open resolves.
+*/
+function engine(on, refuse, keys) {
 	const files = /* @__PURE__ */ new Map();
 	const fills = [];
 	const toasts = [];
@@ -86,7 +91,7 @@ function engine(on, refuse) {
 	on("command.register", (_$, e) => ({ value: { command: e.name } }));
 	on("session.cwd", () => ({ value: ROOT }));
 	on("session.id", () => ({ value: "s1" }));
-	on("clock.now", () => ({ value: Date.parse("2026-11-15T10:00:00Z") }));
+	if (!keys) on("clock.now", () => ({ value: NOW }));
 	on("fs.exists", (_$, e) => ({ value: e.path === `${ROOT}/.agents/store` || files.has(e.path) }));
 	on("fs.list", (_$, e) => ({ value: [...files.keys()].filter((path) => path.startsWith(`${e.path}/`)).map((path) => ({
 		name: path.slice(e.path.length + 1),
@@ -96,13 +101,22 @@ function engine(on, refuse) {
 		isLink: false
 	})) }));
 	on("fs.read", (_$, e) => ({ value: files.get(e.path) ?? "" }));
+	const isFolder = (path) => path === ROOT || path === `${ROOT}/.agents/store` || path === `${ROOT}/.agents/store/docfix` || [...files.keys()].some((file) => file.startsWith(`${path}/`));
 	on("fs.stat", (_$, e) => {
-		if (!files.has(e.path)) throw new Error("ENOENT");
+		if (isFolder(e.path)) return { value: {
+			kind: "dir",
+			size: 0,
+			mtimeMs: 0,
+			isLink: false,
+			realPath: e.path
+		} };
+		if (!files.has(e.path)) return { deny: `ENOENT: ${e.path}` };
 		return { value: {
 			kind: "file",
 			size: 0,
 			mtimeMs: 0,
 			isLink: false,
+			realPath: e.path,
 			version: versions.get(e.path)
 		} };
 	});
@@ -143,7 +157,7 @@ function engine(on, refuse) {
 			isStdoutTruncated: false,
 			isStderrTruncated: false
 		} };
-		if (cmd === "git" && args[0] === "ls-files") return { value: {
+		if (cmd === "git" && args[0] === "--literal-pathspecs" && args[1] === "ls-files") return { value: {
 			exitCode: args.at(-1) === "AGENTS.md" ? 0 : 1,
 			stdout: "",
 			stderr: "",
@@ -159,19 +173,28 @@ function engine(on, refuse) {
 		} };
 	});
 	const up = /* @__PURE__ */ new Set();
+	const focus = {
+		pane: null,
+		from: 0
+	};
 	on("ui.open", (_$, e) => {
 		up.add(e.id);
+		if (keys && e.focus) {
+			focus.pane = e.id;
+			focus.from = keys.clock.now() + keys.lateMs;
+		}
 		return { value: { isPlaced: true } };
 	});
 	on("ui.close", (_$, e) => {
 		up.delete(e.id);
 		return { value: void 0 };
 	});
+	const isFocused = (id) => !keys || focus.pane === id && keys.clock.now() >= focus.from;
 	on("ui.panes", () => ({ value: [...up].map((id) => ({
 		id,
 		title: id,
 		isShown: true,
-		isFocused: true,
+		isFocused: isFocused(id),
 		isPlaced: true
 	})) }));
 	on("ui.focus", () => ({}));
@@ -202,7 +225,8 @@ function engine(on, refuse) {
 		tools,
 		draft,
 		world,
-		elsewhere
+		elsewhere,
+		isFocused
 	};
 }
 const SUGGEST = {
@@ -424,6 +448,30 @@ test("the ring's landing is the screen's: a click puts the keyboard on a row", a
 	expect(await marked(ui)).toEqual([`row:${ID}`]);
 	await move("apply");
 	expect(await marked(ui)).toEqual([`row:${ID}`]);
+	await ui.unmount();
+});
+test("the engine records the pane's focus after the open resolved: the pane still holds the keys", async ($, on) => {
+	const clock = mock.clock(on, { now: NOW });
+	const world = engine(on, void 0, {
+		clock,
+		lateMs: 200
+	});
+	await $.session.start({
+		cwd: ROOT,
+		surface: "terminal",
+		isInteractive: true
+	});
+	await $.tool.call(SUGGEST);
+	await $.command.run(COMMAND);
+	const ui = await $.ui.mount({
+		...PANE,
+		surface: "terminal"
+	});
+	expect(world.isFocused("docfix")).toBe(false);
+	expect(await shows(ui, /Keys here/)).toBe(true);
+	await clock.advance(1e3);
+	expect(world.isFocused("docfix")).toBe(true);
+	expect(await shows(ui, /Keys here/)).toBe(false);
 	await ui.unmount();
 });
 test("the reader: where it is and Back on its first row; Apply stays on its suggestion", async ($, on) => {

@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code";
-import { t as tokens } from "./tokens-B6LwkIOZ.js";
+import { t as tokens } from "./tokens-BXQEE6ml.js";
 
 // src/lib/draft.ts
 const NO_LINEAR = "Linear MCP unavailable or signed out, re-authenticate with /mcp";
@@ -61,7 +61,7 @@ When one is, answer its key and a one-or-two-sentence comment for it adding what
 Answer with one JSON object and nothing else:
 {"duplicate": null} or {"duplicate": {"issue": "KEY-1", "comment": "..."}}`;
 const errorText = (error) => error instanceof Error ? error.message : String(error);
-const oneLine$1 = (text) => text.replace(/\s*\n\s*/g, " ");
+const oneLine = (text) => text.replace(/\s*\n\s*/g, " ");
 /** `owner/repo` from a git remote URL, or undefined when it names none. */
 const repoName = (remote) => /[:/]([^/:]+\/[^/]+?)(?:\.git)?\/?$/.exec(remote)?.[1];
 /** The JSON object in a model reply, which may wrap it in prose or a fence. */
@@ -227,14 +227,14 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 				maxTokens: 1e3,
 				signal: signalOf(draftId),
 				prompt: [`<draft>\n${draft.title}\n\n${draft.description}\n</draft>`, `<candidates>\n${candidates.map((i) => {
-					const about = oneLine$1(i.description ?? "").slice(0, CANDIDATE_CHARS);
+					const about = oneLine(i.description ?? "").slice(0, CANDIDATE_CHARS);
 					return `${i.id} [${i.team}] ${i.title}${about && `\n  ${about}`}`;
 				}).join("\n")}\n</candidates>`].join("\n\n")
 			});
 			if ("error" in reply) return await settle(null);
 			const v = replyJson(reply.text).duplicate;
 			const dup = v && candidates.find((i) => i.id === v.issue);
-			const about = oneLine$1(dup?.description ?? "").slice(0, CANDIDATE_CHARS);
+			const about = oneLine(dup?.description ?? "").slice(0, CANDIDATE_CHARS);
 			await settle(dup && v ? {
 				issue: dup.id,
 				title: dup.title,
@@ -300,7 +300,7 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 				labels: options.labels,
 				projects: options.projects,
 				team,
-				title: oneLine$1(d.title),
+				title: oneLine(d.title),
 				description: d.description,
 				priority: PRIORITIES.some((p) => p.value === String(d.priority)) ? d.priority : 0,
 				state: options.todo,
@@ -424,7 +424,64 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 	};
 }
 
-// ../../lib/kits/core/src/icons.ts
+// src/lib/linear.ts
+/**
+* What a Linear tool answered: its text blocks joined, parsed when they are JSON and the text
+* itself when not. An error throws the first 200 characters of what the server said.
+*/
+function toolResult(tool, content, isError) {
+	const text = content.map((block) => "text" in block && typeof block.text === "string" ? block.text : "").join("\n");
+	if (isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
+	try {
+		return JSON.parse(text);
+	} catch {
+		return text;
+	}
+}
+/** Tries `xdg-open`, then `open`; `say` is told when neither could. `run` gives an exit code. */
+async function openUrl$1(url, run, say) {
+	for (const opener of ["xdg-open", "open"]) try {
+		if (await run(opener, [url], 5e3) === 0) return;
+	} catch {}
+	say(`Couldn't open ${url}`);
+}
+/**
+* Carries out effects. One runner holds the guard against a second filing while one is on its
+* way to Linear: two presses in a row both find the draft ready before either marks it as sent.
+*/
+function effectRunner() {
+	let isSending = false;
+	return async (effect, ports) => {
+		switch (effect.do) {
+			case "hide":
+				await ports.hide();
+				return;
+			case "discard":
+				await ports.discard();
+				return;
+			case "retry": return ports.drafter().retry();
+			case "team": return ports.drafter().switchTeam(effect.team);
+			case "set":
+				await ports.set(effect.patch);
+				return;
+			case "create":
+			case "comment": {
+				if (isSending) return;
+				isSending = true;
+				const filed = await ports.drafter().submit({
+					asComment: effect.do === "comment",
+					open: effect.open
+				}).finally(() => {
+					isSending = false;
+				});
+				await ports.filed(filed, effect);
+				if (filed && effect.open && filed.url) await ports.open(filed.url);
+			}
+		}
+	};
+}
+
+// ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
 /**
 * Every meaning the kit draws. Seeded from what `main`'s designs marked: a tracker's status and
@@ -589,7 +646,7 @@ const meanings = {
 /** What a name draws as. */
 const meaningOf = (name) => meanings[name];
 
-// ../../lib/kits/core/src/lines.ts
+// ../../packages/ui/core/src/lines.ts
 const span = (text, style = {}) => ({
 	text,
 	...style
@@ -930,7 +987,7 @@ const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 /** Markdown's own characters in words that are only words. */
 const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
 
-// ../../lib/kits/core/src/surfaces.ts
+// ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
 	value,
 	note,
@@ -940,9 +997,9 @@ const unverified = (hint) => ({
 	unverified: true,
 	hint
 });
-const README = "lib/kits/README.md, What still differs between the clients";
+const README = "packages/ui/README.md, What still differs between the clients";
 const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 /**
 * The table. Surfaces are the rows, capabilities the columns; each column's value type is
 * `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
@@ -952,21 +1009,21 @@ const surfaces = {
 		drawing: "terminal",
 		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
 		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
 		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
 		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
 		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
 		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
@@ -974,7 +1031,7 @@ const surfaces = {
 		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
 		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
@@ -992,11 +1049,11 @@ const surfaces = {
 	},
 	vscode: {
 		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
 		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
@@ -1028,7 +1085,7 @@ const surfaces = {
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
 		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
@@ -1104,11 +1161,11 @@ function can(ctx, need) {
 	return holds(ctx.surface, need);
 }
 
-// ../../lib/kits/core/src/manifest.ts
+// ../../packages/ui/core/src/manifest.ts
 /** A contract's model fields, checked against the model type: a field left out is an error. */
 const modelFields = () => (keys) => keys;
 
-// ../../lib/kits/card/src/contract.ts
+// ../../packages/ui/components/card/src/contract.ts
 /**
 * The question card's contract: its model, what each drawing is given, and the intents a list of
 * choices sends back. No host imports.
@@ -1127,7 +1184,7 @@ const choiceHit = (index) => `choice:${index}`;
 /** The item a `hit` names, or -1. */
 const choiceOf = (hit) => hit?.startsWith("choice:") ? Number(hit.slice(7)) : -1;
 
-// ../../lib/kits/card/src/terminal.ts
+// ../../packages/ui/components/card/src/terminal.ts
 /** The question card's parts as styled lines: the one drawing both terminals paint. */
 const GAP$5 = " ".repeat(tokens.gutter);
 /**
@@ -1207,7 +1264,7 @@ function choiceList(list, width) {
 	}, width));
 }
 
-// ../../lib/kits/buttons/src/model.ts
+// ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
 * Pure and plain: the drawings read it, and so does the snapshot that holds it across surfaces.
@@ -1266,7 +1323,7 @@ function view$6(model, surface) {
 	};
 }
 
-// ../../lib/kits/buttons/src/terminal.ts
+// ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
 /**
 * Actions left to right, label first with the key dim after it, the suggested one in the
@@ -1320,7 +1377,7 @@ function buttonRow$1(keys, width, { wrap = false, lead = [], hover } = {}) {
 	return rows;
 }
 
-// ../../lib/kits/fields/src/contract.ts
+// ../../packages/ui/components/fields/src/contract.ts
 /** The fields' contract: what a record holds, one named value each, and how each is edited. No host imports. */
 const fieldsFields = modelFields()([
 	"fields",
@@ -1348,7 +1405,7 @@ function optionOf(hit) {
 /** The control a many-editor's search is, as an `input` hit: `field:labels:search`. */
 const searchHit = (field) => `${fieldHit(field)}:search`;
 
-// ../../lib/kits/fields/src/terminal.ts
+// ../../packages/ui/components/fields/src/terminal.ts
 /** Fields as styled lines: the one drawing both terminals paint. */
 const GAP$4 = " ".repeat(tokens.gutter);
 /** What a person can press: in the accent where the keyboard is, quiet elsewhere. */
@@ -1410,7 +1467,7 @@ function fields$1(all, width, options = {}) {
 	});
 }
 
-// ../../lib/kits/frame/src/contract.ts
+// ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
 const closeHit = (action) => `frame:${action}`;
 /** The close action a `hit` names. */
@@ -1436,7 +1493,7 @@ const frameFields = modelFields()([
 	"actions"
 ]);
 
-// ../../lib/kits/notice/src/terminal.ts
+// ../../packages/ui/components/notice/src/terminal.ts
 /** The notice and the empty state as styled lines: the one drawing both terminals paint. */
 /** The cells a moving state keeps for its mark, ahead of its words. */
 const MARK_CELLS = "  ";
@@ -1479,7 +1536,7 @@ function notice$2({ text, width, status = "warning", isWrapped = false, isMoving
 	}]));
 }
 
-// ../../lib/kits/prose/src/terminal.ts
+// ../../packages/ui/components/prose/src/terminal.ts
 /**
 * Prose as styled lines: the one drawing both terminals paint. A text of several blocks is set
 * here, not by each host's Markdown renderer, wherever its rows have to be counted: in a room
@@ -2702,7 +2759,7 @@ function openPick(f, view, id) {
 	};
 }
 
-// ../../lib/kits/core/src/paint/gui.tsx
+// ../../packages/ui/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
 const roleProps = (role) => {
 	switch (role) {
@@ -2933,11 +2990,11 @@ function meaning(g, name, o = {}) {
 	});
 }
 
-// ../../lib/kits/band/src/internal.ts
+// ../../packages/ui/components/band/src/internal.ts
 /** The meaning each status marks the band with on a graphical surface. */
 const statusMeaning = (status) => `state:${status}`;
 
-// ../../lib/kits/band/src/model.ts
+// ../../packages/ui/components/band/src/model.ts
 const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 function view$5(model, surface) {
 	if (holds(surface, "cells")) return {
@@ -2961,7 +3018,7 @@ function view$5(model, surface) {
 	};
 }
 
-// ../../lib/kits/band/src/gui.tsx
+// ../../packages/ui/components/band/src/gui.tsx
 /** The status band on the graphical surfaces: an icon, the text and quiet buttons. */
 /**
 * The band's line: the status mark, the text, a quiet way-in button (`hint`) and a quiet button
@@ -3012,7 +3069,7 @@ function statusBand(g, b) {
 	}, buttons))));
 }
 
-// ../../lib/kits/card/src/gui.tsx
+// ../../packages/ui/components/card/src/gui.tsx
 const { space: space$1, across: across$1, lead } = tokens.gui;
 /** The column that leads a row of answers: the mark's icon and the key's Button. */
 const LEAD = lead + 2.2;
@@ -3025,7 +3082,7 @@ function sections(g, ...parts) {
 	}, parts.filter(Boolean));
 }
 
-// ../../lib/kits/fields/src/model.ts
+// ../../packages/ui/components/fields/src/model.ts
 /** Matches a many-editor's search offers at most: it is for finding one, not for browsing all. */
 const MATCHES = 6;
 /** A `Select` takes 1 to 64 options. */
@@ -3091,7 +3148,7 @@ function view$4(model, surface) {
 	};
 }
 
-// ../../lib/kits/fields/src/gui.tsx
+// ../../packages/ui/components/fields/src/gui.tsx
 const { space, across, labelColumn, maxLabel } = tokens.gui;
 /** The longest a chip's words are, with its mark beside it, before a 420-pixel pane runs out. */
 const CHIP$1 = 22;
@@ -3242,7 +3299,7 @@ function input(g, props) {
 	});
 }
 
-// ../../lib/kits/buttons/src/gui.tsx
+// ../../packages/ui/components/buttons/src/gui.tsx
 /** Before the label of the chosen button. */
 const CHECK = "✓";
 /**
@@ -3278,7 +3335,7 @@ function buttonRow(g, props) {
 	})))));
 }
 
-// ../../lib/kits/notice/src/model.ts
+// ../../packages/ui/components/notice/src/model.ts
 /** The meaning a state is marked with, on a surface that draws icons. */
 const MARKS = {
 	success: "state:success",
@@ -3315,7 +3372,7 @@ function view$3(model, surface) {
 	};
 }
 
-// ../../lib/kits/notice/src/gui.tsx
+// ../../packages/ui/components/notice/src/gui.tsx
 /** The notice and the empty state on the graphical surfaces: the same model, in native controls. */
 /**
 * The words in their type role. One plain span is a single `Text` carrying its role's colour;
@@ -3374,7 +3431,7 @@ function emptyState(g, e) {
 	}, said(g, v));
 }
 
-// ../../lib/kits/prose/src/model.ts
+// ../../packages/ui/components/prose/src/model.ts
 /**
 * Prose's view model: whether a passage is drawn whole, folded to its first line or opened. Pure
 * and plain: the graphical drawing reads it, and so does the snapshot that holds it across
@@ -3391,7 +3448,7 @@ function view$2(model, surface) {
 	};
 }
 
-// ../../lib/kits/prose/src/gui.tsx
+// ../../packages/ui/components/prose/src/gui.tsx
 /** Prose on the graphical surfaces: the host's own `Markdown`, as it draws a reply. */
 /**
 * A text of several blocks, at the inset every block of a pane has. The host sets it and wraps
@@ -3434,7 +3491,7 @@ function prose(g, p) {
 	}, toggle));
 }
 
-// ../../lib/kits/frame/src/model.ts
+// ../../packages/ui/components/frame/src/model.ts
 /**
 * The frame's view model: what its head, its footer and its notice are on a surface. Pure and
 * plain: the graphical drawing reads it, and so does the snapshot that holds it across surfaces.
@@ -3478,7 +3535,7 @@ function view$1(model, surface) {
 	};
 }
 
-// ../../lib/kits/frame/src/gui.tsx
+// ../../packages/ui/components/frame/src/gui.tsx
 /**
 * The captioned frame on the graphical surfaces. The host frames a pane and owns its Close, so
 * there are no rules and no edges: the frame's top is a toolbar line, its body a column.
@@ -3574,7 +3631,7 @@ function captionFrame(g, f) {
 	}));
 }
 
-// ../../lib/kits/sheet/src/gui.tsx
+// ../../packages/ui/components/sheet/src/gui.tsx
 /**
 * The sheet on the graphical surfaces. The host frames the pane and owns its Close, so there
 * are no edges: a head, a body, a notice and the buttons, in a column. It is the frame's drawing:
@@ -3602,7 +3659,6 @@ const HIT = {
 	title: fieldHit("title"),
 	titleEdit: "act:title"
 };
-const oneLine = (text) => text.replace(/\s*\n\s*/g, " ");
 const quiet = (label, hit) => ({
 	hotkey: "",
 	label,
@@ -3801,7 +3857,7 @@ function guiBand(base, p) {
 	})));
 }
 
-// ../../lib/kits/core/src/chords.ts
+// ../../packages/ui/core/src/chords.ts
 /**
 * The two-key chords of Claude Code's terminal, one per mod, as `ui.key` spells them: the
 * whole chord in one `key` (`ctrl+x n`). The engine raises one only when nothing of the
@@ -3830,7 +3886,7 @@ const CHORDS = {
 */
 const chordKey = (name) => `${CHORD_PREFIX} ${CHORDS[name]}`;
 
-// ../../lib/kits/core/src/paint/keys.ts
+// ../../packages/ui/core/src/paint/keys.ts
 const LETTER = /^[a-z]$/;
 const DIGIT = /^[0-9]$/;
 const MARK = /^[!-/:-@[-`{-~]$/;
@@ -3937,7 +3993,273 @@ function ringLanding(element, isHeld, move) {
 	return true;
 }
 
-// ../../lib/kits/core/src/paint/claude.tsx
+// ../../packages/ui/core/src/paint/host.tsx
+/** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
+const isGui = (e) => e.surface !== "terminal";
+/**
+* The context of a `gui.tsx` function, from the event's resolved elements. Call it only where
+* `isGui(e)` holds.
+* @param els What `$.ui.resolve(e)` answered.
+* @param events What a control does: `press` with its `hit`, `input` and `submit` with a field's text.
+* The one reducer a mod wires for both surfaces. A bare function is `press` alone; events left out do nothing.
+*/
+const guiOf = (els, e, events = {}) => ({
+	...ctxOf(e.surface, typeof events === "function" ? { press: events } : events),
+	els
+});
+/**
+* The one door through which a mod draws by surface itself: a terminal screen laid out to the
+* cell beside a graphical one built from the kit's `gui.tsx`. Only the chosen drawing runs.
+*/
+function forSurface(e, drawings) {
+	if (!isGui(e)) return drawings.tui();
+	return (drawings[e.surface] ?? drawings.gui)();
+}
+/**
+* The arguments of `$.ui.open` for a pane: yours, with the house style's (transparent, no fill)
+* added. A pane is always opened through this.
+* @param extra `id`, `title`, `focus`, `rows` and the rest of what the pane takes.
+*/
+const paneOptions = (extra) => ({
+	...extra,
+	backgroundColor: tokens.pane.backgroundColor
+});
+/** Says whether the pane holds the keyboard. */
+async function holdKeys(pane, isHeld) {
+	if (await pane.isHeld() !== isHeld) await pane.hold(isHeld);
+}
+/** Whether the pane `id` is drawn, as the engine records it: a band steps aside for it. */
+async function isPaneUp($, id) {
+	return (await $.ui.panes().catch(() => [])).some((p) => p.id === id && p.isPlaced);
+}
+/** Whether the pane `id` holds the keyboard, as the engine records it. */
+async function isPaneFocused($, id) {
+	return (await $.ui.panes().catch(() => [])).some((p) => p.id === id && p.isFocused);
+}
+/** Says the pane holds the keyboard once the engine records that it does. */
+async function holdIfFocused($, pane) {
+	if (await isPaneFocused($, pane.id)) await holdKeys(pane, true);
+}
+/**
+* How long after an open the pane's focus is read again. The engine can record the focus an open
+* gave a frame or more after the open resolves, later on a busy machine, and no `ui.focus` says so
+* then: read once, the pane says "Keys here" while it holds them.
+*/
+const REREAD_MS = [
+	100,
+	300,
+	1e3
+];
+/**
+* After an open with `focus` was placed: the pane takes the keyboard, unless a click left it in
+* the prompt, and the engine's record of it, which can come after the open, is read again then.
+* A key's hook has 50 ms to ask for the pane, and past that the engine opens it as unasked, which
+* below 144 columns is not drawn: ask for the pane first, read what it shows while it opens, and
+* call this once the open resolved.
+*/
+async function paneOpened($, pane) {
+	await holdKeys(pane, await isPaneFocused($, pane.id));
+	for (const ms of REREAD_MS) $.clock.after(ms, () => void holdIfFocused($, pane));
+}
+/**
+* The terminal's step in the pane's `ui.focus` hook, after any of the mod's own: the hook then
+* answers `{}`, which keeps the engine's ring off the rows it would invert. A landing that is a
+* step of the keys read with others, which no `ui.key` hook hears, is `move`; a person's click
+* on a control is `hit`, with the `#n` that tells a control drawn twice apart cut off. Either
+* way the pane now holds the keyboard.
+* @param move A step of the screen's focus: -1 back, 1 on.
+*/
+async function paneFocus(pane, e, move, hit) {
+	const at = e.element?.replace(/#\d+$/, "");
+	if (!ringLanding(e.element, await pane.isHeld(), move) && at && e.origin.kind === "person") await hit?.(at);
+	await holdKeys(pane, true);
+}
+/**
+* The terminal's step in the pane's `ui.key` hook, after any of the mod's own: the event to pass
+* on (`next`), or `undefined` when the screen took the key and the hook answers `{}`.
+* @param els The elements the pane's `ring` was drawn with last.
+* @param move A step of the screen's focus: -1 back, 1 on.
+* @param isScrolled Whether the engine scrolls the pane's body: the arrows and page keys are
+* passed on to it, and j and k as its scroll's.
+*/
+function paneKey(pane, e, els, move, isScrolled = false) {
+	if (isScrolled) {
+		if ([
+			"up",
+			"down",
+			"pageup",
+			"pagedown"
+		].includes(e.key)) return e;
+		if (e.key === "j") return {
+			...e,
+			action: "pane:scrollDown"
+		};
+		if (e.key === "k") return {
+			...e,
+			action: "pane:scrollUp"
+		};
+	}
+	if (!ringKey(e, els, move)) return e;
+	holdKeys(pane, true);
+}
+
+// src/claude/linear.ts
+const SERVER_WAIT_S = 10;
+const WRITE_TRIES = 5;
+const servers = {
+	plugin: "engine",
+	key: "servers"
+};
+/** The session's MCP servers named like Linear, as the engine records them. */
+async function linearServers($) {
+	const { value } = await $.state.get(servers);
+	return (value ?? []).filter((s) => /linear/i.test(s.name));
+}
+/** True when an MCP server named like Linear is here, one still waiting for sign-in included. */
+async function hasLinear($) {
+	return (await linearServers($)).some((s) => s.state === "connected" || s.state === "needs-auth");
+}
+/**
+* What `$.mcp.call` says when the server cannot take this call yet or at all: its client is not
+* up though the state lists it as connected, it has no such tool (a signed-out server lists only
+* `authenticate`, a docs server has no `save_issue`), or the engine finds no connected tool of the
+* name. The call never reached a tool, so another server may be asked.
+*/
+const CANNOT = /no connected (server|MCP tool)|unknown tool|no such tool|tool \S+ (was )?not (found|exist)|tool not found/i;
+/**
+* Writes `last` as `change` makes it from what the store holds, only while nobody else wrote in
+* between: another session filing at the same time makes this one read again and retry.
+*/
+async function rememberLast($, change) {
+	for (let attempt = 0; attempt < WRITE_TRIES; attempt++) {
+		const held = await $.store.get("last", { isVersioned: true });
+		const next = change(held.value);
+		if (!next) return;
+		if ((await $.store.set("last", next, { ifVersion: held.version })).isSet) return;
+	}
+	throw new Error("linear-issue: the last filed team stayed busy");
+}
+/**
+* Calls a Linear tool and parses its JSON answer; throws with the server's text on an error. The
+* state lists no tools, so the connected Linear-named servers are tried in order until one has the
+* tool, each at once. When none has it yet (a server's tools come a moment after it connects, a
+* person may be signing in) it asks again once a second, and then says `NO_LINEAR`. A call that
+* reached a tool and failed throws its words at once and is never sent to another server: a
+* `save_issue` would file twice.
+*/
+async function call($, tool, args) {
+	for (let attempt = 0; attempt < SERVER_WAIT_S; attempt++) {
+		const connected = (await linearServers($)).filter((s) => s.state === "connected");
+		for (const { name } of connected) {
+			let result;
+			try {
+				result = await $.mcp.call(name, tool, args);
+			} catch (error) {
+				const said = error instanceof Error ? error.message : String(error);
+				if (CANNOT.test(said)) continue;
+				throw error;
+			}
+			return toolResult(tool, result.content, result.isError);
+		}
+		await $.clock.sleep(1e3);
+	}
+	throw new Error(NO_LINEAR);
+}
+async function gitBranch($, cwd) {
+	try {
+		const r = await $.process.run([
+			"git",
+			"-C",
+			cwd,
+			"branch",
+			"--show-current"
+		], { timeoutMs: 2e3 });
+		return r.exitCode === 0 ? r.stdout.trim() || "(detached)" : "(none)";
+	} catch {
+		return "(none)";
+	}
+}
+function hostFor($, draft) {
+	return {
+		now: () => $.clock.now(),
+		linear: (tool, args) => call($, tool, args),
+		async complete({ system, prompt, maxTokens, signal }) {
+			const reply = await $.model.complete({
+				model: "sonnet",
+				system,
+				maxTokens,
+				prompt
+			}, { signal });
+			return reply.isAnswered ? { text: reply.text } : { error: reply.reason };
+		},
+		async origin() {
+			const cwd = await $.session.cwd();
+			const [repo, branch, sessionId, messages] = await Promise.all([
+				$.session.repo().catch(() => null),
+				gitBranch($, cwd),
+				$.session.id(),
+				$.session.messages().catch(() => [])
+			]);
+			return {
+				cwd,
+				repo: (repo?.remote && repoName(repo.remote)) ?? repo?.root?.split("/").pop(),
+				branch,
+				sessionId,
+				messages: messages.map((m) => ({
+					role: m.role,
+					text: m.text
+				}))
+			};
+		},
+		last: async () => await $.store.get("last").catch(() => void 0),
+		remember: (change) => rememberLast($, change),
+		...draft,
+		log: (message) => $.ui.log(message, { to: "debug" })
+	};
+}
+const openUrl = ($, url) => openUrl$1(url, async (command, args, timeoutMs) => (await $.process.run([command, ...args], { timeoutMs })).exitCode, (message) => $.ui.toast(message));
+
+// src/lib/chip.ts
+const GAP$1 = " ".repeat(tokens.gutter);
+/** The glyph a draft put aside is marked with. */
+const DRAFT_MARK = "✎";
+/** Below this many columns the line drops its name for the draft's title. */
+const NARROW = 80;
+/** The line's controls. */
+const CHIP = {
+	open: "chip:open",
+	discard: "chip:discard"
+};
+/** A mark, what it is about cut to the room the buttons leave, and the buttons. */
+function chip(mark, words, buttons, width) {
+	const actions = buttonRow$1(buttons, width)[0]?.spans ?? [];
+	const room = width - spansWidth(mark) - spansWidth(actions) - tokens.gutter;
+	return line([
+		...mark,
+		span(truncate(words, Math.max(4, room)), { role: "text" }),
+		span(GAP$1),
+		...actions
+	]);
+}
+/** A draft put aside: its title, Open and Discard. */
+function draftChip(form, width, o) {
+	const what = form.phase === "drafting" ? "being written…" : form.phase === "failed" ? "was not written" : form.title || "Untitled";
+	return chip([span(`${"✎"} `, { role: "dim" }), ...width < NARROW ? [] : [span(`Linear draft${GAP$1}`, { bold: true })]], what, [{
+		hotkey: o.openKey,
+		label: "Open",
+		hit: CHIP.open,
+		essential: true,
+		hovered: o.hover === CHIP.open
+	}, {
+		hotkey: o.discardKey,
+		label: o.isArmed ? "Sure? Discard" : "Discard",
+		hit: CHIP.discard,
+		essential: true,
+		hovered: o.hover === CHIP.discard
+	}], width);
+}
+
+// ../../packages/ui/core/src/paint/claude.tsx
 /** The engine colour each role paints in; none is the text colour. */
 const COLOR = {
 	text: void 0,
@@ -4237,206 +4559,7 @@ function keysHint(k, held, canLeave = false, indent = 0) {
 	}, way("Keys here", "ctrl+x tab", !held), canLeave ? way("Back to prompt", "esc", held) : null);
 }
 
-// ../../lib/kits/core/src/paint/host.tsx
-/** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
-const isGui = (e) => e.surface !== "terminal";
-/**
-* The context of a `gui.tsx` function, from the event's resolved elements. Call it only where
-* `isGui(e)` holds.
-* @param els What `$.ui.resolve(e)` answered.
-* @param events What a control does: `press` with its `hit`, `input` and `submit` with a field's text.
-* The one reducer a mod wires for both surfaces. A bare function is `press` alone; events left out do nothing.
-*/
-const guiOf = (els, e, events = {}) => ({
-	...ctxOf(e.surface, typeof events === "function" ? { press: events } : events),
-	els
-});
-/**
-* The one door through which a mod draws by surface itself: a terminal screen laid out to the
-* cell beside a graphical one built from the kit's `gui.tsx`. Only the chosen drawing runs.
-*/
-function forSurface(e, drawings) {
-	if (!isGui(e)) return drawings.tui();
-	return (drawings[e.surface] ?? drawings.gui)();
-}
-/**
-* The arguments of `$.ui.open` for a pane: yours, with the house style's (transparent, no fill)
-* added. A pane is always opened through this.
-* @param extra `id`, `title`, `focus`, `rows` and the rest of what the pane takes.
-*/
-const paneOptions = (extra) => ({
-	...extra,
-	backgroundColor: tokens.pane.backgroundColor
-});
-
-// src/claude/linear.ts
-const SERVER_WAIT_S = 10;
-const WRITE_TRIES = 5;
-const servers = {
-	plugin: "engine",
-	key: "servers"
-};
-/** The session's MCP servers named like Linear, as the engine records them. */
-async function linearServers($) {
-	const { value } = await $.state.get(servers);
-	return (value ?? []).filter((s) => /linear/i.test(s.name));
-}
-/** True when an MCP server named like Linear is here, one still waiting for sign-in included. */
-async function hasLinear($) {
-	return (await linearServers($)).some((s) => s.state === "connected" || s.state === "needs-auth");
-}
-/**
-* What `$.mcp.call` says when the server cannot take this call yet or at all: its client is not
-* up though the state lists it as connected, it has no such tool (a signed-out server lists only
-* `authenticate`, a docs server has no `save_issue`), or the engine finds no connected tool of the
-* name. The call never reached a tool, so another server may be asked.
-*/
-const CANNOT = /no connected (server|MCP tool)|unknown tool|no such tool|tool \S+ (was )?not (found|exist)|tool not found/i;
-/**
-* Writes `last` as `change` makes it from what the store holds, only while nobody else wrote in
-* between: another session filing at the same time makes this one read again and retry.
-*/
-async function rememberLast($, change) {
-	for (let attempt = 0; attempt < WRITE_TRIES; attempt++) {
-		const held = await $.store.get("last", { isVersioned: true });
-		const next = change(held.value);
-		if (!next) return;
-		if ((await $.store.set("last", next, { ifVersion: held.version })).isSet) return;
-	}
-	throw new Error("linear-issue: the last filed team stayed busy");
-}
-/**
-* Calls a Linear tool and parses its JSON answer; throws with the server's text on an error. The
-* state lists no tools, so the connected Linear-named servers are tried in order until one has the
-* tool, each at once. When none has it yet (a server's tools come a moment after it connects, a
-* person may be signing in) it asks again once a second, and then says `NO_LINEAR`. A call that
-* reached a tool and failed throws its words at once and is never sent to another server: a
-* `save_issue` would file twice.
-*/
-async function call($, tool, args) {
-	for (let attempt = 0; attempt < SERVER_WAIT_S; attempt++) {
-		const connected = (await linearServers($)).filter((s) => s.state === "connected");
-		for (const { name } of connected) {
-			let result;
-			try {
-				result = await $.mcp.call(name, tool, args);
-			} catch (error) {
-				const said = error instanceof Error ? error.message : String(error);
-				if (CANNOT.test(said)) continue;
-				throw error;
-			}
-			const text = result.content.map((c) => "text" in c ? c.text : "").join("\n");
-			if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
-			try {
-				return JSON.parse(text);
-			} catch {
-				return text;
-			}
-		}
-		await $.clock.sleep(1e3);
-	}
-	throw new Error(NO_LINEAR);
-}
-async function gitBranch($, cwd) {
-	try {
-		const r = await $.process.run([
-			"git",
-			"-C",
-			cwd,
-			"branch",
-			"--show-current"
-		], { timeoutMs: 2e3 });
-		return r.exitCode === 0 ? r.stdout.trim() || "(detached)" : "(none)";
-	} catch {
-		return "(none)";
-	}
-}
-function hostFor($, draft) {
-	return {
-		now: () => $.clock.now(),
-		linear: (tool, args) => call($, tool, args),
-		async complete({ system, prompt, maxTokens, signal }) {
-			const reply = await $.model.complete({
-				model: "sonnet",
-				system,
-				maxTokens,
-				prompt
-			}, { signal });
-			return reply.isAnswered ? { text: reply.text } : { error: reply.reason };
-		},
-		async origin() {
-			const cwd = await $.session.cwd();
-			const [repo, branch, sessionId, messages] = await Promise.all([
-				$.session.repo().catch(() => null),
-				gitBranch($, cwd),
-				$.session.id(),
-				$.session.messages().catch(() => [])
-			]);
-			return {
-				cwd,
-				repo: (repo?.remote && repoName(repo.remote)) ?? repo?.root?.split("/").pop(),
-				branch,
-				sessionId,
-				messages: messages.map((m) => ({
-					role: m.role,
-					text: m.text
-				}))
-			};
-		},
-		last: async () => await $.store.get("last").catch(() => void 0),
-		remember: (change) => rememberLast($, change),
-		...draft,
-		log: (message) => $.ui.log(message, { to: "debug" })
-	};
-}
-async function openUrl($, url) {
-	for (const opener of ["xdg-open", "open"]) try {
-		if ((await $.process.run([opener, url], { timeoutMs: 5e3 })).exitCode === 0) return;
-	} catch {}
-	$.ui.toast(`Couldn't open ${url}`);
-}
-
-// src/lib/chip.ts
-const GAP$1 = " ".repeat(tokens.gutter);
-/** The glyph a draft put aside is marked with. */
-const DRAFT_MARK = "✎";
-/** Below this many columns the line drops its name for the draft's title. */
-const NARROW = 80;
-/** The line's controls. */
-const CHIP = {
-	open: "chip:open",
-	discard: "chip:discard"
-};
-/** A mark, what it is about cut to the room the buttons leave, and the buttons. */
-function chip(mark, words, buttons, width) {
-	const actions = buttonRow$1(buttons, width)[0]?.spans ?? [];
-	const room = width - spansWidth(mark) - spansWidth(actions) - tokens.gutter;
-	return line([
-		...mark,
-		span(truncate(words, Math.max(4, room)), { role: "text" }),
-		span(GAP$1),
-		...actions
-	]);
-}
-/** A draft put aside: its title, Open and Discard. */
-function draftChip(form, width, o) {
-	const what = form.phase === "drafting" ? "being written…" : form.phase === "failed" ? "was not written" : form.title || "Untitled";
-	return chip([span(`${"✎"} `, { role: "dim" }), ...width < NARROW ? [] : [span(`Linear draft${GAP$1}`, { bold: true })]], what, [{
-		hotkey: o.openKey,
-		label: "Open",
-		hit: CHIP.open,
-		essential: true,
-		hovered: o.hover === CHIP.open
-	}, {
-		hotkey: o.discardKey,
-		label: o.isArmed ? "Sure? Discard" : "Discard",
-		hit: CHIP.discard,
-		essential: true,
-		hovered: o.hover === CHIP.discard
-	}], width);
-}
-
-// ../../lib/kits/frame/src/terminal.ts
+// ../../packages/ui/components/frame/src/terminal.ts
 /** The captioned frame as styled lines: the one drawing both terminals paint. */
 const confirmButtons = (keep) => [{
 	label: "Discard",
@@ -4474,7 +4597,7 @@ function closeSpans(width, { confirming, hover, question = "Discard answers?", k
 	return buttonRow$1(buttons, room, { lead })[0]?.spans;
 }
 
-// ../../lib/kits/sheet/src/contract.ts
+// ../../packages/ui/components/sheet/src/contract.ts
 /** The sheet's contract: its model and what each drawing is given. No host imports. */
 /** The capability each gated field needs: a frame's, and the cells `foot` and `isDense` are set in. */
 const sheetNeeds = {
@@ -4488,7 +4611,7 @@ const sheetFields = modelFields()([
 	"isDense"
 ]);
 
-// ../../lib/kits/sheet/src/terminal.ts
+// ../../packages/ui/components/sheet/src/terminal.ts
 /** The sheet as styled lines: the one drawing both terminals paint. */
 /**
 * The sheet's top edge without the edge: its title at the left, and at the right the question
@@ -4779,7 +4902,7 @@ const editing = atom({
 }, CLOSED_EDITING);
 let isExpanding = false;
 const teams = /* @__PURE__ */ new Map();
-let isSending = false;
+const runner = effectRunner();
 let lastDrawn;
 let typedBody;
 let isRingInField = false;
@@ -4792,7 +4915,7 @@ async function warnDrift($) {
 	if (!held || held.value === version) return;
 	const { isSet } = await $.store.set("warnedVersion", version, { ifVersion: held.version });
 	if (!isSet) return;
-	$.ui.toast(`linear-issue: the You should know card no longer has "${ANCHOR}", so its Linear button is hidden; update apps/linear-issue`);
+	$.ui.toast(`linear-issue: the You should know card no longer has "${ANCHOR}", so its Linear button is hidden; update plugins/linear-issue`);
 }
 /** What the shared drafting asks of a client, with the draft this file keeps. */
 function host($) {
@@ -4808,12 +4931,13 @@ const patchForm = ($, patch) => update($, form, (cur) => cur && {
 	...cur,
 	...patch
 });
-async function hold($, held) {
-	if (await read($, keys) !== held) await update($, keys, () => held);
-}
-/** Whether the pane is drawn, as the engine records it: the chip steps aside for it. */
-async function isPaneUp($) {
-	return (await $.ui.panes().catch(() => [])).some((p) => p.id === PANE && p.isPlaced);
+/** The pane's keyboard, as the kit's helpers ask for it: whether it holds the keys is `keys`. */
+function paneKeys($) {
+	return {
+		id: PANE,
+		isHeld: () => read($, keys),
+		hold: (held) => update($, keys, () => held)
+	};
 }
 async function openPane($) {
 	const opened = await $.ui.open(paneOptions({
@@ -4823,12 +4947,15 @@ async function openPane($) {
 		closeOnEscape: true,
 		rows: 30
 	}));
-	await hold($, opened.isPlaced);
-	if (!opened.isPlaced) $.ui.toast(`The Linear draft pane can't show yet: ${opened.reason}`);
+	if (opened.isPlaced) await paneOpened($, paneKeys($));
+	else {
+		await holdKeys(paneKeys($), false);
+		$.ui.toast(`The Linear draft pane can't show yet: ${opened.reason}`);
+	}
 }
 /** Closes the pane and leaves the draft for the chip. A mod's own close skips its `ui.close` hook. */
 async function hidePane($) {
-	await hold($, false);
+	await holdKeys(paneKeys($), false);
 	await $.ui.close({ id: PANE });
 }
 /**
@@ -4867,38 +4994,21 @@ async function discard($) {
 	await hidePane($);
 }
 /**
-* Writes the draft to Linear (the issue, or the duplicate's comment) and echoes the result
-* above the prompt; `open` then opens it in the browser.
+* What a key or a click on the terminal's screen asked for, beyond the view's own change. A draft
+* written to Linear is echoed above the prompt; `open` then opens it in the browser.
 */
-async function file($, { asComment = false, open = false }) {
-	if (isSending) return;
-	isSending = true;
-	const echo = await drafter(host($), teams).submit({
-		asComment,
-		open
-	}).finally(() => {
-		isSending = false;
-	});
-	if (!echo) return;
-	await update($, filed, (list) => [...list.filter((x) => x.key !== echo.key), echo]);
-	await discard($);
-	if (open && echo.url) await openUrl($, echo.url);
-}
-/** What a key or a click on the terminal's screen asked for, beyond the view's own change. */
-async function runEffect($, effect) {
-	switch (effect.do) {
-		case "hide": return hidePane($);
-		case "discard": return discard($);
-		case "retry": return drafter(host($), teams).retry();
-		case "team": return drafter(host($), teams).switchTeam(effect.team);
-		case "set": return patchForm($, effect.patch);
-		case "create": return file($, { open: effect.open });
-		case "comment": return file($, {
-			asComment: true,
-			open: effect.open
-		});
-	}
-}
+const runEffect = ($, effect) => runner(effect, {
+	drafter: () => drafter(host($), teams),
+	hide: () => hidePane($),
+	discard: () => discard($),
+	set: async (patch) => void await patchForm($, patch),
+	async filed(echo) {
+		if (!echo) return;
+		await update($, filed, (list) => [...list.filter((x) => x.key !== echo.key), echo]);
+		await discard($);
+	},
+	open: (url) => openUrl($, url)
+});
 /** A key or a click on the terminal's screen. */
 async function send($, given, drawn = lastDrawn) {
 	const v = await read($, view);
@@ -4948,7 +5058,7 @@ const register = (on) => {
 		return {};
 	}).catch((_$, e, next) => next(e));
 	on("ui.close", { id: PANE }, async ($, e, next) => {
-		await hold($, false);
+		await holdKeys(paneKeys($), false);
 		isRingInField = false;
 		await update($, view, (v) => v.isConfirming || typingOf(v) ? {
 			...v,
@@ -4961,14 +5071,17 @@ const register = (on) => {
 	on("ui.focus", { requestId: PANE }, async ($, e, next) => {
 		const typing = typingOf(await read($, view));
 		const field = typing ? fieldKey(await read($, form), typing) : void 0;
-		const isHeld = await read($, keys);
-		await hold($, true);
+		const pane = paneKeys($);
 		if (field && e.element === field) {
+			await holdKeys(pane, true);
 			isRingInField = true;
 			return next(e);
 		}
-		if (field && isRingInField) return {};
-		ringLanding(e.element, isHeld, (by) => step($, by));
+		if (field && isRingInField) {
+			await holdKeys(pane, true);
+			return {};
+		}
+		await paneFocus(pane, e, (by) => step($, by));
 		return {};
 	}).catch((_$, e, next) => next(e));
 	on("ui.key", {
@@ -4981,16 +5094,15 @@ const register = (on) => {
 			send($, { escape: true });
 			return {};
 		}
-		if (!ringKey(e, paneEls, (by) => step($, by))) return next(e);
-		hold($, true);
-		return {};
+		const passed = paneKey(paneKeys($), e, paneEls, (by) => step($, by));
+		return passed ? next(passed) : {};
 	}).catch((_$, e, next) => next(e));
 	on("prompt.edit", async ($, e, next) => {
-		await hold($, false);
+		await holdKeys(paneKeys($), false);
 		return next(e);
 	});
 	on("prompt.change", async ($, e, next) => {
-		if (e.origin.kind !== "plugin") await hold($, false);
+		if (e.origin.kind !== "plugin") await holdKeys(paneKeys($), false);
 		return next(e);
 	});
 	on("ui.press", { plugin: YSK }, async (_$, e, next) => {
@@ -5017,10 +5129,16 @@ const register = (on) => {
 			isDuplicateOpen: isOpen,
 			editing: edit,
 			on: {
-				create: () => file($, { open: false }),
-				createOpen: () => file($, { open: true }),
-				comment: () => file($, {
-					asComment: true,
+				create: () => runEffect($, {
+					do: "create",
+					open: false
+				}),
+				createOpen: () => runEffect($, {
+					do: "create",
+					open: true
+				}),
+				comment: () => runEffect($, {
+					do: "comment",
 					open: false
 				}),
 				discard: () => discard($),
@@ -5074,7 +5192,7 @@ const register = (on) => {
 		if (e.props.hasSurvey) return next(e);
 		const els = $.ui.resolve(e);
 		const issues = await read($, filed);
-		const draft = await isPaneUp($) ? null : await read($, form);
+		const draft = await isPaneUp($, PANE) ? null : await read($, form);
 		const isArmed = await read($, isDiscardArmed);
 		if (issues.length === 0 && !draft) return next(e);
 		const handlers = {

@@ -1,0 +1,23 @@
+{
+  "name": "@nickolaj-jepsen/notes",
+  "version": "0.0.1",
+  "description": "Keeps what agents write beside the code in one store per repository, shared by its worktrees.",
+  "license": "GPL-3.0-or-later",
+  "keywords": [
+    "pi-package"
+  ],
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./pi/index.ts"
+    ]
+  },
+  "agentTools": {
+    "subagents": true
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  }
+}

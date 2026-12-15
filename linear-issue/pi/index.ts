@@ -4,7 +4,7 @@ import { createMcpExtension, getAgentDir, getMarkdownTheme, getSelectListTheme }
 import { Editor, Input, Key, Markdown, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { contentText } from "@earendil-works/pi-ai";
 
-// ../../lib/kits/core/src/tokens.ts
+// ../../packages/ui/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
 	/** Width classes: caps in columns, never targets. `wide` is the room less `wideMargin`. */
@@ -189,7 +189,7 @@ function widthCap(cls, columns, content = 0) {
 	return cap(tokens.width[cls]);
 }
 
-// ../../lib/kits/core/src/icons.ts
+// ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
 /**
 * Every meaning the kit draws. Seeded from what `main`'s designs marked: a tracker's status and
@@ -352,7 +352,7 @@ const meanings = {
 	}
 };
 
-// ../../lib/kits/core/src/lines.ts
+// ../../packages/ui/core/src/lines.ts
 const span = (text, style = {}) => ({
 	text,
 	...style
@@ -696,7 +696,7 @@ const scrollBy = (window, by) => Math.max(0, Math.min(window.max, window.top + b
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 
-// ../../lib/kits/core/src/surfaces.ts
+// ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
 	value,
 	note,
@@ -706,9 +706,9 @@ const unverified = (hint) => ({
 	unverified: true,
 	hint
 });
-const README = "lib/kits/README.md, What still differs between the clients";
+const README = "packages/ui/README.md, What still differs between the clients";
 const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 /**
 * The table. Surfaces are the rows, capabilities the columns; each column's value type is
 * `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
@@ -718,21 +718,21 @@ const surfaces = {
 		drawing: "terminal",
 		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
 		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
 		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
 		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
 		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
 		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
@@ -740,7 +740,7 @@ const surfaces = {
 		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
 		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
@@ -758,11 +758,11 @@ const surfaces = {
 	},
 	vscode: {
 		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
 		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
@@ -794,7 +794,7 @@ const surfaces = {
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
 		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
@@ -821,7 +821,7 @@ const surfaces = {
 	}
 };
 
-// ../../lib/kits/core/src/paint/pi.ts
+// ../../packages/ui/core/src/paint/pi.ts
 /** Paints styled lines for pi: theme colours, and where each control is on its row. */
 const ROLE = {
 	text: "text",
@@ -1427,11 +1427,11 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 	};
 }
 
-// ../../lib/kits/core/src/manifest.ts
+// ../../packages/ui/core/src/manifest.ts
 /** A contract's model fields, checked against the model type: a field left out is an error. */
 const modelFields = () => (keys) => keys;
 
-// ../../lib/kits/card/src/contract.ts
+// ../../packages/ui/components/card/src/contract.ts
 /**
 * The question card's contract: its model, what each drawing is given, and the intents a list of
 * choices sends back. No host imports.
@@ -1450,7 +1450,7 @@ const choiceHit = (index) => `choice:${index}`;
 /** The item a `hit` names, or -1. */
 const choiceOf = (hit) => hit?.startsWith("choice:") ? Number(hit.slice(7)) : -1;
 
-// ../../lib/kits/card/src/terminal.ts
+// ../../packages/ui/components/card/src/terminal.ts
 /** The question card's parts as styled lines: the one drawing both terminals paint. */
 const GAP$5 = " ".repeat(tokens.gutter);
 /**
@@ -1530,7 +1530,7 @@ function choiceList(list, width) {
 	}, width));
 }
 
-// ../../lib/kits/buttons/src/model.ts
+// ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
 * Pure and plain: the drawings read it, and so does the snapshot that holds it across surfaces.
@@ -1561,7 +1561,7 @@ function settle(rows, confirming = false) {
 	}));
 }
 
-// ../../lib/kits/buttons/src/terminal.ts
+// ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
 /**
 * Actions left to right, label first with the key dim after it, the suggested one in the
@@ -1676,14 +1676,81 @@ function motion(redraw) {
 	};
 }
 
-// src/pi/complete.ts
-/** The shared drafting's model call, asked of pi's selected model. */
-/** `Host.complete` on pi: `signal` is handed to the stream, which then ends `aborted`. */
-async function piComplete(ctx, { system, prompt, maxTokens, signal }) {
-	const model = ctx.model;
-	if (!model) return { error: "no model is selected" };
+// src/lib/linear.ts
+/** The value of JSON text, or `undefined` when it is not JSON. */
+function parseJson(text) {
 	try {
-		const reply = await ctx.modelRegistry.streamSimple(model, {
+		return JSON.parse(text);
+	} catch {
+		return;
+	}
+}
+/**
+* What a Linear tool answered: its text blocks joined, parsed when they are JSON and the text
+* itself when not. An error throws the first 200 characters of what the server said.
+*/
+function toolResult(tool, content, isError) {
+	const text = content.map((block) => "text" in block && typeof block.text === "string" ? block.text : "").join("\n");
+	if (isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
+	try {
+		return JSON.parse(text);
+	} catch {
+		return text;
+	}
+}
+/** Tries `xdg-open`, then `open`; `say` is told when neither could. `run` gives an exit code. */
+async function openUrl(url, run, say) {
+	for (const opener of ["xdg-open", "open"]) try {
+		if (await run(opener, [url], 5e3) === 0) return;
+	} catch {}
+	say(`Couldn't open ${url}`);
+}
+/**
+* Carries out effects. One runner holds the guard against a second filing while one is on its
+* way to Linear: two presses in a row both find the draft ready before either marks it as sent.
+*/
+function effectRunner() {
+	let isSending = false;
+	return async (effect, ports) => {
+		switch (effect.do) {
+			case "hide":
+				await ports.hide();
+				return;
+			case "discard":
+				await ports.discard();
+				return;
+			case "retry": return ports.drafter().retry();
+			case "team": return ports.drafter().switchTeam(effect.team);
+			case "set":
+				await ports.set(effect.patch);
+				return;
+			case "create":
+			case "comment": {
+				if (isSending) return;
+				isSending = true;
+				const filed = await ports.drafter().submit({
+					asComment: effect.do === "comment",
+					open: effect.open
+				}).finally(() => {
+					isSending = false;
+				});
+				await ports.filed(filed, effect);
+				if (filed && effect.open && filed.url) await ports.open(filed.url);
+			}
+		}
+	};
+}
+
+// ../../packages/runtime/host/src/pi.ts
+/**
+* The one-shot model call on pi, for a pi half: one user message in, the reply's text out, and
+* never a throw. The caller picks the model and the options; this keeps what every caller
+* repeated: the message, the `error` and `aborted` stop reasons, and a call that throws.
+*/
+/** Asks `model` once; never throws. A call that threw, ended `error` or was `aborted` is an `error`. */
+async function oneShot(registry, model, { system, prompt, options }) {
+	try {
+		const reply = await registry.streamSimple(model, {
 			systemPrompt: system,
 			messages: [{
 				role: "user",
@@ -1693,19 +1760,43 @@ async function piComplete(ctx, { system, prompt, maxTokens, signal }) {
 				}],
 				timestamp: Date.now()
 			}]
-		}, {
-			maxTokens,
-			signal,
-			sessionId: ctx.sessionManager.getSessionId()
-		}).result();
-		if (reply.stopReason === "error" || reply.stopReason === "aborted") return { error: reply.errorMessage ?? reply.stopReason };
-		return { text: contentText(reply.content) };
+		}, options).result();
+		const cost = reply.usage?.cost?.total ?? 0;
+		if (reply.stopReason === "error" || reply.stopReason === "aborted") return {
+			error: reply.errorMessage ?? reply.stopReason,
+			cost
+		};
+		return {
+			text: contentText(reply.content),
+			cost
+		};
 	} catch (error) {
-		return { error: errorText(error) };
+		return {
+			error: error instanceof Error ? error.message : String(error),
+			cost: 0
+		};
 	}
 }
 
-// ../../lib/kits/fields/src/contract.ts
+// src/pi/complete.ts
+/** The shared drafting's model call, asked of pi's selected model. */
+/** `Host.complete` on pi: `signal` is handed to the stream, which then ends `aborted`. */
+async function piComplete(ctx, { system, prompt, maxTokens, signal }) {
+	const model = ctx.model;
+	if (!model) return { error: "no model is selected" };
+	const answer = await oneShot(ctx.modelRegistry, model, {
+		system,
+		prompt,
+		options: {
+			maxTokens,
+			signal,
+			sessionId: ctx.sessionManager.getSessionId()
+		}
+	});
+	return answer.error === void 0 ? { text: answer.text } : { error: answer.error };
+}
+
+// ../../packages/ui/components/fields/src/contract.ts
 /** The fields' contract: what a record holds, one named value each, and how each is edited. No host imports. */
 const fieldsFields = modelFields()([
 	"fields",
@@ -1719,7 +1810,7 @@ const fieldHit = (id) => `field:${id}`;
 /** The field a `hit` names. */
 const fieldOf = (hit) => hit?.startsWith("field:") ? hit.slice(6) : void 0;
 
-// ../../lib/kits/fields/src/terminal.ts
+// ../../packages/ui/components/fields/src/terminal.ts
 /** Fields as styled lines: the one drawing both terminals paint. */
 const GAP$3 = " ".repeat(tokens.gutter);
 /** What a person can press: in the accent where the keyboard is, quiet elsewhere. */
@@ -1781,7 +1872,7 @@ function fields(all, width, options = {}) {
 	});
 }
 
-// ../../lib/kits/frame/src/contract.ts
+// ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
 const closeHit = (action) => `frame:${action}`;
 /** The close action a `hit` names. */
@@ -1807,7 +1898,7 @@ const frameFields = modelFields()([
 	"actions"
 ]);
 
-// ../../lib/kits/notice/src/terminal.ts
+// ../../packages/ui/components/notice/src/terminal.ts
 /** The notice and the empty state as styled lines: the one drawing both terminals paint. */
 /** The cells a moving state keeps for its mark, ahead of its words. */
 const MARK_CELLS = "  ";
@@ -1850,7 +1941,7 @@ function notice({ text, width, status = "warning", isWrapped = false, isMoving =
 	}]));
 }
 
-// ../../lib/kits/prose/src/terminal.ts
+// ../../packages/ui/components/prose/src/terminal.ts
 /**
 * Prose as styled lines: the one drawing both terminals paint. A text of several blocks is set
 * here, not by each host's Markdown renderer, wherever its rows have to be counted: in a room
@@ -3048,10 +3139,14 @@ function openPick(f, view, id) {
 	};
 }
 
-// src/pi/chip.ts
-/** How /linear is typed: the line's way back for the keyboard. */
-const OPEN_KEY = "/linear";
-var DraftChip = class {
+// ../../packages/ui/core/src/paint/pi-host.ts
+/**
+* A widget above the prompt that is one line whose parts are pressed with the mouse: it draws the
+* line `read` gives, with the control under the pointer as `hover`, and no row while `read` gives
+* nothing. A left click on a control calls `press` with its hit. A widget never takes the
+* keyboard, so the line names the key that opens it.
+*/
+var OneLineBand = class {
 	theme;
 	read;
 	press;
@@ -3064,18 +3159,15 @@ var DraftChip = class {
 	}
 	invalidate() {}
 	render(width) {
-		const state = this.read();
-		if (!state) {
+		const drawn = this.read({
+			width,
+			hover: this.hover
+		});
+		if (!drawn) {
 			this.cells = [];
 			this.hover = void 0;
 			return [];
 		}
-		const drawn = draftChip(state.form, width, {
-			openKey: OPEN_KEY,
-			discardKey: "",
-			isArmed: state.isArmed,
-			hover: this.hover
-		});
 		const painted = paintLines(this.theme, [drawn], width);
 		this.cells = painted.cells[0] ?? [];
 		return painted.lines;
@@ -3095,11 +3187,18 @@ var DraftChip = class {
 		return event.type === "press" || event.type === "click" ? { handled: true } : void 0;
 	}
 };
+/** Mounted above the prompt and drawing nothing: the mark the prompt is found by. */
+var PromptMark = class {
+	invalidate() {}
+	render() {
+		return [];
+	}
+};
 /**
 * Rows from the prompt's top rule to the bottom of the terminal: the prompt, and whatever pi
 * draws under it. pi stacks its screen as one list, with the widgets above the prompt as the
-* entry before it, so everything after the entry holding `mark` is counted. Nothing when pi's
-* screen is not laid out that way (pi 1.5.2 is): the caller then keeps to the bottom edge.
+* entry before it, so everything after the entry holding `mark` is counted. Undefined when pi's
+* screen is not laid out that way: the caller then keeps to the bottom edge.
 */
 function rowsFromPrompt(tui, mark) {
 	const stack = tui.children;
@@ -3109,6 +3208,46 @@ function rowsFromPrompt(tui, mark) {
 	let rows = 0;
 	for (const entry of stack.slice(at + 1)) rows += entry.render(tui.terminal.columns).length;
 	return rows;
+}
+/**
+* Stands an overlay on the prompt's rule: centred, its sides running down to the rule `below()`
+* rows over the bottom edge. `tui` answers the overlay's screen, known once pi has built it;
+* until then the stand counts no rows.
+*/
+function promptStand(tui, options) {
+	const own = new PromptMark();
+	const markOf = options.mark ?? (() => own);
+	const above = options.above ?? 1;
+	let measured;
+	const below = () => {
+		if (measured === void 0) {
+			const screen = tui();
+			const mark = markOf();
+			measured = screen && mark && rowsFromPrompt(screen, mark) || 0;
+			queueMicrotask(() => {
+				measured = void 0;
+			});
+		}
+		return measured;
+	};
+	return {
+		mark: own,
+		below,
+		overlayOptions: () => ({
+			anchor: "bottom-center",
+			get width() {
+				const screen = tui();
+				return screen && options.width(screen.terminal.columns);
+			},
+			get maxHeight() {
+				const screen = tui();
+				return screen && Math.max(1, screen.terminal.rows - above - below());
+			},
+			get margin() {
+				return { bottom: below() };
+			}
+		})
+	};
 }
 
 // src/pi/linear.ts
@@ -3126,17 +3265,19 @@ const CONNECT_MS = 1e4;
 /** The Linear servers of one `mcp.json`. */
 function serversIn(file, scope) {
 	if (!existsSync(file)) return [];
+	let text;
 	try {
-		const parsed = JSON.parse(readFileSync(file, "utf8"));
-		return Object.entries(parsed.mcpServers ?? {}).filter(([name]) => LINEAR.test(name)).map(([name, config]) => ({
-			name,
-			config,
-			source: file,
-			scope
-		}));
+		text = readFileSync(file, "utf8");
 	} catch {
 		return [];
 	}
+	const parsed = parseJson(text);
+	return Object.entries(parsed?.mcpServers ?? {}).filter(([name]) => LINEAR.test(name)).map(([name, config]) => ({
+		name,
+		config,
+		source: file,
+		scope
+	}));
 }
 function linearBridge(pi) {
 	const tools = /* @__PURE__ */ new Map();
@@ -3187,13 +3328,7 @@ function linearBridge(pi) {
 			const found = find(tool);
 			if (!found) throw new Error(NO_LINEAR);
 			const result = await found.execute(`linear-issue-${Date.now()}`, args, void 0, void 0, quiet(ctx));
-			const text = result.content.map((c) => "text" in c ? c.text : "").join("\n");
-			if (result.isError) throw new Error(text.slice(0, 200) || `${tool} failed`);
-			try {
-				return JSON.parse(text);
-			} catch {
-				return text;
-			}
+			return toolResult(tool, result.content, result.isError);
 		},
 		async close(ctx) {
 			if (!started) return;
@@ -3205,7 +3340,7 @@ function linearBridge(pi) {
 	};
 }
 
-// ../../lib/kits/sheet/src/contract.ts
+// ../../packages/ui/components/sheet/src/contract.ts
 /** The sheet's contract: its model and what each drawing is given. No host imports. */
 /** Where the sheet puts its body, and the rows it takes besides. */
 const sheetLayout = {
@@ -3234,7 +3369,7 @@ const sheetFields = modelFields()([
 	"isDense"
 ]);
 
-// ../../lib/kits/frame/src/terminal.ts
+// ../../packages/ui/components/frame/src/terminal.ts
 /** The captioned frame as styled lines: the one drawing both terminals paint. */
 const confirmButtons = (keep) => [{
 	label: "Discard",
@@ -3328,7 +3463,7 @@ function frameTop(f) {
 	});
 }
 
-// ../../lib/kits/sheet/src/terminal.ts
+// ../../packages/ui/components/sheet/src/terminal.ts
 /** The sheet as styled lines: the one drawing both terminals paint. */
 const EDGE = {
 	topLeft: "╭",
@@ -3424,24 +3559,6 @@ const EDITOR_SHARE = .3;
 * transcript there, a little under half, between the dialog and the reading width classes.
 */
 const sheetWidth = (columns) => Math.max(1, Math.min(columns - 2, Math.max(widthCap("dialog", columns), Math.min(tokens.width.reading, Math.floor(columns * .42)))));
-/**
-* Where the sheet stands: centred, its foot `below()` rows over the bottom edge, as wide as a
-* Claude Code pane is, so both clients draw the draft in the same room. pi asks an extension
-* for an overlay's options once and reads them at every render, so each is read as it is asked
-* for: the terminal's size and the prompt's height change under an open sheet.
-*/
-const sheetOptions = (tui, below) => ({
-	anchor: "bottom-center",
-	get width() {
-		return sheetWidth(tui.terminal.columns);
-	},
-	get maxHeight() {
-		return Math.max(1, tui.terminal.rows - ABOVE - below());
-	},
-	get margin() {
-		return { bottom: below() };
-	}
-});
 /** The terminal height at which pi's editor shows exactly `lines` lines of what it holds. */
 const rowsShowing = (lines) => {
 	let rows = Math.ceil(lines / EDITOR_SHARE);
@@ -3644,6 +3761,8 @@ const DONE_MARK = tokens.glyph.done;
 * shared core's; this half gives it pi's model, Linear's MCP tools and the sheet.
 */
 const WIDGET = "linear-issue";
+/** How /linear is typed: the line's way back for the keyboard. */
+const OPEN_KEY = "/linear";
 const FILED = "linear-issue-filed";
 const GAP = " ".repeat(tokens.gutter);
 /** How long a first press on the line's Discard waits for the second, which discards. */
@@ -3677,7 +3796,6 @@ function linearIssue(pi) {
 	const linear = linearBridge(pi);
 	const teams = /* @__PURE__ */ new Map();
 	let form = null;
-	let isSending = false;
 	let view = startView();
 	/** The open sheet's way to close it. */
 	let open;
@@ -3711,10 +3829,12 @@ function linearIssue(pi) {
 	const mount = (ctx) => {
 		if (ctx.mode !== "tui") return;
 		ctx.ui.setWidget(WIDGET, (tui, theme) => {
-			const widget = new DraftChip(theme, () => form && !open ? {
-				form,
-				isArmed
-			} : void 0, (hit) => {
+			const widget = new OneLineBand(theme, ({ width, hover }) => form && !open ? draftChip(form, width, {
+				openKey: OPEN_KEY,
+				discardKey: "",
+				isArmed,
+				hover
+			}) : void 0, (hit) => {
 				if (hit === CHIP.open) {
 					arm(false);
 					show(ctx);
@@ -3787,59 +3907,36 @@ function linearIssue(pi) {
 		sheet?.close();
 		redraw();
 	};
-	const openUrl = async (ctx, url) => {
-		for (const opener of ["xdg-open", "open"]) try {
-			if ((await pi.exec(opener, [url], { timeout: 5e3 })).code === 0) return;
-		} catch {}
-		ctx.ui.notify(`Couldn't open ${url}`, "warning");
-	};
 	/** What a key or a click asked for, beyond the view's own change. */
-	const run = async (ctx, effect) => {
-		const d = drafter(hostFor(ctx), teams);
-		switch (effect.do) {
-			case "hide": return close();
-			case "discard": return discard();
-			case "retry": return d.retry();
-			case "team": return d.switchTeam(effect.team);
-			case "set":
-				form = form && {
-					...form,
-					...effect.patch
-				};
-				return redraw();
-			case "create":
-			case "comment": {
-				if (isSending) return;
-				isSending = true;
-				const filed = await d.submit({
-					asComment: effect.do === "comment",
-					open: effect.open
-				}).finally(() => {
-					isSending = false;
-				});
-				if (!filed) return redraw();
-				form = null;
-				view = startView(effect.open);
-				close();
-				pi.appendEntry(FILED, filed);
-				if (effect.open && filed.url) await openUrl(ctx, filed.url);
-			}
-		}
-	};
+	const runEffect = effectRunner();
+	const run = (ctx, effect) => runEffect(effect, {
+		drafter: () => drafter(hostFor(ctx), teams),
+		hide: close,
+		discard,
+		set(patch) {
+			form = form && {
+				...form,
+				...patch
+			};
+			redraw();
+		},
+		filed(filed, asked) {
+			if (!filed) return redraw();
+			form = null;
+			view = startView(asked.open);
+			close();
+			pi.appendEntry(FILED, filed);
+		},
+		open: (url) => openUrl(url, async (command, args, timeout) => (await pi.exec(command, args, { timeout })).code, (message) => ctx.ui.notify(message, "warning"))
+	});
 	function show(ctx) {
 		if (open) return;
 		if (!chip) mount(ctx);
 		let surface;
-		let measured;
-		const below = () => {
-			if (measured === void 0) {
-				measured = surface && chip && rowsFromPrompt(surface, chip.widget) || 0;
-				queueMicrotask(() => {
-					measured = void 0;
-				});
-			}
-			return measured;
-		};
+		const stand = promptStand(() => surface, {
+			mark: () => chip?.widget,
+			width: sheetWidth
+		});
 		ctx.ui.custom((tui, theme, _keys, done) => {
 			surface = tui;
 			open = { close: () => done() };
@@ -3850,10 +3947,10 @@ function linearIssue(pi) {
 				const acted = act(form, view, intent, drawn, Date.now());
 				view = acted.view;
 				for (const effect of acted.effects) run(ctx, effect).catch((error) => ctx.ui.notify(`linear-issue: ${errorText(error)}`, "error"));
-			}, below);
+			}, stand.below);
 		}, {
 			overlay: true,
-			overlayOptions: () => sheetOptions(surface, below)
+			overlayOptions: () => stand.overlayOptions()
 		}).finally(() => {
 			open = void 0;
 			redraw();

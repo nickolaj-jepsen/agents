@@ -1,4 +1,4 @@
-import { A as readJpeg, C as attachmentImages, D as isJpeg, E as imageFormat, M as readPreview, N as safeLocalPath, O as localAbsolute, S as ORIGINAL_LABEL, T as imageAlt, _ as opening, a as stack, b as MAX_DIMENSION_READ_BYTES, c as blank, d as line, f as span, h as tokens, i as scrollPane, j as readOriginal, k as pngSize, l as cellWidth, m as truncateSpans, n as notice, o as can, p as spansWidth, r as paintLines, s as ctxOf, t as emptyState, u as clamp, v as pressable, w as base64ByteLength, x as MAX_INLINE_BYTES } from "./terminal-DkUiKtm5.js";
+import { A as readJpeg, C as attachmentImages, D as isJpeg, E as imageFormat, M as readPreview, N as replyLinks, O as localAbsolute, P as safeLocalPath, S as ORIGINAL_LABEL, T as imageAlt, _ as opening, a as stack, b as MAX_DIMENSION_READ_BYTES, c as blank, d as line, f as span, h as tokens, i as scrollPane, j as readOriginal, k as pngSize, l as cellWidth, m as truncateSpans, n as notice, o as can, p as spansWidth, r as paintLines, s as ctxOf, t as emptyState, u as clamp, v as pressable, w as base64ByteLength, x as MAX_INLINE_BYTES } from "./terminal-Dn7U4jAh.js";
 
 // src/claude/local.ts
 function remember(map, key, value, cap) {
@@ -118,49 +118,7 @@ async function withBytes($, preview, cache) {
 	return await pending ?? preview;
 }
 
-// src/lib/links.ts
-const imageExtension = /\.(png|jpe?g|webp|gif)$/i;
-const unsafePath = /[\x00-\x1f\x7f\\]/;
-/** Accept local Markdown destinations, not network URLs (including file://host). */
-function localImagePath(destination) {
-	if (/^file:\/\/\//i.test(destination)) destination = destination.slice(7);
-	else if (/^[\w+.-]+:|^\/\//.test(destination)) return null;
-	try {
-		const path = decodeURIComponent(destination);
-		return imageExtension.test(path) && !unsafePath.test(path) && !path.startsWith("//") && !/^[\w+.-]+:/.test(path) ? path : null;
-	} catch {
-		return null;
-	}
-}
-/** Inline Markdown links and image embeds, outside code. Bare paths are not requests to draw. */
-function* imageLinks(markdown) {
-	let fence = "";
-	const visible = [];
-	for (const line of markdown.split("\n")) {
-		const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-		if (fence) {
-			if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2]?.trim()) fence = "";
-			continue;
-		}
-		if (marker) {
-			fence = marker[1];
-			visible.push("");
-		} else visible.push(/^(?: {4}|\t)/.test(line) ? "" : line);
-	}
-	const tokens = /\\[^\n]|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|!?\[(?:\\.|[^[\]\\\n])*\]\(\s*(?:<([^<>\n]+)>|((?:\\.|\([^()\n]*\)|[^\s()\\<>])+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)/g;
-	const seen = /* @__PURE__ */ new Set();
-	for (const match of visible.join("\n").matchAll(tokens)) {
-		const target = match[2] ?? match[3];
-		if (!target) continue;
-		const path = localImagePath(target.replace(/\\([!-/:-@[-`{-~])/g, "$1"));
-		if (path && !seen.has(path)) {
-			seen.add(path);
-			yield path;
-		}
-	}
-}
-
-// ../../lib/kits/image/src/internal.ts
+// ../../packages/ui/components/image/src/internal.ts
 /** Fits an image inside a terminal cell box without changing its aspect ratio. */
 function fitImage(size, options) {
 	const bound = (value, fallback) => Math.max(1, Math.min(255, Math.floor(Number.isFinite(value) ? value : fallback)));
@@ -186,7 +144,7 @@ function fitImage(size, options) {
 /** Encodes an absolute path as a file URL without escaping its slashes. */
 const fileUrl = (path) => `file://${path.split("/").map(encodeURIComponent).join("/")}`;
 
-// ../../lib/kits/image/src/terminal.ts
+// ../../packages/ui/components/image/src/terminal.ts
 /**
 * Images as styled lines, for the terminal only: the graphical clients show images themselves.
 * An image is one line with an `image` slot, whose alt text stands in where the client cannot
@@ -258,12 +216,6 @@ function imageGallery(gallery) {
 const FIRST = 2;
 /** The links a click adds. */
 const NEXT = 3;
-/**
-* The links one reply's row lists. Only the shown ones are ever read, so this is the length of the
-* row rather than work on the way in: a reply of more pictures than this leaves the rest to its
-* own Markdown links, and eight presses of `Show N more` reach all of these.
-*/
-const MAX_LINKS = 24;
 /** How much of the viewport's height each picture of a pair or more takes, so they fit together. */
 const SHARE = .4;
 /** The control the row ends with while links are left. */
@@ -284,20 +236,13 @@ function registerReplies(on, cache, layout, sheet) {
 		if (e.agentId || e.reason !== "answer" || !e.answer.includes("](")) return next(e);
 		if (!(await $.session.surfaces()).includes("terminal")) return next(e);
 		const cwd = await $.session.cwd();
-		const links = [];
-		const seen = /* @__PURE__ */ new Set();
-		for (const path of imageLinks(e.answer)) {
-			if (links.length >= MAX_LINKS) break;
+		const links = replyLinks(e.answer, cwd, 24).flatMap((path) => {
 			const format = imageFormat(path);
-			const at = localAbsolute(cwd, path);
-			if (format && safeLocalPath(at) && !seen.has(at)) {
-				seen.add(at);
-				links.push({
-					path: at,
-					format
-				});
-			}
-		}
+			return format ? [{
+				path,
+				format
+			}] : [];
+		});
 		if (links.length === 0) return next(e);
 		const id = `reply-${e.turnId}`;
 		replies.set(id, {
@@ -481,11 +426,11 @@ function registerMedia(on, layout, sheet) {
 	});
 }
 
-// ../../lib/kits/core/src/manifest.ts
+// ../../packages/ui/core/src/manifest.ts
 /** A contract's model fields, checked against the model type: a field left out is an error. */
 const modelFields = () => (keys) => keys;
 
-// ../../lib/kits/card/src/contract.ts
+// ../../packages/ui/components/card/src/contract.ts
 /**
 * The question card's contract: its model, what each drawing is given, and the intents a list of
 * choices sends back. No host imports.
@@ -500,7 +445,7 @@ const cardFields = modelFields()([
 	"width"
 ]);
 
-// ../../lib/kits/card/src/terminal.ts
+// ../../packages/ui/components/card/src/terminal.ts
 /** The question card's parts as styled lines: the one drawing both terminals paint. */
 const GAP = " ".repeat(tokens.gutter);
 /**
@@ -521,7 +466,7 @@ function controlStyle({ primary = false, highlighted = false, rest = "text", pri
 */
 const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
 
-// ../../lib/kits/buttons/src/model.ts
+// ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
 * Pure and plain: the drawings read it, and so does the snapshot that holds it across surfaces.
@@ -552,7 +497,7 @@ function settle(rows, confirming = false) {
 	}));
 }
 
-// ../../lib/kits/buttons/src/terminal.ts
+// ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
 /**
 * Actions left to right, label first with the key dim after it, the suggested one in the
@@ -606,7 +551,7 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 	return rows;
 }
 
-// ../../lib/kits/frame/src/contract.ts
+// ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
 const closeHit = (action) => `frame:${action}`;
 /** The close action a `hit` names. */
@@ -635,7 +580,7 @@ const frameFields = modelFields()([
 	"actions"
 ]);
 
-// ../../lib/kits/frame/src/terminal.ts
+// ../../packages/ui/components/frame/src/terminal.ts
 /** The captioned frame as styled lines: the one drawing both terminals paint. */
 const confirmButtons = (keep) => [{
 	label: "Discard",
@@ -759,7 +704,7 @@ function captionFrameParts(f) {
 	};
 }
 
-// ../../lib/kits/core/src/chords.ts
+// ../../packages/ui/core/src/chords.ts
 /**
 * The two-key chords of Claude Code's terminal, one per mod, as `ui.key` spells them: the
 * whole chord in one `key` (`ctrl+x n`). The engine raises one only when nothing of the
@@ -788,7 +733,7 @@ const CHORDS = {
 */
 const chordKey = (name) => `${CHORD_PREFIX} ${CHORDS[name]}`;
 
-// ../../lib/kits/core/src/paint/host.tsx
+// ../../packages/ui/core/src/paint/host.tsx
 /**
 * The arguments of `$.ui.open` for a pane: yours, with the house style's (transparent, no fill)
 * added. A pane is always opened through this.

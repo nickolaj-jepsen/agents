@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.0.4] - 2026-12-15
+
+- Rebuilt on the current shared code. Nothing about using it changes.
+
 ## [0.0.3] - 2026-12-01
 
 - Licensed under GPL-3.0-or-later. It stated no licence before.

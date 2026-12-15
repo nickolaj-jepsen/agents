@@ -1,6 +1,48 @@
-// src/claude.ts
+// src/lib/wt.ts
 /** How long `wt new` may take: it may fetch origin and copy `.worktreeinclude` paths. */
 const WT_TIMEOUT = 12e4;
+/** The folder `wt new` printed: its last line on stdout (its progress goes to stderr), absolute. */
+const printedPath = (stdout) => {
+	const path = stdout.trim().split("\n").at(-1)?.trim();
+	return path && path.startsWith("/") ? path : void 0;
+};
+/**
+* Opens the worktree `name` with `wt new <name> [base]` in `cwd`, then reads the branch the printed
+* folder holds. The branch is compared with `name` as asked: `wt new feat/x` makes the folder
+* `feat-x` on branch `feat/x`, which matches.
+*/
+async function newWorktree(run, { name, base, cwd }) {
+	const init = (at) => ({
+		...at ? { cwd: at } : {},
+		timeoutMs: WT_TIMEOUT
+	});
+	const made = await run([
+		"wt",
+		"new",
+		name,
+		...base ? [base] : []
+	], init(cwd));
+	if (!made) return { failed: { stderr: "" } };
+	if (made.exitCode !== 0) return { failed: {
+		stderr: made.stderr.trim(),
+		exitCode: made.exitCode
+	} };
+	const path = printedPath(made.stdout);
+	if (!path) return { failed: { stderr: `wt printed no absolute path: ${made.stdout.trim() || "(nothing)"}` } };
+	const head = await run([
+		"git",
+		"symbolic-ref",
+		"--short",
+		"HEAD"
+	], init(path));
+	const branch = head?.exitCode === 0 ? head.stdout.trim() : void 0;
+	return branch === name ? { path } : { mismatch: {
+		path,
+		branch: branch || void 0
+	} };
+}
+
+// src/claude.ts
 /**
 * Whether a name can reach `wt` as its `name` argument and mean only that: every `/`-separated part
 * made of letters, digits, `.`, `_` and `-`, none empty, `.` or `..`, and none starting with `-`.
@@ -32,10 +74,16 @@ async function run($, argv, cwd) {
 		};
 	}
 }
-/** The folder `wt new` printed: its last line on stdout (its progress goes to stderr). */
-const printedPath = (stdout) => {
-	const path = stdout.trim().split("\n").at(-1)?.trim();
-	return path && path.startsWith("/") ? path : void 0;
+/** `run` in the shape the shared `wt` helper takes. */
+const runOf = ($) => async (argv, init) => {
+	try {
+		return await $.process.run(argv, {
+			...init,
+			timeoutMs: init?.timeoutMs ?? 12e4
+		});
+	} catch {
+		return;
+	}
 };
 /** A whole commit id (SHA-1 or SHA-256), the only kind remembered or handed to `update-ref`. */
 const isCommit = (id) => typeof id === "string" && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(id);
@@ -62,30 +110,22 @@ async function wtNew($, e) {
 		base = head.stdout.trim();
 		if (!/^[0-9a-f]{7,64}$/.test(base)) return void 0;
 	}
-	const made = await run($, [
-		"wt",
-		"new",
-		e.name,
-		...base ? [base] : []
-	], e.from);
-	if (made.ok) {
-		const path = printedPath(made.stdout);
-		return path && {
-			path,
-			start: isCommit(base) ? base : void 0
-		};
-	}
-	if (!base || !made.stderr.includes("a base applies only to a new branch")) return void 0;
-	const opened = await run($, [
-		"wt",
-		"new",
-		e.name
-	], e.from);
-	const path = opened.ok ? printedPath(opened.stdout) : void 0;
-	return path && {
-		path,
-		start: void 0
+	const ask = (withBase) => newWorktree(runOf($), {
+		name: e.name,
+		base: withBase,
+		cwd: e.from
+	});
+	const made = await ask(base);
+	if ("path" in made) return {
+		path: made.path,
+		start: isCommit(base) ? base : void 0
 	};
+	if (!base || !("failed" in made) || !made.failed.stderr.includes("a base applies only to a new branch")) return void 0;
+	const opened = await ask();
+	return "path" in opened ? {
+		path: opened.path,
+		start: void 0
+	} : void 0;
 }
 /**
 * Where the plugin's store keeps the commit a copy started at: under the copy's folder, links
@@ -379,13 +419,6 @@ const register = (on) => {
 		const made = await wtNew($, e);
 		if (!made) return next(e);
 		const { path, start } = made;
-		const checked = await run($, [
-			"git",
-			"symbolic-ref",
-			"--short",
-			"HEAD"
-		], path);
-		if (!checked.ok || checked.stdout.trim() !== e.name) return next(e);
 		if (start) {
 			const entry = {
 				name: e.name,

@@ -28,11 +28,11 @@ others. There is nothing to run. The session joins when it starts.
 - pi only, and only the session you started. Subagents don't join.
 - Same machine only, and Unix sockets only, so not on Windows.
 - Claude Code documents what messaging means and not how it travels. How this plugin talks to it
-  was read out of Claude Code 2.1.331. A later release may change any of it, and the plugin has no
-  way to notice.
-- The repository tests the protocol against itself, not against a running Claude Code. A real
-  exchange with a live Claude Code session is worth doing before you trust it, and is not claimed
-  here.
+  was read out of Claude Code 2.1.331 and checked against 2.1.335 (a frame sent to a live
+  session's socket arrived). A later release may change any of it, and the plugin has no way to
+  notice: 2.1.335 already has an optional auth line on the inbox, which the plugin doesn't send.
+- The repository tests the protocol against itself, not against a running Claude Code. The
+  2.1.335 check was one frame sent by hand to a live session, not a repeatable test.
 
 ## How it works
 

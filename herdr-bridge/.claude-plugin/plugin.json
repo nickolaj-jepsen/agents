@@ -1,0 +1,12 @@
+{
+  "name": "herdr-bridge",
+  "author": {
+    "name": "Nickolaj Jepsen"
+  },
+  "description": "Tells Herdr what Claude Code and pi ask you and which subagents they run, through terminal labels.",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
+}

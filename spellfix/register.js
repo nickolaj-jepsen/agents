@@ -1,7 +1,7 @@
 import { atom, read, update } from "claude-code";
-import { S as tokens, _ as span, b as truncateSpans, c as seated, d as ctxOf, f as holds, g as line, h as escapeMarkdown, i as stack, l as notice$1, m as cellWidth, n as paintLines, o as ringKey, p as surfaces, r as ring, s as ringLanding, t as actionKey, u as can, v as spansWidth, x as meaningOf, y as textOf } from "./claude-DEFklTkJ.js";
+import { S as tokens, _ as span, b as truncateSpans, c as seated, d as ctxOf, f as holds, g as line, h as escapeMarkdown, i as stack, l as notice$1, m as cellWidth, n as paintLines, o as ringKey, p as surfaces, r as ring, s as ringLanding, t as actionKey, u as can, v as spansWidth, x as meaningOf, y as textOf } from "./claude-CqLTsHaR.js";
 
-// ../../lib/kits/core/src/paint/gui.tsx
+// ../../packages/ui/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
 const roleProps = (role) => {
 	switch (role) {
@@ -181,11 +181,11 @@ function meaning(g, name, o = {}) {
 	});
 }
 
-// ../../lib/kits/band/src/internal.ts
+// ../../packages/ui/components/band/src/internal.ts
 /** The meaning each status marks the band with on a graphical surface. */
 const statusMeaning = (status) => `state:${status}`;
 
-// ../../lib/kits/band/src/model.ts
+// ../../packages/ui/components/band/src/model.ts
 const capital$1 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 function view$2(model, surface) {
 	if (holds(surface, "cells")) return {
@@ -209,7 +209,7 @@ function view$2(model, surface) {
 	};
 }
 
-// ../../lib/kits/band/src/gui.tsx
+// ../../packages/ui/components/band/src/gui.tsx
 /** The status band on the graphical surfaces: an icon, the text and quiet buttons. */
 /**
 * The band's line: the status mark, the text, a quiet way-in button (`hint`) and a quiet button
@@ -260,7 +260,7 @@ function statusBand$1(g, b) {
 	}, buttons))));
 }
 
-// ../../lib/kits/band/src/terminal.ts
+// ../../packages/ui/components/band/src/terminal.ts
 /** The status band as styled lines: the one drawing both terminals paint. */
 /**
 * The band's line: the status mark and the text in the status's role, the hint dim after it,
@@ -279,7 +279,7 @@ function statusBand({ text, hint, hit, width, status = "warning", hovered }) {
 	})], hit)];
 }
 
-// ../../lib/kits/buttons/src/model.ts
+// ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
 * Pure and plain: the drawings read it, and so does the snapshot that holds it across surfaces.
@@ -338,7 +338,7 @@ function view$1(model, surface) {
 	};
 }
 
-// ../../lib/kits/buttons/src/gui.tsx
+// ../../packages/ui/components/buttons/src/gui.tsx
 /** Before the label of the chosen button. */
 const CHECK$1 = "✓";
 /**
@@ -374,11 +374,11 @@ function buttonRow$1(g, props) {
 	})))));
 }
 
-// ../../lib/kits/core/src/manifest.ts
+// ../../packages/ui/core/src/manifest.ts
 /** A contract's model fields, checked against the model type: a field left out is an error. */
 const modelFields = () => (keys) => keys;
 
-// ../../lib/kits/card/src/contract.ts
+// ../../packages/ui/components/card/src/contract.ts
 /**
 * The question card's contract: its model, what each drawing is given, and the intents a list of
 * choices sends back. No host imports.
@@ -393,7 +393,7 @@ const cardFields = modelFields()([
 	"width"
 ]);
 
-// ../../lib/kits/card/src/terminal.ts
+// ../../packages/ui/components/card/src/terminal.ts
 /** The question card's parts as styled lines: the one drawing both terminals paint. */
 const GAP = " ".repeat(tokens.gutter);
 /**
@@ -414,7 +414,7 @@ function controlStyle({ primary = false, highlighted = false, rest = "text", pri
 */
 const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
 
-// ../../lib/kits/buttons/src/terminal.ts
+// ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
 /**
 * Actions left to right, label first with the key dim after it, the suggested one in the
@@ -468,7 +468,7 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 	return rows;
 }
 
-// ../../lib/kits/card/src/gui.tsx
+// ../../packages/ui/components/card/src/gui.tsx
 const { space, across, lead } = tokens.gui;
 /** The column that leads a row of answers: the mark's icon and the key's Button. */
 const LEAD = lead + 2.2;
@@ -481,7 +481,7 @@ function sections(g, ...parts) {
 	}, parts.filter(Boolean));
 }
 
-// ../../lib/kits/notice/src/model.ts
+// ../../packages/ui/components/notice/src/model.ts
 /** The meaning a state is marked with, on a surface that draws icons. */
 const MARKS = {
 	success: "state:success",
@@ -518,7 +518,7 @@ function view(model, surface) {
 	};
 }
 
-// ../../lib/kits/notice/src/gui.tsx
+// ../../packages/ui/components/notice/src/gui.tsx
 /** The notice and the empty state on the graphical surfaces: the same model, in native controls. */
 /**
 * The words in their type role. One plain span is a single `Text` carrying its role's colour;
@@ -778,7 +778,7 @@ function guiBand(g, v) {
 	}) : n > 0 ? head("review") : null, ...notes(reportNotes(v)), marked ? buttonRow$1(g, { rows: [reportActions] }) : null);
 }
 
-// ../../lib/kits/core/src/paint/host.tsx
+// ../../packages/ui/core/src/paint/host.tsx
 /** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
 const isGui = (e) => e.surface !== "terminal";
 /**
@@ -1178,11 +1178,233 @@ function nearest(found, cursor) {
 	return found.reduce((best, m) => !best || distance(m) < distance(best) ? m : best, void 0);
 }
 
+// ../../packages/runtime/host/src/contract.ts
+/** The platform `uname -s` names; nothing for an answer that is no name. */
+function platformOfUname(ran) {
+	if (ran?.exitCode !== 0) return void 0;
+	const name = ran.stdout.trim();
+	return name === "Darwin" ? "mac" : name ? "linux" : void 0;
+}
+
+// src/lib/words.ts
+/**
+* Spellfix's word layer, which both halves share: finding the words hunspell rejects, the personal
+* dictionary, the model's answer read once, and the state a session keeps about the words. It runs
+* `hunspell` and reads and writes the dictionary through a small host, a `Pick` of the host
+* contract, so a spec hands in a fake and each half hands in its own.
+*/
+/** How long hunspell may take for one call. */
+const HUNSPELL_MS = 5e3;
+function createWordState() {
+	return {
+		ignored: /* @__PURE__ */ new Set(),
+		unadded: /* @__PURE__ */ new Set(),
+		warned: false
+	};
+}
+/** A submitted or cleared draft starts with no skipped and no taken-back words. */
+function forgetDraft(state) {
+	state.ignored.clear();
+	state.unadded.clear();
+}
+/** A draft the harness runs as a shell command (`!cmd`, `!!cmd`) is not prose to check. */
+function isShellDraft(text) {
+	return text.trimStart().startsWith("!");
+}
+function wordsOver(host, config, state) {
+	async function hunspell(mode, stdin) {
+		const ran = await host.run([config.hunspell, ...hunspellArgs(mode, config.dictionaries, config.personal)], {
+			stdin,
+			timeoutMs: HUNSPELL_MS
+		});
+		if (ran?.exitCode === 0) return ran.stdout;
+		if (!state.warned) {
+			const why = ran ? ran.stderr.trim() || `exit ${ran.exitCode}` : `could not run ${config.hunspell}`;
+			state.warned = config.say(`spellfix: hunspell failed: ${why}`) !== false;
+		}
+	}
+	async function ensurePersonal() {
+		if (!config.personal) return;
+		await host.write(config.personal, "", { version: "0" }).catch(() => false);
+	}
+	async function knownWords(words) {
+		if (words.length === 0) return /* @__PURE__ */ new Set();
+		const stdout = await hunspell("-l", `${words.join("\n")}\n`);
+		if (stdout === void 0) return /* @__PURE__ */ new Set();
+		const bad = new Set(stdout.split("\n"));
+		return new Set(words.filter((w) => !bad.has(w)));
+	}
+	return {
+		async findMisses(text) {
+			if (isShellDraft(text)) return [];
+			const words = candidates(text).filter((w) => !state.ignored.has(w.word));
+			if (words.length === 0) return [];
+			const stdout = await hunspell("-l", `${[...new Set(words.map((w) => w.word))].join("\n")}\n`);
+			if (stdout === void 0) return [];
+			const bad = new Set(stdout.split("\n").filter(Boolean));
+			return words.filter((w) => bad.has(w.word));
+		},
+		knownWords,
+		async suggest(word, limit) {
+			const stdout = await hunspell("-a", suggestInput(word));
+			return stdout === void 0 ? [] : parseSuggestions(stdout, limit);
+		},
+		async addWords(words) {
+			for (const word of words) state.ignored.add(word);
+			if (!config.personal || words.length === 0) return false;
+			await ensurePersonal();
+			return await hunspell("-a", addInput(words)) !== void 0;
+		},
+		async removeWords(words) {
+			for (const word of words) {
+				state.ignored.delete(word);
+				state.unadded.add(word);
+			}
+			const path = config.personal;
+			if (!path) return;
+			try {
+				for (let attempt = 0; attempt < 3; attempt++) {
+					const version = (await host.stat(path, { version: true }))?.version;
+					const before = version === void 0 ? await host.read(path) : await host.read(path, { version });
+					if (before === void 0) continue;
+					const after = withoutWords(before, words);
+					if (after === before) return;
+					if (await host.write(path, after, version === void 0 ? void 0 : { version })) return;
+				}
+				config.say(`spellfix: couldn't edit ${path}: it kept changing`);
+			} catch (error) {
+				config.say(`spellfix: couldn't edit ${path}: ${String(error)}`);
+			}
+		},
+		ensurePersonal,
+		async readAnswer(reply, draft, flagged, isJson) {
+			const distinct = new Set(flagged.map((m) => m.word));
+			const { verdicts, found } = (isJson ? parseJsonReply : parseReply)(reply, draft, distinct);
+			const variants = [...verdicts].flatMap(([word, v]) => v.kind === "correct" ? caseVariants(word) : []);
+			recase(verdicts, await knownWords(variants));
+			return {
+				verdicts,
+				extras: placeExtras(draft, found, flagged)
+			};
+		}
+	};
+}
+/** The words the model calls correct, for the personal dictionary: none a person skipped or took back. */
+function wordsToAdd(state, verdicts) {
+	return autoAdds(verdicts, (word) => state.unadded.has(word) || state.ignored.has(word));
+}
+
+// ../../packages/runtime/host/src/engine.ts
+/**
+* The host over Claude Code's engine, for a mod: `$.process`, `$.fs` and `$.env`. A version is
+* the engine's own `$.fs` version, which it reads from the file's size and times: a rewrite of as
+* many bytes within one tick of the volume's clock can keep it, which the engine documents.
+*
+* The engine takes `$` handed only to a function declared at the top of a module, so a mod calls
+* `engineHost($)` in its hook and hands the lib what it answers.
+*/
+/** The engine's answer to a missing path ends ` failed: ENOENT`; a test engine's deny names it. */
+const isMissing = (error) => /\b(ENOENT|ENOTDIR)\b/.test(error instanceof Error ? error.message : String(error));
+/** The engine's version as the contract's, and back: a whole number above 0, or 0 for absent. */
+const versionOf = (n) => n === void 0 ? void 0 : String(n);
+const engineVersion = (v) => /^\d+$/.test(v) ? Number(v) : void 0;
+/** The platform, once it was answered: a call that got no answer leaves it to be asked again. */
+let platformAsked;
+/** The engine as the contract's host. */
+function engineHost($) {
+	const run = async (argv, o = {}) => {
+		try {
+			const r = await $.process.run(argv, {
+				timeoutMs: o.timeoutMs ?? 3e4,
+				...o.cwd ? { cwd: o.cwd } : {},
+				...o.stdin !== void 0 ? { stdin: o.stdin } : {}
+			});
+			return {
+				exitCode: r.exitCode,
+				stdout: r.stdout,
+				stderr: r.stderr
+			};
+		} catch {
+			return;
+		}
+	};
+	const stat = async (path) => {
+		const at = await $.fs.stat(path, { resolve: true }).catch((error) => {
+			if (isMissing(error)) return void 0;
+			throw error;
+		});
+		if (!at) return void 0;
+		const version = versionOf(at.version);
+		return {
+			kind: at.kind,
+			size: at.size,
+			...at.realPath !== void 0 ? { realPath: at.realPath } : {},
+			...version !== void 0 ? { version } : {}
+		};
+	};
+	const read = async (path, o) => {
+		if (o?.version === void 0) return $.fs.read(path);
+		const text = await $.fs.read(path).catch((error) => {
+			if (isMissing(error)) return void 0;
+			throw error;
+		});
+		return (text === void 0 ? void 0 : await stat(path))?.version === o.version ? text : void 0;
+	};
+	return {
+		run,
+		read,
+		write: async (path, text, o) => {
+			if (o?.version === void 0) {
+				await $.fs.write(path, text);
+				return true;
+			}
+			const ifVersion = engineVersion(o.version);
+			if (ifVersion === void 0) return false;
+			return (await $.fs.write(path, text, { ifVersion })).isSet;
+		},
+		remove: async (path, o) => {
+			if (o?.version === void 0) {
+				await $.fs.remove(path).catch((error) => {
+					if (!isMissing(error)) throw error;
+				});
+				return true;
+			}
+			const ifVersion = engineVersion(o.version);
+			if (ifVersion === void 0) return false;
+			if ((await $.fs.remove(path, { ifVersion }).catch((error) => {
+				if (!isMissing(error)) throw error;
+			}))?.isDeleted) return true;
+			return o.version === "0" && await stat(path) === void 0;
+		},
+		list: async (dir) => (await $.fs.list(dir)).map((e) => ({
+			name: e.name,
+			kind: e.kind,
+			size: e.size,
+			mtimeMs: e.mtimeMs
+		})),
+		stat,
+		env: (name) => {
+			switch (name) {
+				case "HOME": return $.env.get("HOME");
+				case "XDG_CONFIG_HOME": return $.env.get("XDG_CONFIG_HOME");
+				case "XDG_DATA_HOME": return $.env.get("XDG_DATA_HOME");
+				case "CLAUDE_CONFIG_DIR": return $.env.get("CLAUDE_CONFIG_DIR");
+			}
+		},
+		platform: () => {
+			const asked = platformAsked ??= run(["uname", "-s"], { timeoutMs: 2e3 }).then(platformOfUname);
+			return asked.then((platform) => {
+				if (platform === void 0 && platformAsked === asked) platformAsked = void 0;
+				return platform;
+			});
+		}
+	};
+}
+
 // src/claude.tsx
 const ACTION = "app:toggleDiffNoiseFilter";
 const PLUGIN = "spellfix";
 const SUGGESTIONS = 5;
-const CHECK_DELAY_MS = 300;
 const count = atom({
 	plugin: "spellfix",
 	key: "count"
@@ -1217,14 +1439,13 @@ let config = {
 	personal: "",
 	isJson: true
 };
-const ignored = /* @__PURE__ */ new Set();
-const unadded = /* @__PURE__ */ new Set();
+const state = createWordState();
+const { ignored } = state;
 let isEventDriven = false;
 let seen = "";
 let written = "";
 let timer;
 let checkId = 0;
-let hasWarned = false;
 let batch;
 /** The elements the band's ring was drawn with last, for its keys. */
 let bandEls;
@@ -1248,46 +1469,19 @@ function readConfig(options) {
 		isJson: text("replies", "json") === "json"
 	};
 }
-function hunspellArgv(mode) {
-	return [config.hunspell, ...hunspellArgs(mode, config.dictionaries, config.personal)];
-}
-async function runHunspell($, mode, stdin) {
-	try {
-		const r = await $.process.run(hunspellArgv(mode), {
-			stdin,
-			timeoutMs: 5e3
-		});
-		if (r.exitCode === 0) return r.stdout;
-		throw new Error(r.stderr.trim() || `exit ${r.exitCode}`);
-	} catch (error) {
-		if (!hasWarned) {
-			hasWarned = true;
-			$.ui.toast(`spellfix: hunspell failed: ${error instanceof Error ? error.message : String(error)}`);
-		}
-		return;
-	}
-}
-/** The candidates hunspell rejects, skipped words excluded; none when hunspell fails. */
-async function findMisses($, text) {
-	const words = candidates(text).filter((w) => !ignored.has(w.word));
-	if (words.length === 0) return [];
-	const stdout = await runHunspell($, "-l", `${[...new Set(words.map((w) => w.word))].join("\n")}\n`);
-	if (stdout === void 0) return [];
-	const bad = new Set(stdout.split("\n").filter(Boolean));
-	return words.filter((w) => bad.has(w.word));
-}
-/** The words hunspell accepts; none when it fails. */
-async function knownWords($, words) {
-	if (words.length === 0) return /* @__PURE__ */ new Set();
-	const stdout = await runHunspell($, "-l", `${words.join("\n")}\n`);
-	if (stdout === void 0) return /* @__PURE__ */ new Set();
-	const bad = new Set(stdout.split("\n"));
-	return new Set(words.filter((w) => !bad.has(w)));
+/** The word layer over the engine's processes and files, with this mod's own configuration. */
+function wordsOf($) {
+	return wordsOver(engineHost($), {
+		hunspell: config.hunspell,
+		dictionaries: config.dictionaries,
+		personal: config.personal,
+		say: (message) => void $.ui.toast(message)
+	}, state);
 }
 /** hunspell's misses plus the batch's extras for `text`, in draft order. */
 async function allMisses($, text) {
 	const extras = batch?.text === text ? batch.result?.extras ?? [] : [];
-	return withExtras(await findMisses($, text), extras);
+	return withExtras(await wordsOf($).findMisses(text), extras);
 }
 /** Haiku's fix for `m` from the batch, if it has landed and has one. */
 function fixFor(m) {
@@ -1302,25 +1496,7 @@ function summarize(found) {
 	});
 }
 async function suggest($, word) {
-	const stdout = await runHunspell($, "-a", suggestInput(word));
-	return stdout === void 0 ? [] : parseSuggestions(stdout, SUGGESTIONS);
-}
-async function addWords($, words) {
-	for (const word of words) ignored.add(word);
-	if (config.personal && words.length) await runHunspell($, "-a", addInput(words));
-}
-/** Takes auto-added words back out of the personal dictionary; hunspell itself can't remove one. */
-async function removeWords($, words) {
-	for (const word of words) {
-		ignored.delete(word);
-		unadded.add(word);
-	}
-	if (!config.personal) return;
-	try {
-		await $.fs.write(config.personal, withoutWords(await $.fs.read(config.personal), words));
-	} catch (error) {
-		$.ui.toast(`spellfix: couldn't edit ${config.personal}: ${String(error)}`);
-	}
+	return wordsOf($).suggest(word, SUGGESTIONS);
 }
 /** Keeps the batch on the draft through a fix the picker made to `text`. */
 function noteSplice(text, m, replacement) {
@@ -1346,7 +1522,8 @@ function ensureBatch($, text) {
 	return b;
 }
 async function runBatch($, b, text) {
-	const flagged = await findMisses($, text);
+	const words = wordsOf($);
+	const flagged = await words.findMisses(text);
 	const distinct = new Set(flagged.map((m) => m.word));
 	const r = await $.model.complete({
 		model: "haiku",
@@ -1358,10 +1535,9 @@ async function runBatch($, b, text) {
 		...config.isJson ? { schema: REPLY_SCHEMA } : {}
 	});
 	if (!r.isAnswered) $.ui.toast(`spellfix: Haiku failed: ${r.reason}`);
-	const { verdicts, found } = (config.isJson ? parseJsonReply : parseReply)(r.isAnswered ? r.text : "", text, distinct);
-	const variants = [...verdicts].flatMap(([word, v]) => v.kind === "correct" ? caseVariants(word) : []);
-	recase(verdicts, await knownWords($, variants));
-	let extras = placeExtras(text, found, flagged);
+	const answer = await words.readAnswer(r.isAnswered ? r.text : "", text, flagged, config.isJson);
+	const { verdicts } = answer;
+	let extras = answer.extras;
 	for (const e of b.edits) extras = extras.flatMap((x) => shift(x, e.start, e.end, e.delta) ?? []);
 	b.result = {
 		verdicts,
@@ -1371,9 +1547,8 @@ async function runBatch($, b, text) {
 }
 /** Acts on a batch's answers: adds the words it calls correct and brings the picker up to date. */
 async function landed($, b) {
-	const correct = autoAdds(b.result.verdicts, (word) => unadded.has(word) || ignored.has(word));
-	await addWords($, correct);
-	if (config.personal && correct.length) await update($, added, (words) => [.../* @__PURE__ */ new Set([...words, ...correct])]);
+	const correct = wordsToAdd(state, b.result.verdicts);
+	if (await wordsOf($).addWords(correct)) await update($, added, (words) => [.../* @__PURE__ */ new Set([...words, ...correct])]);
 	const { text, cursor } = await $.prompt.read();
 	if (text !== b.text) {
 		await update($, isBusy, () => false);
@@ -1414,10 +1589,7 @@ async function watchDraft($) {
 	if (isEventDriven) return;
 	const box = await $.prompt.read();
 	if (box.text === seen) return;
-	if (box.text === "") {
-		ignored.clear();
-		unadded.clear();
-	}
+	if (box.text === "") forgetDraft(state);
 	seen = box.text;
 	if (box.text !== written) $.clock.after(0, async () => {
 		await closePicker($);
@@ -1427,11 +1599,11 @@ async function watchDraft($) {
 }
 function scheduleCheck($, box) {
 	timer?.cancel();
-	timer = $.clock.after(CHECK_DELAY_MS, () => void refreshCount($, box));
+	timer = $.clock.after(300, () => void refreshCount($, box));
 }
 async function refreshCount($, box) {
 	const id = ++checkId;
-	const n = (await findMisses($, box.text)).filter((m) => m.end !== box.cursor).length;
+	const n = (await wordsOf($).findMisses(box.text)).filter((m) => m.end !== box.cursor).length;
 	if (id !== checkId) return;
 	if (await read($, count) !== n) await update($, count, () => n);
 	const has = box.text.trim() !== "";
@@ -1449,6 +1621,10 @@ async function togglePicker($) {
 	const { text, cursor } = await $.prompt.read();
 	if (text.trim() === "") {
 		$.ui.toast("No misspellings");
+		return;
+	}
+	if (isShellDraft(text)) {
+		$.ui.toast("spellfix: shell commands aren't spellchecked");
 		return;
 	}
 	const b = ensureBatch($, text);
@@ -1576,7 +1752,7 @@ async function pick($, key, box) {
 	const p = await read($, picker);
 	if (!p || box.text.slice(p.start, p.end) !== p.word) return void 0;
 	if (key === "s" || key === "d" && !p.isExtra && config.personal) {
-		if (key === "d") await addWords($, [p.word]);
+		if (key === "d") await wordsOf($).addWords([p.word]);
 		else if (p.isExtra && batch?.result) batch.result.extras = batch.result.extras.filter((x) => x.start !== p.start);
 		else ignored.add(p.word);
 		await advance($, box.text, p.end);
@@ -1586,7 +1762,7 @@ async function pick($, key, box) {
 		const words = await read($, added);
 		if (words.length === 0) return void 0;
 		await update($, added, () => []);
-		await removeWords($, words);
+		await wordsOf($).removeWords(words);
 		await advance($, box.text, p.start);
 		return box;
 	}
@@ -1641,7 +1817,7 @@ async function answerReport($, key, box) {
 	if (!r && words.length === 0) return void 0;
 	await dismiss($);
 	if (key === "9") return box;
-	if (words.length) await removeWords($, words);
+	if (words.length) await wordsOf($).removeWords(words);
 	return r && box.text === r.fixed ? r.original : box;
 }
 /** A report key pressed on the band itself. */
@@ -1731,10 +1907,7 @@ const register = (on, options) => {
 		isEventDriven = true;
 		if (e.origin.kind !== "plugin") hasBandKeys = false;
 		if (e.origin.kind !== "plugin" && await read($, focus)) await update($, focus, () => null);
-		if (e.origin.kind === "clear") {
-			ignored.clear();
-			unadded.clear();
-		}
+		if (e.origin.kind === "clear") forgetDraft(state);
 		if (!(e.origin.kind === "plugin" && e.origin.name === PLUGIN)) {
 			await closePicker($);
 			await dismiss($);

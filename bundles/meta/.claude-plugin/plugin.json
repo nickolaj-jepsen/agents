@@ -1,6 +1,6 @@
 {
   "name": "meta",
-  "version": "77a19498a386",
+  "version": "56f8d72487f5",
   "description": "Finds, writes and tests skills and agent instructions, and learns from a session.",
   "author": {
     "name": "Nickolaj Jepsen"

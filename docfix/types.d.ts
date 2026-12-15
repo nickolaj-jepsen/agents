@@ -1,25 +1,38 @@
-// The mod's state contract. Claude Code wants it self-contained, so it restates the shapes
-// `core/docfix.ts` owns; the module assigns the core's values to these, so `tsc` flags a drift.
-
-export type Evidence = { at: string; session: string; text: string };
-
+// The types src/claude/types.d.ts imports, and what they reach: written by the build from the plugin's own files.
+export type Kind = "wrong" | "missing" | "stale";
+export type Status = "open" | "dismissed";
+export type Evidence = {
+  at: string;
+  session: string;
+  text: string;
+};
 export type Suggestion = {
   id: string;
+  /** Repo-relative path of the doc. */
   target: string;
-  kind: "wrong" | "missing" | "stale";
+  kind: Kind;
   claim: string;
-  status: "open" | "dismissed";
+  status: Status;
   created: string;
   updated: string;
+  /** When it was dismissed, "" while open. */
   dismissed: string;
+  /** Every session that filed it, oldest first; its length is the seen count. */
   sessions: string[];
   evidence: Evidence[];
 };
+/** What the person set a row to in /docfix; a row with none is skipped. */
+export type Choice = "apply" | "dismiss";
+
+// src/claude/types.d.ts, less its imports.
+// The mod's state contract. Claude Code wants it self-contained: the build writes the types this
+// file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts). The shapes
+// written here are the mod's own.
 
 /** What the line under the title says when something went wrong, and in which role. */
 export type Said = { text: string; status: "success" | "warning" | "error" };
 
-/** Where the terminal screen stands (`core/screen.ts`'s state, less what other atoms hold). */
+/** Where the terminal screen stands (`lib/screen.ts`'s state, less what other atoms hold). */
 export type View = {
   /** The suggestion the keyboard is on. */
   focus: string | null;
@@ -40,7 +53,7 @@ declare module "claude-code" {
       /** The key of the pane element holding the focus ring. */
       focused: string | null;
       /** What each row is set to; a row not in it is skipped. Closing the pane carries it out. */
-      choices: Shaped<Record<string, "apply" | "dismiss">>;
+      choices: Shaped<Record<string, Choice>>;
       /** Ids whose evidence the list shows. */
       expanded: Shaped<string[]>;
       /** Whether a long queue shows every suggestion, not the first few (graphical surfaces). */

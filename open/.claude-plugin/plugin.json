@@ -1,0 +1,13 @@
+{
+  "name": "open",
+  "author": {
+    "name": "Nickolaj Jepsen"
+  },
+  "types": "./types.d.ts",
+  "description": "Opens the checkout in your editor, file manager or terminal, and its branch or PR on the forge.",
+  "version": "0.0.1",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
+}

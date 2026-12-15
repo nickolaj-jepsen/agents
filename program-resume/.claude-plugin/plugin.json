@@ -1,0 +1,13 @@
+{
+  "name": "program-resume",
+  "author": {
+    "name": "Nickolaj Jepsen"
+  },
+  "types": "./types.d.ts",
+  "description": "Tells the terminal how to bring a Claude Code session back after a restart (OSC 7577).",
+  "version": "0.0.1",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "claude-code": ">=2.1.337"
+  }
+}

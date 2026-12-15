@@ -58,7 +58,7 @@ function titled(words, open) {
 	};
 }
 /** A label is unindented: a number under a list item is that item's own. */
-function labelOf(line) {
+function labelOf$1(line) {
 	const words = line.replace(HEADING, "");
 	const asked = Q_LABEL.exec(words);
 	const [open, n = "", shut, after = ""] = asked ? [
@@ -104,7 +104,7 @@ function markOf(raw, indent) {
 	const words = raw.trim();
 	const item = words.replace(BULLET, "");
 	const bullet = item !== words;
-	return (indent === 0 ? labelOf(words) : void 0) ?? optionOf(item, bullet) ?? (bullet ? { is: "bullet" } : leanOf(words));
+	return (indent === 0 ? labelOf$1(words) : void 0) ?? optionOf(item, bullet) ?? (bullet ? { is: "bullet" } : leanOf(words));
 }
 /**
 * Whether each line is code. A fence closes on a line of at least as many of its own marks and
@@ -165,7 +165,7 @@ const isOption = (line) => line?.mark?.is === "option";
 /** What a line says after the marks that open it: a quote mark, heading marks, a list marker. */
 const textOf = (line) => line.raw.trim().replace(QUOTE, "").replace(HEADING, "").replace(BULLET, "");
 /** What a line says, with its bold taken off too. */
-const wordsOf = (line) => unbold(textOf(line));
+const wordsOf$1 = (line) => unbold(textOf(line));
 /** Lines as markdown: blank runs made one, the ends trimmed. */
 const tidy = (lines) => lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 /** Lines with the indentation they all share taken off, and blank lines made empty. */
@@ -210,7 +210,7 @@ function linesIn(doc, from, end) {
 function lineAbove(doc, at) {
 	for (let up = at - 1; up >= Math.max(0, at - 3); up--) {
 		const line = doc.lines[up];
-		if (line && wordsOf(line)) return line;
+		if (line && wordsOf$1(line)) return line;
 	}
 }
 /** A paragraph as what comes before its last question (a lean, often), the question, and what follows it. */
@@ -523,7 +523,7 @@ function asks(doc, first, items) {
 	if (first.mark.q) return doc.text.trimEnd().endsWith("?") || items.some(signals);
 	const asking = items.filter((item) => signals(item) || item.body.includes("?")).length;
 	const above = lineAbove(doc, first.at);
-	return asking * 2 > items.length || !!above && DECISION_CUE.test(wordsOf(above));
+	return asking * 2 > items.length || !!above && DECISION_CUE.test(wordsOf$1(above));
 }
 /** A run of labels as questions, or null when it asks nothing. Prose between two items is the earlier one's own. */
 function read(doc, run) {
@@ -682,7 +682,7 @@ function menuOf(doc, run, cued) {
 	const tail = sectionEnd(doc, last.at);
 	const listEnd = itemEnd(doc, last.at, tail);
 	const lead = lineAbove(doc, first.at);
-	const cue = lead && MENU_CUE.exec(wordsOf(lead))?.[1];
+	const cue = lead && MENU_CUE.exec(wordsOf$1(lead))?.[1];
 	const after = linesIn(doc, listEnd, tail);
 	const closing = closingOf(after);
 	const picking = closing && after.filter(isOption).length < 2 && (!closing.after || WHICH.test(closing.ask)) && selects(closing.ask) ? closing : null;
@@ -691,7 +691,7 @@ function menuOf(doc, run, cued) {
 		label: "Q1",
 		title: unbold(picking?.ask ?? cue ?? ""),
 		rest: ""
-	}, picking?.kept ?? after, picking ? [picking.before, picking.after] : [], listed(doc, run, listEnd)), !picking && lead && wordsOf(lead) === cue ? lead.at : first.at, tail);
+	}, picking?.kept ?? after, picking ? [picking.before, picking.after] : [], listed(doc, run, listEnd)), !picking && lead && wordsOf$1(lead) === cue ? lead.at : first.at, tail);
 }
 
 // src/lib/parse/index.ts
@@ -849,9 +849,11 @@ function setNote(form, draft, text) {
 *
 * `pick` takes `entry`, an index into the shown item's entries (a write-in has nothing to
 * record until `write`), and where the item takes several adds the option or takes it out;
+* `choose` is a pick that, on the answer already chosen of an item that takes one, goes on;
 * `write` records text and goes on;
 * `accept` takes the item's recommendation, whatever it names; `next` goes on to the next item
-* unanswered. Throws for a word it doesn't know.
+* unanswered; `move` goes `by` items, the review last; `flip` goes to the review, or from it
+* back to the item a move or a flip left. Throws for a word it doesn't know.
 */
 function apply(form, draft, action) {
 	const { step } = draft;
@@ -863,6 +865,26 @@ function apply(form, draft, action) {
 			if (row.kind === "option" && item && takesSeveral(item)) return toggle(form, draft, row.index);
 			return record(form, draft, row);
 		}
+		case "choose": {
+			const row = item ? entries(item)[action.entry] : void 0;
+			if (!item || !row || row.kind === "write") return draft;
+			return isChosen(item, draft.answers[step] ?? null, row) && !takesSeveral(item) ? onward(form, draft) : apply(form, draft, {
+				do: "pick",
+				entry: action.entry
+			});
+		}
+		case "move": {
+			const moved = go(form, draft, step + (action.by ?? 0));
+			if (moved.step === step) return draft;
+			return item && isReview(form, moved) ? {
+				...moved,
+				from: step
+			} : moved;
+		}
+		case "flip": return isReview(form, draft) ? go(form, draft, draft.from ?? 0) : {
+			...go(form, draft, form.items.length),
+			from: step
+		};
 		case "write": {
 			const written = record(form, draft, {
 				kind: "text",
@@ -975,18 +997,39 @@ function title(form) {
 	const plural = count === 1 ? "" : "s";
 	return form.kind === "round" ? `Answer ${count} question${plural}` : `Pick from ${count} item${plural}`;
 }
-function itemView(form, draft) {
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function letters(rows, lettering) {
+	if (lettering === "unused") {
+		const unused = [...rows.some((row) => /^[1-9]$/.test(row.key)) ? "123456789" : LETTERS].filter((letter) => !rows.some((row) => row.key === letter));
+		return rows.map((row) => row.key || unused.shift() || "");
+	}
+	const own = rows.map((row, i) => row.kind === "accept" ? "A" : row.key || (row.kind === "option" ? String.fromCharCode(65 + i) : ""));
+	const keys = own.filter((key) => /^[A-H1-9]$/.test(key));
+	const isNumbered = keys.length > 0 && keys.every((key) => /[1-9]/.test(key));
+	const last = Math.max(isNumbered ? 48 : 64, ...keys.map((key) => key.charCodeAt(0)));
+	return rows.map((row, i) => row.kind === "write" ? String.fromCharCode(last + 1) : own[i]);
+}
+function itemView(form, draft, lettering) {
 	const item = form.items[draft.step];
 	if (!item) return null;
 	const answer = draft.answers[draft.step] ?? null;
 	const recommended = item.recommendedOptions ?? [item.recommendedOption];
+	const rows = entries(item).map((entry) => ({
+		entry,
+		key: entry.kind === "option" && form.kind === "round" ? item.options[entry.index]?.key ?? "" : ""
+	}));
+	const keyed = letters(rows.map(({ entry, key }) => ({
+		kind: entry.kind,
+		key
+	})), lettering);
 	return {
 		label: item.label,
 		title: item.title,
 		body: item.body,
-		entries: entries(item).map((entry) => ({
+		entries: rows.map(({ entry, key }, i) => ({
 			kind: entry.kind,
-			key: entry.kind === "option" && form.kind === "round" ? item.options[entry.index]?.key ?? "" : "",
+			key,
+			letter: keyed[i] ?? "",
 			text: entryText(form, item, entry),
 			detail: entry.kind === "option" ? item.options[entry.index]?.detail ?? "" : "",
 			isRecommended: entry.kind === "option" && recommended.includes(entry.index),
@@ -1001,7 +1044,7 @@ function itemView(form, draft) {
 		written: answer?.kind === "text" ? answer.text : ""
 	};
 }
-function view(form, draft) {
+function view(form, draft, lettering = "unused") {
 	return {
 		id: formId(form),
 		kind: form.kind,
@@ -1010,7 +1053,7 @@ function view(form, draft) {
 		answered: draft.answers.filter(Boolean).length,
 		step: draft.step,
 		isReview: isReview(form, draft),
-		item: itemView(form, draft),
+		item: itemView(form, draft, lettering),
 		review: rowsOf(form, draft).map(({ item, answer, note }) => ({
 			label: item.label,
 			title: plain(item.title),
@@ -1052,7 +1095,7 @@ function step(held, action, id) {
 		draft
 	};
 }
-const viewOf = (held) => held ? view(held.form, held.draft) : null;
+const viewOf = (held, lettering) => held ? view(held.form, held.draft, lettering) : null;
 
 // src/lib/offer.ts
 /**
@@ -1060,8 +1103,10 @@ const viewOf = (held) => held ? view(held.form, held.draft) : null;
 * form. The separator belongs to the note, so the title and the note never run together.
 */
 const offerNote = (answered, shortcut) => `${answered ? ` · ${answered} answered` : ""} · ${shortcut} or /answer`;
+/** What a send that sets the round aside says, counting the answers it keeps. */
+const asideNotice = (answered) => answered ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.` : "Answers set aside: /answer brings them back.";
 
-// ../../lib/kits/core/src/tokens.ts
+// ../../packages/ui/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
 const tokens = {
 	/** Width classes: caps in columns, never targets. `wide` is the room less `wideMargin`. */
@@ -1246,7 +1291,7 @@ function widthCap(cls, columns, content = 0) {
 	return cap(tokens.width[cls]);
 }
 
-// ../../lib/kits/core/src/icons.ts
+// ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
 /**
 * Every meaning the kit draws. Seeded from what `main`'s designs marked: a tracker's status and
@@ -1409,7 +1454,7 @@ const meanings = {
 	}
 };
 
-// ../../lib/kits/core/src/lines.ts
+// ../../packages/ui/core/src/lines.ts
 const span = (text, style = {}) => ({
 	text,
 	...style
@@ -1686,7 +1731,7 @@ function truncateSpans(spans, width) {
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 
-// ../../lib/kits/core/src/surfaces.ts
+// ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
 	value,
 	note,
@@ -1696,9 +1741,9 @@ const unverified = (hint) => ({
 	unverified: true,
 	hint
 });
-const README = "lib/kits/README.md, What still differs between the clients";
+const README = "packages/ui/README.md, What still differs between the clients";
 const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (apps/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 /**
 * The table. Surfaces are the rows, capabilities the columns; each column's value type is
 * `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
@@ -1708,21 +1753,21 @@ const surfaces = {
 		drawing: "terminal",
 		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
 		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "lib/kits/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "lib/kits/list/src/manifest.ts, feature `window`"),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
 		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
 		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
 		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "lib/kits/core/src/paint/pi.ts, `spinnerFrame`"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
 		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
 		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
 		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "apps/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
 		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
 	},
 	"claude-terminal": {
@@ -1730,7 +1775,7 @@ const surfaces = {
 		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
 		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
 		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "lib/kits/list/src/manifest.ts, feature `window`"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
 		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
 		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
 		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
@@ -1748,11 +1793,11 @@ const surfaces = {
 	},
 	vscode: {
 		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "lib/kits/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "lib/kits/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "lib/kits/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "lib/kits/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "lib/kits/sheet/src/manifest.ts, feature `edges`"),
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
 		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
 		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
 		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
@@ -1784,7 +1829,7 @@ const surfaces = {
 		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
 		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
 		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; apps/answer/src/claude.tsx, roundActions"),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
 		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
 		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
 	},
@@ -1811,7 +1856,7 @@ const surfaces = {
 	}
 };
 
-// ../../lib/kits/core/src/paint/pi.ts
+// ../../packages/ui/core/src/paint/pi.ts
 /** Paints styled lines for pi: theme colours, and where each control is on its row. */
 const ROLE = {
 	text: "text",
@@ -2028,11 +2073,11 @@ var AnswerOffer = class {
 	}
 };
 
-// ../../lib/kits/core/src/manifest.ts
+// ../../packages/ui/core/src/manifest.ts
 /** A contract's model fields, checked against the model type: a field left out is an error. */
 const modelFields = () => (keys) => keys;
 
-// ../../lib/kits/card/src/contract.ts
+// ../../packages/ui/components/card/src/contract.ts
 /**
 * The question card's contract: its model, what each drawing is given, and the intents a list of
 * choices sends back. No host imports.
@@ -2051,7 +2096,7 @@ function digitChoice(key) {
 	return /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
 }
 
-// ../../lib/kits/card/src/terminal.ts
+// ../../packages/ui/components/card/src/terminal.ts
 /** The question card's parts as styled lines: the one drawing both terminals paint. */
 const GAP$1 = " ".repeat(tokens.gutter);
 /**
@@ -2192,7 +2237,7 @@ function sectionsOf(gap, ...parts) {
 	return parts.filter((part) => part.length > 0).flatMap((part, i) => i ? [gap, ...part] : part);
 }
 
-// ../../lib/kits/buttons/src/model.ts
+// ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
 * Pure and plain: the drawings read it, and so does the snapshot that holds it across surfaces.
@@ -2223,7 +2268,7 @@ function settle(rows, confirming = false) {
 	}));
 }
 
-// ../../lib/kits/buttons/src/terminal.ts
+// ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
 /**
 * Actions left to right, label first with the key dim after it, the suggested one in the
@@ -2277,7 +2322,7 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 	return rows;
 }
 
-// ../../lib/kits/prose/src/terminal.ts
+// ../../packages/ui/components/prose/src/terminal.ts
 /**
 * Prose as styled lines: the one drawing both terminals paint. A text of several blocks is set
 * here, not by each host's Markdown renderer, wherever its rows have to be counted: in a room
@@ -2431,14 +2476,186 @@ function prose({ text, width, isDim = false }) {
 	return out;
 }
 
+// src/lib/card.ts
+/**
+* Which rows a round's card has, for both harnesses: the question, its options with their marks
+* and letters, the write-in, the note, and the closing row's parts. The kit draws each row; a
+* half maps hits onto them and paints them, and sets the markdown blocks and open fields the
+* rows only name. Pure, as the rest of the core.
+*/
+/** Markdown that `inline` cannot set: a list, a heading, a quote, a fence or a table. */
+const BLOCKS = /^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|>|```|~~~|\|)/m;
+/** An option's words without the key a message printed before them. */
+const labelOf = (text) => text.replace(/^[A-H0-9]{1,2}[.)]\s*/, "");
+const wordsOf = (entry, item, state) => {
+	if (entry.kind === "write") return item.written || entry.text;
+	if (entry.kind === "accept") return entry.text;
+	if (state.strip === "any") return labelOf(entry.text);
+	return entry.key && entry.text.startsWith(`${entry.key}. `) ? entry.text.slice(entry.key.length + 2) : entry.text;
+};
+/**
+* The rows of one card, in the order they stand: a question's (`step` below `view.count`, with
+* `view` at that step) or the closing row's (`step` is `view.count`).
+*/
+function cardRows(view, step, state) {
+	const hit = (name) => state.hit?.(name);
+	const { here, live, hovered } = state;
+	if (step >= view.count) {
+		const isNoting = state.noting === true;
+		const hits = live ? {
+			count: hit("round-count"),
+			fill: hit("round-fill")
+		} : void 0;
+		return [{
+			kind: "closing",
+			lines: closing({
+				answered: view.answered,
+				total: view.count,
+				focused: here && !isNoting,
+				hovered: hovered?.kind === "top" ? "count" : hovered?.kind === "fill" ? "fill" : void 0,
+				canFill: !!view.reply,
+				sent: state.sent,
+				hits: hits?.count && hits.fill ? {
+					count: hits.count,
+					fill: hits.fill
+				} : void 0
+			}, state.width)
+		}, ...view.note || isNoting ? [{
+			kind: "note",
+			lines: note({
+				active: here,
+				value: view.note,
+				focused: isNoting,
+				hovered: hovered?.kind === "note" && hovered.step === view.count,
+				hit: live ? hit("round-note") : void 0
+			}, state.width)
+		}] : []];
+	}
+	const item = view.item;
+	if (!item) return [];
+	const answered = view.review[step]?.isAnswered ?? false;
+	const rows = [];
+	rows.push({
+		kind: "heading",
+		lines: heading({
+			title: item.title,
+			label: item.label,
+			active: here,
+			focused: here,
+			answered
+		}, state.width).map((row) => ({
+			...row,
+			...hit("activate") ? { hit: hit("activate") } : {}
+		}))
+	});
+	if (item.body && (state.body === "all" || view.kind === "picks")) rows.push({
+		kind: "body",
+		text: item.body
+	});
+	item.entries.forEach((entry, index) => {
+		const isWrite = entry.kind === "write";
+		if (isWrite && !live && !entry.isChosen) return;
+		const hasBlocks = state.detail === "whole" && !!entry.detail && BLOCKS.test(entry.detail);
+		rows.push({
+			kind: "choice",
+			entry: index,
+			isWrite,
+			lines: choice({
+				active: here,
+				key: entry.letter,
+				text: wordsOf(entry, item, state),
+				detail: hasBlocks ? void 0 : entry.detail || void 0,
+				detailLines: state.detail === "whole" ? 1e400 : void 0,
+				aside: entry.isRecommended ? "  Recommended" : void 0,
+				chosen: entry.isChosen,
+				hovered: live && hovered?.kind === "pick" && hovered.step === step && hovered.entry === index,
+				multiple: isWrite && state.writeMarks === "single" ? void 0 : item.isSeveral,
+				literal: isWrite,
+				hit: hit(isWrite ? "write" : `choose-${index}`)
+			}, state.width)
+		});
+		if (hasBlocks) rows.push({
+			kind: "detail",
+			entry: index,
+			text: entry.detail
+		});
+	});
+	if (live || item.note) rows.push({
+		kind: "note",
+		lines: note({
+			active: here,
+			answered,
+			value: item.note,
+			hovered: hovered?.kind === "note" && hovered.step === step,
+			hit: hit("note")
+		}, state.width)
+	});
+	if (item.recommended) rows.push({
+		kind: "recommended",
+		text: item.recommended
+	});
+	if (live && item.accepts.includes(",")) rows.push({
+		kind: "take",
+		text: `Take ${item.accepts}`,
+		hit: hit("accept")
+	});
+	return rows;
+}
+
+// src/lib/keys.ts
+/**
+* What a key does on a round's cards, for both harnesses: each names its keys as this file does
+* and carries out the action it gets back. Pure, as the rest of the core.
+*/
+/**
+* What `key` does on the round `view` shows; nothing for a key it doesn't take. `key` is the
+* character typed, or `"escape"` and `"enter"` for those keys.
+*
+* `j` and `k` move, `r` goes to the review and back, `n` opens the shown step's note. On the
+* review Enter fills the prompt (with nothing answered it goes to the top), `f` fills and `s`
+* sends. `x` clears an answered question and `y` takes a recommendation of several; otherwise
+* they are letters. A letter, in either case, picks the entry it keys, and a digit the entry at
+* that place, the write-in included.
+*/
+function keyAction(key, view) {
+	if (key === "escape") return { kind: "release" };
+	if (key === "r") return { kind: "review" };
+	if (key === "n") return {
+		kind: "note",
+		step: view.step
+	};
+	if (key === "j" || key === "k") return {
+		kind: "move",
+		delta: key === "j" ? 1 : -1
+	};
+	if (view.isReview) {
+		if (key === "enter") return view.reply ? { kind: "fill" } : { kind: "top" };
+		if (view.reply && key === "f") return { kind: "fill" };
+		if (view.reply && key === "s") return { kind: "send" };
+	}
+	const { item } = view;
+	if (!item) return void 0;
+	if (view.review[view.step]?.isAnswered && key === "x") return {
+		kind: "clear",
+		step: view.step
+	};
+	if (item.accepts.includes(",") && key === "y") return {
+		kind: "accept",
+		step: view.step
+	};
+	const digit = digitChoice(key);
+	const entry = digit >= 0 ? digit : key.length === 1 ? item.entries.map((row) => row.letter).lastIndexOf(key.toUpperCase()) : -1;
+	return entry < 0 || !item.entries[entry] ? void 0 : {
+		kind: "pick",
+		step: view.step,
+		entry
+	};
+}
+
 // src/pi/transcript.ts
 /** The control at `x` on a row, if the pointer is over one. */
 const cellAt = (cells, x) => cells.find((cell) => x >= cell.start && x < cell.end);
 const atCell = (cells, x) => cellAt(cells, x)?.act;
-const choiceLetters = (item) => {
-	const unused = [...item.entries.some((entry) => /^[1-9]$/.test(entry.key)) ? "123456789" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ"].filter((letter) => !item.entries.some((entry) => entry.key === letter));
-	return item.entries.map((entry) => entry.key || unused.shift() || "");
-};
 /** One entry per round. Redraw it from current state rather than appending copies as it changes. */
 var Transcript = class {
 	theme;
@@ -2532,77 +2749,60 @@ var Transcript = class {
 			this.ends[step] = out.length;
 		};
 		const current = view(round.form, round.draft);
+		const house = {
+			width: inner,
+			live: active,
+			hovered: this.hovered,
+			body: "picks",
+			detail: "clamped",
+			strip: "key",
+			writeMarks: "question"
+		};
 		for (let step = 0; step < current.count; step++) {
-			const item = view(round.form, {
+			const shown = view(round.form, {
 				...round.draft,
 				step
-			}).item;
+			});
+			const item = shown.item;
 			if (!item) continue;
 			const here = active && current.step === step;
 			const answered = current.review[step]?.isAnswered ?? false;
-			const heading$1 = asRows(heading({
-				title: item.title,
-				label: item.label,
-				active: here,
-				focused: here,
-				answered
-			}, inner));
+			const heading = [];
 			const rows = [];
-			if (round.form.kind === "picks" && item.body) {
-				const detail = markdownLines(theme, item.body, room);
+			const more = [];
+			for (const row of cardRows(shown, step, {
+				...house,
+				here
+			})) if (row.kind === "heading") heading.push(...asRows(row.lines));
+			else if (row.kind === "body") {
+				const detail = markdownLines(theme, row.text, room);
 				rows.push(...asRows(detail.map((text) => inset([span(text)]))));
 				rows.push({ line: line([]) });
-			}
-			const letters = choiceLetters(item);
-			item.entries.forEach((entry, index) => {
-				if (!active && entry.kind === "write" && !entry.isChosen) return;
-				const key = letters[index];
-				const editing = entry.kind === "write" ? editRows(step, "write", `${CARD_INSET}${key || " "} › `) : void 0;
-				if (editing) {
-					rows.push(...editing);
-					return;
-				}
-				const text = entry.kind === "write" && item.written ? item.written : entry.key && entry.text.startsWith(`${entry.key}. `) ? entry.text.slice(entry.key.length + 2) : entry.text;
-				const action = !active ? void 0 : entry.isChosen && !item.isSeveral ? {
+			} else if (row.kind === "choice") {
+				const editing = row.isWrite ? editRows(step, "write", `${CARD_INSET}${item.entries[row.entry]?.letter || " "} › `) : void 0;
+				const action = !active ? void 0 : item.entries[row.entry]?.isChosen && !item.isSeveral ? {
 					kind: "clear",
 					step
 				} : {
 					kind: "pick",
 					step,
-					entry: index
+					entry: row.entry
 				};
-				rows.push(...asRows(choice({
-					key: key ?? "",
-					text,
-					detail: entry.detail,
-					aside: entry.isRecommended ? "  Recommended" : void 0,
-					chosen: entry.isChosen,
-					hovered: active && this.hovered?.kind === "pick" && this.hovered.step === step && this.hovered.entry === index,
-					active: here,
-					multiple: item.isSeveral,
-					literal: entry.kind === "write"
-				}, inner), action));
-			});
-			const more = [];
-			if (item.recommended) more.push(...asRows(markdownLines(theme, `Recommended: ${item.recommended}`, room, { color: (text) => paintSpan(theme, span(text, { role: "dim" })) }, 3).map((text) => inset([span(text)]))));
-			if (active && item.accepts.includes(",")) more.push(...asRows(prose({
-				text: `Take ${item.accepts}`,
+				rows.push(...editing ?? asRows(row.lines, action));
+			} else if (row.kind === "note") rows.push(...editRows(step, "note", CARD_INSET + "Note: ") ?? asRows(row.lines, active ? {
+				kind: "note",
+				step
+			} : void 0));
+			else if (row.kind === "recommended") more.push(...asRows(markdownLines(theme, `Recommended: ${row.text}`, room, { color: (text) => paintSpan(theme, span(text, { role: "dim" })) }, 3).map((text) => inset([span(text)]))));
+			else if (row.kind === "take") more.push(...asRows(prose({
+				text: row.text,
 				width: room,
 				isDim: true
 			}).map((drawn) => inset(drawn.spans)), {
 				kind: "accept",
 				step
 			}));
-			if (active || item.note) rows.push(...editRows(step, "note", CARD_INSET + "Note: ") ?? asRows(note({
-				value: item.note,
-				active: here,
-				answered,
-				hovered: this.hovered?.kind === "note" && this.hovered.step === step
-			}, inner), active ? {
-				kind: "note",
-				step
-			} : void 0));
-			section(step, heading$1, sectionsOf({ line: line([]) }, rows, more), {
+			section(step, heading, sectionsOf({ line: line([]) }, rows, more), {
 				here,
 				answered
 			});
@@ -2616,25 +2816,17 @@ var Transcript = class {
 				step: current.count
 			}
 		].forEach((action, i) => actions.set(String(i), action));
-		const hovered = this.hovered;
 		const editingNote = editRows(current.count, "note", CARD_INSET + NOTE_LABEL);
-		const closingRow = [...closing({
-			answered: current.answered,
-			total: current.count,
-			focused: last,
-			hovered: hovered?.kind === "top" ? "count" : hovered?.kind === "fill" ? "fill" : void 0,
-			canFill: !!current.reply,
+		const closingRow = cardRows(current, current.count, {
+			...house,
+			here: last,
 			sent: round.sent,
-			hits: active ? {
-				count: "0",
-				fill: "1"
-			} : void 0
-		}, inner), ...current.note && !editingNote ? note({
-			value: current.note,
-			active: last,
-			hovered: hovered?.kind === "note" && hovered.step === current.count,
-			hit: active ? "2" : void 0
-		}, inner) : []].map((drawn) => ({ line: drawn }));
+			hit: (name) => ({
+				"round-count": "0",
+				"round-fill": "1",
+				"round-note": "2"
+			})[name]
+		}).flatMap((row) => row.kind === "closing" || row.kind === "note" && !editingNote ? row.lines : []).map((drawn) => ({ line: drawn }));
 		section(current.count, [...closingRow, ...editingNote ?? []], [], {
 			here: last,
 			answered: current.answered === current.count
@@ -2744,39 +2936,6 @@ var AnswerGuide = class {
 	invalidate() {
 		this.field?.editor.invalidate();
 	}
-	actionFor(data, v) {
-		if (matchesKey(data, "escape") || matchesKey(data, "alt+a")) return { kind: "release" };
-		if (data === "r") return { kind: "review" };
-		if (data === "n") return {
-			kind: "note",
-			step: v.step
-		};
-		if (data === "j" || data === "k") return {
-			kind: "move",
-			delta: data === "j" ? 1 : -1
-		};
-		if (v.isReview) {
-			if (matchesKey(data, "enter")) return v.reply ? { kind: "fill" } : { kind: "top" };
-			if (v.reply && data === "f") return { kind: "fill" };
-			if (v.reply && data === "s") return { kind: "send" };
-		}
-		if (v.item && v.review[v.step]?.isAnswered && data === "x") return {
-			kind: "clear",
-			step: v.step
-		};
-		if (v.item?.accepts.includes(",") && data === "y") return {
-			kind: "accept",
-			step: v.step
-		};
-		if (!v.item) return void 0;
-		const digit = digitChoice(data);
-		const entry = digit >= 0 ? digit : choiceLetters(v.item).indexOf(data.toUpperCase());
-		return entry < 0 || !v.item.entries[entry] ? void 0 : {
-			kind: "pick",
-			step: v.step,
-			entry
-		};
-	}
 	handleInput(data) {
 		if (this.field) {
 			if (matchesKey(data, "escape")) this.finishEdit();
@@ -2787,7 +2946,8 @@ var AnswerGuide = class {
 		}
 		const v = viewOf(this.read());
 		if (!v) return;
-		const action = this.actionFor(data, v);
+		const key = matchesKey(data, "escape") || matchesKey(data, "alt+a") ? "escape" : matchesKey(data, "enter") ? "enter" : data;
+		const action = keyAction(key, v);
 		if (action) this.onAction(action);
 	}
 	render(columns) {
@@ -2838,7 +2998,7 @@ var AnswerGuide = class {
 		const hints = [];
 		if (v.item) {
 			const item = v.item;
-			const letters = choiceLetters(item);
+			const letters = item.entries.map((entry) => entry.letter);
 			const picks = letters.filter((key, i) => key && item.entries[i]?.kind !== "write");
 			const write = letters.find((_, i) => item.entries[i]?.kind === "write");
 			const consecutive = picks.every((key, i) => i === 0 || key.charCodeAt(0) === picks[i - 1].charCodeAt(0) + 1);
@@ -2993,8 +3153,6 @@ function lastAssistantText(messages) {
 	}
 	return "";
 }
-/** What a send that sets the round aside says, counting the answers it keeps. */
-const asideNotice = (answered) => answered ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.` : "Answers set aside: /answer brings them back.";
 /** Everything the widget draws of a view, so a step that changes none of it costs no redraw. */
 const signature = (view) => view ? `${view.id}|${view.answered}` : "";
 /** A round as the branch stored it: its form and an answer for each of its items. */
@@ -3024,7 +3182,6 @@ function pi_default(pi) {
 	let tui;
 	let guide;
 	let promptFocus = null;
-	let reviewFrom = 0;
 	let filled;
 	let sending;
 	/** The text of a field a redraw took away, with the form and step it was typed into. */
@@ -3119,10 +3276,17 @@ function pi_default(pi) {
 		saved = key;
 		pi.appendEntry(ENTRY, data);
 	};
-	const hold = (ctx, next, archived) => {
-		const isSame = next === held;
+	const hold = (ctx, round, archived) => {
+		const isSame = round === held;
+		let next = round;
 		const isToLast = next?.draft.step === next?.form.items.length;
-		if (next && isToLast && next.form === held?.form && held.draft.step !== next.draft.step) reviewFrom = held.draft.step;
+		if (next && isToLast && next.form === held?.form && held.draft.step !== next.draft.step && next.draft.from !== held.draft.step) next = {
+			...next,
+			draft: {
+				...next.draft,
+				from: held.draft.step
+			}
+		};
 		if (next !== held) pending = void 0;
 		held = next;
 		if (!isSame || archived) save(archived);
@@ -3145,7 +3309,6 @@ function pi_default(pi) {
 		pending = void 0;
 		typing = void 0;
 		guide = void 0;
-		reviewFrom = 0;
 		lastText = "";
 		saved = "";
 		ctxOf = ctx;
@@ -3210,7 +3373,6 @@ function pi_default(pi) {
 		if (!incoming || incoming === held) return;
 		const previous = held ? commitTyping(held) : null;
 		const anchor = place();
-		reviewFrom = 0;
 		filled = void 0;
 		hold(ctx, {
 			...incoming,
@@ -3405,10 +3567,13 @@ function pi_default(pi) {
 				locate(0, "start");
 				return;
 			case "review":
-				go(v.isReview ? reviewFrom : v.count);
+				advance(ctx, held, { do: "flip" });
 				break;
 			case "move":
-				go(Math.max(0, Math.min(v.count, v.step + action.delta)));
+				advance(ctx, held, {
+					do: "move",
+					by: action.delta
+				});
 				break;
 			case "go":
 				go(action.step);
@@ -3430,12 +3595,11 @@ function pi_default(pi) {
 					editText(ctx, "write");
 					return;
 				}
-				const isAgain = entry.isChosen && !viewOf(target)?.item?.isSeveral;
-				advance(ctx, target, isAgain ? { do: "next" } : {
-					do: "pick",
+				advance(ctx, target, {
+					do: "choose",
 					entry: action.entry
 				});
-				if (!isAgain) return;
+				if (held?.draft.step === action.step) return;
 				break;
 			}
 		}

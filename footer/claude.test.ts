@@ -1,4 +1,4 @@
-import { t as DETACH } from "./apps-DP80__M4.js";
+import { t as DETACH } from "./apps-CA-KHlHG.js";
 import { expect, mock, test } from "claude-code/testing";
 
 // src/claude.test.tsx
@@ -51,7 +51,10 @@ function world(on, usage = USAGE, opts = {}) {
 	const commands = [];
 	/** Every program the mod ran, but git: `gh pr view` and the opener. */
 	const runs = [];
+	/** Every git the mod ran. */
+	const gits = [];
 	const git = { status: gitStatus };
+	let ghRuns = 0;
 	const clock = mock.clock(on);
 	mock.env(on, {
 		HOME,
@@ -60,12 +63,26 @@ function world(on, usage = USAGE, opts = {}) {
 	if (!opts.ownCwd) on("session.cwd", () => ({ value: CWD }));
 	if (!opts.ownModel) on("session.model", () => ({ value: MODEL }));
 	on("session.usage", () => ({ value: usage }));
-	on("process.run", (_$, e) => {
+	if (opts.gitFiles) {
+		const files = opts.gitFiles;
+		on("fs.exists", (_$, e) => ({ value: e.path in files }));
+		on("fs.read", (_$, e) => ({ value: files[e.path] ?? "" }));
+	}
+	on("process.run", async (_$, e) => {
 		if (e.argv[0] !== "git") runs.push(e.argv);
+		else gits.push(e.argv);
+		if (e.argv[0] === "gh") await opts.ghGates?.[ghRuns++];
+		if (e.argv.includes("rev-parse")) return { value: {
+			exitCode: 0,
+			stdout: `${CWD}/.git\n`,
+			stderr: "",
+			isStdoutTruncated: false,
+			isStderrTruncated: false
+		} };
 		const none = e.argv[0] === "gh" && opts.prView === void 0;
 		return { value: {
 			exitCode: none ? 1 : 0,
-			stdout: e.argv[0] === "git" ? git.status : e.argv[0] === "gh" ? opts.prView ?? "" : "",
+			stdout: e.argv[0] === "git" ? git.status : e.argv[0] === "gh" ? opts.prView ?? "" : e.argv[0] === "uname" ? "Linux\n" : "",
 			stderr: none ? "no pull requests found for branch\n" : "",
 			isStdoutTruncated: false,
 			isStderrTruncated: false
@@ -91,7 +108,8 @@ function world(on, usage = USAGE, opts = {}) {
 		commands,
 		clock,
 		runs,
-		git
+		git,
+		gits
 	};
 }
 test("the row says the model, the effort and the checkout on the terminal", async ($, on) => {
@@ -142,6 +160,48 @@ test("the row says the model, the effort and the checkout on the terminal", asyn
 		"open",
 		"git"
 	]);
+	await ui.unmount();
+});
+test("git is asked without its optional locks, and for its directory once", async ($, on) => {
+	const { gits, clock } = world(on, USAGE, { gitFiles: {} });
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	await clock.advance(4e3);
+	expect(gits.length).toBeGreaterThan(2);
+	for (const argv of gits) expect(argv.slice(0, 4)).toEqual([
+		"git",
+		"--no-optional-locks",
+		"-C",
+		CWD
+	]);
+	expect(gits.filter((argv) => argv.includes("rev-parse"))).toHaveLength(1);
+});
+test("a rebase in progress is drawn on the branch, with its step", async ($, on) => {
+	world(on, USAGE, { gitFiles: {
+		[`${CWD}/.git/rebase-merge`]: "",
+		[`${CWD}/.git/rebase-merge/msgnum`]: "2\n",
+		[`${CWD}/.git/rebase-merge/end`]: "5\n"
+	} });
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: /rebase 2\/5/
+	})).toBeDefined();
 	await ui.unmount();
 });
 test("a turn's own report names the effort, and the chip opens the effort control", async ($, on) => {
@@ -651,6 +711,95 @@ test("the checkout is drawn from the start event's own cwd before the call answe
 	})).toBeDefined();
 	await ui.unmount();
 });
+/** A worktree the session moves into, as EnterWorktree takes it there. */
+const WORKTREE = "/work/worktrees/orders-api/fix-row";
+test("a session that moved to a worktree is drawn there at the next poll, with its branch", async ($, on) => {
+	const { clock, git, gits } = world(on, USAGE, {
+		ownCwd: true,
+		gitFiles: {}
+	});
+	let cwd = CWD;
+	on("session.cwd", () => ({ value: cwd }));
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: /orders-api/
+	})).toBeDefined();
+	cwd = WORKTREE;
+	git.status = statusOn("fix-row");
+	await clock.advance(2e3);
+	expect(await ui.find({
+		type: "Text",
+		text: /fix-row/
+	})).toBeDefined();
+	expect(gits.at(-1)?.slice(0, 4)).toEqual([
+		"git",
+		"--no-optional-locks",
+		"-C",
+		WORKTREE
+	]);
+	await ui.unmount();
+});
+test("EnterWorktree moves the row at once, without waiting for the poll", async ($, on) => {
+	const { git, gits } = world(on, USAGE, {
+		ownCwd: true,
+		gitFiles: {}
+	});
+	let cwd = CWD;
+	on("session.cwd", () => ({ value: cwd }));
+	on("tool.call", { tool: "EnterWorktree" }, () => {
+		cwd = WORKTREE;
+		git.status = statusOn("fix-row");
+		return {
+			result: {},
+			text: `Switched to ${WORKTREE}`
+		};
+	});
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	await $.tool.call({
+		tool: "EnterWorktree",
+		name: "fix-row"
+	});
+	expect(gits.at(-1)?.slice(0, 4)).toEqual([
+		"git",
+		"--no-optional-locks",
+		"-C",
+		WORKTREE
+	]);
+	expect(await ui.find({
+		type: "Text",
+		text: /fix-row/
+	})).toBeDefined();
+	expect(await ui.find({
+		type: "Text",
+		text: "feature/footer-row"
+	})).toBeUndefined();
+	await ui.unmount();
+});
 /** A usage report with a plan's windows, as `$.session.usage()` answers them. */
 const planUsage = (rateLimits) => ({
 	startedAt: 0,
@@ -662,12 +811,13 @@ const planUsage = (rateLimits) => ({
 	rateLimits,
 	cost: { usd: .42 }
 });
-/** A machine's own words: the same file Claude's native status line reads, named as it names it. */
+/** A machine's own words, in the file `$CLAUDE_FOOTER_CONFIG` names. */
 const CONFIG_FILE = "/home/reader/.config/agents/footer.json";
 const MACHINE = { CLAUDE_FOOTER_CONFIG: CONFIG_FILE };
 /** What the named file holds: a document, or the text of one that does not parse. */
 const documentFile = (on, document) => {
 	on("fs.read", (_$, e) => {
+		if (e.path.startsWith(`${CWD}/.git/`)) return { value: "" };
 		expect(e.path).toBe(CONFIG_FILE);
 		return { value: typeof document === "string" ? document : JSON.stringify(document) };
 	});
@@ -1028,7 +1178,7 @@ test("a press on a failed mark opens that check's address, with the opener and n
 });
 test("with a pull request the row shows its glyph, and a press on a passing mark opens its checks page", async ($, on) => {
 	const { children } = heldChildren(on);
-	const { runs } = world(on, USAGE, {
+	const { runs, git } = world(on, USAGE, {
 		ownWatch: true,
 		prView: JSON.stringify({
 			url: "https://github.com/acme/orders-api/pull/7",
@@ -1036,6 +1186,7 @@ test("with a pull request the row shows its glyph, and a press on a passing mark
 			state: "OPEN"
 		})
 	});
+	git.status = statusAt("1");
 	await $.session.start({
 		surface: "terminal",
 		isInteractive: true,
@@ -1061,6 +1212,47 @@ test("with a pull request the row shows its glyph, and a press on a passing mark
 		"xdg-open",
 		"https://github.com/acme/orders-api/pull/7/checks"
 	]);
+	await ui.unmount();
+});
+test("a pull request's answer that comes back after the branch moved is not drawn on the new branch", async ($, on) => {
+	heldChildren(on);
+	let release = () => {};
+	const held = new Promise((resolve) => release = resolve);
+	const { clock, git } = world(on, USAGE, {
+		ownWatch: true,
+		prView: JSON.stringify({
+			url: "https://github.com/acme/orders-api/pull/7",
+			number: 7,
+			state: "OPEN"
+		}),
+		ghGates: [held, new Promise(() => {})]
+	});
+	git.status = statusAt("1");
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	git.status = statusAt("2").replaceAll("feature/footer-row", "feature/other");
+	await clock.advance(2e3);
+	release();
+	await clock.advance(100);
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: /feature\/other/
+	})).toBeDefined();
+	expect(await ui.find({
+		type: "Text",
+		text: /\uf407/
+	})).toBeUndefined();
 	await ui.unmount();
 });
 for (const [what, url] of [

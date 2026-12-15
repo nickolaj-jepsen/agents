@@ -1,4 +1,4 @@
-// ../../lib/shared/launch/src/apps.ts
+// ../../packages/runtime/launch/src/apps.ts
 /**
 * Put before a command, starts it without waiting: its output is closed and, where `setsid` is
 * there (Linux, GNU or busybox), it gets a session of its own, so it outlives the call that

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] - 2026-12-15
+
+- Rebuilt on the current shared code. Nothing about using it changes.
+
 ## [0.4.0] - 2026-12-08
 
 - **Breaking:** needs Claude Code 2.1.337 or later.

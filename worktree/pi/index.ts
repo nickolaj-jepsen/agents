@@ -5,6 +5,54 @@ import { existsSync, rmSync } from "node:fs";
 import { Type } from "typebox";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
+// src/lib/wt.ts
+/** How long `wt new` may take: it may fetch origin and copy `.worktreeinclude` paths. */
+const WT_TIMEOUT = 12e4;
+/** The folder `wt new` printed: its last line on stdout (its progress goes to stderr), absolute. */
+const printedPath = (stdout) => {
+	const path = stdout.trim().split("\n").at(-1)?.trim();
+	return path && path.startsWith("/") ? path : void 0;
+};
+/** Why a name or base that starts with `-` can't go to `wt` (it would be read as an option), if it does. */
+function leadingDash(name, base) {
+	for (const [what, value] of [["name", name], ["base", base]]) if (value?.startsWith("-")) return `The worktree ${what} can't start with "-": ${value}`;
+}
+/**
+* Opens the worktree `name` with `wt new <name> [base]` in `cwd`, then reads the branch the printed
+* folder holds. The branch is compared with `name` as asked: `wt new feat/x` makes the folder
+* `feat-x` on branch `feat/x`, which matches.
+*/
+async function newWorktree(run, { name, base, cwd }) {
+	const init = (at) => ({
+		...at ? { cwd: at } : {},
+		timeoutMs: WT_TIMEOUT
+	});
+	const made = await run([
+		"wt",
+		"new",
+		name,
+		...base ? [base] : []
+	], init(cwd));
+	if (!made) return { failed: { stderr: "" } };
+	if (made.exitCode !== 0) return { failed: {
+		stderr: made.stderr.trim(),
+		exitCode: made.exitCode
+	} };
+	const path = printedPath(made.stdout);
+	if (!path) return { failed: { stderr: `wt printed no absolute path: ${made.stdout.trim() || "(nothing)"}` } };
+	const head = await run([
+		"git",
+		"symbolic-ref",
+		"--short",
+		"HEAD"
+	], init(path));
+	const branch = head?.exitCode === 0 ? head.stdout.trim() : void 0;
+	return branch === name ? { path } : { mismatch: {
+		path,
+		branch: branch || void 0
+	} };
+}
+
 // src/pi.ts
 /**
 * pi's adapter for `wt`: moves a running session into a worktree, or back to
@@ -32,14 +80,32 @@ const wt = (args, cwd) => new Promise((resolve, reject) => execFile("wt", args, 
 	encoding: "utf8",
 	timeout: 12e4
 }, (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout.trim())));
-/** A worktree's path for a name: open, reopened, or created off `base` (default: the default branch). */
-const resolveWorktree = (target, cwd, base) => {
-	for (const [what, value] of [["name", target], ["base", base]]) if (value?.startsWith("-")) throw new Error(`The worktree ${what} can't start with "-": ${value}`);
-	return wt(base ? [
-		"new",
-		target,
-		base
-	] : ["new", target], cwd);
+/** `wt` and git as the shared helper runs them: a program that can't run answers exit -1 with why. */
+const run = (argv, init) => new Promise((resolve) => execFile(argv[0], argv.slice(1), {
+	cwd: init?.cwd,
+	encoding: "utf8",
+	timeout: init?.timeoutMs ?? 12e4
+}, (error, stdout, stderr) => resolve({
+	exitCode: !error ? 0 : typeof error.code === "number" ? error.code : -1,
+	stdout,
+	stderr: error && typeof error.code !== "number" ? stderr || error.message : stderr
+})));
+/**
+* A worktree's path for a name: open, reopened, or created off `base` (default: the default
+* branch). A folder of that name that holds another branch, or none, is not entered.
+*/
+const resolveWorktree = async (target, cwd, base) => {
+	const dash = leadingDash(target, base);
+	if (dash) throw new Error(dash);
+	const opened = await newWorktree(run, {
+		name: target,
+		base,
+		cwd
+	});
+	if ("path" in opened) return opened.path;
+	if ("failed" in opened) throw new Error(opened.failed.stderr || "wt new failed");
+	const { path, branch } = opened.mismatch;
+	throw new Error(`The worktree ${path} ${branch ? `holds ${branch}` : "is on a detached HEAD"}, not ${target}; switch it back or pick another name`);
 };
 /** A tool's answer that is not an error: an agent retries an error, and one did so 240 times in a single run. */
 const says = (text, details = {}) => ({
