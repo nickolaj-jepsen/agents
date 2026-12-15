@@ -15,6 +15,7 @@ import { readJsonObject, writeJsonAtomic } from "./core/json.ts";
 import { throwIfInterrupted } from "./interrupt.ts";
 import { sessionsDir } from "./core/paths.ts";
 import { type SessionRecord, REQUEST_TTL_SECONDS, isoSeconds } from "./core/protocol.ts";
+import { type HerdrSession, PI_APP, isAddress } from "./terminals.ts";
 
 export type ProcessState = "alive" | "missing" | "foreign" | "unreadable";
 
@@ -170,8 +171,15 @@ export function deliver(session: Session, ttl: number = REQUEST_TTL_SECONDS): De
 
 export type LiveConsole = { say(message?: string): void };
 
-/** `--session`: the one pi session to ask, and the bridge token this command inherited, if any. */
-export type LiveTarget = { session: string; token?: string };
+/**
+ * `--session`: the one pi session to ask, the bridge token this command inherited, if any, and how
+ * to ask Herdr which session is in which terminal, done only for a name that reads as an address.
+ */
+export type LiveTarget = {
+  session: string;
+  token?: string;
+  terminals?: () => readonly HerdrSession[];
+};
 
 /** What `--session self` means: the session this command runs inside. */
 export const SELF_SESSION = "self";
@@ -181,7 +189,8 @@ export const SELF_SESSION = "self";
  *
  * `self` is the session whose bridge exported `AGENTS_BRIDGE_TOKEN` to this command: the token is
  * in its session file's name, so no process tree is walked. Anything else is an id as `status`
- * lists it, or the start of one when only one session begins that way.
+ * lists it, the address of the Herdr terminal it runs in, or the start of an id when only one
+ * session begins that way.
  */
 export function pickSession(usable: readonly Session[], target: LiveTarget): Session | string {
   if (target.session === SELF_SESSION) {
@@ -197,6 +206,18 @@ export function pickSession(usable: readonly Session[], target: LiveTarget): Ses
       : `${own.length} running sessions share this command's bridge; name one by its id`;
   }
   const exact = usable.filter((session) => session.sessionId === target.session);
+  if (exact.length === 0 && target.terminals && isAddress(target.session)) {
+    const held = target.terminals().find((terminal) => terminal.address === target.session);
+    if (held && held.app !== PI_APP) {
+      return `${held.address} runs Claude Code, which picks up an update at its next start`;
+    }
+    if (held) {
+      const own = usable.filter((session) => session.sessionId === held.id);
+      return own.length === 1
+        ? own[0]!
+        : `the pi session in ${held.address} has no update bridge; restart it to enable it`;
+    }
+  }
   const matches =
     exact.length > 0
       ? exact

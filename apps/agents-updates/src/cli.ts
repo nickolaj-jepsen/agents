@@ -70,6 +70,7 @@ import {
 } from "./nix.ts";
 import { machineProbe, requirementProblems } from "./requires.ts";
 import { type Snapshot, publishSnapshot } from "./snapshot.ts";
+import { CLAUDE_APP, PI_APP, herdrSessions } from "./terminals.ts";
 import {
   type DeployConsole,
   type DeployResult,
@@ -293,7 +294,11 @@ export async function cmdUpdate(
       const target =
         args.session === undefined
           ? undefined
-          : { session: args.session, token: env.AGENTS_BRIDGE_TOKEN };
+          : {
+              session: args.session,
+              token: env.AGENTS_BRIDGE_TOKEN,
+              terminals: () => herdrSessions(env),
+            };
       runLive(context.state, harnesses, console, target);
     }
   }
@@ -540,10 +545,22 @@ export function cmdStatus(env: Environment, console: Console): number {
   }
   if (uiNames.length === 0) console.say("  none");
 
+  const terminals = herdrSessions(env);
   const sessions = loadSessions(state);
   if (sessions.length > 0) {
     console.say(`sessions (${sessions.length}):`);
-    for (const session of sessions) console.say(`  ${session.describe()}`);
+    for (const session of sessions) {
+      const held =
+        session.process === "alive"
+          ? terminals.find(({ app, id }) => app === PI_APP && id === session.sessionId)
+          : undefined;
+      console.say(`  ${session.describe()}${held ? ` in ${held.address}` : ""}`);
+    }
+  }
+  const claude = terminals.filter(({ app }) => app === CLAUDE_APP);
+  if (claude.length > 0) {
+    console.say(`claude sessions in Herdr (${claude.length}), each updated by a restart:`);
+    for (const { address, id } of claude) console.say(`  claude ${id} in ${address}`);
   }
   return 0;
 }
@@ -949,8 +966,8 @@ options:
   --live {pi,claude,all}
                         ask running sessions to reload (best effort)
   --session ID          ask only this pi session: an id from \`agents status\`, the start
-                        of one, or \`self\` for the session this command runs inside;
-                        implies --live pi
+                        of one, the address of its Herdr terminal, or \`self\` for the
+                        session this command runs inside; implies --live pi
   --checkout DIR        publish from DIR, such as a worktree, not AGENTS_CHECKOUT
   --dry-run             show what would be published
 `,

@@ -12,6 +12,7 @@ agents update grill-me --skill         # a skill
 agents update answer --dry-run         # what would be built, and nothing else
 agents update answer --live pi         # ...and ask running pi sessions to reload
 agents update answer --session self    # ...and ask only the pi session this runs inside
+agents update answer --session t1mr    # ...or the one in this Herdr terminal
 agents update answer --checkout .      # from this tree, such as a worktree
 agents update herdr-ui                 # Herdr's UI artifact, deployed where the app reads it
 agents reset answer                    # drop the snapshot; the pinned baseline applies again
@@ -200,13 +201,17 @@ There is no reload API in either harness that another process can call, so `--li
 - **pi, installed bridge.** List the package in pi's `settings.packages` (`share/agents-updates/pi`), and set `AGENTS_UPDATES_ENABLED=1`, `AGENTS_REFRESH` (the package's `bin/agents-refresh`) and `AGENTS_PROFILE`. A session then advertises itself in `sessions/` with its pid and a request path; `agents update … --live pi` writes a request, and the bridge — when the session is idle — runs `AGENTS_REFRESH` and reloads its runtime, then acknowledges `applied` or `failed`. It runs only for its own user: the state directory is yours, and the bridge's command is a private name, so a peer message cannot trigger it. Without the bridge nothing happens; `--live` says so.
 - **Claude Code, a restart.** It resolves plugin paths and skills at launch, so `--live claude` reports unsupported and the output names the restart. A `SessionStart` hook can run `agents check` and report drift as a message.
 
-`--live pi` asks every running pi session of yours. `--session ID` asks one, and implies `--live pi`: `ID` is an id as `agents status` lists it, or the start of one when only one running session begins that way. `--session self` is the session the command runs inside, found by the `AGENTS_BRIDGE_TOKEN` its bridge exports to what it starts, so an agent can ask for its own session's reload; that session is busy while the agent's turn runs, so the request is `queued` and applied when the turn ends. A name that matches no running session, or several, requests nothing and says so; the publication has happened either way.
+`--live pi` asks every running pi session of yours. `--session ID` asks one, and implies `--live pi`: `ID` is an id as `agents status` lists it, the start of one when only one running session begins that way, or the address of the Herdr terminal it runs in (see [below](#which-terminal-a-session-is-in)). `--session self` is the session the command runs inside, found by the `AGENTS_BRIDGE_TOKEN` its bridge exports to what it starts, so an agent can ask for its own session's reload; that session is busy while the agent's turn runs, so the request is `queued` and applied when the turn ends. A name that matches no running session, or several, requests nothing and says so; the publication has happened either way.
 
 `update` prints `requested`/`queued`, and the ack is reported only for the request it belongs to; an unanswered request is not replaced until it is older than ten minutes, so a session cannot be told to reload twice for one update.
 
+### Which terminal a session is in
+
+A session with the [herdr-bridge](../../plugins/herdr-bridge/README.md) plugin labels its Herdr terminal with its id. Run inside Herdr, `agents status` reads those labels: a running pi session's line ends in its terminal's address (`pi 01a2… idle in t1mr`), and the Claude Code sessions, which advertise nothing in `sessions/`, are listed under their own heading with theirs. `--session` takes such an address in place of an id; one that holds Claude Code says that a restart is what updates it. A label is believed only while the terminal reports the app that wrote it, and only this machine's terminals are read. Outside a Herdr terminal (`HC_TERMINAL_ID` unset) `hc` is never run, since it could start a core.
+
 ## Environment of the tool itself
 
-Optional, in addition to the manifest and harness variables above: `XDG_STATE_HOME` (where the state lives), `AGENTS_UPDATE_LOCK_TIMEOUT` (seconds to wait for a concurrent update, default 600), `AGENTS_UPDATE_KEEP_SNAPSHOT=1`, and `AGENTS_FLOCK` (the `agents-flock` helper; the wrappers set it, and a run from the sources needs it or the helper on `PATH`).
+Optional, in addition to the manifest and harness variables above: `XDG_STATE_HOME` (where the state lives), `AGENTS_UPDATE_LOCK_TIMEOUT` (seconds to wait for a concurrent update, default 600), `AGENTS_UPDATE_KEEP_SNAPSHOT=1`, `HERDR_HC` (Herdr's client, when it is not `hc` on `PATH`), and `AGENTS_FLOCK` (the `agents-flock` helper; the wrappers set it, and a run from the sources needs it or the helper on `PATH`).
 
 ## Tests
 

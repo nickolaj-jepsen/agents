@@ -9,4 +9,5 @@
 - **Breaking:** a plugin is built through the checkout's `lib.pluginsFor { pkgs; claude-code; }`, whose entries hold the `pi` and `claude` halves; `lib.mkClaudePlugin` and `lib.pluginsFor pkgs` are gone from the flake. An `agents` built before this asks a checkout for the old two and `agents update <plugin>` fails against one with this change, so rebuild the installed wrapper from this flake first. Skill and UI updates, `reset` and the pinned baseline are unaffected.
 - A name that is both a plugin under `plugins/` and the UI artifact under `apps/` is refused instead of published as one of them.
 - `agents update --session ID` asks one pi session to reload, not all of them: an id from `agents status`, the start of one, or `self` for the session the command runs inside.
+- Inside Herdr, `agents status` says which terminal each running session is in, Claude Code's sessions included, and `--session` takes a terminal's address (`t1mr`) in place of an id. It needs the herdr-bridge plugin in the session.
 - `agents update --checkout DIR` publishes from another tree, such as a worktree, without a new wrapper.

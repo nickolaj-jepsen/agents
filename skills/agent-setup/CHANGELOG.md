@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Reloads the pi session in a Herdr terminal by that terminal's address, where the installed `agents` takes one.
+
 ## [0.2.0] - 2026-12-15
 
 - A reload request gets its answer first: Claude Code loads at launch and needs a restart, a pi session takes a refresh and `/reload`, and Herdr reloads a deployed UI itself.

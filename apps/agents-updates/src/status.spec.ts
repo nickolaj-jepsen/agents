@@ -430,6 +430,82 @@ test("status lists sessions", async () => {
   assert.match(out, /pi s2 idle \(missing\)/);
 });
 
+/** A Herdr whose terminals are these: a stand-in `hc`, and the marker of being inside one. */
+function inHerdr(f: Fixture, records: Record<string, unknown>[]): Fixture["env"] {
+  const list = {
+    terminals: records.map((r) => ({
+      address: r.address,
+      agent: (r.status as { app?: string } | undefined)?.app,
+    })),
+  };
+  const file = (name: string) => join(f.temporary, `hc-${name}.json`);
+  fs.writeFileSync(file("ls"), JSON.stringify(list));
+  for (const r of records) {
+    fs.writeFileSync(file(String(r.address).replace("/", "-")), JSON.stringify(r));
+  }
+  const hc = join(f.temporary, "hc");
+  fs.writeFileSync(
+    hc,
+    `#!/bin/sh\n[ "$1" = ls ] && exec cat '${file("ls")}'\nexec cat "${f.temporary}/hc-$2.json"\n`,
+  );
+  fs.chmodSync(hc, 0o755);
+  return { ...f.env, HERDR_HC: hc, HC_TERMINAL_ID: "t0" };
+}
+
+const terminal = (address: string, app: string, id: string, reports: string | null = app) => ({
+  address,
+  status: reports === null ? null : { app: reports, state: "idle" },
+  labels: { "agents.session": JSON.stringify({ v: 1, app, id }) },
+});
+
+test("inside Herdr, status says which terminal a session is in, Claude Code's too", async () => {
+  const f = set();
+  writeSession(f, "s1", sessionPayload(f, "s1"));
+  writeSession(f, "s2", sessionPayload(f, "s2", "idle", f.deadPid()));
+  const env = inHerdr(f, [
+    terminal("t1", "pi", "s1"),
+    terminal("t2", "pi", "s2"),
+    terminal("t3", "claude-code", "c1"),
+    // Left by a Claude Code that was killed: pi runs there now.
+    terminal("t4", "claude-code", "c2", "pi"),
+    terminal("dev/t5", "claude-code", "c3"),
+  ]);
+  const { code, out, err } = await f.runCliWith(env, "status");
+  assert.equal(code, 0, err);
+  assert.match(out, /pi s1 idle in t1\n/);
+  assert.match(out, /pi s2 idle \(missing\)\n/);
+  assert.match(
+    out,
+    /claude sessions in Herdr \(1\), each updated by a restart:\n {2}claude c1 in t3/,
+  );
+});
+
+test("outside Herdr, its client is never run", async () => {
+  const f = set();
+  const env = { ...inHerdr(f, [terminal("t3", "claude-code", "c1")]), HC_TERMINAL_ID: undefined };
+  const { code, out } = await f.runCliWith(env, "status");
+  assert.equal(code, 0);
+  assert.equal(out.includes("Herdr ("), false, out);
+});
+
+test("--session takes the address of a session's Herdr terminal", async () => {
+  const f = set();
+  writeSession(f, "s1", sessionPayload(f, "s1"));
+  writeSession(f, "s2", sessionPayload(f, "s2"));
+  const env = inHerdr(f, [
+    terminal("t1", "pi", "s1"),
+    terminal("t2", "pi", "unbridged"),
+    terminal("t3", "claude-code", "c1"),
+  ]);
+  const ask = async (name: string) =>
+    (await f.runCliWith(env, "update", "answer", "--session", name)).out;
+  assert.match(await ask("t1"), /live pi: requested in s1 \(idle\); not confirmed/);
+  assert.equal(requested(f, "s2"), false);
+  assert.match(await ask("t2"), /the pi session in t2 has no update bridge; .*nothing requested/);
+  assert.match(await ask("t3"), /t3 runs Claude Code, .* next start; nothing requested/);
+  assert.match(await ask("t9"), /no running pi session matches t9/);
+});
+
 test("status reports the last ack as history", async () => {
   const f = set();
   assert.equal((await f.update("answer")).code, 0);
