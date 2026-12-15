@@ -1,12 +1,10 @@
-// Reports: the notes under `reports/`, newest first. A press opens one in the floating reader and
+// Reports: the notes the catalogue calls reports, newest first, with their titles. A press opens one in the floating reader and
 // gives the keyboard back to the terminal; Enter opens one and keeps it in the list.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { age } from "@agents/notes/shelf.ts";
-import { reportsOf, stepReports } from "./reports.pure.js";
-import { REPORT_ROW } from "../ui.js";
-
-const title = (note) => (note.name.split("/").pop() ?? note.name).replace(/\.md$/i, "");
+import { reportRow, reportsOf, stepReports } from "./reports.pure.js";
+import { REPORT_LEAD, REPORT_ROW } from "../ui.js";
 
 /** The body of the tab while Reports is shown. */
 export function draw(view, t, { shown }) {
@@ -38,10 +36,11 @@ export function key(view, key, cx) {
 }
 
 function row(view, t, note, selected) {
+  const { title, lead, topic } = reportRow(note, view.ctl().entry(note));
   return v_flex()
     .id(`notes-report-${note.id}`)
     .flex_none()
-    .h(REPORT_ROW)
+    .h(lead ? REPORT_ROW + REPORT_LEAD : REPORT_ROW)
     .px(8)
     .gap(2)
     .justify_center()
@@ -49,20 +48,32 @@ function row(view, t, note, selected) {
     .cursor_pointer()
     .when(selected, (el) => el.bg(t.selected))
     .hover((s) => s.bg(t.hover))
-    .tooltip(`reports/${note.name}`)
+    .tooltip(note.path ?? `reports/${note.name}`)
     .drag_paths([note.file])
     .on_click((_e, cx) => {
       view.panel.tabs.reports.cursor = note.id;
       view.float(note, cx);
       cx.notify();
     })
-    .child(div().truncate().text_size(14).font_medium().text_color(t.foreground).child(title(note)))
+    .child(div().truncate().text_size(15).font_semibold().text_color(t.foreground).child(title))
+    .when(Boolean(lead), (el) =>
+      el.child(
+        div()
+          .h(REPORT_LEAD)
+          .overflow_hidden()
+          .whitespace_normal()
+          .text_size(12)
+          .line_height("17px")
+          .text_color(t.muted)
+          .child(lead),
+      ),
+    )
     .child(
       h_flex()
         .gap(6)
         .text_size(12)
         .text_color(t.dim)
-        .child(div().flex_1().min_w(0).truncate().child("Report"))
+        .child(div().flex_1().min_w(0).truncate().child(topic))
         .child(
           div()
             .flex_none()

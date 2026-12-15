@@ -5,6 +5,7 @@
 // (another note in the same reader) and `view.jump` needs `view.bodyScroll` (a `ScrollHandle`).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { describe, fileTitle } from "@agents/notes/catalog.ts";
 import { labelOf, readerOf } from "./readers/index.js";
 import * as contents from "./readers/contents.js";
 import { PANEL_WIDTH, contentsPlace } from "./readers/contents.pure.js";
@@ -12,6 +13,18 @@ import { contents as open, toggleContents } from "./reader-state.js";
 import { ICON, READER_HEAD, READER_PAD } from "./ui.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
+
+/**
+ * What the header calls the note: the catalogue's title, or while the catalogue has not read it,
+ * the heading of the words the reader has, else its file name.
+ */
+function titleOf(view, { note, body, path }) {
+  const entry = view.ctl().entry(note);
+  if (!entry.pending && entry.title !== fileTitle(note.path ?? path)) return entry.title;
+  if (body && "text" in body)
+    return describe(note.path ?? path, body.text, { memory: note.type === "memory" }).title;
+  return entry.title;
+}
 
 /** One of the header's buttons: `{ id, label, icon?, tooltip?, disabled?, run(cx) }`. */
 function button(t, action) {
@@ -78,6 +91,7 @@ export function drawReader(
 ) {
   const { note, path } = reading;
   const kind = readerOf(note);
+  const name = titleOf(view, reading);
   const own = kind.actions?.(view, t, reading) ?? [];
   const place = contentsPlace(width, open[mode]);
   const close = (cx) => {
@@ -127,15 +141,9 @@ export function drawReader(
         .border_b(1)
         .border_color(t.border)
         .child(button(t, toggle))
+        .child(div().flex_none().text_size(12).text_color(t.dim).child(labelOf(note)))
         .child(
-          div()
-            .flex_1()
-            .min_w(0)
-            .truncate()
-            .text_size(14)
-            .font_medium()
-            .tooltip(path)
-            .child(labelOf(note)),
+          div().flex_1().min_w(0).truncate().text_size(14).font_medium().tooltip(path).child(name),
         )
         .children([...own, ...handActions(view, note), ...actions].map((a) => button(t, a))),
     )

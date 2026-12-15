@@ -1,13 +1,34 @@
 // What the Reports list holds and how its keys walk it, without drawing: a spec imports it as is.
 
-/** The notes the Reports list holds: the store's `reports/` folder, newest first, each a report. */
+/**
+ * The notes the Reports list holds: every Markdown note the catalogue calls a report (`reports/`,
+ * and a research note on its own under `research_notes/`), newest first.
+ */
 export const reportsOf = (snapshot) =>
   (snapshot?.groups ?? [])
-    .filter((group) => group.label === "reports" && !group.isMemory)
+    .filter((group) => !group.isMemory)
     .flatMap((group) => group.notes)
-    .filter((note) => note.kind === "markdown")
-    .map((note) => (note.type ? note : { ...note, type: "report" }))
+    .filter((note) => note.type === "report" && note.kind === "markdown")
     .sort((a, b) => b.at - a.at);
+
+/** Characters of a report's summary: about the two lines its row has. */
+export const SUMMARY = 110;
+
+/**
+ * What a report's row says under its title: its summary (the catalogue's lead, for a research
+ * report with sources), and its topic (the file it is named by, or that it is a research note).
+ */
+export function reportRow(note, entry) {
+  const lead = entry.lead
+    ? entry.lead.length > SUMMARY
+      ? `${entry.lead.slice(0, SUMMARY - 1).trimEnd()}…`
+      : entry.lead
+    : undefined;
+  const topic = (note.path ?? "").startsWith("research_notes/")
+    ? "Research note"
+    : (note.name.split("/").pop() ?? note.name).replace(/\.md$/i, "");
+  return { title: entry.title, lead, topic };
+}
 
 /**
  * A key in the list: the row the cursor moves to, and the note Enter opens.

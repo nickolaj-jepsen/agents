@@ -70,5 +70,5 @@ export const GROUP_HEAD = 38;
 /** A filter chip, and the width its lines are laid out in: the panel's 280 px minimum, less its inset. */
 export const CHIP = 22;
 export const FILTER_WIDTH = 260;
-/** A report's summary under its title: two lines. */
-export const REPORT_LEAD = 34;
+/** A report's summary under its title: two lines of 17 px, and the space under them. */
+export const REPORT_LEAD = 38;

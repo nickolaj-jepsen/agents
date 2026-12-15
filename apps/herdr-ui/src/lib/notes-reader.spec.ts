@@ -7,7 +7,14 @@ import { reportsOf, stepReports } from "../mods/notes/lists/reports.pure.js";
 // or repository changes nothing it draws, and it notices its own file rewritten or deleted by a look
 // at that file. The tasks run as they are spawned; the test moves the clock and what is followed.
 
-type Note = { id: string; name: string; file: string; kind: "markdown" | "html"; at: number };
+type Note = {
+  id: string;
+  name: string;
+  file: string;
+  kind: "markdown" | "html";
+  at: number;
+  type?: string;
+};
 type Body = { text: string } | { problem: string };
 type Shown = { repo: string; groups: { label: string; notes: Note[] }[] } | null;
 
@@ -17,6 +24,8 @@ const note = (at: number, name = "alpha.md"): Note => ({
   file: `/store/reports/${name}`,
   kind: "markdown",
   at,
+  // The catalogue's type, which a load gives every note.
+  type: "report",
 });
 const listing = (repo: string, ...notes: Note[]): Shown => ({
   repo,
