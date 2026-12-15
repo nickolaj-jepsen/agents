@@ -6,6 +6,8 @@
 // ---- headings ----
 
 import { clean } from "@agents/notes/clean.ts";
+import { LOOSE } from "@agents/notes/shelf.ts";
+import { planOfPath } from "../lists/plans.pure.js";
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
@@ -128,11 +130,32 @@ const stem = (name) => (name.split("/").pop() ?? name).replace(/\.md$/i, "");
 /** What the panel calls a note: its title when the catalogue gave one, else its name. */
 export const nameOf = (note) => clean(note.title ?? stem(note.name));
 
-/** The folder that makes notes a set: the first part of a path below its group's folder, if it has two. */
-function bundleOf(name) {
-  const parts = name.split("/").filter(Boolean);
-  return parts.length >= 2 ? `${parts[0]}/` : null;
+/** Folders whose notes each stand alone: a note directly in one belongs with no others. */
+const SEPARATE = ["reports", "findings", "ideas", "docfix", "research_notes", LOOSE];
+
+/**
+ * The set a note belongs to, as `{ key, prefix }` (the key names the set, the prefix is cut off
+ * its members' names), or null for a note on its own. A plan is its folder under `plans/`, `archive/`
+ * and `history/` included; in a folder that holds notes directly, every note under it is one set;
+ * else the first folder below the group's folder. Pass `direct` when asking for many notes of one group.
+ */
+export function bundleOf(group, note, direct = hasDirect(group)) {
+  if (group.isMemory) return null;
+  if (group.label === "plans") {
+    const info = planOfPath(`plans/${note.name}`);
+    return info && !info.single
+      ? { key: info.id, prefix: `${info.id.slice("plans/".length)}/` }
+      : null;
+  }
+  const first = note.name.split("/").filter(Boolean);
+  const nested =
+    first.length >= 2 ? { key: `${group.label}/${first[0]}`, prefix: `${first[0]}/` } : null;
+  if (SEPARATE.includes(group.label)) return nested;
+  return direct ? { key: group.label, prefix: "" } : nested;
 }
+
+/** Whether any note lies directly in the group's folder. */
+export const hasDirect = (group) => group.notes.some((note) => !note.name.includes("/"));
 
 const FIRST = ["handoff", "status", "progress"];
 const depth = (note) => note.name.split("/").length;
@@ -151,13 +174,14 @@ const rank = (note) => {
  */
 export function siblingsOf(groups, note) {
   const group = groups.find((candidate) => candidate.notes.some((other) => other.id === note.id));
-  const bundle = group ? bundleOf(note.name) : null;
+  const bundle = group ? bundleOf(group, note) : null;
   if (!group || !bundle) return [];
+  const direct = hasDirect(group);
   return group.notes
-    .filter((other) => other.name.startsWith(bundle))
+    .filter((other) => bundleOf(group, other, direct)?.key === bundle.key)
     .sort((a, b) => rank(a) - rank(b) || depth(a) - depth(b) || a.name.localeCompare(b.name))
     .map((other) => {
-      const inner = other.name.slice(bundle.length).replace(/\.md$/i, "");
+      const inner = other.name.slice(bundle.prefix.length).replace(/\.md$/i, "");
       return {
         note: other,
         label: other.title ?? (inner.includes("/") ? inner : stem(other.name)),

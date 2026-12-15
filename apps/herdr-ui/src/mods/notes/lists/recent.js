@@ -5,7 +5,15 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { typeLabel } from "@agents/notes/catalog.ts";
-import { chipLines, chipWidth, CHIP_GAP, notesOf, recentOf } from "./recent.pure.js";
+import {
+  chipLines,
+  chipWidth,
+  CHIP_GAP,
+  FILTERS,
+  filtersOf,
+  notesOf,
+  recentOf,
+} from "./recent.pure.js";
 import { stepReports } from "./reports.pure.js";
 import { CHIP, FILTER_WIDTH, GROUP_HEAD, RECENT_ROW, ROW_GAP, TYPE_ICON } from "../ui.js";
 import {
@@ -54,11 +62,11 @@ export function draw(view, t, { shown }) {
       build: () => groupHead(t, group.label, group.rows.length).h(GROUP_HEAD),
     },
     ...group.rows.map((row) => ({
-      id: row.note.id,
-      key: row.note.id,
+      id: row.id,
+      key: row.id,
       size: RECENT_ROW,
-      build: () => line(view, t, row, slice(view).cursor === row.note.id),
-      press: (cx) => open(view, row.note, cx),
+      build: () => line(view, t, row, slice(view).cursor === row.id),
+      press: (cx) => open(view, row, cx),
     })),
   ]);
   const body = items.length
@@ -76,19 +84,26 @@ export function draw(view, t, { shown }) {
 
 /** The keys, while the list has them: a step through the notes, and Enter to read one. */
 export function key(view, key, cx) {
-  const step = stepReports(
-    notesOf(groupsOf(view, view.ctl().following().shown)),
-    slice(view).cursor,
-    key,
-  );
+  const rows = notesOf(groupsOf(view, view.ctl().following().shown));
+  const step = stepReports(rows, slice(view).cursor, key);
   if (!step) return false;
   if (step.cursor) {
     slice(view).cursor = step.cursor;
     view.reveal(step.cursor);
   }
-  if (step.open) view.float(step.open, cx, { keys: "list" });
+  if (step.open) view.float(step.open.note, cx, { keys: "list" });
   return true;
 }
+
+/** The choices: All and the types the store has, and the one chosen even if its last note is gone. */
+const chips = (view) => {
+  const snapshot = view.ctl().following().shown;
+  const chosen = slice(view).type;
+  const offered = filtersOf(snapshot);
+  return !chosen || offered.some((filter) => filter.type === chosen)
+    ? offered
+    : [...offered, FILTERS.find((filter) => filter.type === chosen)];
+};
 
 /** The type filter: All and every type, in lines that fit the narrowest panel. */
 function filters(view, t) {
@@ -100,7 +115,7 @@ function filters(view, t) {
     .pt(8)
     .gap(CHIP_GAP)
     .children(
-      chipLines(FILTER_WIDTH).map((chips, i) =>
+      chipLines(FILTER_WIDTH, chips(view)).map((chips, i) =>
         h_flex()
           .id(`notes-recent-filter-${i}`)
           .gap(CHIP_GAP)
@@ -134,16 +149,15 @@ function filters(view, t) {
 }
 
 /** A press on a row: the cursor goes to it and it opens. */
-function open(view, note, cx) {
-  slice(view).cursor = note.id;
-  view.float(note, cx);
+function open(view, row, cx) {
+  slice(view).cursor = row.id;
+  view.float(row.note, cx);
   cx.notify();
 }
 
-function line(view, t, { note, entry }, selected) {
-  const detail = entry.lead && entry.type === "fix" ? entry.lead : typeLabel(entry.type);
+function line(view, t, { id, note, entry, detail }, selected) {
   return rowFrame(t, {
-    id: `notes-recent-${note.id}`,
+    id: `notes-recent-${id}`,
     note,
     selected,
     height: RECENT_ROW,

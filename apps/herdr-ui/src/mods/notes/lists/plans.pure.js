@@ -233,7 +233,7 @@ const withFile = (owner, note) => ({
 const baseName = (note) => note.path.split("/").pop();
 
 /** The folder a plan note sits in: `{ id, slug, archived, rel }`, or null when it is not in a plan. */
-function planOfPath(path) {
+export function planOfPath(path) {
   const parts = (path ?? "").split("/");
   if (parts[0] !== "plans" || parts.length < 2) return null;
   const archived = PUT_AWAY.includes(parts[1]) && parts.length > 2;

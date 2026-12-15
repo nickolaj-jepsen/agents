@@ -6,7 +6,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { age } from "@agents/notes/shelf.ts";
 import { clean } from "@agents/notes/clean.ts";
 import { pathOf } from "../work.js";
-import { rowIdOf } from "../tree.js";
+import { SECTIONS, rowIdOf } from "../tree.js";
+import { groupHead } from "./parts.js";
 import { DIR, GAP, ICON, INDENT, MARK, OWN, ROW, ROW_HIT } from "../ui.js";
 
 /** A search's answer is drawn here, as the tree its matches sit in. */
@@ -120,7 +121,13 @@ function listView(view, t, snapshot, search) {
           ),
       );
     else rows.push(...empty(view, t, snapshot));
+    let section = null;
     for (const row of tree) {
+      if (row.section !== section) {
+        section = row.section;
+        const part = SECTIONS.find((candidate) => candidate.id === section);
+        rows.push(groupHead(t, part.label, section === "memory" ? "Read-only" : undefined));
+      }
       view.rowAt.set(row.id, rows.length);
       rows.push(treeRow(view, t, row, hits));
     }
@@ -174,6 +181,23 @@ function empty(view, t, snapshot) {
   return [];
 }
 
+/** The thin lines down the left of a row inside open folders: one for each folder above it. */
+const guides = (t, depth, height) =>
+  Array.from({ length: depth }, (_, i) =>
+    div()
+      .id(`guide-${i}`)
+      .flex_none()
+      .w(INDENT)
+      .h(height)
+      .child(
+        div()
+          .ml(MARK / 2 - 1)
+          .w(1)
+          .h(height)
+          .bg(t.dim),
+      ),
+  );
+
 /**
  * One row of the tree: a folder with what it holds and a chevron, or a note with its kind and
  * age — and, when a search found it, the line that matched under it. A row's depth sets it in
@@ -183,15 +207,11 @@ function treeRow(view, t, row, hits) {
   const node = row.node;
   const root = row.depth === 0;
   const cursor = view.panel.tabs.files.cursor === row.id;
-  const setIn = row.depth * INDENT;
   if (node.kind === "dir") {
     return h_flex()
       .id(`notes-${row.id}`)
       .flex_none()
-      .h(root ? DIR + 2 : DIR)
-      .mt(root ? 4 : 0)
-      .pl(setIn)
-      .gap(GAP)
+      .h(DIR)
       .items_center()
       .rounded(6)
       .cursor_pointer()
@@ -206,40 +226,49 @@ function treeRow(view, t, row, hits) {
         view.reveal(view.panel.tabs.files.cursor);
         cx.notify();
       })
+      .children(guides(t, row.depth, DIR))
       .child(
-        svg(ICON(row.open ? "chevron-down" : "chevron-right"))
-          .size(MARK)
-          .flex_none()
-          .text_color(root ? t.muted : t.dim),
-      )
-      .child(
-        div()
+        h_flex()
+          .flex_1()
           .min_w(0)
-          .truncate()
-          .text_size(root ? 11.5 : 12)
-          .when(root, (el) => el.font_semibold())
-          .text_color(root ? t.muted : t.foreground)
-          .child(node.name),
-      )
-      .when(root && node.memory, (el) =>
-        el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("read-only")),
-      )
-      .child(div().flex_1())
-      .when(node.notes > 0, (el) =>
-        el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(String(node.notes))),
-      )
-      .when(root && node.artefacts > 0, (el) =>
-        el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(`+${node.artefacts}`)),
+          .h_full()
+          .gap(GAP)
+          .items_center()
+          .child(
+            svg(ICON(row.open ? "chevron-down" : "chevron-right"))
+              .size(MARK)
+              .flex_none()
+              .text_color(t.muted),
+          )
+          .child(
+            div().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(node.name),
+          )
+          .when(node.notes > 0, (el) =>
+            el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(String(node.notes))),
+          )
+          .when(root && node.artefacts > 0, (el) =>
+            el.child(
+              div().flex_none().text_size(10.5).text_color(t.dim).child(`+${node.artefacts}`),
+            ),
+          )
+          .child(div().flex_1())
+          .when(node.at > 0, (el) =>
+            el.child(
+              div()
+                .flex_none()
+                .text_size(11)
+                .text_color(t.dim)
+                .child(age(Date.now() - node.at)),
+            ),
+          ),
       );
   }
   const hit = hits?.get(node.note.id);
   const path = pathOf(view.ctl().following().shown?.groups ?? [], node.note) ?? node.name;
-  return v_flex()
+  return h_flex()
     .id(`notes-${row.id}`)
     .flex_none()
     .h(hit?.snippet ? ROW_HIT : ROW)
-    .gap(1)
-    .justify_center()
     .rounded(6)
     .cursor_pointer()
     .when(cursor, (el) => el.bg(t.selected))
@@ -247,35 +276,43 @@ function treeRow(view, t, row, hits) {
     .tooltip(path)
     .drag_paths([node.note.file])
     .on_click((_e, cx) => openRow(view, node.note, cx))
+    .children(guides(t, row.depth, hit?.snippet ? ROW_HIT : ROW))
     .child(
-      h_flex()
-        .pl(setIn)
-        .gap(GAP)
-        .items_center()
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .h_full()
+        .gap(1)
+        .justify_center()
         .child(
-          svg(node.note.kind === "html" ? OWN("html") : OWN("note"))
-            .size(MARK)
-            .flex_none()
-            .text_color(cursor ? t.muted : t.dim),
+          h_flex()
+            .gap(GAP)
+            .items_center()
+            .child(
+              svg(node.note.kind === "html" ? OWN("html") : OWN("note"))
+                .size(MARK)
+                .flex_none()
+                .text_color(cursor ? t.muted : t.dim),
+            )
+            .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(node.name))
+            .child(
+              div()
+                .flex_none()
+                .text_size(11)
+                .text_color(t.dim)
+                .child(age(Date.now() - node.note.at)),
+            ),
         )
-        .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(node.name))
-        .child(
-          div()
-            .flex_none()
-            .text_size(11)
-            .text_color(t.dim)
-            .child(age(Date.now() - node.note.at)),
+        .when(Boolean(hit?.snippet), (el) =>
+          el.child(
+            div()
+              .pl(MARK + GAP)
+              .truncate()
+              .text_size(10.5)
+              .text_color(t.muted)
+              .child(hit.snippet),
+          ),
         ),
-    )
-    .when(Boolean(hit?.snippet), (el) =>
-      el.child(
-        div()
-          .pl(setIn + MARK + GAP)
-          .truncate()
-          .text_size(10.5)
-          .text_color(t.muted)
-          .child(hit.snippet),
-      ),
     );
 }
 

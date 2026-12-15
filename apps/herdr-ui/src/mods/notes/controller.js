@@ -309,9 +309,9 @@ export function createController({
     if (!shown) return [];
     const forest = forestOf(shown.groups);
     const search = searchState(panel, shown);
-    if (search.state !== "found") return rowsOf(forest, { state: filesOf(panel) });
+    if (search.state !== "found") return rowsOf(forest, { state: filesOf(panel), flat: true });
     const keep = keptIds(shown.groups, new Set(search.found.hits.map((hit) => hit.note.id)));
-    return rowsOf(forest, { keep: (node) => keep.has(node.id) });
+    return rowsOf(forest, { keep: (node) => keep.has(node.id), flat: true });
   }
 
   /** Whether the rows on screen are a search's, whose folders are open by the answer. */

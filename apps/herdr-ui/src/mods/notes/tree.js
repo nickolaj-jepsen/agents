@@ -9,6 +9,25 @@
  */
 const rootOf = (group) => (group.isMemory ? "memory" : `store:${group.label}`);
 
+/** The label of the notes that are in no folder (`LOOSE` of the shelf). */
+const LOOSE = "store";
+/** A loose note's path has no folder; a fixture without a path is one. */
+const isLoose = (note) => !(note.path ?? "").includes("/");
+/**
+ * The root a note is under. Loose notes and a folder that is called `store` share a group; the
+ * folder's own root is `folder:store`, so the two are two roots and never one list.
+ */
+const rootIdOf = (group, note) =>
+  group.label === LOOSE && !group.isMemory && !isLoose(note) ? "folder:store" : rootOf(group);
+
+/** The three parts of Files, in the order they are drawn, with the heading each has. */
+export const SECTIONS = [
+  { id: "folders", label: "Folders" },
+  { id: "loose", label: "Loose files" },
+  { id: "memory", label: "Kept by Claude Code" },
+];
+const sectionOf = (node) => (node.memory ? "memory" : node.loose ? "loose" : "folders");
+
 /** Folders before files, each by name: the order a tree is read in, whatever the shelf's ages. */
 const byName = (a, b) =>
   a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "dir" ? -1 : 1;
@@ -18,22 +37,24 @@ function counted(node) {
   if (node.kind === "file") return 1;
   node.children.sort(byName);
   node.notes = node.children.reduce((total, child) => total + counted(child), 0);
+  node.at = node.children.reduce((at, child) => Math.max(at, child.note?.at ?? child.at ?? 0), 0);
   return node.notes;
 }
 
 /** One group as a tree: its notes under the folders their names give. */
-function treeOf(group) {
+function treeOf(group, notes = group.notes, id = rootOf(group), loose = false) {
   const root = {
-    id: rootOf(group),
+    id,
     name: group.label,
     kind: "dir",
     depth: 0,
     memory: group.isMemory === true,
+    loose,
     artefacts: group.artefacts,
     children: [],
     notes: 0,
   };
-  for (const note of group.notes) {
+  for (const note of notes) {
     const parts = note.name.split("/").filter(Boolean);
     const file = parts.pop() ?? note.name;
     let parent = root;
@@ -65,12 +86,24 @@ function treeOf(group) {
 }
 
 /** Every group as a tree, in the order the shelf lists them: the memory last, read-only. */
-export const forestOf = (groups) => groups.map(treeOf);
+export function forestOf(groups) {
+  const roots = groups.flatMap((group) => {
+    if (group.label !== LOOSE || group.isMemory) return [treeOf(group)];
+    const loose = group.notes.filter(isLoose);
+    const folder = group.notes.filter((note) => !isLoose(note));
+    return [
+      ...(loose.length || !folder.length ? [treeOf(group, loose, rootOf(group), true)] : []),
+      ...(folder.length ? [treeOf(group, folder, "folder:store")] : []),
+    ];
+  });
+  const rank = (root) => SECTIONS.findIndex((section) => section.id === sectionOf(root));
+  return roots.sort((a, b) => rank(a) - rank(b));
+}
 
 /** The id of the row a note is drawn as, under its group's root. */
 export const rowIdOf = (groups, note) => {
   const group = groups.find((candidate) => candidate.notes.includes(note));
-  return group ? `${rootOf(group)}/${note.name}` : note.name;
+  return group ? `${rootIdOf(group, note)}/${note.name}` : note.name;
 };
 
 /**
@@ -110,15 +143,27 @@ export function folderIds(forest) {
  * @param keep While searching, what leads to a match: the matches, and the folders above them.
  *   What is kept is drawn open, and keeping it writes nothing to `state`.
  */
-export function rowsOf(forest, { state = { opened: [] }, keep } = {}) {
+export function rowsOf(forest, { state = { opened: [] }, keep, flat = false } = {}) {
   const rows = [];
+  let section = "folders";
   const walk = (node, parent) => {
     if (keep && !keep(node)) return;
+    // Loose files are no folder: in `flat` rows they stand alone, at the left, with no row above them.
+    if (flat && node.loose) {
+      for (const child of node.children) {
+        if (keep && !keep(child)) continue;
+        rows.push({ id: child.id, node: child, parent: null, depth: 0, open: false, section });
+      }
+      return;
+    }
     const open = node.kind === "dir" && (keep ? true : isOpen(state, node));
-    rows.push({ id: node.id, node, parent, depth: node.depth, open });
+    rows.push({ id: node.id, node, parent, depth: node.depth, open, section });
     if (open) for (const child of node.children) walk(child, node.id);
   };
-  for (const root of forest) walk(root, null);
+  for (const root of forest) {
+    section = sectionOf(root);
+    walk(root, null);
+  }
   return rows;
 }
 
@@ -129,9 +174,9 @@ export function rowsOf(forest, { state = { opened: [] }, keep } = {}) {
 export function keptIds(groups, noteIds) {
   const keep = new Set();
   for (const group of groups) {
-    const root = rootOf(group);
     for (const note of group.notes) {
       if (!noteIds.has(note.id)) continue;
+      const root = rootIdOf(group, note);
       keep.add(root);
       const parts = note.name.split("/").filter(Boolean);
       parts.pop();

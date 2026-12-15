@@ -88,6 +88,7 @@ test("a plan's other notes, its notes/ folder included, are its siblings; a lone
   const plan = note("x/PLAN.md");
   const groups = [
     {
+      label: "plans",
       notes: [
         note("x/notes/probes.md"),
         plan,
@@ -105,7 +106,7 @@ test("a plan's other notes, its notes/ folder included, are its siblings; a lone
   expect(siblingsOf(groups, groups[0]!.notes[5]!)).toEqual([]);
   expect(siblingsOf([], plan)).toEqual([]);
   // The catalogue's title wins over the name.
-  const titled = [{ notes: [note("x/HANDOFF.md", "Retry plan"), plan] }];
+  const titled = [{ label: "plans", notes: [note("x/HANDOFF.md", "Retry plan"), plan] }];
   expect(siblingsOf(titled, plan)[0]?.label).toBe("Retry plan");
   expect(nameOf(note("a/b.md", "T"))).toBe("T");
   expect(nameOf(note("a/b.md"))).toBe("b");

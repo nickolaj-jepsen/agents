@@ -1,10 +1,20 @@
 // What the Recent list holds and how its keys walk it, without drawing: every note of the store and
 // the harness's memory by date, grouped Since yesterday, Earlier in <month>, then by month, and a
 // type filter, which is how a note that fits no other tab is found. A spec imports it as is.
-import { TYPES } from "@agents/notes/catalog.ts";
+import { TYPES, typeLabel } from "@agents/notes/catalog.ts";
+import { bundleOf, hasDirect, siblingsOf } from "../readers/contents.pure.js";
+import { sourcesOf } from "../readers/source.pure.js";
+import { isProgress } from "./plans.pure.js";
 
 /** The filter's choices: every type, in the catalogue's order, after All. */
 export const FILTERS = [{ type: null, label: "All" }, ...TYPES];
+
+/** The filter's choices the store has a note of: a chip for a type with no note is no choice. */
+export function filtersOf(snapshot) {
+  const has = new Set();
+  for (const group of snapshot?.groups ?? []) for (const note of group.notes) has.add(note.type);
+  return FILTERS.filter((filter) => filter.type === null || has.has(filter.type));
+}
 
 const MONTHS = [
   "January",
@@ -34,39 +44,177 @@ export function periodOf(at, now) {
     : `${MONTHS[when.getMonth()]} ${when.getFullYear()}`;
 }
 
-/** @typedef {{ note: any, entry: { type: string, title: string, lead?: string, pending?: boolean } }} Row */
+const baseName = (note) => note.name.split("/").pop() ?? note.name;
+const lastPart = (key) => key.split("/").pop() ?? key;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** A folder's name as words: `homelab-security_2026` is "Homelab security 2026". */
+export function readable(name) {
+  const words = name.replace(/[-_]+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : name;
+}
+
+/**
+ * @typedef {{ id: string, kind: "note" | "plan" | "report" | "folder", notes: any[], titled: any,
+ *   open: any, at: number, name: string, artefacts: number, sources: number }} Bundle
+ */
+
+/**
+ * One group's notes as things. A plan is its folder under `plans/`; a folder of notes, or the first
+ * folder in one that holds only folders, is one thing; the rest stand alone. What belongs together
+ * is `bundleOf`'s answer, the one the contents panel lists by.
+ * @returns {Bundle[]}
+ */
+function groupBundles(groups, group) {
+  const direct = hasDirect(group);
+  const sets = new Map();
+  /** @type {Bundle[]} */
+  const out = [];
+  for (const note of group.notes) {
+    const found = bundleOf(group, note, direct);
+    if (!found) {
+      out.push(single(note));
+      continue;
+    }
+    const set = sets.get(found.key) ?? { key: found.key, notes: [] };
+    sets.set(found.key, set);
+    set.notes.push(note);
+  }
+  for (const { key, notes } of sets.values()) {
+    const ordered = siblingsOf(groups, notes[0]).map((s) => s.note);
+    const first = ordered[0] ?? notes[0];
+    const plan = group.label === "plans";
+    const titled = plan
+      ? (ordered.find((n) => /^handoff\.md$/i.test(baseName(n))) ?? first)
+      : (ordered.find((n) => /^(index|readme)\.md$/i.test(baseName(n))) ?? null);
+    const progress = plan ? ordered.find((n) => isProgress(n)) : undefined;
+    const newest = [...notes].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))[0];
+    out.push({
+      id: first.id,
+      kind: plan ? "plan" : "folder",
+      notes: ordered.length ? ordered : notes,
+      titled,
+      open: plan ? (progress ?? titled) : newest,
+      at: newest.at,
+      name: lastPart(key),
+      artefacts: key === group.label ? group.artefacts : 0,
+      sources: 0,
+    });
+  }
+  return out;
+}
+
+/** @returns {Bundle} */
+const single = (note) => ({
+  id: note.id,
+  kind: "note",
+  notes: [note],
+  titled: note,
+  open: note,
+  at: note.at,
+  name: baseName(note),
+  artefacts: 0,
+  sources: 0,
+});
+
+/** Every thing of the store, with no text read: worked out once for a snapshot. */
+const kept = new WeakMap();
+function bundlesOf(snapshot) {
+  const known = kept.get(snapshot);
+  if (known) return known;
+  const groups = snapshot?.groups ?? [];
+  /** @type {Bundle[]} */
+  let out = groups.flatMap((group) => groupBundles(groups, group));
+  // A report takes the sources filed under its topic, which are no row of their own.
+  const taken = new Set();
+  out = out.map((row) => {
+    const note = row.notes[0];
+    if (row.kind !== "note" || note.type !== "report") return row;
+    const sources = sourcesOf(groups, note).filter((source) => !taken.has(source.id));
+    for (const source of sources) taken.add(source.id);
+    return sources.length
+      ? {
+          ...row,
+          kind: "report",
+          notes: [note, ...sources],
+          sources: sources.length,
+          at: Math.max(...[note, ...sources].map((n) => n.at)),
+        }
+      : row;
+  });
+  out = out
+    .filter((row) => row.kind !== "folder" || !row.notes.every((n) => taken.has(n.id)))
+    .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
+  kept.set(snapshot, out);
+  return out;
+}
+
+/** The detail line: the type, and what the row holds. */
+function detailOf(row, entry) {
+  switch (row.kind) {
+    case "plan":
+      return `Plan, ${plural(row.notes.length, "note")}`;
+    case "report":
+      return `Report, ${plural(row.sources, "source")}`;
+    case "folder":
+      return row.notes.length === 1 && !row.artefacts
+        ? "1 note"
+        : [plural(row.notes.length, "note"), row.artefacts ? plural(row.artefacts, "file") : ""]
+            .filter(Boolean)
+            .join(", ");
+    default:
+      return entry.lead && entry.type === "fix" ? entry.lead : typeLabel(entry.type);
+  }
+}
+
+/** @typedef {{ id: string, note: any, notes: any[], kind: string, detail: string, entry: { type: string, title: string, lead?: string, pending?: boolean } }} Row */
 /** @typedef {{ label: string, rows: Row[] }} Period */
 
 /**
- * The list: groups `{ label, rows }` newest first, each row `{ note, entry }`.
+ * The list: groups `{ label, rows }` newest first. A row is a thing: a plan, a report with its
+ * sources, a folder of notes, or one note. `note` is what pressing it opens, `id` the cursor's.
  * @param entryOf What the catalogue says of a note now (`notes.entry`): its title, or its file
  *   name while it is unread, so no row waits for a read.
- * @param {{ type?: string | null, now?: number }} [o] The filter: one type, or null for every
- *   note; and the time the list is seen at.
+ * @param {{ type?: string | null, now?: number }} [o] The filter: rows that hold a note of this
+ *   type, or null for every row; and the time the list is seen at.
  * @returns {Period[]}
  */
 export function recentOf(snapshot, entryOf, o = {}) {
   const { type = null, now = Date.now() } = o;
-  const notes = (snapshot?.groups ?? [])
-    .flatMap((group) => group.notes)
-    .filter((note) => !type || note.type === type)
-    .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
   /** @type {Period[]} */
   const groups = [];
-  for (const note of notes) {
-    const label = periodOf(note.at, now);
+  for (const row of bundlesOf(snapshot)) {
+    if (type && !row.notes.some((note) => note.type === type)) continue;
+    const label = periodOf(row.at, now);
     let group = groups.at(-1);
     if (group?.label !== label) {
       group = { label, rows: [] };
       groups.push(group);
     }
-    group.rows.push({ note, entry: entryOf(note) });
+    const said = row.titled ? entryOf(row.titled) : undefined;
+    const uniform = row.notes.every((note) => note.type === row.notes[0].type);
+    const entry =
+      row.kind === "note"
+        ? /** @type {NonNullable<typeof said>} */ (said)
+        : {
+            type: row.kind === "folder" ? (uniform ? row.notes[0].type : "note") : row.kind,
+            title: said && !said.pending ? said.title : readable(row.name),
+            pending: said?.pending ?? false,
+          };
+    group.rows.push({
+      id: row.id,
+      note: row.open,
+      notes: row.notes,
+      kind: row.kind,
+      detail: detailOf(row, entry),
+      entry,
+    });
   }
   return groups;
 }
 
-/** The notes in the order the list draws them. */
-export const notesOf = (groups) => groups.flatMap((group) => group.rows.map((row) => row.note));
+/** The rows in the order the list draws them, as `{ id, note }` for the keys to walk. */
+export const notesOf = (groups) => groups.flatMap((group) => group.rows.map((row) => row));
 
 /** A filter chip's width: its label at 12 px, and its padding. */
 export const chipWidth = (label) => 14 + label.length * 7;
@@ -74,11 +222,11 @@ export const chipWidth = (label) => 14 + label.length * 7;
 export const CHIP_GAP = 4;
 
 /** The filter's chips in lines that fit `width`: every type stays reachable in a narrow panel. */
-export function chipLines(width) {
+export function chipLines(width, filters = FILTERS) {
   /** @type {(typeof FILTERS)[number][][]} */
   const lines = [[]];
   let used = 0;
-  for (const filter of FILTERS) {
+  for (const filter of filters) {
     const w = chipWidth(filter.label);
     const line = lines.at(-1);
     if (line.length && used + CHIP_GAP + w > width) {
