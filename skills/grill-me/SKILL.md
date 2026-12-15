@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: Interview the user relentlessly about a plan, design or decision until reaching shared understanding, asking the decision tree in rounds. Use when the user names /grill-me, wants a plan stress-tested or asks to be grilled, or when another skill says to grill.
+description: "Interview the user in rounds about a plan, design or decision until its open questions are settled. Use only when the user asks to be grilled or to stress-test a plan, or when another skill says to grill."
 metadata:
   version: 0.2.0
   summary: "Interviews you about a plan in rounds until its decisions are settled."
