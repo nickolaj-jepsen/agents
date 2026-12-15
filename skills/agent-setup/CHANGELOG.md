@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 - A reload request gets its answer first: Claude Code loads at launch and needs a restart, a pi session takes a refresh and `/reload`, and Herdr reloads a deployed UI itself.
 - Finds the checkout in the `agents` wrapper in one step, and names `apps/herdr-ui` as the owner of the nested layout and its mods.
 - A question, a review or a design about the setup ends in the answer, with nothing applied.
