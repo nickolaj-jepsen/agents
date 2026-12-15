@@ -22,12 +22,13 @@ import {
 } from "herdr";
 import { createNotes, followKey, followOf } from "./work.js";
 import { createController, createPanel, store } from "./controller.js";
-import { createReader } from "./reader-state.js";
+import { createReader, place, restoreState, snapshotState } from "./reader-state.js";
 import { headingOf, searchState } from "./present.js";
 import { herdrHost, shellEnv } from "./host.js";
 import { badgeOf, listShown, shownTabs, tabOf } from "./tabs.js";
 import { LISTS } from "./lists/index.js";
 import { openFloating, readerWindow } from "./window.js";
+import { openDocked, readerDock } from "./dock.js";
 import {
   HEADER,
   ICON,
@@ -48,7 +49,16 @@ const TYPING = 160;
  * The copies of this mod that are not the panel or the feed, by the prop that asks for one: each
  * has its whole life cycle (`init`, `render`, `close`) in its own module.
  */
-const COPIES = { reader: readerWindow };
+const COPIES = { reader: readerWindow, dock: readerDock };
+
+let placed = false;
+/** The reader's mode and contents state last across a restart: take them back once, and keep changes. */
+function keepPlace() {
+  if (placed) return;
+  placed = true;
+  restoreState(shared("notes.reader"));
+  place.save = () => setShared("notes.reader", snapshotState());
+}
 
 let notes;
 /** The Notes tab's steps, made once the first copy runs: they ask the host for the home folder. */
@@ -101,6 +111,7 @@ const reader = () =>
 
 export default class Notes extends View {
   init(_props, cx) {
+    keepPlace();
     this.feed = Boolean(props()?.feed);
     this.copy = Object.entries(COPIES).find(([prop]) => props()?.[prop])?.[1] ?? null;
     if (this.copy) return this.copy.init(this, cx);
@@ -185,7 +196,8 @@ export default class Notes extends View {
    */
   float(note, cx, { keys = "terminal" } = {}) {
     const terminal = focused()?.terminal;
-    openFloating(this, note, cx);
+    // The mode used last; a dock that can't open here and now gives the window.
+    if (place.mode !== "docked" || !openDocked(this, note, cx)) openFloating(this, note, cx);
     if (keys === "list") this.takeKeys();
     else if (terminal) run("pane.focus", { terminal });
   }

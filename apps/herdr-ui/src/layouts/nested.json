@@ -108,6 +108,22 @@
                   "background": "canvas"
                 },
                 {
+                  "id": "notes-dock",
+                  "type": "block",
+                  "content": {
+                    "mod": "notes",
+                    "props": {
+                      "dock": true
+                    }
+                  },
+                  "size": {
+                    "px": 520
+                  },
+                  "min": 360,
+                  "max": 900,
+                  "hidden": true
+                },
+                {
                   "id": "panel",
                   "type": "column",
                   "children": [

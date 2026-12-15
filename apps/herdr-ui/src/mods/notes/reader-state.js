@@ -28,9 +28,39 @@ export const floating = {
  */
 export const contents = { floating: true, docked: false };
 
+/**
+ * Where the one reader is: `mode` is "floating" (a window) or "docked" (the layout's block), the
+ * one used last, floating the first time; `width` is the dock's width as the person dragged it, or
+ * null. `save` is what keeps the state across a restart (main.js wires it to Herdr's `setShared`).
+ */
+export const place = { mode: "floating", width: null, save: null };
+
+/** What lasts: the mode, each mode's contents state and the dock's width. */
+export const snapshotState = () => ({
+  mode: place.mode,
+  contents: { ...contents },
+  width: place.width,
+});
+
+/** Takes back what `snapshotState` made, ignoring any part that isn't what it should be. */
+export function restoreState(value) {
+  if (!value || typeof value !== "object") return;
+  if (value.mode === "floating" || value.mode === "docked") place.mode = value.mode;
+  for (const key of ["floating", "docked"])
+    if (typeof value.contents?.[key] === "boolean") contents[key] = value.contents[key];
+  if (Number.isFinite(value.width) && value.width > 0) place.width = value.width;
+}
+
+/** Moves the reader to `mode` and keeps it. */
+export const setMode = (mode) => {
+  place.mode = mode;
+  place.save?.();
+};
+
 /** Opens or closes the contents panel of `mode`. */
 export const toggleContents = (mode) => {
   contents[mode] = !contents[mode];
+  place.save?.();
   return contents[mode];
 };
 

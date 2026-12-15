@@ -30,9 +30,13 @@ export function outlineOf(text) {
  */
 export function jump(view, text, id, cx) {
   const { sections } = outlineOf(text);
-  const at = sectionIndex(sections, id);
-  if (at < 0 || !view.bodyScroll) return;
-  view.bodyScroll.scroll_to_item(sections.length - 1);
+  scrollToSection(view, sections.length, sectionIndex(sections, id), cx);
+}
+
+/** `jump` by index: also how a note's place is taken back when the reader moves (dock.js). */
+export function scrollToSection(view, count, at, cx) {
+  if (at < 0 || at >= count || !view.bodyScroll) return;
+  view.bodyScroll.scroll_to_item(count - 1);
   cx.notify();
   cx.spawn(async (cx) => {
     await cx.sleep(60);

@@ -7,41 +7,16 @@
 // window where it was last dragged, whatever size the app's window has now: the key carries that
 // size, and when the app's window changes size the window is opened again under the new one.
 import { ScrollHandle, v_flex } from "gpui-base";
-import { checking, closeOverlay, openOverlay, props } from "herdr";
+import { checking, closeOverlay, props } from "herdr";
 import { floating } from "./reader-state.js";
+import { dockReader, restorePlace } from "./dock.js";
+import { appSize, placeWindow as place } from "./where.js";
 import { drawReader } from "./reader.js";
-import { mustRefit, readerBox, windowKey } from "./readers/contents.pure.js";
-import { ICON, READER } from "./ui.js";
+import { mustRefit, readerBox } from "./readers/contents.pure.js";
+import { ICON } from "./ui.js";
 
 /** How often the window looks at the note it shows: new words are drawn within this. */
 const WATCH = 250;
-/** What the app's window is taken to be where Herdr can't say (`herdr-app check`). */
-const FALLBACK = { width: 1480, height: 920 };
-
-/** The app's window's size now, in px. */
-const appSize = () => {
-  const size = globalThis.window?.viewport_size?.();
-  return size?.width > 0 && size?.height > 0 ? size : FALLBACK;
-};
-
-/** Opens the window for the app's window as it is now, replacing an open one of any other key. */
-function place() {
-  const size = appSize();
-  const box = readerBox(size, floating.panel ? { panel: floating.panel } : {});
-  const previous = floating.id;
-  floating.placed = size;
-  floating.id = openOverlay({
-    mod: "notes",
-    kind: "window",
-    key: windowKey(READER.key, size),
-    at: { x: box.x, y: box.y },
-    width: box.width,
-    height: box.height,
-    props: { reader: true },
-  });
-  return { previous, box };
-}
-
 /**
  * Opens `note` in the floating reader, replacing what it showed; the keyboard stays where it is.
  * @param view The copy that was pressed: its `reader()` steps and `spawnFor`, and its panel's
@@ -79,7 +54,9 @@ export const readerWindow = {
     view.record = floating.reader;
     view.seen = -1;
     view.bodyScroll = ScrollHandle.new();
-    view.saying = { said: null };
+    // A reader that came back from a dock that got too narrow says so, once.
+    view.saying = { said: view.record?.notice ?? null };
+    if (view.record) view.record.notice = null;
     view.width = readerBox(
       floating.placed ?? appSize(),
       floating.panel ? { panel: floating.panel } : {},
@@ -88,6 +65,8 @@ export const readerWindow = {
     view.sizeAt = { size: view.placed, since: Date.now() };
     /** Another note in this reader, from the contents panel: the window stays, the text starts over. */
     view.navigate = (note, cx) => {
+      // What was said of the note before is not said of this one.
+      view.saying.said = null;
       view.reader().open(view.spawnFor(cx), floating, note);
       view.record = floating.reader;
       view.seen = -1;
@@ -112,6 +91,7 @@ export const readerWindow = {
         refit(view);
         return;
       }
+      restorePlace(view, cx);
       view.reader().watch(view.spawnFor(cx), floating);
       if (record.version !== view.seen) {
         view.seen = record.version;
@@ -122,7 +102,8 @@ export const readerWindow = {
 
   render(view, t) {
     const record = view.record;
-    if (!record || floating.reader !== record) return v_flex().size_full().bg(t.background);
+    if (!record || floating.reader !== record || view.moving)
+      return v_flex().size_full().bg(t.background);
     return drawReader(
       view,
       t,
@@ -132,6 +113,13 @@ export const readerWindow = {
         mode: "floating",
         width: view.width,
         actions: [
+          {
+            id: "notes-reader-dock",
+            label: "Dock",
+            icon: ICON("panel-right"),
+            tooltip: "Beside the terminal",
+            run: (cx) => dockReader(view, cx),
+          },
           {
             id: "notes-window-close",
             label: "Close",
@@ -145,8 +133,8 @@ export const readerWindow = {
 
   /** Herdr's hook when the window goes, closed or replaced: only its own note is dropped. */
   close(view) {
-    // Opened again for a new size: the note lives on in the window that replaces this one.
-    if (view.refitting) return;
+    // Opened again for a new size, or moved to the dock: the note lives on where it goes.
+    if (view.refitting || view.moving) return;
     view.reader().drop(floating, view.record);
   },
 };
