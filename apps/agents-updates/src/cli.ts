@@ -20,7 +20,7 @@
  *   AGENTS_BASELINE  JSON file: {"revision": str,
  *                                "plugins": {name: {"pi": path|null, "claude": path|null}},
  *                                "skills": {name: path}}
- *   AGENTS_CHECKOUT  the agents checkout
+ *   AGENTS_CHECKOUT  the agents checkout (`update --checkout DIR` stands in for it)
  *   AGENTS_NIXPKGS   nixpkgs source store path
  *   AGENTS_CLAUDE    the claude-code package store path (unwrapped: `lib.pluginsFor` runs
  *                    `claude plugin validate`, which a wrapper's injected --plugin-dir breaks)
@@ -33,7 +33,7 @@
  */
 import fs from "node:fs";
 import os from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { commitState } from "./core/commit.ts";
 import { UpdatesError, isSystemError } from "./core/errors.ts";
 import { jsonLine } from "./core/json.ts";
@@ -116,6 +116,10 @@ export type UpdateArgs = {
   skill: boolean;
   harness?: Harness;
   live?: LiveChoice;
+  /** `--session`: the one pi session `--live` asks, by id or as `self`. */
+  session?: string;
+  /** `--checkout`: publish from here instead of `AGENTS_CHECKOUT`. */
+  checkout?: string;
   dryRun: boolean;
 };
 
@@ -124,9 +128,19 @@ export type ResetArgs = { names: string[]; skill: boolean; harness?: Harness };
 // ---------------------------------------------------------------------------------------------
 // Commands
 
+/** `--checkout DIR` stands in for `AGENTS_CHECKOUT`, so a worktree publishes through the wrapper. */
+function withCheckout(env: Environment, checkout: string | undefined): Environment {
+  if (checkout === undefined) return env;
+  const directory = resolve(checkout);
+  if (!fs.statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new UpdatesError(`--checkout: ${directory} is not a directory`);
+  }
+  return { ...env, AGENTS_CHECKOUT: directory };
+}
+
 export async function cmdUpdate(
   args: UpdateArgs,
-  env: Environment,
+  given: Environment,
   console: Console,
 ): Promise<number> {
   validateNames(args.names);
@@ -135,8 +149,11 @@ export async function cmdUpdate(
   }
   // Repeat a name and the linkFarm would get two entries called the same thing.
   const names = [...new Set(args.names)];
+  const env = withCheckout(given, args.checkout);
   const context = contextFromEnv(env, stateDir(env));
   const baseline = loadBaseline(context.baselinePath);
+  // Said only when it is not the wrapper's own: the revision alone does not tell two trees apart.
+  if (args.checkout !== undefined) console.say(`checkout: ${context.checkout}`);
 
   let snapshot: Snapshot | undefined;
   let generation: string | undefined;
@@ -273,7 +290,11 @@ export async function cmdUpdate(
     }
     if (plan.pluginTargets.length > 0 || plan.skills.length > 0) {
       const harnesses: readonly string[] = args.live === "all" ? HARNESSES : [args.live];
-      runLive(context.state, harnesses, console);
+      const target =
+        args.session === undefined
+          ? undefined
+          : { session: args.session, token: env.AGENTS_BRIDGE_TOKEN };
+      runLive(context.state, harnesses, console, target);
     }
   }
   return 0;
@@ -916,7 +937,7 @@ state: $XDG_STATE_HOME/agents-updates/current.json; harnesses read the effective
 
 const COMMAND_HELP: Record<Command["command"], string> = {
   update: `usage: agents update [-h] [--skill] [--harness {pi,claude}] [--live {pi,claude,all}]
-                     [--dry-run] NAME [NAME ...]
+                     [--session ID] [--checkout DIR] [--dry-run] NAME [NAME ...]
 
 positional arguments:
   NAME
@@ -927,6 +948,10 @@ options:
   --harness {pi,claude} only this half of each plugin
   --live {pi,claude,all}
                         ask running sessions to reload (best effort)
+  --session ID          ask only this pi session: an id from \`agents status\`, the start
+                        of one, or \`self\` for the session this command runs inside;
+                        implies --live pi
+  --checkout DIR        publish from DIR, such as a worktree, not AGENTS_CHECKOUT
   --dry-run             show what would be published
 `,
   reset: `usage: agents reset [-h] [--skill] [--harness {pi,claude}] NAME [NAME ...]
@@ -1029,6 +1054,8 @@ function parseNames(command: "update" | "reset", rest: readonly string[]): Parse
   let dryRun = false;
   let harness: Harness | undefined;
   let live: LiveChoice | undefined;
+  let session: string | undefined;
+  let checkout: string | undefined;
   const unknown: string[] = [];
 
   const valueOf = (flag: string, index: number): string | ParseResult => {
@@ -1077,6 +1104,15 @@ function parseNames(command: "update" | "reset", rest: readonly string[]): Parse
       if (!token.includes("=")) index += 1;
       continue;
     }
+    if ((flag === "--session" || flag === "--checkout") && command === "update") {
+      const value = valueOf(flag, index);
+      if (typeof value !== "string") return value;
+      if (value === "") return usageError(command, `argument ${flag}: expected one argument`);
+      if (flag === "--session") session = value;
+      else checkout = value;
+      if (!token.includes("=")) index += 1;
+      continue;
+    }
     if (token !== "-" && token.startsWith("-")) {
       unknown.push(token);
       continue;
@@ -1089,8 +1125,17 @@ function parseNames(command: "update" | "reset", rest: readonly string[]): Parse
   if (names.length === 0) {
     return usageError(command, "the following arguments are required: NAME");
   }
-  if (command === "update")
-    return { kind: "run", command: { command, names, skill, harness, live, dryRun } };
+  if (command === "update") {
+    if (session !== undefined && live === "claude") {
+      return usageError(command, "argument --session: names a pi session; use it with --live pi");
+    }
+    // Naming a session is asking it: the flag alone is enough.
+    if (session !== undefined) live ??= "pi";
+    return {
+      kind: "run",
+      command: { command, names, skill, harness, live, session, checkout, dryRun },
+    };
+  }
   return { kind: "run", command: { command, names, skill, harness } };
 }
 

@@ -170,8 +170,50 @@ export function deliver(session: Session, ttl: number = REQUEST_TTL_SECONDS): De
 
 export type LiveConsole = { say(message?: string): void };
 
+/** `--session`: the one pi session to ask, and the bridge token this command inherited, if any. */
+export type LiveTarget = { session: string; token?: string };
+
+/** What `--session self` means: the session this command runs inside. */
+export const SELF_SESSION = "self";
+
+/**
+ * The one session a target names among the running ones, or the sentence that says why none is.
+ *
+ * `self` is the session whose bridge exported `AGENTS_BRIDGE_TOKEN` to this command: the token is
+ * in its session file's name, so no process tree is walked. Anything else is an id as `status`
+ * lists it, or the start of one when only one session begins that way.
+ */
+export function pickSession(usable: readonly Session[], target: LiveTarget): Session | string {
+  if (target.session === SELF_SESSION) {
+    if (!target.token) {
+      return "this command does not run inside a pi session with an update bridge";
+    }
+    const own = usable.filter((session) =>
+      basename(session.file).endsWith(`-${target.token}.json`),
+    );
+    if (own.length === 1) return own[0]!;
+    return own.length === 0
+      ? "the pi session this command runs inside is not advertised"
+      : `${own.length} running sessions share this command's bridge; name one by its id`;
+  }
+  const exact = usable.filter((session) => session.sessionId === target.session);
+  const matches =
+    exact.length > 0
+      ? exact
+      : usable.filter((session) => session.sessionId.startsWith(target.session));
+  if (matches.length === 1) return matches[0]!;
+  return matches.length === 0
+    ? `no running pi session matches ${target.session}; \`agents status\` lists them`
+    : `${target.session} matches ${matches.length} running pi sessions; give more of the id`;
+}
+
 /** Best effort: deliver requests, report exactly what is known and nothing more. */
-export function runLive(state: string, harnesses: readonly string[], console: LiveConsole): void {
+export function runLive(
+  state: string,
+  harnesses: readonly string[],
+  console: LiveConsole,
+  target?: LiveTarget,
+): void {
   const sessions = loadSessions(state);
   for (const harness of harnesses) {
     if (harness === "claude") {
@@ -182,16 +224,25 @@ export function runLive(state: string, harnesses: readonly string[], console: Li
     }
     const group = sessions.filter((session) => session.harness === "pi");
     const usable = group.filter((session) => session.process === "alive");
-    if (usable.length < group.length) {
+    let asked: readonly Session[] = usable;
+    if (target) {
+      // One session was named, so the others, stale or running, are not this request's business.
+      const picked = pickSession(usable, target);
+      if (typeof picked === "string") {
+        console.say(`live pi: ${picked}; nothing requested`);
+        continue;
+      }
+      asked = [picked];
+    } else if (usable.length < group.length) {
       console.say(`live pi: ignored ${group.length - usable.length} stale session file(s)`);
     }
-    if (usable.length === 0) {
+    if (asked.length === 0) {
       console.say(
         "live pi: no running pi session with an update bridge; restart older sessions to enable it",
       );
       continue;
     }
-    for (const session of usable) {
+    for (const session of asked) {
       throwIfInterrupted();
       const result = deliver(session);
       if (result.outcome === "pending") {

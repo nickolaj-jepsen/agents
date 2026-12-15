@@ -232,6 +232,75 @@ test("live pi writes a request and only claims requested", async () => {
   assert.match(request.requestedAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
 });
 
+const requested = (f: Fixture, sessionId: string): boolean =>
+  fs.existsSync(join(f.temporary, `${sessionId}.request.json`));
+
+test("--session asks the one session it names, and implies --live pi", async () => {
+  const f = set();
+  writeSession(f, "s1", sessionPayload(f, "s1"));
+  writeSession(f, "s2", sessionPayload(f, "s2", "busy"));
+  writeSession(f, "s3", sessionPayload(f, "s3", "idle", f.deadPid()));
+  const { code, out, err } = await f.update("answer", "--session", "s2");
+  assert.equal(code, 0, err);
+  assert.match(out, /live pi: queued in s2 \(busy\); not confirmed/);
+  assert.equal(out.includes("s1"), false, out);
+  // The others are not this request's business, stale ones included.
+  assert.equal(out.includes("stale"), false, out);
+  assert.equal(requested(f, "s2"), true);
+  assert.equal(requested(f, "s1"), false);
+});
+
+test("--session takes the start of an id when one session begins that way", async () => {
+  const f = set();
+  writeSession(f, "a", sessionPayload(f, "abc1"));
+  writeSession(f, "b", sessionPayload(f, "abd2"));
+  const one = await f.update("answer", "--session", "abc");
+  assert.match(one.out, /live pi: requested in abc1 \(idle\); not confirmed/);
+  assert.equal(requested(f, "abd2"), false);
+
+  const two = await f.update("answer", "--session=ab");
+  assert.equal(two.code, 0, two.err);
+  assert.match(two.out, /live pi: ab matches 2 running pi sessions; give more of the id; nothing/);
+  assert.equal(requested(f, "abd2"), false);
+
+  const none = await f.update("answer", "--session", "zz");
+  assert.match(none.out, /live pi: no running pi session matches zz; `agents status` lists them/);
+});
+
+test("--session prefers the id that matches whole over one it only starts", async () => {
+  const f = set();
+  writeSession(f, "a", sessionPayload(f, "s1"));
+  writeSession(f, "b", sessionPayload(f, "s10"));
+  const { out } = await f.update("answer", "--session", "s1");
+  assert.match(out, /live pi: requested in s1 \(idle\)/);
+  assert.equal(requested(f, "s10"), false);
+});
+
+test("--session self is the session whose bridge this command inherited", async () => {
+  const f = set();
+  writeSession(f, `${process.pid}-mytoken`, sessionPayload(f, "mine"));
+  writeSession(f, `${process.pid}-othertoken`, sessionPayload(f, "other"));
+  const env = { ...f.env, AGENTS_BRIDGE_TOKEN: "mytoken" };
+  const inside = await f.runCliWith(env, "update", "answer", "--session", "self");
+  assert.equal(inside.code, 0, inside.err);
+  assert.match(inside.out, /live pi: requested in mine \(idle\); not confirmed/);
+  assert.equal(requested(f, "other"), false);
+
+  const outside = await f.update("answer", "--session", "self");
+  assert.equal(outside.code, 0, outside.err);
+  assert.match(outside.out, /live pi: this command does not run inside a pi session with an/);
+  assert.match(outside.out, /nothing requested/);
+  assert.equal(requested(f, "other"), false);
+});
+
+test("--session with --live claude is a usage error", async () => {
+  const f = set();
+  const { code, err } = await f.update("answer", "--live", "claude", "--session", "s1");
+  assert.equal(code, 2);
+  assert.match(err, /argument --session: names a pi session/);
+  assert.equal(fs.existsSync(f.current), false);
+});
+
 test("a matching ack is reported as history and a new request goes out", async () => {
   const f = set();
   assert.equal((await f.update("answer")).code, 0);

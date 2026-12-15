@@ -11,6 +11,8 @@ agents update answer --harness pi      # only pi's half
 agents update grill-me --skill         # a skill
 agents update answer --dry-run         # what would be built, and nothing else
 agents update answer --live pi         # ...and ask running pi sessions to reload
+agents update answer --session self    # ...and ask only the pi session this runs inside
+agents update answer --checkout .      # from this tree, such as a worktree
 agents update herdr-ui                 # Herdr's UI artifact, deployed where the app reads it
 agents reset answer                    # drop the snapshot; the pinned baseline applies again
 agents check                           # drift report; always exits 0
@@ -128,6 +130,10 @@ That wrapper is the whole contract: the pinned paths in one file, the checkout t
 
 The build runs the snapshot's own flake, so its inputs resolve the way the pinned flake's did; a consumer that already has this flake as an input usually finds them in the store. `nix` must be on `PATH`, and the CLI passes `--extra-experimental-features "nix-command flakes"` itself, so a `nix.conf` that leaves flakes off is not a problem. The package's `bin/agents` puts node, git, nix, coreutils and `agents-flock` on `PATH`, and points `AGENTS_FLOCK` at the last of them.
 
+### Publish from another tree
+
+The wrapper names one checkout, and a change often lives in a worktree of it. `agents update <name> --checkout DIR` publishes from `DIR` for that one run, in place of `AGENTS_CHECKOUT`, and prints `checkout: DIR` so the output says which tree the revision is from. The state, the baseline and the wrapper are untouched: the next `update` without the flag publishes from the wrapper's checkout again, over what the worktree published.
+
 ### Refresh it before updating a reorganized checkout
 
 The plugins moved from `apps/<name>/` to `plugins/<name>/`, and this tool from `lib/tools/updates/` to `apps/agents-updates/`. An `agents` built before that move looks for a plugin in `apps/<name>/`, so against a checkout from after it, it says the plugin is not in the checkout. Rebuild your wrapper from this flake at a revision with the move (however your profile installs it) before the next `agents update` against such a checkout. There is no layer that reads both layouts.
@@ -193,6 +199,8 @@ There is no reload API in either harness that another process can call, so `--li
 
 - **pi, installed bridge.** List the package in pi's `settings.packages` (`share/agents-updates/pi`), and set `AGENTS_UPDATES_ENABLED=1`, `AGENTS_REFRESH` (the package's `bin/agents-refresh`) and `AGENTS_PROFILE`. A session then advertises itself in `sessions/` with its pid and a request path; `agents update … --live pi` writes a request, and the bridge — when the session is idle — runs `AGENTS_REFRESH` and reloads its runtime, then acknowledges `applied` or `failed`. It runs only for its own user: the state directory is yours, and the bridge's command is a private name, so a peer message cannot trigger it. Without the bridge nothing happens; `--live` says so.
 - **Claude Code, a restart.** It resolves plugin paths and skills at launch, so `--live claude` reports unsupported and the output names the restart. A `SessionStart` hook can run `agents check` and report drift as a message.
+
+`--live pi` asks every running pi session of yours. `--session ID` asks one, and implies `--live pi`: `ID` is an id as `agents status` lists it, or the start of one when only one running session begins that way. `--session self` is the session the command runs inside, found by the `AGENTS_BRIDGE_TOKEN` its bridge exports to what it starts, so an agent can ask for its own session's reload; that session is busy while the agent's turn runs, so the request is `queued` and applied when the turn ends. A name that matches no running session, or several, requests nothing and says so; the publication has happened either way.
 
 `update` prints `requested`/`queued`, and the ack is reported only for the request it belongs to; an unanswered request is not replaced until it is older than ten minutes, so a session cannot be told to reload twice for one update.
 

@@ -6,7 +6,8 @@ import { afterEach, test } from "vitest";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { join } from "node:path";
-import { NEXT_REVISION, REVISION, Fixture, commitAll } from "./test/fixture.ts";
+import { execFileSync } from "node:child_process";
+import { NEXT_REVISION, REVISION, Fixture, commitAll, runGit } from "./test/fixture.ts";
 
 let fixture: Fixture | undefined;
 afterEach(() => {
@@ -180,6 +181,41 @@ test("a dry run builds nothing and writes nothing", async () => {
   assert.match(out, /\(11 files, clean\)/);
   assert.match(out, /dry run: nothing built, deployed or recorded/);
   assert.equal(fs.existsSync(f.exprLog), false);
+  assert.equal(fs.existsSync(f.current), false);
+});
+
+test("--checkout publishes from another tree and says which", async () => {
+  const f = set();
+  const worktree = join(f.temporary, "worktree");
+  runGit(f.checkout, "worktree", "add", "-q", "-b", "other", worktree);
+  fs.writeFileSync(join(worktree, "plugins", "answer", "extra.txt"), "only here\n");
+  commitAll(worktree, "in the worktree");
+  const there = execFileSync("git", ["-C", worktree, "rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  assert.notEqual(there, f.head());
+
+  const { code, out, err } = await f.update("answer", "--checkout", worktree);
+  assert.equal(code, 0, err);
+  assert.ok(out.includes(`checkout: ${worktree}`), out);
+  assert.ok(out.includes(`from ${there.slice(0, 7)}`), out);
+
+  // Without the flag the wrapper's own checkout is what is published, and nothing names it.
+  const plain = await f.update("answer");
+  assert.ok(plain.out.includes(`from ${f.head().slice(0, 7)}`), plain.out);
+  assert.equal(plain.out.includes("checkout:"), false);
+});
+
+test("--checkout needs no AGENTS_CHECKOUT, and refuses what is not a directory", async () => {
+  const f = set();
+  const env = { ...f.env };
+  delete env.AGENTS_CHECKOUT;
+  const given = await f.runCliWith(env, "update", "answer", "--checkout", f.checkout, "--dry-run");
+  assert.equal(given.code, 0, given.err);
+
+  const missing = await f.update("answer", "--checkout", join(f.temporary, "nowhere"));
+  assert.equal(missing.code, 1);
+  assert.match(missing.err, /--checkout: .*nowhere is not a directory/);
   assert.equal(fs.existsSync(f.current), false);
 });
 
