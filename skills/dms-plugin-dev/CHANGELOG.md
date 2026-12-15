@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Stopping the sandbox can no longer skip one of its processes.
+
 ## [0.1.1] - 2026-12-01
 
 - Licensed under GPL-3.0-or-later. It stated no licence before.
