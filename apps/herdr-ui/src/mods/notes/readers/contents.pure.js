@@ -1,0 +1,215 @@
+// What the reader's contents panel and its window are worked out from, without Herdr: a note's
+// headings and the sections they cut it into, the notes that belong with it, where the contents
+// panel sits, the window's size for the terminal area it floats over, and when it has to be put
+// back on screen. Specs drive it directly (`notes-contents.spec.ts`).
+
+// ---- headings ----
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+
+/** A heading's words as they read: the Markdown inside it shown as plain text. */
+export function plainOf(source) {
+  return source
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
+    .replace(/<[^>]+>/g, "")
+    .replace(/(`+)(.+?)\1/g, "$2")
+    .replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
+    .replace(/\*(.+?)\*/g, "$1")
+    .replace(/(^|[\s(])_(.+?)_(?=$|[\s).,;:!?])/g, "$1$2")
+    .replace(/\\([\\`*_{}[\]()#+\-.!~|<>])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const slug = (text) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "-");
+
+/** Where a leading `---` block ends (its closing line's end), or 0 when the text has none. */
+function frontMatterEnd(text) {
+  if (!/^---[ \t]*\r?\n/.test(text)) return 0;
+  const close = /^(---|\.\.\.)[ \t]*$/m;
+  const rest = text.slice(text.indexOf("\n") + 1);
+  const found = close.exec(rest);
+  return found ? text.indexOf("\n") + 1 + found.index + found[0].length : 0;
+}
+
+/**
+ * A note's headings, in order: `{ id, level, text, offset }`. `offset` is where its line starts in
+ * the text. Lines inside a code fence (backticks or tildes, as long as the fence that opened it) and
+ * inside a leading front-matter block are not headings. Two headings with the same words get ids
+ * that differ (`setup`, `setup-1`), so each can be told apart and found again.
+ * @param {string} text
+ */
+export function headingsOf(text) {
+  const out = [];
+  const used = new Map();
+  let fence = null;
+  let at = frontMatterEnd(text);
+  while (at < text.length) {
+    let end = text.indexOf("\n", at);
+    if (end < 0) end = text.length;
+    const line = text.slice(at, end).replace(/\r$/, "");
+    const open = FENCE.exec(line);
+    if (fence) {
+      // A fence closes on the same character, at least as long, with nothing after it.
+      if (open && open[1][0] === fence.char && open[1].length >= fence.size && !open[2].trim())
+        fence = null;
+    } else if (open) {
+      // A backtick fence's info string has no backtick; a line that has one is inline code.
+      if (!(open[1][0] === "`" && open[2].includes("`")))
+        fence = { char: open[1][0], size: open[1].length };
+    } else {
+      const heading = ATX.exec(line);
+      if (heading) {
+        const text = plainOf(heading[2] ?? "");
+        const base = slug(text) || "section";
+        const seen = used.get(base) ?? 0;
+        used.set(base, seen + 1);
+        out.push({
+          id: seen ? `${base}-${seen}` : base,
+          level: heading[1].length,
+          text,
+          offset: at,
+        });
+      }
+    }
+    at = end + 1;
+  }
+  return out;
+}
+
+/**
+ * The note cut into sections at its headings, for the reader to draw one view of Markdown each:
+ * `{ id, offset, text }`, `id` the heading's (null for the words before the first heading, which
+ * are left out when blank). Joined, the sections are the note.
+ */
+export function sectionsOf(text, headings = headingsOf(text)) {
+  const starts = headings.map((heading) => heading.offset);
+  const cuts = starts[0] === 0 ? starts : [0, ...starts];
+  const out = [];
+  cuts.forEach((from, i) => {
+    const to = cuts[i + 1] ?? text.length;
+    const heading = headings.find((candidate) => candidate.offset === from);
+    const body = text.slice(from, to);
+    if (heading || body.trim()) out.push({ id: heading?.id ?? null, offset: from, text: body });
+  });
+  return out;
+}
+
+/** The index in `sectionsOf`'s result of the section for heading `id`, or -1. */
+export const sectionIndex = (sections, id) => sections.findIndex((section) => section.id === id);
+
+// ---- the notes that belong together ----
+
+const stem = (name) => (name.split("/").pop() ?? name).replace(/\.md$/i, "");
+
+/** What the panel calls a note: its title when the catalogue gave one, else its name. */
+export const nameOf = (note) => note.title ?? stem(note.name);
+
+/** The folder that makes notes a set: the first two parts of a path with three or more. */
+function bundleOf(name) {
+  const parts = name.split("/").filter(Boolean);
+  return parts.length >= 3 ? `${parts[0]}/${parts[1]}/` : null;
+}
+
+const FIRST = ["handoff", "status", "progress"];
+const depth = (note) => note.name.split("/").length;
+const rank = (note) => {
+  const at = FIRST.indexOf(stem(note.name).toLowerCase());
+  return at < 0 ? FIRST.length : at;
+};
+
+/**
+ * The notes that belong with `note`, itself included, for the panel to list: a plan's other
+ * notes (everything in its folder, `notes/` too), and for any note in a folder of its own
+ * (`<group>/<folder>/…`) the files of that folder. A note directly in a group's folder, like
+ * a report, belongs with no others. Each is `{ note, label, current }`, the handoff and progress
+ * first, then by name; `label` is the title or the name, with a `notes/` prefix kept.
+ * @param {{ notes: any[] }[]} groups The followed store's groups.
+ */
+export function siblingsOf(groups, note) {
+  const group = groups.find((candidate) => candidate.notes.some((other) => other.id === note.id));
+  const bundle = group ? bundleOf(note.name) : null;
+  if (!group || !bundle) return [];
+  return group.notes
+    .filter((other) => other.name.startsWith(bundle))
+    .sort((a, b) => rank(a) - rank(b) || depth(a) - depth(b) || a.name.localeCompare(b.name))
+    .map((other) => {
+      const inner = other.name.slice(bundle.length).replace(/\.md$/i, "");
+      return {
+        note: other,
+        label: other.title ?? (inner.includes("/") ? inner : stem(other.name)),
+        current: other.id === note.id,
+      };
+    });
+}
+
+// ---- the contents panel's place ----
+
+/** The panel's width, and the least the text keeps beside it. */
+export const PANEL_WIDTH = 220;
+export const TEXT_MIN = 420;
+
+/**
+ * Where the contents panel sits in a reader `width` px wide: `none` while closed; `beside` the text
+ * when both fit; else `over` it, lying on the text and closing when a heading is picked.
+ */
+export const contentsPlace = (width, open) =>
+  !open ? "none" : width >= PANEL_WIDTH + TEXT_MIN ? "beside" : "over";
+
+// ---- the window ----
+
+/** The layout's own sizes (`layouts/nested.json`): the root's padding, the bars, the gaps. */
+export const FRAME = { edge: 8, top: 58, bottom: 46, gap: 8, sidebar: 268, panel: 368 };
+/** The reader's inset in the terminal area, its share of its height, and its widest. */
+const INSET = 12;
+const SHARE = 0.8;
+const WIDEST = 1100;
+const NARROWEST = 320;
+
+/**
+ * Where the floating reader goes and how big it is, from the app's window `{ width, height }`: the
+ * terminal area is what is left of it beside the sidebar and the panel and between the bars, and
+ * the reader floats over that. `sidebar` and `panel` are the widths they have now.
+ * @returns {{ x: number, y: number, width: number, height: number }} px, from the window's top left
+ */
+export function readerBox(
+  { width, height },
+  { sidebar = FRAME.sidebar, panel = FRAME.panel } = {},
+) {
+  const left = FRAME.edge + sidebar + FRAME.gap;
+  const area = Math.max(0, width - FRAME.edge * 2 - sidebar - panel - FRAME.gap * 2);
+  const tall = Math.max(0, height - FRAME.top - FRAME.bottom);
+  const wide = Math.min(WIDEST, Math.max(NARROWEST, area - INSET * 2), Math.max(0, width - 16));
+  const high = Math.min(Math.max(240, Math.round(tall * SHARE)), Math.max(0, height - 16));
+  const x = Math.max(8, Math.min(left + Math.round((area - wide) / 2), width - wide - 8));
+  return { x, y: FRAME.top + 8, width: Math.round(wide), height: high };
+}
+
+/**
+ * The window's name for an app window of this size. Herdr reopens a keyed window where it was last
+ * dragged, whatever size the app's window has now, which can be off screen after a shrink: a name
+ * per size means a spot is only ever reused at the size it was made for.
+ */
+export const windowKey = (base, { width, height }) =>
+  `${base}-${Math.round(width)}x${Math.round(height)}`;
+
+/**
+ * Whether the open window must be opened again for the app's window: its size has differed from
+ * the one it was placed for for `settle` ms (a drag of the app's edge passes through many sizes).
+ * @param {{ width: number, height: number }} placed
+ * @param {{ width: number, height: number } | null} now
+ * @param {number} sinceMs How long `now` has been the size.
+ */
+export const mustRefit = (placed, now, sinceMs, settle = 500) =>
+  Boolean(now) &&
+  (Math.round(now.width) !== Math.round(placed.width) ||
+    Math.round(now.height) !== Math.round(placed.height)) &&
+  sinceMs >= settle;

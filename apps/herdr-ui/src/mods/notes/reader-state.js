@@ -15,6 +15,18 @@ export const LOOK = 2000;
 export const floating = { reader: null };
 
 /**
+ * Whether the contents panel is open, kept for each mode of the reader apart: open when floating,
+ * closed when docked (item 8), until the person changes it. Shared by every copy.
+ */
+export const contents = { floating: true, docked: false };
+
+/** Opens or closes the contents panel of `mode`. */
+export const toggleContents = (mode) => {
+  contents[mode] = !contents[mode];
+  return contents[mode];
+};
+
+/**
  * The reader's steps.
  * @param notes The steps over the notes plugin's lib (`createNotes` in work.js): `read`, `look`.
  * @param following The followed folder and the list shown for it (the controller's `following`).
