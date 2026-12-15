@@ -98,19 +98,21 @@ What differs from one person's machine to the next is not in the mods. They read
     "agents": { "work": "claude-work", "personal": "claude" },
     "linearKeyFile": "~/.config/workqueue/linear-api-key"
   },
-  "tunnels": { "space": "tunnels" }
+  "tunnels": { "space": "tunnels" },
+  "machines": { "colors": { "": "cyan", "dev": "purple" } }
 }
 ```
 
-| Key                       | What it is                                                                                                                                        | Without it                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `checkouts`               | Folders that may hold checkouts, as globs under home. New space offers them on every machine, and the work queue matches a PR to a clone in them. | `["dev/*"]`                          |
-| `workqueue.workOrg`       | The GitHub organisation whose pull requests are the Work tab; the rest are Personal. A Linear issue is offered that organisation's clones.        | Every pull request is Work.          |
-| `workqueue.agents`        | The agent a card starts, per tab, by its key in Herdr's programs.                                                                                 | `claude` for both                    |
-| `workqueue.linearKeyFile` | The file holding a Linear personal API key: an absolute path, or one under `~/`.                                                                  | `~/.config/workqueue/linear-api-key` |
-| `tunnels.space`           | The named space this computer's ssh tunnels are tabs of.                                                                                          | `tunnels`                            |
+| Key                       | What it is                                                                                                                                                                                               | Without it                                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `checkouts`               | Folders that may hold checkouts, as globs under home. New space offers them on every machine, and the work queue matches a PR to a clone in them.                                                        | `["dev/*"]`                                                                                                                        |
+| `workqueue.workOrg`       | The GitHub organisation whose pull requests are the Work tab; the rest are Personal. A Linear issue is offered that organisation's clones.                                                               | Every pull request is Work.                                                                                                        |
+| `workqueue.agents`        | The agent a card starts, per tab, by its key in Herdr's programs.                                                                                                                                        | `claude` for both                                                                                                                  |
+| `workqueue.linearKeyFile` | The file holding a Linear personal API key: an absolute path, or one under `~/`.                                                                                                                         | `~/.config/workqueue/linear-api-key`                                                                                               |
+| `tunnels.space`           | The named space this computer's ssh tunnels are tabs of.                                                                                                                                                 | `tunnels`                                                                                                                          |
+| `machines.colors`         | Each machine's color in the sidebar, by its name in `hc machine ls` and `""` for this computer: a Flexoki accent (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `purple`, `magenta`) or `#rrggbb`. | This computer cyan, the others purple, yellow, magenta and blue in the order of their names, skipping any the file gave a machine. |
 
-The file is optional and so is each key. It is read again before each use (a queue refresh, an opened New space, a clicked link), so an edit needs no restart. A key that is wrong takes its default, and the work queue says which in a dim line at its top. A checkout glob is plain names and `*` only, since it is put in a shell script that also runs on other machines: `~/dev/*` and `dev/*` are the same, and anything with `..`, a space or a shell character is refused.
+The file is optional and so is each key. It is read again before each use (a queue refresh, an opened New space, a clicked link, and every 15 seconds for the sidebar's colors), so an edit needs no restart. A key that is wrong takes its default, and the work queue says which in a dim line at its top. A checkout glob is plain names and `*` only, since it is put in a shell script that also runs on other machines: `~/dev/*` and `dev/*` are the same, and anything with `..`, a space or a shell character is refused.
 
 `src/shared/machine.js` holds the defaults and the reading, and is pure; `machine-load.js` asks Herdr for the file. Home-manager, or the person, writes the file: nothing in this repository does.
 

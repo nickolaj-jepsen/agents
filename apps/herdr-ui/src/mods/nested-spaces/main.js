@@ -13,6 +13,8 @@ import { dropIndex, moved, SLOP } from "../../shared/drop.js";
 import { repoNames } from "./repo-names.js";
 import { plainText } from "@agents/herdr/ask.ts";
 import { answerAction, askOf } from "../../shared/answer.js";
+import { FLEXOKI } from "../../shared/machine.js";
+import { loadMachine } from "../../shared/machine-load.js";
 import {
   isArray,
   isObject,
@@ -30,6 +32,7 @@ import {
   foldedParts,
   landed,
   leftBehind,
+  machineHues,
   mix,
   shellName,
   span,
@@ -91,10 +94,11 @@ const SETTLE_IN = 1500;
 
 const STATES = ["blocked", "done", "working", "idle"];
 const statusOf = (s) => (s === "error" ? "blocked" : STATES.includes(s) ? s : "idle");
-// Hosts get a muted color each, for their part of a repo's tab and its checkouts' bars:
-// enough to tell them apart at a glance, quiet next to status colors. None is near PINE, the
-// tree that marks a worktree on every host.
-const HUES = ["#7F9A96", "#A48E9A", "#8E96AB", "#A68B84", "#8FA27F"];
+// Hosts get a Flexoki accent each, unless the machine's file names theirs, for their part of a
+// repo's tab and its checkouts' bars: laid low over the background by `fill`, enough to tell
+// them apart at a glance. Not green, orange or red, the colors of done, blocked and failing,
+// and this computer first.
+const HUES = [FLEXOKI.cyan, FLEXOKI.purple, FLEXOKI.yellow, FLEXOKI.magenta, FLEXOKI.blue];
 // Cooler than the green of a finished agent, so the two do not read as one state.
 const PINE = "#5FB48A";
 // Solid, not see-through: what a color is laid over differs between a tab and its card.
@@ -275,6 +279,7 @@ export default class Spaces extends View {
     this.given = readJSON(localStorage, "spaces.named", {}, isObject); // see repo-names.js
     this.renaming = {}; // space -> { name, at }: a rename sent, until spaces() shows it
     this.machines = [];
+    this.machineColors = {}; // name ("" here) -> #rrggbb, from the machine's file
     this.reconnecting = readJSON(localStorage, "machines.reconnecting", {}, isObjectOfObjects);
     for (const state of Object.values(this.reconnecting)) state.busy = false;
     this.foldedRepos = new Set(readJSON(localStorage, "repos.folded", [], isArray));
@@ -488,6 +493,7 @@ export default class Spaces extends View {
         if (r.code === 0)
           this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary);
       } catch {}
+      this.machineColors = (await loadMachine()).machineColors;
       cx.notify();
     });
   }
@@ -1156,7 +1162,7 @@ export default class Spaces extends View {
       .filter(Boolean)
       .sort();
     const hostList = [null, ...names];
-    const hue = (name) => HUES[name === null ? 0 : 1 + (names.indexOf(name) % (HUES.length - 1))];
+    const hue = machineHues(names, this.machineColors, HUES);
     const visible = [];
     const order = [];
     const body = narrow()

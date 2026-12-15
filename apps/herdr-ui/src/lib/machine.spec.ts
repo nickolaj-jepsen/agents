@@ -3,8 +3,10 @@
 import { describe, expect, test } from "vitest";
 import {
   DEFAULTS,
+  FLEXOKI,
   checkoutGlob,
   checkoutWords,
+  machineColor,
   machineFacts,
   machinePath,
   underHome,
@@ -16,6 +18,7 @@ type Facts = {
   agents: { work: string; personal: string };
   linearKeyFile: string;
   tunnelSpace: string;
+  machineColors: Record<string, string>;
   problems: string[];
 };
 const facts = (value: unknown): Facts =>
@@ -27,6 +30,7 @@ const defaults = {
   agents: { ...DEFAULTS.agents },
   linearKeyFile: DEFAULTS.linearKeyFile,
   tunnelSpace: DEFAULTS.tunnelSpace,
+  machineColors: {},
   problems: [],
 };
 
@@ -48,6 +52,7 @@ describe("the machine's file", () => {
           linearKeyFile: "~/.config/workqueue/key",
         },
         tunnels: { space: "ports" },
+        machines: { colors: { "": "cyan", dev: "#a48e9a" } },
       }),
     ).toEqual({
       checkouts: ["nixos", "dev/*", "dev/mono/projects/*"],
@@ -55,6 +60,7 @@ describe("the machine's file", () => {
       agents: { work: "claude-work", personal: "pi" },
       linearKeyFile: "~/.config/workqueue/key",
       tunnelSpace: "ports",
+      machineColors: { "": FLEXOKI.cyan, dev: "#A48E9A" },
       problems: [],
     });
   });
@@ -92,6 +98,31 @@ describe("the machine's file", () => {
     ]);
   });
 
+  test("a machine's color that is not one is named, and the others are kept", () => {
+    const got = facts({
+      machines: { colors: { dev: "purple", lab: "teal", box: "#abc", "": "#3AA99F", x: 7 } },
+    });
+    expect(got.machineColors).toEqual({ dev: FLEXOKI.purple, "": "#3AA99F" });
+    expect(got.problems).toEqual(
+      ["lab", "box", "x"].map(
+        (name) =>
+          `machines.colors["${name}"] is not a Flexoki color ` +
+          "(red, orange, yellow, green, cyan, blue, purple, magenta) or #rrggbb",
+      ),
+    );
+    expect(facts({ machines: [] }).problems).toEqual(["machines is not an object"]);
+    expect(facts({ machines: { colors: "cyan" } }).problems).toEqual([
+      "machines.colors is not an object",
+    ]);
+  });
+
+  test("a machine called like an object's own fields is just a name", () => {
+    const got = facts('{"machines":{"colors":{"__proto__":"red","constructor":"blue"}}}');
+    expect(Object.getPrototypeOf(got.machineColors)).toBe(Object.prototype);
+    expect(Object.hasOwn(got.machineColors, "__proto__")).toBe(true);
+    expect(got.machineColors.constructor).toBe(FLEXOKI.blue);
+  });
+
   test("a file that is not a JSON object says so and changes nothing", () => {
     expect(facts("{not json")).toEqual({ ...defaults, problems: ["herdr-ui.json is not JSON"] });
     expect(facts([1])).toEqual({ ...defaults, problems: ["herdr-ui.json is not an object"] });
@@ -100,6 +131,15 @@ describe("the machine's file", () => {
       "workqueue is not an object",
       "tunnels is not an object",
     ]);
+  });
+});
+
+describe("machine colors", () => {
+  test("a Flexoki accent by name, or #rrggbb in capitals; nothing else", () => {
+    expect(machineColor("magenta")).toBe("#CE5D97");
+    expect(machineColor("#a1b2c3")).toBe("#A1B2C3");
+    for (const bad of ["Magenta", "teal", "#abc", "#a1b2c3ff", "toString", "", null, 3])
+      expect(machineColor(bad), String(bad)).toBeUndefined();
   });
 });
 

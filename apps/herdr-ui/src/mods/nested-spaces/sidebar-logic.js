@@ -95,6 +95,21 @@ export function landed(order, ids, from, to) {
   return [...next, ...order.filter((k) => !shown.has(k))];
 }
 
+// Each machine's color, by name (`null` is this computer, `""` in the machine's file): the one the
+// file gives it, else the next of `auto` that the file gives no machine, in the order of
+// `[null, ...names]`, so a machine left out never wears a color another was given.
+export function machineHues(names, colors, auto) {
+  const own = (name) => {
+    const key = name ?? "";
+    return Object.hasOwn(colors, key) ? colors[key] : undefined;
+  };
+  const given = new Set(Object.values(colors));
+  const free = auto.filter((c) => !given.has(c));
+  const pool = free.length ? free : auto;
+  const left = [null, ...names].filter((name) => own(name) === undefined);
+  return (name) => own(name) ?? pool[Math.max(0, left.indexOf(name)) % pool.length];
+}
+
 // `a` laid over `b` at strength `p`, as a solid color. Either one not #rrggbb: `a` as it is.
 export function mix(a, b, p) {
   const parse = (c) =>

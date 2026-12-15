@@ -14,6 +14,7 @@ import {
   isObjectOfObjects,
   landed,
   leftBehind,
+  machineHues,
   mix,
   readJSON,
   repoName,
@@ -198,4 +199,15 @@ test("a held agent row lands where the pointer is, by the heights of the blocks"
 test("a drop keeps the order of rows that are not shown", () => {
   expect(landed(["x", "a", "b"], ["a", "b"], 1, 0)).toEqual(["b", "a", "x"]);
   expect(landed([], ["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
+});
+
+test("a machine wears the color its file gives it, and the rest share out what is left", () => {
+  const auto = ["#000001", "#000002", "#000003"];
+  const none = machineHues(["a", "b", "c"], {}, auto);
+  expect([null, "a", "b", "c"].map(none)).toEqual(["#000001", "#000002", "#000003", "#000001"]);
+  const some = machineHues(["a", "b"], { a: "#000001", "": "#FFFFFF" }, auto);
+  expect([null, "a", "b"].map(some)).toEqual(["#FFFFFF", "#000001", "#000002"]);
+  const all = machineHues(["a"], { a: "#000001", b: "#000002", c: "#000003" }, auto);
+  expect([null, "a"].map(all)).toEqual(["#000001", "#000001"]);
+  expect(machineHues(["constructor"], {}, auto)("constructor")).toBe("#000002");
 });

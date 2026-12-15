@@ -1,6 +1,6 @@
 // What differs from one person's machine to the next, read from a file instead of written into
 // the mods: which GitHub organisation is work, which agents the work queue starts, where the
-// checkouts are, where the Linear key is, and the space the tunnels go in.
+// checkouts are, where the Linear key is, the space the tunnels go in, and each machine's color.
 //
 // The file is `$XDG_CONFIG_HOME/agents/herdr-ui.json` (see the README's "The machine's file").
 // It is optional, and so is every key: a missing or wrong one takes its default and, when wrong,
@@ -8,6 +8,21 @@
 
 /** The file's name under `$XDG_CONFIG_HOME/agents/`, beside the app table's `open.json`. */
 export const MACHINE_FILE = "herdr-ui.json";
+
+/**
+ * Flexoki's accents, the 400s of its dark half, by name: what a machine's color may be called.
+ * https://stephango.com/flexoki
+ */
+export const FLEXOKI = Object.freeze({
+  red: "#D14D41",
+  orange: "#DA702C",
+  yellow: "#D0A215",
+  green: "#879A39",
+  cyan: "#3AA99F",
+  blue: "#4385BE",
+  purple: "#8B7EC8",
+  magenta: "#CE5D97",
+});
 
 /** What a machine with no file gets. */
 export const DEFAULTS = Object.freeze({
@@ -21,6 +36,8 @@ export const DEFAULTS = Object.freeze({
   linearKeyFile: "~/.config/workqueue/linear-api-key",
   /** The named space this computer's ssh tunnels are tabs of. */
   tunnelSpace: "tunnels",
+  /** A color for each machine named, `""` for this computer; the others take the sidebar's own. */
+  machineColors: Object.freeze({}),
 });
 
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -36,6 +53,14 @@ const hasControl = (s) => {
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** One segment of a checkout glob: the same, and `*`. Never `.` or `..`. */
 const SEGMENT = /^[A-Za-z0-9._*-]+$/;
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** A machine's color as `#rrggbb`: a Flexoki accent by name, or a `#rrggbb` of its own. */
+export function machineColor(value) {
+  if (typeof value !== "string") return undefined;
+  if (HEX.test(value)) return value.toUpperCase();
+  return Object.hasOwn(FLEXOKI, value) ? FLEXOKI[value] : undefined;
+}
 
 /**
  * A checkout glob as it is safe to put in a shell script: relative to home, of plain segments
@@ -76,6 +101,7 @@ export function machineFacts(text) {
     agents: { ...DEFAULTS.agents },
     linearKeyFile: DEFAULTS.linearKeyFile,
     tunnelSpace: DEFAULTS.tunnelSpace,
+    machineColors: {},
     problems: [],
   };
   if (text === undefined || text === null || String(text).trim() === "") return facts;
@@ -137,6 +163,26 @@ export function machineFacts(text) {
       typeof name === "string" && name.trim() === name && name.length > 0 && name.length <= 40;
     if (ok && !hasControl(name)) facts.tunnelSpace = name;
     else bad("tunnels.space", "a space's name");
+  }
+
+  const machines = file.machines;
+  if (machines !== undefined && !isRecord(machines)) bad("machines", "an object");
+  else if (machines?.colors !== undefined) {
+    if (!isRecord(machines.colors)) bad("machines.colors", "an object");
+    else {
+      const taken = [];
+      for (const [name, value] of Object.entries(machines.colors).slice(0, 64)) {
+        const color = machineColor(value);
+        if (name.length <= 64 && !hasControl(name) && color) taken.push([name, color]);
+        else
+          bad(
+            `machines.colors[${JSON.stringify(name.slice(0, 64))}]`,
+            `a Flexoki color (${Object.keys(FLEXOKI).join(", ")}) or #rrggbb`,
+          );
+      }
+      // Own keys only, whatever a machine is called (`__proto__` too).
+      facts.machineColors = Object.fromEntries(taken);
+    }
   }
   return facts;
 }
