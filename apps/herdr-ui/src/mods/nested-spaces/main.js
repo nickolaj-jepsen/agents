@@ -1,13 +1,14 @@
-// The sidebar: a New space button, then every host's repos. A repo is its name over a rail;
-// each checkout on it, main or worktree, is a card with its branch, git counters, PR
-// and an open-in menu, its agents inside. Rows keep their place whatever their status;
-// ctrl-shift-j shows the agent that has needed you longest.
+// The sidebar: every repo, on any machine, then one row with New space and the rest. A repo is
+// a folder: its tab says which machine it is on and its name, and the card under it holds its
+// checkouts, each a bar with its branch, git counters, PR, new agent and open-in, over its
+// agents and shells. The main checkout's bar has the machine's color, a worktree's is sand.
+// Rows keep their place whatever their status; ctrl-shift-j shows the agent that has needed
+// you longest.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { monitorRow, clean } from "./monitor-row.js";
 import { agentName } from "./agent-name.js";
-import { ago } from "../../shared/ago.js";
 import { dropIndex, moved, SLOP } from "../../shared/drop.js";
 import { repoNames } from "./repo-names.js";
 import { plainText, readAsk } from "@agents/herdr/ask.ts";
@@ -22,11 +23,17 @@ import {
   repoName,
   atOnce,
   activeChild,
+  agentLine,
   all,
   afterFailedCheck,
   dropGone,
   dropWatches,
+  foldedParts,
   landed,
+  leftBehind,
+  mix,
+  shellName,
+  span,
 } from "./sidebar-logic.js";
 import {
   agents,
@@ -52,6 +59,7 @@ import {
 } from "herdr";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
+const OWN = (name) => `mods/nested-spaces/${name}.svg`;
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -84,9 +92,14 @@ const SETTLE_IN = 1500;
 
 const STATES = ["blocked", "done", "working", "idle"];
 const statusOf = (s) => (s === "error" ? "blocked" : STATES.includes(s) ? s : "idle");
-// Hosts get a muted color each, for their tile and their repos' rails: enough to tell
-// them apart at a glance, quiet next to status colors.
-const HUES = ["#7F9A96", "#A48E9A", "#8E96AB", "#A3967E", "#8FA27F"];
+// Hosts get a muted color each, for their part of a repo's tab and its main checkout's bar:
+// enough to tell them apart at a glance, quiet next to status colors. None is near SAND, the
+// worktrees' color on every host.
+const HUES = ["#7F9A96", "#A48E9A", "#8E96AB", "#A68B84", "#8FA27F"];
+const SAND = "#A3895A";
+// Solid, not see-through: what a color is laid over differs between a tab and its card.
+const fill = (color, t) => mix(color, t.background, 0.27);
+const soft = (color, t) => mix(color, t.foreground, 0.5);
 
 // bg tasks and Pi's child monitors are helpers: a chip on the agent that started them.
 const isBg = (k) => (k?.report?.app ?? k?.app ?? k?.agent) === "bg";
@@ -100,6 +113,9 @@ const failedBg = (k) => isBg(k) && k.status === "error";
 const FAILED_FOR = 60000;
 
 const PR_EVERY = 120000;
+// Asking wt about every worktree takes seconds of work: seldom, and not while starting up.
+const WT_EVERY = 1800000;
+const WT_FIRST = 20000;
 const NO_PR = new Set(["main", "master", "(detached)"]);
 
 // Sorts `list` in place by where each item's key is in `order`; unlisted items keep
@@ -119,32 +135,6 @@ const gitTip = (g) =>
       ? "Working tree clean"
       : "Git status unavailable";
 
-// Agents per state, most urgent first, as colored dots and counts.
-function summary(t, counts) {
-  const present = STATES.filter((s) => s !== "idle" && counts[s]);
-  return h_flex()
-    .flex_none()
-    .gap(7)
-    .items_center()
-    .text_size(10.5)
-    .font_normal()
-    .tooltip(
-      STATES.filter((s) => counts[s])
-        .map((s) => `${counts[s]} ${s}`)
-        .join(", ") || "No agents",
-    )
-    .children(
-      present.map((s) =>
-        h_flex()
-          .gap(3)
-          .items_center()
-          .text_color(t.muted)
-          .child(div().size(6).rounded(3).bg(t[s]))
-          .child(String(counts[s])),
-      ),
-    );
-}
-
 // A checkout's diff against HEAD, as +added −removed.
 function lineBits(g, t) {
   const lines = g?.lines;
@@ -154,9 +144,11 @@ function lineBits(g, t) {
     .items_center()
     .text_size(10.5)
     .font_normal()
-    .when(lines?.added > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${lines.added}`)))
+    .when(lines?.added > 0, (el) =>
+      el.child(div().text_color(soft(t.ansi2, t)).child(`+${lines.added}`)),
+    )
     .when(lines?.removed > 0, (el) =>
-      el.child(div().text_color(t.ansi1).child(`\u2212${lines.removed}`)),
+      el.child(div().text_color(soft(t.ansi1, t)).child(`\u2212${lines.removed}`)),
     );
 }
 
@@ -170,12 +162,18 @@ function commitBits(g, t) {
     .font_semibold()
     .when(g?.ahead > 0, (el) =>
       el.child(
-        div().text_color(t.ansi2).tooltip("Commits ahead of upstream").child(`\u2191${g.ahead}`),
+        div()
+          .text_color(soft(t.ansi10, t))
+          .tooltip("Commits ahead of upstream")
+          .child(`\u2191${g.ahead}`),
       ),
     )
     .when(g?.behind > 0, (el) =>
       el.child(
-        div().text_color(t.ansi1).tooltip("Commits behind upstream").child(`\u2193${g.behind}`),
+        div()
+          .text_color(soft(t.ansi9, t))
+          .tooltip("Commits behind upstream")
+          .child(`\u2193${g.behind}`),
       ),
     );
 }
@@ -189,10 +187,10 @@ function prChip(pr, t) {
     .flex_none()
     .px(5)
     .rounded(4)
-    .bg(color + "22")
+    .bg(color + "33")
     .text_size(10.5)
     .font_semibold()
-    .text_color(color)
+    .text_color(soft(color, t))
     .cursor_pointer()
     .tooltip(`#${pr.number} · ${state}\n${pr.title}`)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -233,6 +231,35 @@ function pic(t, a, size) {
   return svg(ICON("terminal")).size(size).text_color(t.dim);
 }
 
+// A button that is part of the bar or tab it sits in: no box of its own until pointed at.
+function iconButton(t, { id, icon, size = 12, tip, width = 24, height = 22 }, click) {
+  return h_flex()
+    .id(id)
+    .w(width)
+    .h(height)
+    .flex_none()
+    .justify_center()
+    .items_center()
+    .rounded(5)
+    .text_color(t.muted)
+    .cursor_pointer()
+    .hover((b) => b.bg(t.foreground + "26").text_color(t.foreground))
+    .tooltip(tip)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      click(cx);
+    })
+    .child(svg(icon).size(size).flex_none());
+}
+
+// Whether the focused pane is this agent's. Herdr keeps naming the last agent while a shell has
+// focus, so `agent` only counts when no terminal does.
+function shows(address) {
+  const f = focused();
+  return f?.terminal ? f.terminal === address : f?.agent === address;
+}
+
 export default class Spaces extends View {
   init(_props, cx) {
     this.git = {}; // where() -> { top, name, branch, ahead, behind, lines, dirty, repo, linked }, null: not a repo
@@ -249,7 +276,6 @@ export default class Spaces extends View {
     this.machines = [];
     this.reconnecting = readJSON(localStorage, "machines.reconnecting", {}, isObjectOfObjects);
     for (const state of Object.values(this.reconnecting)) state.busy = false;
-    this.folded = new Set(readJSON(localStorage, "machines.folded", [], isArray));
     this.foldedRepos = new Set(readJSON(localStorage, "repos.folded", [], isArray));
     // Repos with no agents fold by themselves; these were opened anyway.
     this.openedRepos = new Set(readJSON(localStorage, "repos.opened", [], isArray));
@@ -262,7 +288,6 @@ export default class Spaces extends View {
     this.prQueue = [];
     this.visible = []; // checkouts drawn last, for PR lookups
     this.open = new Set(); // chips, shells and settled lines shown open
-    this.hover = null; // the repo under the pointer
     // Drag order: repo ids, and per repo its checkout keys; new ones go after.
     this.repoOrder = readJSON(localStorage, "order.repos", [], isArray);
     this.checkoutOrder = readJSON(localStorage, "order.checkouts", {}, isObject);
@@ -276,6 +301,8 @@ export default class Spaces extends View {
     this.scroll = ScrollHandle.new(); // the list's position: the active space is brought into view through it
     this.revealed = null; // the active space last brought into view, and where it was
     this.revealedAt = -1;
+    this.leftBehind = {}; // machine ("" here) -> worktrees wt could close there
+    this.leftAt = Date.now() - WT_EVERY + WT_FIRST; // when wt was last asked
     this.tick = Date.now();
     if (checking()) return; // `herdr-app check` runs init() for real: start nothing
     this.refreshMachines(cx);
@@ -324,6 +351,7 @@ export default class Spaces extends View {
     this.trackFailures(now, cx);
     this.trackSince(now);
     this.duePrs(now, cx);
+    this.countLeftBehind(now, cx);
     // Ages on blocked and finished rows count up by the minute.
     if (waiting || now - this.tick > 30000) {
       this.tick = now;
@@ -439,8 +467,7 @@ export default class Spaces extends View {
     if (window()?.active) {
       for (const k of keys) {
         const asks = this.git[k] || this.unsure.has(k);
-        if (asks && !this.folded.has(JSON.parse(k)[0]) && now - (this.checked[k] ?? 0) > FALLBACK)
-          due.add(k);
+        if (asks && now - (this.checked[k] ?? 0) > FALLBACK) due.add(k);
       }
     }
     return due;
@@ -502,8 +529,6 @@ export default class Spaces extends View {
         if (machine.session) args.push("--session", machine.session);
         if (machine.temporary) args.push("--temp");
         await ask(args);
-        this.folded.delete(name);
-        localStorage.setItem("machines.folded", JSON.stringify([...this.folded]));
         delete this.reconnecting[name];
       } catch (e) {
         state.error = String(e.message ?? e);
@@ -696,6 +721,45 @@ export default class Spaces extends View {
     });
   }
 
+  // The worktrees nobody needs any more, counted by wt on each machine that has it, while the
+  // window is in front.
+  countLeftBehind(now, cx) {
+    if (this.leftBusy || !window()?.active || now - this.leftAt < WT_EVERY) return;
+    this.leftAt = now;
+    this.leftBusy = true;
+    cx.spawn(async (cx) => {
+      const on = [null, ...this.machines.filter((k) => k.state === "connected").map((k) => k.name)];
+      const left = {};
+      for (const name of on) {
+        try {
+          const r = await exec("wt", ["list", "--all", "--json"], { on: name, timeout: 60000 });
+          const shown = new Set(
+            Object.entries(this.git)
+              .filter(([k, g]) => g && JSON.parse(k)[0] === name)
+              .map(([, g]) => g.top),
+          );
+          // wt exits 1 when one repository could not be read; the rest is still there.
+          const n = leftBehind(r.stdout, shown);
+          if (n) left[name ?? ""] = n;
+        } catch {} // no wt there, or the machine is away
+      }
+      this.leftBehind = left;
+      this.leftBusy = false;
+      cx.notify();
+    });
+  }
+
+  // wt's own checklist, in a tab on each machine that has some; nothing is closed unasked.
+  cleanUp() {
+    for (const name of Object.keys(this.leftBehind)) {
+      const argv = ["wt", "clean", "--all"];
+      const on = spaces().find((s) => (s.machine ?? "") === name);
+      if (on) run("tab.new", { space: on.id, name: "wt clean", argv });
+      else run("space.new", { name: "wt clean", argv, ...(name ? { machine: name } : {}) });
+    }
+    this.leftAt = Date.now() - WT_EVERY + 60000; // count again once it has had a minute
+  }
+
   nextNeeds() {
     const f = focused();
     const next = this.needs.find((n) => n.a.address !== f?.agent && n.a.address !== f?.terminal);
@@ -743,15 +807,15 @@ export default class Spaces extends View {
     return h_flex()
       .id(`answer-${a.address}`)
       .flex_none()
-      .h(18)
-      .px(7)
+      .h(24)
+      .px(9)
       .items_center()
-      .rounded(9)
-      .bg(t.blocked + "33")
-      .text_size(10.5)
+      .rounded(6)
+      .bg(mix(t.accent, t.background, 0.45))
+      .text_size(12)
       .font_medium()
-      .text_color(t.blocked)
-      .hover((el) => el.bg(t.blocked + "4D"))
+      .text_color(t.foreground)
+      .hover((el) => el.bg(mix(t.accent, t.background, 0.6)))
       .tooltip(peek ? "Peek at it" : action === "popup" ? "Answer here" : "Answer in the agent")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {
@@ -768,9 +832,8 @@ export default class Spaces extends View {
     if (storageKey) localStorage.setItem(storageKey, JSON.stringify([...set]));
   }
 
-  // Drag to reorder: repos within their host, checkouts within their repo. A press on
-  // the handle (a repo's name line, a card's branch line) picks it up; the line shows
-  // where it lands.
+  // Drag to reorder: repos among themselves, checkouts within their repo. A press on the
+  // handle (a repo's tab, a checkout's bar) picks it up; the line shows where it lands.
   dragSource(el, kind, scope, id) {
     return el.on_mouse_down("left", () => {
       this.drag = { kind, scope, id, over: null };
@@ -851,7 +914,7 @@ export default class Spaces extends View {
     if (d.over === null && Math.abs(e.position.y - d.y) < SLOP) return;
     const over = dropIndex({
       sizes: d.sizes,
-      gap: 1,
+      gap: 0,
       from: d.from,
       fromStart: d.start,
       pointer: e.position.y,
@@ -875,15 +938,7 @@ export default class Spaces extends View {
     cx.notify();
   }
 
-  hovering(id) {
-    return (hovered, cx) => {
-      if (hovered) this.hover = id;
-      else if (this.hover === id) this.hover = null;
-      cx.notify();
-    };
-  }
-
-  // Everything drawn, in order: hosts, their repos, each repo's checkouts, each
+  // Everything drawn, in order: the repos, by host too, each repo's checkouts, each
   // checkout's agent trees, shells and settled agents; and who needs you.
   model(now) {
     const sp = spaces(),
@@ -989,7 +1044,12 @@ export default class Spaces extends View {
       }
       for (const p of ps) {
         if (!ids.has(p.tab) || !p.terminal || listed.has(p.terminal)) continue;
-        slot(s, p.cwd || home).checkout.shells.push({ ...p, space: s.id });
+        slot(s, p.cwd || home).checkout.shells.push({
+          ...p,
+          space: s.id,
+          tabName: tabs.get(p.tab)?.named ? tabs.get(p.tab).name : "",
+          opened: term.get(p.terminal)?.created_ms ?? null,
+        });
       }
     }
     this.waiting = waiting;
@@ -1015,6 +1075,15 @@ export default class Spaces extends View {
       hosts.get(repo.machine).push(repo);
     }
     for (const list of hosts.values()) ranked(list, this.repoOrder, (r) => r.id);
+    // This computer's first, then by machine, unless dragged: one list, whatever the machine.
+    const names = [...hosts.keys()].sort((a, b) =>
+      a === null ? -1 : b === null ? 1 : a.localeCompare(b),
+    );
+    const flat = ranked(
+      names.flatMap((name) => hosts.get(name)),
+      this.repoOrder,
+      (r) => r.id,
+    );
 
     const needs = list
       .filter((a) => {
@@ -1035,7 +1104,7 @@ export default class Spaces extends View {
       }))
       .sort((x, y) => (x.s === y.s ? x.at - y.at : x.s === "blocked" ? -1 : 1));
     this.needs = needs;
-    return { hosts, needs };
+    return { hosts, repos: flat, needs };
   }
 
   // Each repo's last time open, for New space to offer, newest first: stamped when it
@@ -1092,14 +1161,21 @@ export default class Spaces extends View {
   }
 
   full(m, hostList, hue, t, now, visible, order) {
-    const info = [];
-    const rows = hostList.flatMap((name) =>
-      this.host(name, m.hosts.get(name) ?? [], hue(name), t, now, visible, order, info),
+    const notices = hostList.filter(Boolean).flatMap((name) => this.notices(name, hue(name), t));
+    const ids = m.repos.map((r) => r.id);
+    const rows = this.marked(
+      "repo",
+      "",
+      ids,
+      m.repos.map((r) => this.repo(r, hue(r.machine), t, now, visible, order, ids)),
+      t,
     );
+    const shows = m.repos.map((r) => ({ spaces: r.checkouts.flatMap((c) => c.spaces) }));
     // Bring the active space into view when it, or its place in the list, changes; a row
     // already in view stays put. Not mid-drag: the drop line is a child too.
     const active = spaces().find((s) => s.active)?.id;
-    const at = active && !this.drag && !this.rowDrag ? activeChild(info, active) : -1;
+    const at =
+      active && !this.drag && !this.rowDrag ? activeChild(shows, active, notices.length) : -1;
     if (!this.drag && !this.rowDrag && (active !== this.revealed || at !== this.revealedAt)) {
       this.revealed = active;
       this.revealedAt = at;
@@ -1117,7 +1193,7 @@ export default class Spaces extends View {
           .id("sidebar-scroll")
           .flex_1()
           .min_h(0)
-          .gap(6)
+          .gap(8)
           .overflow_y_scrollbar()
           .track_scroll(this.scroll)
           // Another block growing, or the window resizing, shrinks the list and can push
@@ -1137,10 +1213,10 @@ export default class Spaces extends View {
             this.drag = null;
             cx.notify();
           })
-          .child(this.newSpace(t))
+          .children(notices)
           .children(rows),
       )
-      .child(this.footer(t, false));
+      .child(this.actions(t));
   }
 
   // `kind` is "popup" (at the pointer) from a button, "dialog" (centred) from the palette.
@@ -1172,212 +1248,218 @@ export default class Spaces extends View {
     });
   }
 
-  newSpace(t) {
+  // The row under the list: New space, then what is for now and then.
+  actions(t) {
+    const left = Object.values(this.leftBehind).reduce((sum, n) => sum + n, 0);
     return h_flex()
-      .id("new-space")
-      .h(32)
       .flex_none()
-      .px(10)
-      .gap(8)
-      .rounded(8)
-      .border(1)
-      .border_color(t.selected)
-      .bg(t.background)
-      .items_center()
-      .text_size(12.5)
-      .font_medium()
-      .text_color(t.foreground)
-      .cursor_pointer()
-      .hover((el) => el.bg(t.hover))
-      .tooltip("New space: a recent repo, a project or home, on any host")
-      .on_click(() => this.openNewSpace())
-      .child(svg(ICON("plus")).size(14).text_color(t.muted))
-      .child("New space")
-      .child(div().flex_1())
-      .child(svg(ICON("chevron-down")).size(11).text_color(t.dim));
-  }
-
-  // The host as direct children of the sidebar list (header, login note, repos) so the list can
-  // scroll to one; `info` gets the host's entry for `activeChild`.
-  host(name, repos, hue, t, now, visible, order, info) {
-    const folded = this.folded.has(name);
-    const repair = this.reconnecting[name];
-    const machine = this.machines.find((k) => k.name === name) ?? repair?.machine;
-    const connected = !name || machine?.state === "connected";
-    const rebuilt = Boolean(name) && (this.rebuilt(machine) || Boolean(repair));
-    const login = machine?.state === "needs_login" ? `hc machine login ${name}` : null;
-    const state = (machine?.state ?? "asleep").replace(/_/g, " ");
-    const label = name ?? "This computer";
-    const key = name ?? "local";
-    const loading = machines().find((k) => k.name === name)?.layout === "loading";
-    const counts = {};
-    for (const r of repos)
-      for (const [s, n] of Object.entries(r.counts)) counts[s] = (counts[s] ?? 0) + n;
-    const header = h_flex()
-      .id(`host-${key}`)
-      .h(30)
-      .flex_none()
+      .h(36)
       .px(4)
-      .gap(8)
+      .gap(2)
       .items_center()
-      .rounded(7)
-      .text_color(t.foreground)
-      .cursor_pointer()
-      .hover((h) => h.bg(t.selected))
-      .on_click((_e, cx) => {
-        this.toggle(this.folded, "machines.folded", name);
-        cx.notify();
-      })
+      .rounded(10)
+      .bg(t.background)
       .child(
         h_flex()
-          .size(22)
+          .id("new-space")
+          .h(28)
           .flex_none()
+          .pl(7)
+          .pr(10)
+          .gap(8)
           .rounded(6)
-          .bg(hue + "2E")
           .items_center()
-          .justify_center()
-          .child(
-            svg(ICON(name ? "server" : "monitor"))
-              .size(13)
-              .text_color(hue),
-          ),
-      )
-      .child(div().flex_shrink(1).min_w(0).truncate().text_size(13.5).font_semibold().child(label))
-      .when(machine?.keeps_running_after_logout === false, (el) =>
-        el.child(
-          div()
-            .id(`machine-logout-${key}`)
-            .flex_none()
-            .text_color(t.blocked)
-            .tooltip("Agents stop when you disconnect. Click for the fix.")
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => {
-              cx.stop_propagation();
-              openOverlay({ mod: "machine-add", kind: "dialog", width: 560 });
-            })
-            .child("⚠"),
-        ),
+          .text_size(12.5)
+          .font_medium()
+          .text_color(t.foreground)
+          .cursor_pointer()
+          .hover((el) => el.bg(t.foreground + "26"))
+          .tooltip("New space: a recent repo, a project or home, on any host")
+          .on_click(() => this.openNewSpace())
+          .child(svg(ICON("plus")).size(14).text_color(t.muted))
+          .child("New space"),
       )
       .child(div().flex_1())
-      .when(!connected && !rebuilt, (el) =>
-        el.child(div().flex_none().text_size(11).text_color(t.dim).child(state)),
-      )
-      .when(rebuilt, (el) =>
+      .when(left > 0, (el) =>
         el.child(
-          div()
-            .id(`host-connect-${key}`)
+          h_flex()
+            .id("sidebar-clean-up")
+            .h(28)
             .flex_none()
-            .max_w(140)
-            .truncate()
-            .text_size(11)
-            .text_color(repair?.error ? t.blocked : t.muted)
-            .hover((s) => s.text_color(t.foreground))
+            .px(7)
+            .gap(5)
+            .items_center()
+            .rounded(6)
+            .text_size(12)
+            .text_color(t.muted)
+            .cursor_pointer()
+            .hover((b) => b.bg(t.foreground + "26").text_color(t.foreground))
             .tooltip(
-              repair?.error ||
-                "This machine was rebuilt or replaced. Click to connect to the new one.",
+              `${left} landed ${left === 1 ? "worktree" : "worktrees"} left open. Pick which to close`,
             )
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => {
-              cx.stop_propagation();
-              this.reconnect(machine, cx);
-            })
-            .child(repair?.busy ? "Connecting…" : repair?.error || "Connect"),
+            .on_click(() => this.cleanUp())
+            .child(svg(OWN("tree")).size(13))
+            .child(String(left)),
         ),
       )
-      .child(summary(t, counts))
       .child(
-        svg(ICON(folded ? "chevron-right" : "chevron-down"))
-          .size(11)
-          .flex_none()
-          .text_color(t.dim),
+        iconButton(
+          t,
+          {
+            id: "sidebar-add-machine",
+            icon: OWN("server-plus"),
+            size: 14,
+            tip: "Add machine",
+            width: 30,
+            height: 28,
+          },
+          () => run("mod.open", { name: "machine-add" }),
+        ),
+      )
+      .child(
+        iconButton(
+          t,
+          {
+            id: "sidebar-settings",
+            icon: ICON("settings"),
+            size: 14,
+            tip: "Settings",
+            width: 30,
+            height: 28,
+          },
+          () => run("app.settings"),
+        ),
       );
-    const guidance = login
-      ? v_flex()
-          .px(6)
-          .gap(3)
-          .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
-          .child(
+  }
+
+  // What is wrong with a machine, over the list and only then: each a line with its way out.
+  notices(name, hue, t) {
+    const repair = this.reconnecting[name];
+    const machine = this.machines.find((k) => k.name === name) ?? repair?.machine;
+    const connected = machine?.state === "connected";
+    const rebuilt = this.rebuilt(machine) || Boolean(repair);
+    const line = (kind, { text, tip, loud, action, click }) =>
+      h_flex()
+        .id(`machine-${kind}-${name}`)
+        .h(34)
+        .flex_none()
+        .pl(10)
+        .pr(5)
+        .gap(8)
+        .items_center()
+        .rounded(8)
+        .bg(t.background)
+        .text_size(12.5)
+        .text_color(loud ? soft(t.blocked, t) : t.muted)
+        .when(Boolean(tip), (el) => el.tooltip(tip))
+        .child(
+          svg(ICON("server"))
+            .size(13)
+            .flex_none()
+            .text_color(loud ? t.blocked : soft(hue, t)),
+        )
+        .child(div().flex_1().min_w(0).truncate().child(`${name} ${text}`))
+        .when(Boolean(action), (el) =>
+          el.child(
             h_flex()
-              .gap(5)
+              .id(`machine-${kind}-act-${name}`)
+              .h(24)
+              .flex_none()
+              .px(9)
               .items_center()
-              .child(
-                div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted).child(login),
-              )
-              .child(
-                div()
-                  .id(`host-login-copy-${key}`)
-                  .flex_none()
-                  .px(5)
-                  .py(2)
-                  .rounded(4)
-                  .text_size(11)
-                  .bg(t.raised)
-                  .cursor_pointer()
-                  .hover((s) => s.bg(t.hover))
-                  .on_click((_e, cx) => {
-                    cx.write_to_clipboard(login);
-                    this.copiedLogin = login;
-                    cx.notify();
-                  })
-                  .child(this.copiedLogin === login ? "Copied" : "Copy"),
-              ),
-          )
-      : null;
-    const ids = repos.map((r) => r.id);
-    const spaceIds = (r) => r.checkouts.flatMap((c) => c.spaces);
-    const showLoading = !folded && !repos.length && loading;
-    info.push({
-      folded,
-      note: Boolean(guidance),
-      loading: showLoading,
-      repos: repos.map((r) => ({ spaces: spaceIds(r) })),
+              .rounded(6)
+              .bg(t.selected)
+              .text_size(12)
+              .text_color(t.foreground)
+              .cursor_pointer()
+              .hover((b) => b.bg(t.foreground + "26"))
+              .on_click((_e, cx) => click(cx))
+              .child(action),
+          ),
+        );
+    const out = [];
+    if (rebuilt)
+      out.push(
+        line("connect", {
+          text: repair?.error ? `didn't connect: ${repair.error}` : "was rebuilt or replaced",
+          tip: repair?.error || "Another core answers at this machine's address",
+          loud: true,
+          action: repair?.busy ? "Connecting…" : "Connect",
+          click: (cx) => this.reconnect(machine, cx),
+        }),
+      );
+    else if (machine?.state === "needs_login") {
+      const login = `hc machine login ${name}`;
+      out.push(
+        line("login", {
+          text: "needs a login",
+          tip: `Run: ${login}`,
+          loud: true,
+          action: this.copiedLogin === login ? "Copied" : "Copy command",
+          click: (cx) => {
+            cx.write_to_clipboard(login);
+            this.copiedLogin = login;
+            cx.notify();
+          },
+        }),
+      );
+    } else if (!connected)
+      out.push(
+        line("state", {
+          text: `is ${(machine?.state ?? "asleep").replace(/_/g, " ")}`,
+          tip: machine?.why,
+        }),
+      );
+    else if (machines().find((k) => k.name === name)?.layout === "loading")
+      out.push(line("loading", { text: "is loading…" }));
+    if (machine?.keeps_running_after_logout === false)
+      out.push(
+        line("logout", {
+          text: "stops agents when you disconnect",
+          loud: true,
+          action: "Fix",
+          click: () => openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }),
+        }),
+      );
+    return out;
+  }
+
+  // "New agent or shell" in a folder of the repo; `from` adds the way to another worktree.
+  openAgentMenu(props) {
+    openOverlay({
+      mod: "repo-agent-menu",
+      kind: "popup",
+      width: 280,
+      height: props.from ? 362 : 320,
+      props,
     });
-    // The gap above a host the list's own gap does not give.
-    return [
-      header.mt(8),
-      ...(guidance ? [guidance] : []),
-      ...(folded
-        ? []
-        : this.marked(
-            "repo",
-            name ?? "",
-            ids,
-            repos.map((r) => this.repo(r, hue, t, now, visible, order, ids)),
-            t,
-          )),
-      ...(showLoading ? [div().px(8).h(24).text_size(12).text_color(t.dim).child("Loading…")] : []),
-    ];
   }
 
   repo(r, hue, t, now, visible, order, ids) {
-    const folded = this.foldedRepos.has(r.id) || (!r.agents && !this.openedRepos.has(r.id));
-    const hovered = this.hover === `repo-${r.id}`;
     const shells = r.checkouts.reduce((n, c) => n + c.shells.length, 0);
     const settled = r.checkouts.reduce((n, c) => n + c.settled.length, 0);
+    const folded =
+      this.foldedRepos.has(r.id) || (!r.agents && !shells && !this.openedRepos.has(r.id));
     const main = r.checkouts[0];
     // The primary checkout, where wt runs: the folder above the shared .git.
     const gitDir = r.checkouts.find((c) => c.git)?.git.repo;
     const common = gitDir ? JSON.parse(gitDir)[1] : "";
     const mainFolder = common.endsWith("/.git") ? common.slice(0, -5) : main?.top;
-    const scope = r.machine ?? "";
     const activeSpace = spaces().find((s) => s.active)?.id;
-    const header = h_flex()
+    // Folded, the repo hides the row of the active space: its tab shows it instead.
+    const active = folded && r.checkouts.some((c) => c.spaces.includes(activeSpace));
+    const ground = active ? t.selected : t.background;
+    const tab = h_flex()
       .id(`repo-${r.id}`)
       .h(26)
-      .flex_none()
-      .pl(4)
+      .flex_shrink(1)
+      .min_w(0)
       .pr(4)
-      .gap(6)
       .items_center()
-      .rounded(6)
+      .rounded_t(8)
+      .bg(ground)
       .cursor_pointer()
-      // Folded, the repo hides the row of the active space: it shows it instead.
-      .when(folded && r.checkouts.some((c) => c.spaces.includes(activeSpace)), (el) =>
-        el.bg(t.selected),
-      )
-      .hover((el) => el.bg(t.selected))
-      .on_hover(this.hovering(`repo-${r.id}`))
-      .tooltip(main?.top || r.name)
+      .tooltip(`${main?.top || r.name}\non ${r.machine ?? "this computer"}`)
       .on_click((_e, cx) => {
         if (folded) {
           this.foldedRepos.delete(r.id);
@@ -1390,143 +1472,146 @@ export default class Spaces extends View {
         localStorage.setItem("repos.opened", JSON.stringify([...this.openedRepos]));
         cx.notify();
       })
-      .child(svg(ICON("folder")).size(13).flex_none().text_color(t.dim))
+      .child(
+        h_flex()
+          .h(26)
+          .flex_none()
+          .pl(10)
+          .pr(9)
+          .gap(6)
+          .items_center()
+          .rounded_tl(8)
+          .bg(fill(hue, t))
+          .text_size(12)
+          .text_color(soft(hue, t))
+          .child(
+            h_flex()
+              .w(16)
+              .flex_none()
+              .justify_center()
+              .child(svg(ICON(r.machine ? "server" : "monitor")).size(13)),
+          )
+          .when(Boolean(r.machine), (el) => el.child(r.machine)),
+      )
       .child(
         div()
           .flex_shrink(1)
           .min_w(0)
+          .pl(10)
+          .pr(6)
           .truncate()
           .text_size(13)
           .font_semibold()
-          .text_color(r.agents ? t.foreground : t.dim)
+          .text_color(t.foreground)
           .child(r.name),
       )
+      .child(
+        iconButton(
+          t,
+          {
+            id: `repo-add-${r.id}`,
+            icon: ICON("plus"),
+            tip: "New in this repo: agent, shell, worktree",
+          },
+          () =>
+            this.openAgentMenu({
+              space: r.target,
+              folder: mainFolder,
+              repo: r.name,
+              from: gitDir ? { machine: r.machine, folder: mainFolder, repo: r.name } : null,
+            }),
+        ),
+      );
+    const head = h_flex()
+      .flex_none()
+      .items_end()
+      .gap(8)
+      .child(this.dragSource(tab, "repo", "", r.id))
       .child(div().flex_1())
-      .when(folded && r.agents > 0, (el) => el.child(summary(t, r.counts)))
-      .when(folded && !r.agents, (el) =>
+      .when(folded, (el) =>
         el.child(
-          div()
+          h_flex()
             .flex_none()
-            .text_size(11)
-            .text_color(t.dim)
-            .child(
-              [
-                shells && `${shells} shell${shells === 1 ? "" : "s"}`,
-                settled && `${settled} settled`,
-              ]
-                .filter(Boolean)
-                .join(" · "),
+            .h(26)
+            .pr(10)
+            .gap(8)
+            .items_center()
+            .text_size(12)
+            .children(
+              foldedParts(r.counts, shells, settled).map((part) =>
+                div()
+                  .text_color(part.state ? soft(t[part.state], t) : t.muted)
+                  .child(part.text),
+              ),
             ),
         ),
-      )
-      .when(Boolean(gitDir), (el) =>
-        el.child(
-          div()
-            .id(`repo-from-${r.id}`)
-            .size(18)
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(4)
-            .bg(t.selected)
-            .text_color(t.muted)
-            .opacity(hovered ? 1 : 0)
-            .hover((b) => b.text_color(t.foreground))
-            .tooltip("Open a worktree, branch or PR")
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => {
-              cx.stop_propagation();
-              openOverlay({
-                mod: "open-from",
-                kind: "popup",
-                width: 300,
-                height: 380,
-                props: { machine: r.machine, folder: mainFolder, repo: r.name },
-              });
-            })
-            .child(svg(ICON("git-branch")).size(11)),
-        ),
-      )
-      .child(
-        div()
-          .id(`repo-add-${r.id}`)
-          .size(18)
-          .flex_none()
-          .flex()
-          .items_center()
-          .justify_center()
-          .rounded(4)
-          .bg(t.selected)
-          .text_color(t.muted)
-          .opacity(hovered ? 1 : 0)
-          .hover((b) => b.text_color(t.foreground))
-          .tooltip("Open agent or shell")
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            openOverlay({
-              mod: "repo-agent-menu",
-              kind: "popup",
-              width: 280,
-              height: 320,
-              props: { space: r.target, folder: main?.top, repo: r.name },
-            });
-          })
-          .child(svg(ICON("plus")).size(11)),
       );
-    const handle = this.dragSource(header, "repo", scope, r.id);
-    if (folded) return this.dropTarget(handle, "repo", scope, r.id, ids);
-    const keys = r.checkouts.map((c) => c.key);
-    return this.dropTarget(v_flex(), "repo", scope, r.id, ids)
+    const box = this.dropTarget(v_flex(), "repo", "", r.id, ids)
       .id(`repo-box-${r.id}`)
       .flex_none()
-      .gap(2)
-      .child(handle)
-      .child(
-        v_flex()
-          .ml(5)
-          .pl(5)
-          .gap(4)
-          .border_l(2)
-          .border_color(hue + "73")
-          .children(
-            this.marked(
-              "checkout",
-              r.id,
-              keys,
-              r.checkouts.map((c) => this.card(r, c, t, now, visible, order, keys)),
-              t,
+      .child(head);
+    if (folded) return box.child(div().h(4).flex_none().rounded_b(4).rounded_tr(4).bg(ground));
+    const keys = r.checkouts.map((c) => c.key);
+    const last = r.checkouts.length - 1;
+    return box.child(
+      v_flex()
+        .rounded(8)
+        .rounded_tl(0)
+        .bg(t.background)
+        .children(
+          this.marked(
+            "checkout",
+            r.id,
+            keys,
+            r.checkouts.map((c, i) =>
+              this.card(r, c, hue, t, now, visible, order, keys, {
+                first: i === 0,
+                last: i === last,
+              }),
             ),
+            t,
           ),
-      );
+        ),
+    );
   }
 
-  card(r, c, t, now, visible, order, keys) {
+  // One checkout: its bar over its rows. Nothing clips a child to its parent's corners, so the
+  // first bar and the last row of a repo round their own.
+  card(r, c, hue, t, now, visible, order, keys, { first, last }) {
     const g = c.git;
     const id = `card-${c.key}`;
     const pr = g ? this.prs[c.key] : null;
     if (g && !NO_PR.has(g.branch))
       visible.push({ key: c.key, on: r.machine, top: g.top, branch: g.branch });
-    const folder = g?.linked && base(g.top) !== g.branch ? base(g.top) : "";
+    const tint = g?.linked ? SAND : hue;
+    const name = g ? g.branch : c.top.replace(/^\/home\/[^/]+|^\/Users\/[^/]+/, "~") || r.name;
     const line = h_flex()
       .id(`line-${c.key}`)
-      .h(24)
+      .h(29)
       .flex_none()
-      .pl(4)
-      .pr(2)
-      .gap(6)
+      .pl(10)
+      .pr(4)
+      .gap(8)
       .items_center()
+      .bg(fill(tint, t))
+      .border_b(1)
+      .border_color(t.background)
+      .when(first, (el) => el.rounded_tr(8))
       .tooltip(
         g
           ? `${g.branch} · ${g.linked ? g.top : `${r.name} (main checkout)`}\n${gitTip(g)}\nLine counts compare tracked files against HEAD, including staged and unstaged changes.`
           : c.top || r.name,
       )
       .child(
-        svg(ICON(g ? "git-branch" : "folder"))
-          .size(11)
+        h_flex()
+          .w(16)
           .flex_none()
-          .text_color(t.dim),
+          .justify_center()
+          .child(
+            svg(g?.linked ? OWN("tree") : ICON(g ? "git-branch" : "folder"))
+              .size(g?.linked ? 12 : 11)
+              .text_color(soft(tint, t)),
+          ),
       )
       .child(
         div()
@@ -1536,49 +1621,46 @@ export default class Spaces extends View {
           .text_size(12)
           .font_semibold()
           .text_color(t.foreground)
-          .child(g ? g.branch : c.top.replace(/^\/home\/[^/]+|^\/Users\/[^/]+/, "~") || r.name),
-      )
-      .when(Boolean(folder), (el) =>
-        el.child(
-          div().flex_shrink(4).min_w(0).truncate().text_size(11).text_color(t.dim).child(folder),
-        ),
+          .child(name),
       )
       .when(Boolean(g) && (g.ahead > 0 || g.behind > 0), (el) => el.child(commitBits(g, t)))
       .child(div().flex_1())
       .when(Boolean(g), (el) => el.child(lineBits(g, t)))
       .when(Boolean(pr), (el) => el.child(prChip(pr, t)))
       .child(
-        div()
-          .id(`open-${c.key}`)
-          .size(20)
+        h_flex()
           .flex_none()
-          .flex()
-          .items_center()
-          .justify_center()
-          .rounded(5)
-          .text_color(t.dim)
-          .hover((b) => b.bg(t.selected).text_color(t.foreground))
-          .tooltip("Open in…")
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            const machine = this.machines.find((k) => k.name === r.machine);
-            openOverlay({
-              mod: "open-in",
-              kind: "popup",
-              width: 230,
-              height: 230,
-              props: {
-                machine: r.machine,
-                host: machine?.host ?? machine?.target ?? r.machine,
-                folder: c.top,
-                branch: g?.branch ?? null,
-                space: c.space,
-                pr: pr ? { number: pr.number, url: pr.url } : null,
+          .child(
+            iconButton(
+              t,
+              { id: `add-${c.key}`, icon: ICON("plus"), tip: "New agent or shell here" },
+              () =>
+                this.openAgentMenu({ space: c.space, folder: c.top, repo: `${r.name} · ${name}` }),
+            ),
+          )
+          .child(
+            iconButton(
+              t,
+              { id: `open-${c.key}`, icon: OWN("open"), size: 11, tip: "Open in…" },
+              () => {
+                const machine = this.machines.find((k) => k.name === r.machine);
+                openOverlay({
+                  mod: "open-in",
+                  kind: "popup",
+                  width: 230,
+                  height: 230,
+                  props: {
+                    machine: r.machine,
+                    host: machine?.host ?? machine?.target ?? r.machine,
+                    folder: c.top,
+                    branch: g?.branch ?? null,
+                    space: c.space,
+                    pr: pr ? { number: pr.number, url: pr.url } : null,
+                  },
+                });
               },
-            });
-          })
-          .child(svg("mods/nested-spaces/open.svg").size(11)),
+            ),
+          ),
       );
     // Top-level rows drag among themselves, each with its helpers and sub-agents; while one
     // is held the others are drawn as if it had already landed.
@@ -1586,13 +1668,15 @@ export default class Spaces extends View {
     const dragging = rd?.over != null && c.rows[rd.from]?.a.address === rd.id;
     const shown = dragging ? moved(c.rows, rd.from, rd.over) : c.rows;
     const rows = [];
+    const under = c.shells.length + c.settled.length > 0; // something follows the agents
     const add = (n, into, grab) => {
       order.push(n.a.address);
-      into.push(this.agentRow(n, t, now, grab));
+      into.push((end) => this.agentRow(n, t, now, { grab, end }));
       if (n.helpers.length && this.open.has(`chip-${n.a.address}`))
-        for (const k of n.helpers) into.push(this.helperRow(k, n.depth + 1, t));
+        for (const k of n.helpers) into.push((end) => this.helperRow(k, n.depth + 1, t, end));
       n.kids.forEach((k) => add(k, into));
     };
+    const bottom = last && !under ? shown.at(-1)?.a.address : null;
     for (const n of shown) {
       const address = n.a.address;
       const inner = [];
@@ -1601,38 +1685,37 @@ export default class Spaces extends View {
         v_flex()
           .id(`block-${address}`)
           .flex_none()
-          .gap(1)
           .when(dragging && rd.id === address, (el) => el.opacity(0.6))
           .on_size_change((size) => {
             this.rowSizes[address] = size.height;
           })
-          .children(inner),
+          .children(inner.map((row, i) => row(address === bottom && i === inner.length - 1))),
       );
     }
-    const extra = (kind, count, label, icon, items) => {
+    const extra = (kind, count, label, icon, items, end) => {
       const key = `${kind}-${c.key}`;
       const open = this.open.has(key);
       return [
         h_flex()
           .id(key)
-          .h(22)
+          .h(26)
           .flex_none()
-          .pl(6)
-          .pr(6)
+          .pl(10)
+          .pr(9)
           .gap(8)
           .items_center()
-          .rounded(6)
-          .text_size(11)
-          .text_color(t.dim)
+          .when(end && !open, (el) => el.rounded_b(8))
+          .text_size(11.5)
+          .text_color(t.muted)
           .cursor_pointer()
-          .hover((el) => el.bg(t.hover).text_color(t.muted))
+          .hover((el) => el.bg(t.hover).text_color(t.foreground))
           .on_click((_e, cx) => {
             this.toggle(this.open, null, key);
             cx.notify();
           })
           .child(
             h_flex()
-              .w(14)
+              .w(16)
               .flex_none()
               .justify_center()
               .child(svg(ICON(icon)).size(11)),
@@ -1646,29 +1729,39 @@ export default class Spaces extends View {
     return this.dropTarget(v_flex(), "checkout", r.id, c.key, keys)
       .id(id)
       .flex_none()
-      .px(4)
-      .pt(3)
-      .pb(4)
-      .gap(1)
-      .rounded(8)
-      .bg(t.background)
       .child(this.dragSource(line, "checkout", r.id, c.key))
       .children(rows)
-      .when(c.shells.length > 0, (el) => el.children(c.shells.map((p) => this.shellRow(p, t))))
+      .when(c.shells.length > 0, (el) =>
+        el.children(
+          c.shells.map((p, i) =>
+            this.shellRow(p, t, now, last && !c.settled.length && i === c.shells.length - 1),
+          ),
+        ),
+      )
       .when(c.settled.length > 0, (el) =>
         el.children(
-          extra("settled", c.settled.length, "settled", "check", () =>
-            c.settled.map((a) =>
-              this.agentRow({ a, depth: 1, helpers: [], kids: [], settled: true }, t, now),
-            ),
+          extra(
+            "settled",
+            c.settled.length,
+            "settled",
+            "check",
+            () =>
+              c.settled.map((a, i) =>
+                this.agentRow({ a, depth: 1, helpers: [], kids: [], settled: true }, t, now, {
+                  end: last && i === c.settled.length - 1,
+                }),
+              ),
+            last,
           ),
         ),
       );
   }
 
-  agentRow(n, t, now, grab) {
+  // Two lines: the name, then its state and since when, or what it says. A sub-agent and a
+  // settled one keep to one.
+  agentRow(n, t, now, { grab = null, end = false } = {}) {
     const { a, depth, helpers } = n;
-    const on = focused()?.terminal === a.address || focused()?.agent === a.address;
+    const on = shows(a.address);
     const monitor = monitorRow(a, a);
     const status = statusOf(a.status);
     const tone = monitor?.tone ?? status;
@@ -1679,7 +1772,6 @@ export default class Spaces extends View {
       monitor?.label ??
       { blocked: "Needs you", done: "Finished", working: "Working", idle: "Idle" }[status];
     const since = waitingSince(a, this.since[a.address]);
-    const showAge = !n.settled && (status === "blocked" || status === "done") && since !== null;
     const failed = helpers.filter((k) => failedBg(k) || k.labels?.[AGENT_STATE] === "failed");
     const running = helpers.some(
       (k) => k.status === "working" || k.labels?.[AGENT_STATE] === "working",
@@ -1688,18 +1780,25 @@ export default class Spaces extends View {
     const mons = helpers.length - bgs;
     const chipKey = `chip-${a.address}`;
     const answer = n.settled ? null : this.answerControl(a, t);
-    const msg = answer && answerAction(a) === "peek" ? plainText(a.report?.msg, 160) : "";
+    const small = sub || n.settled;
+    const ask = answer && answerAction(a) === "popup" ? readAsk(a.labels?.[ASK]) : null;
+    const line = agentLine({
+      status,
+      label,
+      msg: plainText(ask?.questions[0].question ?? a.report?.msg, 160),
+      since,
+      now,
+    });
     return h_flex()
       .id(`agent-${a.address}`)
-      .h((sub ? 24 : 28) + (msg ? 14 : 0))
+      .h(small ? 26 : 40)
       .flex_none()
-      .pl(sub ? 4 + (depth - 1) * 14 : 4)
-      .pr(6)
+      .pl(10 + (depth - 1) * 16)
+      .pr(9)
       .gap(8)
       .items_center()
-      .rounded(6)
+      .when(end, (el) => el.rounded_b(8))
       .when(on, (el) => el.bg(t.selected))
-      .when(!on && status === "blocked", (el) => el.bg(t.blocked + "1A"))
       .hover((el) => el.bg(on ? t.selected : t.hover))
       .cursor_pointer()
       .tooltip(monitor?.tooltip ?? `${[...new Set([runner, name])].join(" · ")} · ${label}`)
@@ -1721,10 +1820,15 @@ export default class Spaces extends View {
         ),
       )
       .child(
-        div()
+        h_flex()
+          .w(16)
+          .h(small ? 26 : 25) // level with the name, not with both lines
           .flex_none()
+          .when(!small, (el) => el.self_start())
+          .justify_center()
+          .items_center()
           .tooltip(runner)
-          .child(pic(t, a, sub ? 12 : 14)),
+          .child(pic(t, a, small ? 12 : 15)),
       )
       .child(
         v_flex()
@@ -1733,13 +1837,21 @@ export default class Spaces extends View {
           .child(
             div()
               .truncate()
-              .text_size(sub || n.settled ? 11.5 : 12.5)
-              .when(on, (el) => el.font_medium())
-              .text_color(sub || n.settled ? t.muted : t.foreground)
+              .text_size(small ? 12 : 13)
+              .line_height("18px")
+              .when(!small, (el) => el.font_medium())
+              .text_color(small ? t.muted : t.foreground)
               .child(name),
           )
-          .when(Boolean(msg), (el) =>
-            el.child(div().truncate().text_size(10.5).text_color(t.muted).child(msg)),
+          .when(!small, (el) =>
+            el.child(
+              div()
+                .truncate()
+                .text_size(11.5)
+                .line_height("15px")
+                .text_color(status === "idle" ? t.muted : soft(t[tone] ?? t.dim, t))
+                .child(line),
+            ),
           ),
       )
       .when(Boolean(answer), (el) => el.child(answer))
@@ -1779,15 +1891,6 @@ export default class Spaces extends View {
             ),
         ),
       )
-      .when(Boolean(showAge), (el) =>
-        el.child(
-          div()
-            .flex_none()
-            .text_size(10.5)
-            .text_color(status === "blocked" ? t.blocked : t.dim)
-            .child(ago(now - since, { now: true })),
-        ),
-      )
       .child(
         h_flex()
           .flex_none()
@@ -1800,18 +1903,18 @@ export default class Spaces extends View {
   }
 
   // A bg task or monitor, shown when its parent's chip is open: a command, so monospace.
-  helperRow(k, depth, t) {
+  helperRow(k, depth, t, end = false) {
     const monitor = monitorRow(k, k);
     const status = monitor?.tone ?? statusOf(k.status);
     return h_flex()
       .id(`helper-${k.address}`)
-      .h(22)
+      .h(24)
       .flex_none()
-      .pl(4 + (depth - 1) * 14)
-      .pr(6)
+      .pl(10 + (depth - 1) * 16)
+      .pr(9)
       .gap(8)
       .items_center()
-      .rounded(6)
+      .when(end, (el) => el.rounded_b(8))
       .hover((el) => el.bg(t.hover))
       .cursor_pointer()
       .tooltip(monitor?.tooltip ?? (clean(k.title) || k.address))
@@ -1837,17 +1940,21 @@ export default class Spaces extends View {
       );
   }
 
-  shellRow(p, t) {
+  // As tall and as bright as an agent: what runs here usually matters as much.
+  shellRow(p, t, now, end) {
+    const busy = Boolean(p.program) && !p.program.shell;
+    const open = p.opened === null ? "" : span(now - p.opened);
+    const line = [busy ? "Running" : "Shell", open && `open ${open}`].filter(Boolean).join(" · ");
     const on = focused()?.terminal === p.terminal;
     return h_flex()
       .id(`shell-${p.terminal}`)
-      .h(24)
+      .h(40)
       .flex_none()
-      .pl(4)
-      .pr(4)
+      .pl(10)
+      .pr(6)
       .gap(8)
       .items_center()
-      .rounded(6)
+      .when(end, (el) => el.rounded_b(8))
       .when(on, (el) => el.bg(t.selected))
       .hover((el) => el.bg(on ? t.selected : t.hover))
       .cursor_pointer()
@@ -1863,18 +1970,31 @@ export default class Spaces extends View {
         }),
       )
       .child(
-        div()
+        h_flex()
+          .w(16)
+          .h(25)
           .flex_none()
-          .child(pic(t, p, 12)),
+          .self_start()
+          .justify_center()
+          .items_center()
+          .child(svg(ICON("terminal")).size(14).text_color(t.foreground)),
       )
       .child(
-        div()
+        v_flex()
           .flex_1()
           .min_w(0)
-          .truncate()
-          .text_size(11.5)
-          .text_color(t.muted)
-          .child(clean(p.title) || p.program?.name || "Shell"),
+          .child(
+            div()
+              .truncate()
+              .text_size(13)
+              .line_height("18px")
+              .font_medium()
+              .text_color(t.foreground)
+              .child(p.tabName || shellName(clean(p.title)) || p.program?.name || "Shell"),
+          )
+          .child(
+            div().truncate().text_size(11.5).line_height("15px").text_color(t.muted).child(line),
+          ),
       )
       .child(
         div()
@@ -1899,7 +2019,7 @@ export default class Spaces extends View {
   // The narrow sidebar: a cell per agent under each host's tile, a dot for its state.
   rail(m, hostList, hue, t, order) {
     const cell = (a, sub) => {
-      const on = focused()?.terminal === a.address || focused()?.agent === a.address;
+      const on = shows(a.address);
       const status = statusOf(a.status);
       return h_flex()
         .id(`rail-${a.address}`)
@@ -1985,14 +2105,14 @@ export default class Spaces extends View {
           .overflow_y_scrollbar()
           .children(cells),
       )
-      .child(this.footer(t, true));
+      .child(this.railActions(t));
   }
 
-  footer(t, collapsed) {
-    return (collapsed ? v_flex() : h_flex())
+  railActions(t) {
+    return v_flex()
       .flex_none()
-      .h(collapsed ? 76 : 52)
-      .p(collapsed ? 4 : 10)
+      .h(76)
+      .p(4)
       .gap(8)
       .rounded(10)
       .bg(t.background)
@@ -2002,13 +2122,13 @@ export default class Spaces extends View {
         [
           {
             id: "sidebar-settings",
-            icon: "settings",
+            icon: ICON("settings"),
             label: "Settings",
             action: () => run("app.settings"),
           },
           {
             id: "sidebar-add-machine",
-            icon: "plus",
+            icon: OWN("server-plus"),
             label: "Add machine",
             action: () => run("mod.open", { name: "machine-add" }),
           },
@@ -2017,19 +2137,15 @@ export default class Spaces extends View {
             .id(item.id)
             .h(32)
             .flex_none()
-            .px(collapsed ? 0 : 6)
-            .gap(8)
             .items_center()
+            .justify_center()
             .rounded(6)
-            .when(collapsed, (el) => el.justify_center())
-            .text_size(12)
             .text_color(t.muted)
             .hover((el) => el.bg(t.hover).text_color(t.foreground))
             .cursor_pointer()
             .tooltip(item.label)
             .on_click(item.action)
-            .child(svg(ICON(item.icon)).size(14).flex_none())
-            .when(!collapsed, (el) => el.child(item.label)),
+            .child(svg(item.icon).size(14).flex_none()),
         ),
       );
   }

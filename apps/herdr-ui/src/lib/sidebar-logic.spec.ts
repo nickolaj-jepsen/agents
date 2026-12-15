@@ -3,16 +3,21 @@ import { dropIndex } from "../shared/drop.js";
 import {
   activeChild,
   afterFailedCheck,
+  agentLine,
   all,
   atOnce,
   dropGone,
   dropWatches,
+  foldedParts,
   isArray,
   isObject,
   isObjectOfObjects,
   landed,
+  leftBehind,
+  mix,
   readJSON,
   repoName,
+  shellName,
   waitingSince,
 } from "../mods/nested-spaces/sidebar-logic.js";
 
@@ -97,22 +102,86 @@ test("a watch of a repo no longer shown is removed and handed back to cancel", (
   expect([...watching.keys()]).toEqual(["/a"]);
 });
 
-test("the active space's child of the list counts New space, headers, notes and repos", () => {
-  const hosts = [
-    { folded: false, note: false, repos: [{ spaces: ["a"] }, { spaces: ["b", "c"] }] },
-    { folded: false, note: true, loading: false, repos: [{ spaces: ["d"] }] },
-    { folded: true, note: false, repos: [{ spaces: ["e"] }] },
-    { folded: false, note: false, loading: true, repos: [] },
-    { folded: false, note: false, repos: [{ spaces: ["f"] }] },
+test("the active space's child of the list is its repo, after the machines' notices", () => {
+  const repos = [{ spaces: ["a"] }, { spaces: ["b", "c"] }, { spaces: ["d"] }];
+  expect(activeChild(repos, "a")).toBe(0);
+  expect(activeChild(repos, "c")).toBe(1);
+  expect(activeChild(repos, "d", 2)).toBe(4);
+  expect(activeChild(repos, "gone", 2)).toBe(-1);
+});
+
+test("a color laid over another is solid, and one that is not #rrggbb stays as it is", () => {
+  expect(mix("#ffffff", "#000000", 0.5)).toBe("#808080");
+  expect(mix("#7F9A96", "#1C1B1A", 0)).toBe("#1c1b1a");
+  expect(mix("red", "#000000", 0.5)).toBe("red");
+  expect(mix("#ffffff", undefined, 0.5)).toBe("#ffffff");
+});
+
+const MIN = 60000,
+  HOUR = 60 * MIN;
+
+test("an agent's second line is its state and since when", () => {
+  const at = (status: string, label: string, ms: number | null, msg = "") =>
+    agentLine({ status, label, msg, since: ms === null ? null : 1e12 - ms, now: 1e12 });
+  expect(at("idle", "Idle", 24 * MIN)).toBe("Idle · 24 min ago");
+  expect(at("idle", "Idle", HOUR)).toBe("Idle · 1 hour ago");
+  expect(at("done", "Finished", 49 * HOUR)).toBe("Finished · 2 days ago");
+  expect(at("done", "Finished", 5000)).toBe("Finished · just now");
+  expect(at("working", "Working", 3 * MIN)).toBe("Working · 3 min");
+  expect(at("working", "Working", 5000)).toBe("Working");
+  expect(at("idle", "Idle", null)).toBe("Idle");
+});
+
+test("what an agent says replaces the line only while it works or waits", () => {
+  const says = (status: string) =>
+    agentLine({ status, label: "L", msg: "Running the tests", since: 0, now: MIN });
+  expect(says("working")).toBe("Running the tests");
+  expect(says("blocked")).toBe("Running the tests");
+  expect(says("done")).toBe("L · 1 min ago");
+  expect(says("idle")).toBe("L · 1 min ago");
+});
+
+test("a folded repo says who wants something, else how much it holds", () => {
+  expect(foldedParts({ blocked: 1, working: 2, idle: 4 }, 1, 0)).toEqual([
+    { state: "blocked", text: "1 needs you" },
+    { state: "working", text: "2 working" },
+  ]);
+  expect(foldedParts({ blocked: 2 }, 0, 0)).toEqual([{ state: "blocked", text: "2 need you" }]);
+  expect(foldedParts({ idle: 4 }, 1, 2)).toEqual([
+    { state: null, text: "4 idle, 1 shell, 2 settled" },
+  ]);
+  expect(foldedParts({}, 0, 0)).toEqual([]);
+});
+
+test("a shell is named by its command, not by the folder after it", () => {
+  expect(shellName("ds tilt up · ~/d/d/p/vvsshop")).toBe("ds tilt up");
+  expect(shellName("~/nixos")).toBe("");
+  expect(shellName("me@box: ~/dev/shop")).toBe("");
+  expect(shellName("dev/t8")).toBe("");
+  expect(shellName("a · b")).toBe("a · b");
+});
+
+test("a worktree counts as left behind once it is landed, clean, idle and not shown", () => {
+  const w = (path: string, o = {}) => ({
+    path,
+    open: true,
+    landed: true,
+    dirty: false,
+    idleSeconds: 90000,
+    ...o,
+  });
+  const worktrees = [
+    w("/done"),
+    w("/shown"),
+    w("/new", { idleSeconds: 60 }),
+    w("/dirty", { dirty: true }),
+    w("/unknown", { dirty: null }),
+    w("/ahead", { landed: false }),
+    w("/closed", { open: false }),
   ];
-  // 0 New space, 1 header, 2 a, 3 b+c, 4 header, 5 note, 6 d, 7 header (folded, shows e),
-  // 8 header, 9 Loading, 10 header, 11 f
-  expect(activeChild(hosts, "a")).toBe(2);
-  expect(activeChild(hosts, "c")).toBe(3);
-  expect(activeChild(hosts, "d")).toBe(6);
-  expect(activeChild(hosts, "e")).toBe(7);
-  expect(activeChild(hosts, "f")).toBe(11);
-  expect(activeChild(hosts, "gone")).toBe(-1);
+  const out = JSON.stringify({ version: 4, repos: [{ worktrees }, { worktrees: [w("/other")] }] });
+  expect(leftBehind(out, new Set(["/shown"]))).toBe(2);
+  expect(leftBehind("wt: command not found", new Set())).toBe(null);
 });
 
 test("a held agent row lands where the pointer is, by the heights of the blocks", () => {

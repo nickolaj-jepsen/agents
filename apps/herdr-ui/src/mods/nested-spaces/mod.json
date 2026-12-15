@@ -28,7 +28,7 @@
     }
   ],
   "requires": {
-    "programs": ["gh", "git"],
+    "programs": ["gh", "git", "wt"],
     "mods": [
       "machine-add",
       "menu",

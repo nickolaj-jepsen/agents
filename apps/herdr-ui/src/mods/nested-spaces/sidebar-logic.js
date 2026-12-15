@@ -77,27 +77,12 @@ export function dropWatches(watching, used) {
   return dropped;
 }
 
-// The sidebar list scrolls by direct child (`scroll_to_item`), so each host and repo is a
-// child of its own, not nested in a box. `hosts` is, in drawing order, `{ folded, repos:
-// [{ spaces: [id] }] }`; the list is the New space button, then per host its header, its
-// login note (`note`) and, unless folded, its repos. Returns the index of the child showing
-// `spaceId`: its repo, or the host header when the host is folded; -1 when nothing shows it.
-export function activeChild(hosts, spaceId) {
-  let at = 1;
-  for (const host of hosts) {
-    if (host.folded) {
-      if (host.repos.some((r) => r.spaces.includes(spaceId))) return at;
-      at += 1 + (host.note ? 1 : 0);
-      continue;
-    }
-    at += 1 + (host.note ? 1 : 0);
-    for (const r of host.repos) {
-      if (r.spaces.includes(spaceId)) return at;
-      at += 1;
-    }
-    if (host.loading) at += 1;
-  }
-  return -1;
+// The sidebar list scrolls by direct child (`scroll_to_item`), so each repo is a child of its
+// own, not nested in a box. `repos` is, in drawing order, `[{ spaces: [id] }]`, after `before`
+// other children (the machines' notices). Returns the index of the child showing `spaceId`, or -1.
+export function activeChild(repos, spaceId, before = 0) {
+  const at = repos.findIndex((r) => r.spaces.includes(spaceId));
+  return at < 0 ? -1 : before + at;
 }
 
 // The stored order of agent addresses after the one at `from` in `ids` (the rows as shown)
@@ -108,4 +93,95 @@ export function landed(order, ids, from, to) {
   next.splice(to, 0, one);
   const shown = new Set(next);
   return [...next, ...order.filter((k) => !shown.has(k))];
+}
+
+// `a` laid over `b` at strength `p`, as a solid color. Either one not #rrggbb: `a` as it is.
+export function mix(a, b, p) {
+  const parse = (c) =>
+    /^#[0-9a-f]{6}$/i.test(c ?? "") && [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const x = parse(a),
+    y = parse(b);
+  if (!x || !y) return a;
+  return `#${x
+    .map((v, i) =>
+      Math.round(v * p + y[i] * (1 - p))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+// A span of time spelled out: "24 min", "1 hour", "4 days"; "" under a minute.
+export function span(ms) {
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return "";
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const [n, unit] = h < 24 ? [h, "hour"] : [Math.floor(h / 24), "day"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+// The second line of an agent's row: its state and since when, or what it says about it.
+export function agentLine({ status, label, msg, since, now }) {
+  if (msg && (status === "blocked" || status === "working")) return msg;
+  const time = since === null ? null : span(now - since);
+  if (time === null) return label;
+  if (status === "working" || status === "blocked") return time ? `${label} · ${time}` : label;
+  return `${label} · ${time ? `${time} ago` : "just now"}`;
+}
+
+// What a folded repo says of what is inside: who wants something, else how much there is.
+// `counts` is agents by state; a part's `state` gives its color.
+export function foldedParts(counts, shells, settled) {
+  const loud = [
+    ["blocked", counts.blocked === 1 ? "needs you" : "need you"],
+    ["done", "finished"],
+    ["working", "working"],
+  ]
+    .filter(([state]) => counts[state])
+    .map(([state, words]) => ({ state, text: `${counts[state]} ${words}` }));
+  if (loud.length) return loud;
+  const text = [
+    counts.idle && `${counts.idle} idle`,
+    shells && `${shells} shell${shells === 1 ? "" : "s"}`,
+    settled && `${settled} settled`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return text ? [{ state: null, text }] : [];
+}
+
+// A shell's title without the folder fish puts after the command, or bash's user@host: before
+// one; "" when that leaves only a path, or Herdr's own address for it (t5, dev/t8).
+export function shellName(title) {
+  const name = title
+    .replace(/\s·\s[~/]\S*$/, "")
+    .replace(/^\S+@\S+:\s*(?=[~/])/, "")
+    .trim();
+  if (/^(\S+\/)?t\d+$/.test(name)) return "";
+  return /^[~/]/.test(name) ? "" : name;
+}
+
+// A worktree made a moment ago has no commits either, so git calls it landed.
+const LEFT_BEHIND = 3600;
+
+// How many worktrees `wt list --all --json` says are done with: open, landed, nothing
+// uncommitted, untouched for an hour, and not one the sidebar shows (`shown`: their paths).
+// null when the output is not that.
+export function leftBehind(stdout, shown) {
+  try {
+    const { repos } = JSON.parse(stdout);
+    return repos
+      .flatMap((r) => r.worktrees)
+      .filter(
+        (w) =>
+          w.open &&
+          w.landed &&
+          w.dirty === false &&
+          w.idleSeconds > LEFT_BEHIND &&
+          !shown.has(w.path),
+      ).length;
+  } catch {
+    return null;
+  }
 }
