@@ -5,7 +5,16 @@
 // it back to the same note and place, a note pressed while docked replaces the docked one, text
 // is selected and copied by mouse, the mode is stored, and a shrunk app window reopens a floating
 // reader on screen. It needs `herdr-app` and Linux; with them, an instance that doesn't start fails.
-import { describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  canStart,
+  named,
+  readShot,
+  startNotes,
+  type NotesInstance,
+} from "../test/notes-instance.ts";
+import { READER_HEAD, READER_PAD } from "../mods/notes/ui.js";
+import { readerBox } from "../mods/notes/readers/contents.pure.js";
 import { readFileSync } from "node:fs";
 import {
   DOCK,
@@ -50,7 +59,10 @@ describe("whether the dock fits", () => {
   test("where both don't fit it says so in words and offers no width", () => {
     const plan = dockPlan({ width: 1000, height: 800 }, { panel: 368, wanted: 520 });
     expect(plan.ok).toBe(false);
-    if (!plan.ok) expect(plan.text).toMatch(/room|wide|narrow/i);
+    if (!plan.ok)
+      expect(plan.text).toMatch(
+        /^Not enough room to dock: the terminal keeps \d+px and the dock needs \d+px\. Widen the window or close the side panel\.$/,
+      );
   });
   test("a layout without the dock block says so", () => {
     const plan = dockPlan(wide, { panel: 0, wanted: 520, hasBlock: false });
@@ -114,5 +126,205 @@ describe("the layout file", () => {
       "workqueue-feed",
       "notes-feed",
     ]);
+  });
+});
+
+// ---- in a real Herdr ----
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const LONG = `# Long report\n\nIntro words.\n\n${Array.from(
+  { length: 30 },
+  (_, i) =>
+    `## Section ${String(i + 1).padStart(2, "0")}\n\n${`Words of section ${i + 1} go on here. `.repeat(14)}\n`,
+).join("\n")}`;
+const ALPHA =
+  "# Alpha report\n\nThe quick brown fox jumps over the lazy dog.\n\n## Second part\n\nMore words.\n";
+const BETA = "# Beta report\n\nNothing to see in this one.\n";
+const SIZE = { width: 1800, height: 1000 };
+
+describe.skipIf(!canStart)(named("the docked reader"), () => {
+  let h: NotesInstance;
+  let n = 0;
+  const shot = () => readShot(h.shot(`dock-${++n}`));
+  const overlays = () => h.status().overlays;
+  const enter = () => h.key("-k", "Return");
+  /** A press in the reader takes the keys; the terminal gets them back. */
+  const toTerminal = () => h.sh("app", "do", "pane.focus", JSON.stringify({ terminal: "t1" }));
+  /** The terminal's columns, asked of the shell in it. */
+  const cols = async () => {
+    toTerminal();
+    h.key("echo COLS=$(tput cols)");
+    enter();
+    const ok = await h.until(() => /COLS=\d+\n/.test(h.read()));
+    expect(ok).toBeTruthy();
+    return Number([...h.read().matchAll(/COLS=(\d+)\n/g)].pop()![1]);
+  };
+  /** A strip of the docked reader's body from its top, as ink. */
+  const dockTop = (height = 30) => {
+    const at = h.dock().body(0, -READER_PAD.y);
+    return shot().ink({ x: at.x, y: at.y, width: 220, height });
+  };
+  const floatTop = (height = 30) => {
+    const at = h.inWindow(0, -READER_PAD.y);
+    return shot().ink({ x: at.x, y: at.y, width: 220, height });
+  };
+
+  beforeAll(async () => {
+    h = await startNotes({ notes: { "reports/beta.md": BETA }, size: SIZE });
+    await pause(50);
+    h.writeNote("reports/alpha.md", ALPHA);
+    await pause(50);
+    h.writeNote("reports/zlong.md", LONG);
+  }, 180_000);
+  afterAll(() => h?.stop(), 60_000);
+
+  // Rows, newest first: zlong, alpha, beta.
+  test("with nothing stored the reader opens floating, with its contents open", async () => {
+    expect(h.shared()["notes.reader"]).toBeUndefined();
+    await h.until(
+      () => (h.click(h.tab("reports")), h.click(h.row(0)), overlays().length === 1),
+      15_000,
+    );
+    expect(overlays()).toEqual(["notes"]);
+  });
+
+  let before = 0;
+  let floatedTop = "";
+  test("Dock moves it beside the terminal: no window, a narrower terminal that takes keys", async () => {
+    // Section 03 at the top of the floating reader, by the contents panel.
+    h.click(h.entry(2));
+    await pause(800);
+    floatedTop = floatTop();
+    expect(floatedTop).toContain("1");
+    toTerminal();
+    before = await cols();
+    h.click(h.dockButton());
+    expect(await h.until(() => overlays().length === 0 && h.status().errors.length === 0)).toBe(
+      true,
+    );
+    expect(h.shared()["notes.reader"]?.mode).toBe("docked");
+    expect(await cols()).toBeLessThan(before);
+    h.key("echo typed-in-the-terminal");
+    expect(await h.until(() => h.read().includes("echo typed-in-the-terminal"))).toBe(true);
+  });
+
+  test("the docked contents panel starts closed, opens, and jumps to a heading", async () => {
+    const closed = shot();
+    const text = h.dock().body(0, 0);
+    expect(closed.ink({ x: h.dock().left + 4, y: text.y, width: 100, height: 60 })).not.toBe("");
+    h.click(h.dock().toggle);
+    await pause(600);
+    // Over the text: the panel's words are now where the body's were.
+    const open = shot().ink({ x: h.dock().left + 4, y: text.y + 60, width: 180, height: 40 });
+    expect(open).not.toBe(
+      closed.ink({ x: h.dock().left + 4, y: text.y + 60, width: 180, height: 40 }),
+    );
+    const top = dockTop();
+    h.click(h.dock().entry(7)); // Section 08
+    await pause(1000);
+    expect(dockTop()).not.toBe(top);
+  });
+
+  test("Float comes back to the same note, at the section that was at the top", async () => {
+    h.click(h.dock().toggle);
+    h.click(h.dock().entry(2)); // Section 03, as before the move
+    await pause(1000);
+    const docked = dockTop();
+    expect(docked).toContain("1");
+    h.click(h.dock().float);
+    expect(await h.until(() => overlays().length === 1)).toBe(true);
+    expect(h.shared()["notes.reader"]?.mode).toBe("floating");
+    await pause(1500);
+    expect(floatTop()).toBe(floatedTop);
+    expect(await cols()).toBe(before);
+  });
+
+  test("changing the panel's tab leaves a docked reader where it is", async () => {
+    h.click(h.dockButton());
+    await h.until(() => overlays().length === 0);
+    await pause(500);
+    const top = dockTop();
+    h.sh("app", "do", "layout.select", JSON.stringify({ stack: "panel-body", child: "changes" }));
+    await pause(800);
+    expect(dockTop()).toBe(top);
+    h.sh("app", "do", "layout.select", JSON.stringify({ stack: "panel-body", child: "notes" }));
+    await pause(800);
+  });
+
+  test("a note pressed while docked replaces the docked one, and no window opens", async () => {
+    const top = dockTop();
+    h.click(h.row(1)); // alpha
+    expect(await h.until(() => dockTop() !== top, 10_000)).toBe(true);
+    expect(overlays()).toEqual([]);
+    expect(h.status().errors).toEqual([]);
+  });
+
+  test("text in the dock is selected and copied by mouse", async () => {
+    h.clearClipboard();
+    const y = 158 - 66 + 0; // the first paragraph, below the heading
+    const from = h.dock().body(0, y - (READER_HEAD + READER_PAD.y) + 8 - 8);
+    h.drag({ x: from.x + 2, y: from.y }, { x: from.x + 260, y: from.y });
+    h.key("-M", "ctrl", "c", "-m", "ctrl");
+    expect(await h.until(() => h.clipboard().includes("quick brown"))).toBe(true);
+  });
+
+  test("Close gives the terminal its width back and the mode stays docked", async () => {
+    h.click(h.dock().close);
+    await pause(1500);
+    expect(await cols()).toBe(before);
+    expect(h.shared()["notes.reader"]?.mode).toBe("docked");
+    h.click(h.row(2));
+    await pause(1500);
+    expect(overlays()).toEqual([]);
+    expect(await cols()).toBeLessThan(before);
+  });
+
+  test("Float, then the app's window shrinks: the reader opens again on screen at the new size", async () => {
+    h.click(h.dock().float);
+    expect(await h.until(() => overlays().length === 1)).toBe(true);
+    const small = { width: 1100, height: 700 };
+    h.resize(small);
+    await pause(3000);
+    expect(overlays()).toEqual(["notes"]);
+    const box = readerBox(small);
+    const png = shot();
+    expect(png.width).toBe(small.width);
+    // Its header's words are where the new size puts the window, which the old place isn't.
+    const head = png.ink({ x: box.x, y: box.y, width: box.width, height: READER_HEAD });
+    expect(head).toContain("1");
+    expect(box.x + box.width).toBeLessThanOrEqual(small.width);
+    // Not the old window, clipped: beside the new one, before the panel, nothing is drawn.
+    expect(
+      png.ink({ x: box.x + box.width + 4, y: box.y + 2, width: 6, height: READER_HEAD }),
+    ).not.toContain("1");
+  });
+
+  test("Dock where the terminal would be squeezed says so in words and moves nothing", async () => {
+    const o = readerBox({ width: 1100, height: 700 });
+    // The line the words are drawn in, under the header: dim ink there, none before the press.
+    const noticeAt = () => {
+      const png = shot();
+      let marks = "";
+      for (let y = o.y + 1 + READER_HEAD + 2; y < o.y + 1 + READER_HEAD + 20; y++)
+        for (let x = o.x + 40; x < o.x + o.width - 40; x++)
+          marks += png.light(x, y) > 70 ? "1" : "0";
+      return marks;
+    };
+    expect(noticeAt()).not.toContain("1");
+    h.click({ x: o.x + o.width - 109, y: o.y + 1 + READER_HEAD / 2 });
+    expect(await h.until(() => noticeAt().includes("1"), 10_000)).toBe(true);
+    expect(overlays()).toEqual(["notes"]);
+    expect(h.shared()["notes.reader"]?.mode).toBe("floating");
+  });
+
+  test("docked, an app window that gets too narrow floats the reader again", async () => {
+    h.resize(SIZE);
+    await pause(3000);
+    h.click(h.dockButton());
+    expect(await h.until(() => overlays().length === 0, 8000)).toBe(true);
+    h.resize({ width: 1100, height: 700 });
+    expect(await h.until(() => overlays().length === 1, 10_000)).toBe(true);
+    expect(h.shared()["notes.reader"]?.mode).toBe("floating");
+    expect(h.status().errors).toEqual([]);
   });
 });

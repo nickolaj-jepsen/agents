@@ -142,7 +142,13 @@ export async function startNotes({
   const panelLeft = size.width - EDGE - PANEL;
   const box = readerBox(size);
 
-  const at = (p: Point) => [String(Math.round(p.x)), String(Math.round(p.y))];
+  // The pointer's extent is the size the instance started at, whatever the output is changed to
+  // after: a press is sent scaled, so that it lands where it is aimed.
+  let current = size;
+  const at = (p: Point) => [
+    String(Math.round((p.x * size.width) / current.width)),
+    String(Math.round((p.y * size.height) / current.height)),
+  ];
 
   function spot(): Point | null {
     const file = join(base, "home", ".config", "herdr-app", "windows.json");
@@ -224,6 +230,46 @@ export async function startNotes({
         x: panelLeft + 10 + 80,
         y: LIST_TOP + index * height + height / 2,
       }),
+      /** Changes the output's size, as the person shrinking the app's window would; presses follow. */
+      resize(to: { width: number; height: number }) {
+        must("run", "swaymsg", "output", "HEADLESS-1", "mode", `${to.width}x${to.height}`);
+        current = to;
+      },
+      /** What Herdr keeps for the mods (`shared.json`): the Notes reader's mode lives in it. */
+      shared(): Record<string, any> {
+        const file = join(base, "home", ".config", "herdr-app", "shared.json");
+        return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+      },
+      /** The docked reader's places at `width` px wide: its header's buttons, and its body. */
+      dock(width = 520, panel = PANEL) {
+        const right = size.width - EDGE - panel - 8;
+        const left = right - width;
+        const head = PANEL_TOP + READER_HEAD / 2 - 1;
+        return {
+          left,
+          width,
+          toggle: { x: left + 22, y: head },
+          float: { x: right - 109, y: head },
+          close: { x: right - 40, y: head },
+          /** A point in the body, `dx` from its left edge, `dy` below the header. */
+          body: (dx: number, dy: number): Point => ({
+            x: left + READER_PAD.x + dx,
+            y: PANEL_TOP + READER_HEAD + READER_PAD.y + dy,
+          }),
+          /** The n-th (from 0) entry of the contents panel, lying over the text. */
+          entry: (n: number): Point => ({ x: left + 60, y: PANEL_TOP + READER_HEAD + 81 + 29 * n }),
+        };
+      },
+      /** The floating reader's Dock, left of its Close. */
+      dockButton(): Point {
+        const o = origin();
+        return { x: o.x + box.width - 109, y: o.y + READER_HEAD / 2 };
+      },
+      /** An entry of the floating reader's contents panel (open when it floats). */
+      entry(n: number): Point {
+        const o = origin();
+        return { x: o.x + 60, y: o.y + READER_HEAD + 81 + 29 * n };
+      },
       /** Where the floating reader is the first time it opens. */
       window: box,
       /** Where Herdr put the reader after it was dragged (`windows.json`), or null if it never was. */
