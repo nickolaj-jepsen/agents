@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-15
+
 - Claude Code: a draft that starts with `!` is a shell command and is no longer spellchecked: it shows no count, and ctrl+q says so instead of opening the picker. pi already skipped it.
 - Claude Code: adding a word makes the personal dictionary when the file is missing; the add key did nothing before.
 - pi: the review names words as added only when a personal dictionary took them; with none configured it no longer says "added".
