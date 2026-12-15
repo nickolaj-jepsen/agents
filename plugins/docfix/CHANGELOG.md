@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-15
+
 - pi: a suggestion another session changed since you read it is no longer overwritten or removed by an older copy; the write is refused and the agent is told to look again.
 - The tool refuses a `file` with a control character in its name, or one that ends in `/`, and a target that is a link leading out of the repository.
 - Nothing is filed or read when the store's `docfix` folder is itself a link elsewhere, and a stored suggestion whose id is not a plain file name is left out of the queue.
