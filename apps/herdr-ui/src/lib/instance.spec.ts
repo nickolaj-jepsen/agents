@@ -1,6 +1,6 @@
 // `scripts/instance.sh` against the installed Herdr: an instance of its own, started on this
 // checkout's mods, that the owner's Herdr and credentials never reach, and that `down` ends whole.
-// The status bar mod's window title is the proof that it runs these mods.
+// The header mod's window title is the proof that it runs these mods.
 //
 // Without a `herdr-app` (on `PATH`, or named by `HERDR_APP`), or off Linux (the instance is sway,
 // wtype and grim), there is nothing to start: the specs skip, and the describe's name says so.

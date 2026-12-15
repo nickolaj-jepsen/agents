@@ -1,4 +1,5 @@
-// Wording and badge of the status bar. formatShortcut is Herdr's own (workspace-status, 0.1.20),
+// What the header says for the whole window: the palette key, and how many agents need the person
+// (the window title and the Dock badge). formatShortcut is Herdr's own (workspace-status, 0.1.20),
 // so a hint reads as the rest of Herdr writes shortcuts.
 
 export function formatShortcut(keys, mac) {
@@ -67,7 +68,6 @@ export function formatShortcut(keys, mac) {
     .join(", ");
 }
 
-export const agentCount = (n) => `${n} ${n === 1 ? "agent" : "agents"}`;
 export const needCount = (n) => `${n} ${n === 1 ? "needs" : "need"} you`;
 
 // The Dock badge: the count of agents that need the person, nothing at 0 or off macOS.

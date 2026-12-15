@@ -1,7 +1,22 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout } from "herdr";
+import {
+  spaces,
+  agents,
+  panes,
+  run,
+  openOverlay,
+  theme,
+  window,
+  keys,
+  shared,
+  setShared,
+  layout,
+  setWindowTitle,
+  setBadge,
+} from "herdr";
 import { label } from "./tab-label.js";
+import { badge, formatShortcut, needCount } from "./status.js";
 import { newSwipe, wheelStep, readPanels } from "./wheel.js";
 import { dropIndex, moved, SLOP } from "../../shared/drop.js";
 
@@ -69,9 +84,35 @@ export default class Tabs extends View {
     localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
+  // The palette key as actually bound, not a hardcoded one; without a binding the button still
+  // says what it opens.
+  paletteKey() {
+    const b = keys().find((k) => k.section === "global" && k.action === "app.palette");
+    return formatShortcut(b?.keys, window()?.platform === "macos") || "Commands";
+  }
+
+  // `<space> · <branch> — N need you`, for window switchers and time trackers, and the Dock badge
+  // (macOS alone shows it). Each is set only when it changes: the last call of any mod wins, and it
+  // does not outlive the app.
+  announce(space) {
+    const needs = agents().filter((a) => a.status === "blocked").length;
+    const where = (space ? [space.name, space.branch].filter(Boolean).join(" · ") : "") || "Herdr";
+    const title = needs > 0 ? `${where} — ${needCount(needs)}` : where;
+    if (title !== this.title) {
+      this.title = title;
+      setWindowTitle(title);
+    }
+    const dock = badge(needs, window()?.platform);
+    if (dock !== this.dock) {
+      this.dock = dock;
+      setBadge(dock);
+    }
+  }
+
   render() {
     const t = theme();
     const space = spaces().find((p) => p.active);
+    this.announce(space);
     const tabs = space?.tabs ?? [];
     // While a tab is held, the others are drawn as if it had already landed.
     const dragging = this.drag?.over != null && tabs[this.drag.from]?.id === this.drag.id;
@@ -325,6 +366,23 @@ export default class Tabs extends View {
                   .font_semibold()
                   .text_color(t.foreground)
                   .child("Herdr"),
+              )
+              .child(
+                div()
+                  .id("header-palette")
+                  .h(26)
+                  .px(6)
+                  .flex_none()
+                  .flex()
+                  .items_center()
+                  .rounded(6)
+                  .text_size(11)
+                  .text_color(t.dim)
+                  .hover((s) => s.bg(t.hover).text_color(t.foreground))
+                  .tooltip("Commands")
+                  .on_mouse_down("left", stop)
+                  .on_click(() => run("app.palette"))
+                  .child(this.paletteKey()),
               )
               .child(
                 button("header-search", svg("mods/workspace-chrome/search.svg").size(14), () =>

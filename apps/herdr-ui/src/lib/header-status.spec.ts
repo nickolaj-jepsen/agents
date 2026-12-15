@@ -1,8 +1,7 @@
 import { expect, test } from "vitest";
-import { agentCount, badge, formatShortcut, needCount } from "../mods/nested-status/count.js";
+import { badge, formatShortcut, needCount } from "../mods/nested-header/status.js";
 
 test("counts agree in number", () => {
-  expect([0, 1, 2, 5].map(agentCount)).toEqual(["0 agents", "1 agent", "2 agents", "5 agents"]);
   expect([1, 2, 5].map(needCount)).toEqual(["1 needs you", "2 need you", "5 need you"]);
 });
 

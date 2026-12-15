@@ -164,24 +164,6 @@
       ]
     },
     {
-      "id": "status",
-      "type": "block",
-      "content": {
-        "mod": "nested-status"
-      },
-      "size": {
-        "px": 30
-      }
-    },
-    {
-      "id": "footer-inset",
-      "type": "column",
-      "size": {
-        "px": 8
-      },
-      "children": []
-    },
-    {
       "id": "workqueue-feed",
       "type": "block",
       "size": {
