@@ -7,8 +7,8 @@ import { age } from "@agents/notes/shelf.ts";
 import { clean } from "@agents/notes/clean.ts";
 import { pathOf } from "../work.js";
 import { SECTIONS, rowIdOf } from "../tree.js";
-import { groupHead } from "./parts.js";
-import { DIR, GAP, ICON, INDENT, MARK, OWN, ROW, ROW_HIT } from "../ui.js";
+import { groupHead, virtualArea } from "./parts.js";
+import { DIR, GAP, GROUP_HEAD, ICON, INDENT, MARK, OWN, ROW, ROW_HIT } from "../ui.js";
 
 /** A search's answer is drawn here, as the tree its matches sit in. */
 export const answersSearch = true;
@@ -122,6 +122,34 @@ function listView(view, t, snapshot, search) {
       );
     else rows.push(...empty(view, t, snapshot));
     let section = null;
+    // Every folder open is 800 rows: only those in view are built, when nothing above them varies.
+    if (!rows.length && !(search.state === "found" && search.found.held)) {
+      const items = [];
+      for (const row of tree) {
+        if (row.section !== section) {
+          section = row.section;
+          const part = SECTIONS.find((candidate) => candidate.id === section);
+          const said = section === "memory" ? "Read-only" : undefined;
+          items.push({
+            key: `section:${section}`,
+            size: GROUP_HEAD,
+            build: () => groupHead(t, part.label, said).h(GROUP_HEAD),
+          });
+        }
+        items.push({
+          id: row.id,
+          key: row.id,
+          size: sizeOf(row, hits),
+          build: () => treeRow(view, t, row, hits, snapshot.groups, true),
+          // As a press on the list did before: the keys are the tree's after it.
+          press: (cx) => {
+            pressRow(view, row, cx);
+            view.takeKeys();
+          },
+        });
+      }
+      return virtualArea(view, "notes-list", items, { pad: { x: 10, top: 6, bottom: 6 } }).pt(6);
+    }
     for (const row of tree) {
       if (row.section !== section) {
         section = row.section;
@@ -129,7 +157,7 @@ function listView(view, t, snapshot, search) {
         rows.push(groupHead(t, part.label, section === "memory" ? "Read-only" : undefined));
       }
       view.rowAt.set(row.id, rows.length);
-      rows.push(treeRow(view, t, row, hits));
+      rows.push(treeRow(view, t, row, hits, snapshot.groups));
     }
     if (search.state === "found" && search.found.held)
       rows.push(
@@ -203,7 +231,25 @@ const guides = (t, depth, height) =>
  * age — and, when a search found it, the line that matched under it. A row's depth sets it in
  * under its folder; nothing repeats the path, which the folders above it already say.
  */
-function treeRow(view, t, row, hits) {
+/** A row's height in the tree, its margin with it. */
+function sizeOf(row, hits) {
+  if (row.node.kind === "dir") return DIR;
+  return hits?.get(row.node.note.id)?.snippet ? ROW_HIT : ROW;
+}
+
+/** A press on a row: a folder opens or closes, a note opens in the reader. */
+function pressRow(view, row, cx) {
+  if (row.node.kind !== "dir") return openRow(view, row.node.note, cx);
+  // A search's folders are open for its answer: a click there steps into the folder, as
+  // Enter does, rather than writing a fold the answer would hide.
+  view.ctl().clickFolder(view.panel, row.id);
+  view.takeKeys();
+  view.reveal(view.panel.tabs.files.cursor);
+  cx.notify();
+}
+
+/** `virtual`: drawn in a `virtualArea`, whose items are pressed through it (`pressRow`). */
+function treeRow(view, t, row, hits, groups, virtual = false) {
   const node = row.node;
   const root = row.depth === 0;
   const cursor = view.panel.tabs.files.cursor === row.id;
@@ -218,14 +264,7 @@ function treeRow(view, t, row, hits) {
       .when(cursor, (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
       .tooltip(`${row.open ? "Close" : "Open"} ${node.id.replace(/^(store:|memory)/, "")}`)
-      .on_click((_e, cx) => {
-        // A search's folders are open for its answer: a click there steps into the folder, as
-        // Enter does, rather than writing a fold the answer would hide.
-        view.ctl().clickFolder(view.panel, row.id);
-        view.takeKeys();
-        view.reveal(view.panel.tabs.files.cursor);
-        cx.notify();
-      })
+      .when(!virtual, (el) => el.on_click((_e, cx) => pressRow(view, row, cx)))
       .children(guides(t, row.depth, DIR))
       .child(
         h_flex()
@@ -264,7 +303,7 @@ function treeRow(view, t, row, hits) {
       );
   }
   const hit = hits?.get(node.note.id);
-  const path = pathOf(view.ctl().following().shown?.groups ?? [], node.note) ?? node.name;
+  const path = pathOf(groups, node.note) ?? node.name;
   return h_flex()
     .id(`notes-${row.id}`)
     .flex_none()
@@ -275,7 +314,7 @@ function treeRow(view, t, row, hits) {
     .hover((s) => s.bg(t.hover))
     .tooltip(path)
     .drag_paths([node.note.file])
-    .on_click((_e, cx) => openRow(view, node.note, cx))
+    .when(!virtual, (el) => el.on_click((_e, cx) => openRow(view, node.note, cx)))
     .children(guides(t, row.depth, hit?.snippet ? ROW_HIT : ROW))
     .child(
       v_flex()

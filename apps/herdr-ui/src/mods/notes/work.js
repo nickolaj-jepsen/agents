@@ -26,8 +26,21 @@ export const MAX_SCAN = 300;
 const SNIPPET = 140;
 /** A note's text as the reader shows it, whatever it holds: its path below its group's folder. */
 export const pathOf = (groups, note) => {
-  const group = groups.find((g) => g.notes.some((n) => n.id === note.id));
+  const group = groupsBy(groups).get(note.id);
   return group && group.label !== LOOSE ? `${group.label}/${note.name}` : note.name;
+};
+
+/** groups → note id → its group: Files asks for every row, and a search over every group each time was 800². */
+const byNote = new WeakMap();
+const groupsBy = (groups) => {
+  let found = byNote.get(groups);
+  if (!found) {
+    found = new Map();
+    for (const group of groups)
+      for (const n of group.notes) if (!found.has(n.id)) found.set(n.id, group);
+    byNote.set(groups, found);
+  }
+  return found;
 };
 
 const absolute = (path) => (typeof path === "string" && path.startsWith("/") ? path : undefined);
