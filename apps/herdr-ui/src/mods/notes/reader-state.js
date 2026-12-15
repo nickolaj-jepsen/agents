@@ -1,0 +1,114 @@
+// The reader's own state, apart from the panel's: the note the floating window shows, pinned to it.
+// The window keeps its note and its words whatever the panel follows and wherever focus goes; it is
+// dropped on Close, when that note's file is gone, or when another note replaces it. While the
+// note's repository is the one followed, the store's list says when it was written again; otherwise
+// a bounded look at that one file does, every `LOOK`. Pure: no Herdr, so a spec drives it.
+import { pathOf } from "./work.js";
+
+/** How often a note outside the followed store is looked at: one stat and one bounded read. */
+export const LOOK = 2000;
+
+/**
+ * The note read in the floating window: one for every copy, since the window is one.
+ * `reader`: `{ note, path, repo, body, version, busy, lookedAt, retryAt }`, or null.
+ */
+export const floating = { reader: null };
+
+/**
+ * The reader's steps.
+ * @param notes The steps over the notes plugin's lib (`createNotes` in work.js): `read`, `look`.
+ * @param following The followed folder and the list shown for it (the controller's `following`).
+ * @param clock The time in ms.
+ */
+export function createReader({ notes, following, clock = () => Date.now() }) {
+  /** Records a new body; `version` is what a window compares to know it has to redraw. */
+  const set = (record, body) => {
+    record.body = body;
+    record.version++;
+  };
+
+  /** Reads `note` into `record`. A failure after words were shown keeps them, and is tried again. */
+  function fetch(spawn, holder, record, note) {
+    record.busy = true;
+    spawn(async () => {
+      try {
+        const body = await notes().read(note);
+        if (holder.reader !== record) return;
+        if ("problem" in body && record.body && "text" in record.body) {
+          record.retryAt = clock() + LOOK;
+          return;
+        }
+        record.note = note;
+        set(record, body);
+      } finally {
+        record.busy = false;
+      }
+    });
+  }
+
+  /** The bounded look at the note's own file: gone closes it, new words are drawn. */
+  function look(spawn, holder, record) {
+    record.busy = true;
+    record.lookedAt = clock();
+    spawn(async () => {
+      try {
+        const seen = await notes().look(record.note);
+        if (holder.reader !== record) return;
+        if (seen === "gone") holder.reader = null;
+        else if (seen && seen.text !== record.body?.text) set(record, seen);
+      } finally {
+        record.busy = false;
+      }
+    });
+  }
+
+  /**
+   * Pins `note` to `holder`, replacing what it held, and reads it. The list it was pressed in says
+   * its path and its repository; nothing after this asks the panel what it follows to draw it.
+   */
+  function open(spawn, holder, note) {
+    const { shown } = following();
+    const record = {
+      note,
+      path: shown ? pathOf(shown.groups, note) : note.name,
+      repo: shown?.repo ?? null,
+      body: undefined,
+      version: 0,
+      busy: false,
+      lookedAt: clock(),
+      retryAt: 0,
+    };
+    holder.reader = record;
+    if (note.kind !== "html") fetch(spawn, holder, record, note);
+    return record;
+  }
+
+  /** One look at what `holder` shows: written again is read again, gone is dropped. */
+  function watch(spawn, holder) {
+    const record = holder.reader;
+    if (!record || record.busy || record.note.kind === "html") return;
+    const now = clock();
+    if (now < record.retryAt) return;
+    const { shown } = following();
+    if (shown?.repo && shown.repo === record.repo) {
+      const note = shown.groups
+        .flatMap((group) => group.notes)
+        .find((candidate) => candidate.id === record.note.id);
+      if (note) {
+        if (note.at !== record.note.at) fetch(spawn, holder, record, note);
+        return;
+      }
+    }
+    // Not in the list followed: another repository, a store still being read, or a note gone,
+    // which only the file itself can say.
+    if (now - record.lookedAt < LOOK) return;
+    look(spawn, holder, record);
+  }
+
+  /** Drops `record` if `holder` still shows it: the window it was drawn in went. */
+  function drop(holder, record) {
+    if (record && holder.reader === record) holder.reader = null;
+  }
+
+  return { open, watch, drop };
+}

@@ -18,23 +18,37 @@ import {
   layout,
   watchFolder,
   checking,
-  closeOverlay,
   run,
 } from "herdr";
 import { createNotes, followKey, followOf } from "./work.js";
-import { createController, createPanel, floating, store } from "./controller.js";
+import { createController, createPanel, store } from "./controller.js";
+import { createReader } from "./reader-state.js";
 import { headingOf, searchState } from "./present.js";
 import { herdrHost, shellEnv } from "./host.js";
-import { shownTabs, tabOf } from "./tabs.js";
+import { badgeOf, shownTabs, tabOf } from "./tabs.js";
 import { LISTS } from "./lists/index.js";
-import { drawWindow, openFloating } from "./window.js";
-import { ICON, TAB_BAR } from "./ui.js";
+import { openFloating, readerWindow } from "./window.js";
+import {
+  HEADER,
+  ICON,
+  SEARCH_ROW,
+  SEARCH_TOP,
+  TAB_BAR,
+  TAB_GAP,
+  TAB_INSET,
+  TAB_PAD,
+  TAB_TOP,
+  tabWidth,
+} from "./ui.js";
 /** How often a copy looks: a space switch, a clear, or a search to ask again is noticed within a second. */
 const TICK = 1000;
 /** The wait before a search runs while the query is still being typed. */
 const TYPING = 160;
-/** How often the floating reader looks at the note it shows: a new one is drawn within this. */
-const WATCH = 250;
+/**
+ * The copies of this mod that are not the panel or the feed, by the prop that asks for one: each
+ * has its whole life cycle (`init`, `render`, `close`) in its own module.
+ */
+const COPIES = { reader: readerWindow };
 
 let notes;
 /** The Notes tab's steps, made once the first copy runs: they ask the host for the home folder. */
@@ -76,26 +90,19 @@ const controller = () =>
     clock: () => Date.now(),
   });
 
+/** The floating reader's steps, over the same notes and the folder the tab follows. */
+const reader = () =>
+  createReader({
+    notes: state,
+    following: () => controller().following(),
+    clock: () => Date.now(),
+  });
+
 export default class Notes extends View {
   init(_props, cx) {
     this.feed = Boolean(props()?.feed);
-    this.window = Boolean(props()?.reader);
-    if (this.window) {
-      this.cx = cx;
-      if (checking()) return;
-      this.seen = floating.reader;
-      // The copy that opened the window reads the note; this one draws each new record of it, and
-      // closes when there is none: the note was deleted, or the repository is another.
-      cx.timer.every(WATCH, (cx) => {
-        controller().follow(this.spawnFor(cx), floating);
-        if (!floating.reader) return this.closeWindow();
-        if (floating.reader !== this.seen) {
-          this.seen = floating.reader;
-          cx.notify();
-        }
-      });
-      return;
-    }
+    this.copy = Object.entries(COPIES).find(([prop]) => props()?.[prop])?.[1] ?? null;
+    if (this.copy) return this.copy.init(this, cx);
     if (!this.feed) {
       this.panel = createPanel();
       this.handle = cx.focus_handle();
@@ -164,36 +171,32 @@ export default class Notes extends View {
     return controller();
   }
 
-  /** Closes the floating reader this copy is. */
-  closeWindow() {
-    floating.reader = null;
-    const id = props()?.overlay;
-    if (id) closeOverlay(id);
+  /** The floating reader's steps, for the window and the dock. */
+  reader() {
+    return reader();
   }
 
-  /**
-   * Herdr's hook, when this copy goes: a window replaced by the next note's is not the reader
-   * closing, so nothing of `floating` is dropped here.
-   */
+  /** Herdr's hook, when this copy goes. */
   async close() {
-    if (this.window && floating.overlay === props()?.overlay) floating.overlay = null;
+    this.copy?.close?.(this);
   }
 
   /**
-   * Opens a note in the floating reader. The press that asked for it took the keyboard from the
-   * terminal; it goes back to the terminal that had it.
+   * Opens a note in the floating reader. A press took the keyboard from the terminal, and it goes
+   * back to the terminal that had it; Enter in a list (`keys: "list"`) leaves it in the list.
    */
-  float(note) {
+  float(note, cx, { keys = "terminal" } = {}) {
     const terminal = focused()?.terminal;
-    openFloating(controller(), this.spawnFor(this.cx), note);
-    if (terminal) run("pane.focus", { terminal });
+    openFloating(this, note, cx);
+    if (keys === "list") this.takeKeys();
+    else if (terminal) run("pane.focus", { terminal });
   }
 
   render() {
     if (this.feed) return div();
     const t = theme();
     shared("notes"); // redraw with the feed
-    if (this.window) return drawWindow(this, t, () => this.closeWindow());
+    if (this.copy) return this.copy.render(this, t);
     // The list drawn is the one read for the folder followed now: anything else is asking again.
     const shown = controller().following().shown;
     // The reader is drawn only for the repository it was opened in, and for a note still in this
@@ -206,7 +209,7 @@ export default class Notes extends View {
     const body = LISTS[tab].draw(this, t, {
       shown,
       search,
-      reading: tab === "files" ? reading : null,
+      reading: LISTS[tab].readsInPlace ? reading : null,
     });
     const said = this.panel.said;
     return v_flex()
@@ -220,7 +223,7 @@ export default class Notes extends View {
       .on_key_down((e, cx) => this.onKey(e, cx))
       .child(this.header(t, shown, search))
       .child(this.searchRow(t, search))
-      .child(this.tabBar(t))
+      .child(this.tabBar(t, shown))
       .when(Boolean(store.error), (el) =>
         el.child(this.notice(t, `Couldn't read this repository's notes: ${store.error}`, true)),
       )
@@ -256,9 +259,7 @@ export default class Notes extends View {
     const shown = controller().following().shown;
     const tab = this.listShown(searchState(panel, shown));
     if (back) {
-      if (tab === "files" && panel.reader) {
-        panel.reader = null;
-        panel.said = null;
+      if (LISTS[tab].back?.(this, cx)) {
         cx.stop_propagation();
         cx.notify();
         return;
@@ -373,88 +374,71 @@ export default class Notes extends View {
   header(t, snapshot, search) {
     const heading = headingOf(snapshot);
     const count = search.state === "found" ? "" : heading.count;
-    return (
-      h_flex()
-        .id("notes-head")
-        .flex_none()
-        .h(38)
-        .px(10)
-        .gap(8)
-        .items_center()
-        .border_b(1)
-        .border_color(t.border)
-        .child(
-          div()
-            .min_w(0)
-            .truncate()
-            .text_size(13)
-            .font_semibold()
-            .text_color(t.foreground)
-            .tooltip(snapshot?.cwd ?? "")
-            .child(heading.title),
-        )
-        .when(Boolean(count), (el) =>
-          el.child(div().flex_none().text_size(11).text_color(t.dim).child(count)),
-        )
-        .child(div().flex_1())
-        // One control, named for what it does now: after a walk down the tree it closes it again,
-        // and on the roots it opens everything.
-        .when(Boolean(snapshot?.groups.length) && this.listShown(search) === "files", (el) =>
-          el.child(
-            h_flex()
-              .id("notes-fold-all")
-              .h(20)
-              .px(6)
-              .flex_none()
-              .items_center()
-              .rounded(4)
-              .text_size(10.5)
-              .text_color(t.muted)
-              .cursor_pointer()
-              .tooltip(
-                this.panel.tabs.files.opened.length
-                  ? "Close every folder"
-                  : "Open every folder in this tree",
-              )
-              .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .on_click((_e, cx) => {
-                if (this.panel.tabs.files.opened.length) controller().collapseAll(this.panel);
-                else controller().expandAll(this.panel);
-                this.takeKeys();
-                cx.notify();
-              })
-              .child(this.panel.tabs.files.opened.length ? "Collapse all" : "Expand all"),
-          ),
-        )
-    );
+    const action = LISTS[this.listShown(search)].action?.(this, t, { shown: snapshot, search });
+    return h_flex()
+      .id("notes-head")
+      .flex_none()
+      .h(HEADER)
+      .px(10)
+      .gap(8)
+      .items_center()
+      .border_b(1)
+      .border_color(t.border)
+      .child(
+        div()
+          .min_w(0)
+          .truncate()
+          .text_size(13)
+          .font_semibold()
+          .text_color(t.foreground)
+          .tooltip(snapshot?.cwd ?? "")
+          .child(heading.title),
+      )
+      .when(Boolean(count), (el) =>
+        el.child(div().flex_none().text_size(11).text_color(t.dim).child(count)),
+      )
+      .child(div().flex_1())
+      .when(Boolean(action), (el) => el.child(action));
   }
 
-  /** The list the body draws: the tab chosen, or Files while a search's answer is drawn. */
+  /**
+   * The list the body draws: the tab chosen, or while a search's answer is drawn and the chosen
+   * list doesn't draw one, the first list that does.
+   */
   listShown(search) {
-    return search.state === "idle" ? tabOf(this.panel) : "files";
+    const tab = tabOf(this.panel);
+    if (search.state === "idle" || LISTS[tab].answersSearch) return tab;
+    return Object.keys(LISTS).find((id) => LISTS[id].answersSearch) ?? tab;
   }
 
-  /** One tab a list, in the registry's order; the one shown is filled. */
-  tabBar(t) {
+  /**
+   * One tab a list, in the registry's order, each with its badge; the one shown is filled. A press
+   * on a tab gives its list the keyboard.
+   */
+  tabBar(t, shown) {
     const active = tabOf(this.panel);
+    const cx = { shown, notes: shared("notes") ?? null };
     return h_flex()
       .id("notes-tabs")
       .flex_none()
       .h(TAB_BAR)
-      .mx(10)
-      .mt(6)
-      .px(3)
-      .gap(2)
+      .mx(TAB_INSET)
+      .mt(TAB_TOP)
+      .px(TAB_PAD)
+      .gap(TAB_GAP)
       .items_center()
       .rounded(8)
       .bg(t.background)
       .children(
-        shownTabs().map((tab) =>
-          h_flex()
+        shownTabs().map((tab) => {
+          const badge = badgeOf(tab, cx);
+          return h_flex()
             .id(`notes-tab-${tab.id}`)
             .h(24)
-            .px(8)
+            .w(tabWidth(tab.label, badge))
             .flex_none()
+            .gap(4)
+            .justify_center()
             .items_center()
             .rounded(6)
             .text_size(12)
@@ -464,10 +448,17 @@ export default class Notes extends View {
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => {
               this.panel.tab = tab.id;
+              this.takeKeys();
               cx.notify();
             })
-            .child(tab.label),
-        ),
+            .child(tab.label)
+            .when(badge === "dot", (el) =>
+              el.child(div().size(6).flex_none().rounded(3).bg(t.accent)),
+            )
+            .when(typeof badge === "number", (el) =>
+              el.child(div().flex_none().text_size(11).text_color(t.accent).child(String(badge))),
+            );
+        }),
       );
   }
 
@@ -477,9 +468,9 @@ export default class Notes extends View {
       h_flex()
         .id("notes-search")
         .flex_none()
-        .h(30)
+        .h(SEARCH_ROW)
         .mx(10)
-        .mt(8)
+        .mt(SEARCH_TOP)
         .px(8)
         .gap(6)
         .items_center()

@@ -1,18 +1,68 @@
 // Files: the store as a folder tree, and a note read in place in the panel (until the floating
-// reader serves it too). The search's answer is drawn here too, as the tree its matches sit in.
+// reader serves it too). The search's answer is drawn here too, as the tree its matches sit in, and
+// the header's Collapse all / Expand all is this list's.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
 import { age } from "@agents/notes/shelf.ts";
 import { clean } from "@agents/notes/clean.ts";
 import { pathOf } from "../work.js";
+import { rowIdOf } from "../tree.js";
 import { matchRanges } from "../mark.js";
 import { DIR, GAP, ICON, INDENT, MARK, OWN, ROW, ROW_HIT } from "../ui.js";
+
+/** A search's answer is drawn here, as the tree its matches sit in. */
+export const answersSearch = true;
+/** The panel's own reader is drawn here, in place of the tree. */
+export const readsInPlace = true;
 
 /** The body of the tab while Files is shown, or while a search is drawn. */
 export function draw(view, t, { shown, search, reading }) {
   return reading
     ? readView(view, t, reading.shown, reading.reader)
     : listView(view, t, shown, search);
+}
+
+/**
+ * The header's one control, named for what it does now: after a walk down the tree it closes it
+ * again, and on the roots it opens everything.
+ */
+export function action(view, t, { shown }) {
+  if (!shown?.groups.length) return null;
+  const files = view.panel.tabs.files;
+  return h_flex()
+    .id("notes-fold-all")
+    .h(20)
+    .px(6)
+    .flex_none()
+    .items_center()
+    .rounded(4)
+    .text_size(10.5)
+    .text_color(t.muted)
+    .cursor_pointer()
+    .tooltip(files.opened.length ? "Close every folder" : "Open every folder in this tree")
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .on_click((_e, cx) => {
+      if (files.opened.length) view.ctl().collapseAll(view.panel);
+      else view.ctl().expandAll(view.panel);
+      view.takeKeys();
+      cx.notify();
+    })
+    .child(files.opened.length ? "Collapse all" : "Expand all");
+}
+
+/** The way back: from a note read in place to the tree. */
+export function back(view) {
+  if (!view.panel.reader) return false;
+  view.panel.reader = null;
+  view.panel.said = null;
+  return true;
+}
+
+/** Reads a note in place, and puts the keys on its row. */
+function readRow(view, note, cx) {
+  const shown = view.ctl().following().shown;
+  if (shown) view.panel.tabs.files.cursor = rowIdOf(shown.groups, note);
+  view.read(note, cx);
 }
 
 /** The tree's keys; true when one was taken. */
@@ -209,7 +259,7 @@ function treeRow(view, t, row, hits) {
     .hover((s) => s.bg(t.hover))
     .tooltip(path)
     .drag_paths([node.note.file])
-    .on_click((_e, cx) => view.read(node.note, cx))
+    .on_click((_e, cx) => readRow(view, node.note, cx))
     .child(
       h_flex()
         .pl(setIn)

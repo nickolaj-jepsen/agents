@@ -1,9 +1,14 @@
-// The Notes tab's lists, in the order the tab bar draws them. Each names its list module (the view,
-// in `lists/<id>.js`, wired in `lists/index.js`) and the slice of the panel's state it keeps across
-// redraws (`createPanel()` holds one per tab, at `panel.tabs[id]`). `shown: false` is a list not
-// built yet: it is neither drawn nor chosen. Pure, so the controller and the specs import it.
+// The Notes tab's lists, in the order the tab bar draws them: the registry, and nothing else. Each
+// names its list module (the view, in `lists/<id>.js`, wired in `lists/index.js`; its pure part in
+// `lists/<id>.pure.js`), the slice of the panel's state it keeps across redraws (`createPanel()`
+// holds one per tab, at `panel.tabs[id]`), and what its tab shows after the label. `shown: false` is
+// a list not built yet: it is neither drawn nor chosen. Pure, so the controller and specs import it.
 
-/** @typedef {{ id: string, label: string, shown: boolean, slice: () => Record<string, unknown> }} Tab */
+/**
+ * What a tab shows after its label: a dot, a number, or nothing. `notes` is `shared("notes")`.
+ * @typedef {(cx: { shown: object | null, notes: object | null }) => null | "dot" | number} Badge
+ */
+/** @typedef {{ id: string, label: string, shown: boolean, slice: () => Record<string, unknown>, badge?: Badge }} Tab */
 
 /** @type {Tab[]} */
 export const TABS = [
@@ -28,10 +33,5 @@ export const slices = () => Object.fromEntries(TABS.map((tab) => [tab.id, tab.sl
 export const tabOf = (panel) =>
   shownTabs().some((tab) => tab.id === panel.tab) ? panel.tab : firstTab();
 
-/** The notes the Reports list holds: the store's `reports/` folder, newest first. */
-export const reportsOf = (snapshot) =>
-  (snapshot?.groups ?? [])
-    .filter((group) => group.label === "reports" && !group.isMemory)
-    .flatMap((group) => group.notes)
-    .filter((note) => note.kind === "markdown")
-    .sort((a, b) => b.at - a.at);
+/** What `tab` shows after its label now. */
+export const badgeOf = (tab, cx) => tab.badge?.(cx) ?? null;

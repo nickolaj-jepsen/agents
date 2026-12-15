@@ -4,6 +4,9 @@ import { TextView } from "gpui-base";
 
 export const shown = true;
 
+/** What the header calls a note with no kind of its own. */
+export const label = "Note";
+
 /** The reader's body: the note's words, selectable. */
 export function draw(view, t, { body }) {
   if (!body) return view.hint(t, "Reading…");

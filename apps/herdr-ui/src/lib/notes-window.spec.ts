@@ -1,6 +1,10 @@
 // The floating reader, in a real Herdr: Reports lists the store's reports, a press opens one as
 // Markdown in a window over the terminal while the terminal keeps the keyboard, the next press
-// replaces it, Close closes it, and the window follows the note on disk.
+// replaces it, Enter in the list does too and keeps the keys there, Close closes it, and the window
+// follows the note on disk.
+//
+// What the window draws is told apart by its pixels: the same words draw the same pixels, so a note
+// is known by comparing it with another drawn before it, and a heading by the same words without `#`.
 //
 // It needs `herdr-app` and Linux (`src/test/notes-instance.ts`); with them, an instance that does not start
 // fails the spec rather than skipping it.
@@ -15,20 +19,24 @@ import {
 
 const ALPHA = "# Alpha report\n\nThe quick brown fox jumps over the lazy dog.\n";
 const BETA = "# Beta report\n\nNothing to see in this one.\n";
-const ALPHA_AGAIN = "# Alpha report\n\nThe slow green turtle walks under the busy bridge.\n";
+/** Beta's words, without the heading's `#`. */
+const PLAIN = "Beta report\n\nNothing to see in this one.\n";
 
-/** The heading's line and the first paragraph's, below the reader's header. */
-const HEADING = { top: 4, height: 30 };
+/** The first paragraph's line, below the reader's header. */
 const LINE = 49;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe.skipIf(!canStart)(named("the floating reader"), () => {
   let h: NotesInstance;
   let shots = 0;
+  /** The body's first lines as drawn for each note, once each was seen. */
+  const drawn = { alpha: "", beta: "", plain: "" };
 
   beforeAll(async () => {
     h = await startNotes({ notes: { "reports/beta.md": BETA, "plans/x/HANDOFF.md": "# Plan\n" } });
-    // Written last, so it is the newest: the first row.
+    // Newest first: alpha (row 0), plain (row 1), beta (row 2).
+    await pause(50);
+    h.writeNote("reports/plain.md", PLAIN);
     await pause(50);
     h.writeNote("reports/alpha.md", ALPHA);
   }, 180_000);
@@ -36,27 +44,48 @@ describe.skipIf(!canStart)(named("the floating reader"), () => {
   afterAll(() => h?.stop(), 60_000);
 
   const overlays = () => h.status().overlays;
-  /** What is drawn on a line of the reader's body, as bright pixels. */
-  const ink = (top: number, height: number) => {
-    const at = h.inWindow(0, top);
-    return readShot(h.shot(`window-${++shots}`)).ink({ x: at.x, y: at.y, width: 420, height });
+  /** The top of the reader's body, as bright pixels: the same for the same words drawn. */
+  const body = () => {
+    const at = h.inWindow(0, 0);
+    return readShot(h.shot(`window-${++shots}`)).ink({ x: at.x, y: at.y, width: 420, height: 64 });
   };
-  const line = () => ink(LINE - 8, 16);
+  /** The body once it holds still and has ink, and is none of `not`; "" if it never does. */
+  const settled = async (not: string[] = []) => {
+    let last = "";
+    return h.until(() => {
+      const now = body();
+      const still = now === last && now.includes("1") && !not.includes(now);
+      last = now;
+      return still ? now : "";
+    }, 15_000);
+  };
+  const enter = () => h.key("-k", "Return");
+  const copy = () => h.key("-M", "ctrl", "c", "-m", "ctrl");
+
+  test("control: the instance's clipboard holds what is put on it", async () => {
+    h.setClipboard("notes clipboard control");
+    expect(await h.until(() => h.clipboard() === "notes clipboard control")).toBe(true);
+  });
+
+  test("control: Ctrl+C copies words selected in the panel's search field", async () => {
+    h.click(h.search());
+    h.key("copied from the field");
+    h.key("-M", "ctrl", "a", "-m", "ctrl");
+    copy();
+    expect(await h.until(() => h.clipboard().includes("copied from the field"))).toBe(true);
+    // Escape clears the field, then leaves it.
+    h.key("-k", "Escape");
+    h.key("-k", "Escape");
+  });
 
   test("pressing a report opens it in a window, and the terminal keeps the keyboard", async () => {
     // The list is drawn once the store is linked and read.
-    await h.until(() => (h.click(h.row(0)), overlays().length === 1), 15_000);
+    await h.until(() => (h.click(h.row(2)), overlays().length === 1), 15_000);
     const status = h.status();
     expect(status.overlays).toEqual(["notes"]);
     expect(status.errors).toEqual([]);
     h.key("echo typed-after-open");
     expect(await h.until(() => h.read().includes("echo typed-after-open"))).toBe(true);
-  });
-
-  test("the note is drawn as Markdown: a heading over its paragraph", async () => {
-    await pause(500);
-    expect(ink(HEADING.top, HEADING.height)).toContain("1");
-    expect(line()).toContain("1");
   });
 
   test("a drag across the words leaves the window where it was; the title bar drags it", async () => {
@@ -72,27 +101,51 @@ describe.skipIf(!canStart)(named("the floating reader"), () => {
   });
 
   // Herdr 0.1.21: a press the window's body stops never selects (the TextView never hears it), and
-  // one it lets through drags the window while it selects. This holds until Herdr changes that.
+  // one it lets through drags the window while it selects. This fails while the clipboard stays
+  // empty after the drag, which the controls above show is not the harness; it holds until Herdr
+  // changes that.
   test.fails("Herdr 0.1.21: a drag across the words copies them", async () => {
     h.clearClipboard();
     h.drag(h.inWindow(2, LINE), h.inWindow(160, LINE));
-    h.key("-M", "ctrl", "c", "-m", "ctrl");
-    expect(await h.until(() => h.clipboard().includes("quick brown"), 3000)).toBe(true);
+    copy();
+    expect(await h.until(() => h.clipboard() !== "", 3000)).toBe(true);
   });
 
-  test("a rewritten note is drawn again", async () => {
-    const before = line();
-    h.writeNote("reports/alpha.md", ALPHA_AGAIN);
-    expect(await h.until(() => line() !== before, 10_000)).toBe(true);
+  test("the note is drawn as Markdown: the same words without the heading draw otherwise", async () => {
+    drawn.beta = await settled();
+    expect(drawn.beta).not.toBe("");
+    h.click(h.row(1));
+    drawn.plain = await settled([drawn.beta]);
+    expect(drawn.plain).not.toBe("");
+    expect(overlays()).toEqual(["notes"]);
+  });
+
+  test("a note rewritten to another's words is drawn as that one", async () => {
+    h.click(h.row(0));
+    drawn.alpha = await settled([drawn.beta, drawn.plain]);
+    expect(drawn.alpha).not.toBe("");
+    h.writeNote("reports/alpha.md", BETA);
+    expect(await h.until(() => body() === drawn.beta, 10_000)).toBe(true);
     expect(overlays()).toEqual(["notes"]);
     expect(h.status().errors).toEqual([]);
   });
 
-  test("pressing another report replaces the window, and Close closes it", async () => {
-    const alpha = line();
-    h.click(h.row(1));
-    expect(await h.until(() => line() !== alpha)).toBe(true);
+  test("Enter in the list replaces the note and keeps the keys in the list", async () => {
+    h.key("echo before-keys");
+    expect(await h.until(() => h.read().includes("echo before-keys"))).toBe(true);
+    // A press on the tab gives the list the keys; the cursor is on alpha, pressed last.
+    h.click(h.tab("reports"));
+    h.key("j");
+    enter();
+    expect(await h.until(() => body() === drawn.plain, 10_000)).toBe(true);
+    h.key("k");
+    enter();
+    expect(await h.until(() => body() === drawn.beta, 10_000)).toBe(true);
     expect(overlays()).toEqual(["notes"]);
+    expect(h.read()).not.toMatch(/before-keys[jk]/);
+  });
+
+  test("Close closes the window", async () => {
     h.click(h.close());
     expect(await h.until(() => overlays().length === 0)).toBe(true);
   });

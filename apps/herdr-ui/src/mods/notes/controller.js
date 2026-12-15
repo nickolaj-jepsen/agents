@@ -4,7 +4,7 @@
 // a search invalidated by a revision, a note read again after it was written.
 import { followKey, pathOf, searchNotes } from "./work.js";
 import { searchState } from "./present.js";
-import { folderIds, forestOf, keptIds, rowIdOf, rowsOf, stepRow, toggleFold } from "./tree.js";
+import { folderIds, forestOf, keptIds, rowsOf, stepRow, toggleFold } from "./tree.js";
 import { firstTab, slices } from "./tabs.js";
 
 /** A note as the notes plugin's shelf lists it. */
@@ -39,9 +39,6 @@ export const createPanel = () => ({
   tabs: slices(), // each list's own folds and selection; Files: `opened` folders, `cursor` row
   repo: undefined, // the repository the folds and the selections were arranged in
 });
-
-/** The note read in the floating window: one for every copy, since the window is one. */
-export const floating = { reader: null, overlay: null };
 
 /** Files' slice: the folders opened by hand, and the row the keyboard is on. */
 const filesOf = (panel) => panel.tabs.files;
@@ -231,8 +228,9 @@ export function createController({ notes, followed, openTab, share, clock = () =
   }
 
   /**
-   * Keeps what `holder` reads (the panel, or the floating window) in step with the store: read
-   * again when the note was written, dropped when it is gone or belongs to another repository.
+   * Keeps what the panel reads in place in step with the store: read again when the note was
+   * written, dropped when it is gone or belongs to another repository. The floating reader is
+   * pinned to its note instead (`reader-state.js`).
    */
   function follow(spawn, holder) {
     const { shown } = following();
@@ -298,8 +296,6 @@ export function createController({ notes, followed, openTab, share, clock = () =
   function read(spawn, panel, note, { again = false } = {}) {
     panel.said = null;
     const { key, shown } = following();
-    // The note read is the row the keys are on, so walking on from it reads the next note.
-    if (shown && panel.tabs) filesOf(panel).cursor = rowIdOf(shown.groups, note);
     const previous = panel.reader;
     const keeping = again && previous && previous.note.id === note.id && belongs(previous, shown);
     const record = {

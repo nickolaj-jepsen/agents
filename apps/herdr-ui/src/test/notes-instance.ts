@@ -4,8 +4,9 @@
 //
 // Herdr reports no element's position (`app status` has none, and `layout()` gives no rects), so a
 // point in the panel is worked out from the layout's sizes and the mod's own (`ui.js`): the panel
-// is the right-hand 368 px of the window, under the 58 px of tab bar and inset. The reader's window
-// is where Herdr says: `windows.json` records its spot once it was dragged, else it is centred.
+// is the right-hand 368 px of the window, under the 58 px of tab bar and inset; within it, every
+// size is the mod's (`ui.js`, and the registry's tabs with their badges). The reader's window is
+// where Herdr says: `windows.json` records its spot once it was dragged, else it is centred.
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -21,7 +22,20 @@ import { inflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPORT_ROW, TAB_BAR } from "../mods/notes/ui.js";
+import {
+  LIST_PAD,
+  LIST_TOP as LIST,
+  READER,
+  READER_HEAD,
+  READER_PAD,
+  REPORT_ROW,
+  SEARCH_MID,
+  TAB_BAR,
+  TAB_GAP,
+  TAB_INSET,
+  TAB_PAD,
+  tabWidth,
+} from "../mods/notes/ui.js";
 import { shownTabs } from "../mods/notes/tabs.js";
 
 const script = fileURLToPath(new URL("../../scripts/instance.sh", import.meta.url));
@@ -57,20 +71,9 @@ export type Status = {
 const PANEL = 368;
 const EDGE = 8; // the root's padding at either side
 const PANEL_TOP = 58; // header inset and the tab bar above the workspace
-/** The Notes tab's own rows above its list: heading, search field (and its margin), tab bar. */
-const HEAD = 38;
-const SEARCH = 8 + 30;
-const TABS = 6 + TAB_BAR;
-const LIST_TOP = PANEL_TOP + HEAD + SEARCH + TABS + 6;
-/** The floating reader the first time it opens: centred, half the width and 0.8 of the height. */
-const WINDOW_W = 0.5;
-const WINDOW_H = 0.8;
-const WINDOW_HEAD = 40;
+const LIST_TOP = PANEL_TOP + LIST;
 /** Herdr's frame around a window: its content starts this far in from the spot. */
 const FRAME = 2;
-/** The reader's window key (`window.js`). */
-const READER = "notes-reader";
-const WINDOW_PAD = { x: 20, y: 12 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -137,10 +140,10 @@ export async function startNotes({
 
   const panelLeft = size.width - EDGE - PANEL;
   const box = {
-    x: Math.round((size.width * (1 - WINDOW_W)) / 2),
-    y: Math.round((size.height * (1 - WINDOW_H)) / 2),
-    width: Math.round(size.width * WINDOW_W),
-    height: Math.round(size.height * WINDOW_H),
+    x: Math.round((size.width * (1 - READER.width)) / 2),
+    y: Math.round((size.height * (1 - READER.height)) / 2),
+    width: Math.round(size.width * READER.width),
+    height: Math.round(size.height * READER.height),
   };
 
   const at = (p: Point) => [String(Math.round(p.x)), String(Math.round(p.y))];
@@ -148,7 +151,7 @@ export async function startNotes({
   function spot(): Point | null {
     const file = join(base, "home", ".config", "herdr-app", "windows.json");
     if (!existsSync(file)) return null;
-    const place = JSON.parse(readFileSync(file, "utf8"))?.places?.[READER];
+    const place = JSON.parse(readFileSync(file, "utf8"))?.places?.[READER.key];
     return Array.isArray(place) ? { x: place[0], y: place[1] } : null;
   }
   const origin = () => spot() ?? { x: box.x + FRAME, y: box.y + FRAME };
@@ -201,20 +204,25 @@ export async function startNotes({
       },
       /** Empties the clipboard, so what is read next was copied after this. */
       clearClipboard: () => sh("run", "timeout", "3", "wl-copy", "--clear"),
+      /** Puts `text` on the clipboard. wl-copy stays to serve it and never returns: it is left behind. */
+      setClipboard: (text: string) =>
+        sh("run", "sh", "-c", 'setsid wl-copy -- "$1" </dev/null >/dev/null 2>&1 &', "sh", text),
       /** A terminal's text (`hc read`). */
       read: (terminal = "t1") => must("run", "hc", "read", terminal),
       /** A PNG of the whole output; its path. */
       shot: (name: string) => must("shot", name).trim(),
-      /** The middle of the tab bar's tab `id`, from the labels' lengths. */
-      tab(id: string): Point {
-        let x = panelLeft + 10;
+      /** The middle of the tab bar's tab `id`; `badges` are what tabs show after their labels now. */
+      tab(id: string, badges: Record<string, null | "dot" | number> = {}): Point {
+        let x = panelLeft + TAB_INSET + TAB_PAD;
         for (const tab of shownTabs()) {
-          const width = 16 + tab.label.length * 7;
-          if (tab.id === id) return { x: x + width / 2, y: LIST_TOP - 6 - TAB_BAR / 2 };
-          x += width + 2;
+          const width = tabWidth(tab.label, badges[tab.id] ?? null);
+          if (tab.id === id) return { x: x + width / 2, y: LIST_TOP - LIST_PAD - TAB_BAR / 2 };
+          x += width + TAB_GAP;
         }
         throw new Error(`no tab ${id} is shown`);
       },
+      /** A point in the search field, `dx` into it. */
+      search: (dx = 60): Point => ({ x: panelLeft + 10 + dx, y: PANEL_TOP + SEARCH_MID }),
       /** The middle of row `index` of a list of rows `height` high (a report's, by default). */
       row: (index: number, height = REPORT_ROW): Point => ({
         x: panelLeft + 10 + 80,
@@ -227,17 +235,17 @@ export async function startNotes({
       /** A point in the reader's body: `dx` from its left, `dy` below its header. */
       inWindow(dx: number, dy: number): Point {
         const o = origin();
-        return { x: o.x + WINDOW_PAD.x + dx, y: o.y + WINDOW_HEAD + WINDOW_PAD.y + dy };
+        return { x: o.x + READER_PAD.x + dx, y: o.y + READER_HEAD + READER_PAD.y + dy };
       },
       /** A point on the reader's title bar, `dx` from its left. */
       onTitle(dx: number): Point {
         const o = origin();
-        return { x: o.x + dx, y: o.y + WINDOW_HEAD / 2 };
+        return { x: o.x + dx, y: o.y + READER_HEAD / 2 };
       },
       /** The reader's Close, at the right of its header. */
       close(): Point {
         const o = origin();
-        return { x: o.x + box.width - 44, y: o.y + WINDOW_HEAD / 2 };
+        return { x: o.x + box.width - 44, y: o.y + READER_HEAD / 2 };
       },
     };
   } catch (error) {

@@ -1,9 +1,9 @@
 // Reports: the notes under `reports/`, newest first. A press opens one in the floating reader and
-// leaves the keyboard where it was.
+// gives the keyboard back to the terminal; Enter opens one and keeps it in the list.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { age } from "@agents/notes/shelf.ts";
-import { reportsOf } from "../tabs.js";
+import { reportsOf, stepReports } from "./reports.pure.js";
 import { REPORT_ROW } from "../ui.js";
 
 const title = (note) => (note.name.split("/").pop() ?? note.name).replace(/\.md$/i, "");
@@ -28,20 +28,13 @@ export function draw(view, t, { shown }) {
 }
 
 /** The keys, while the list has them: a step through the reports, and Enter to read one. */
-export function key(view, key) {
+export function key(view, key, cx) {
   const slice = view.panel.tabs.reports;
-  const notes = reportsOf(view.ctl().following().shown);
-  const at = notes.findIndex((note) => note.id === slice.cursor);
-  const step = key === "down" || key === "j" ? 1 : key === "up" || key === "k" ? -1 : 0;
-  if (step && notes.length) {
-    slice.cursor = notes[Math.min(notes.length - 1, Math.max(0, at < 0 ? 0 : at + step))].id;
-    return true;
-  }
-  if (key === "enter" && at >= 0) {
-    view.float(notes[at]);
-    return true;
-  }
-  return false;
+  const step = stepReports(reportsOf(view.ctl().following().shown), slice.cursor, key);
+  if (!step) return false;
+  if (step.cursor) slice.cursor = step.cursor;
+  if (step.open) view.float(step.open, cx, { keys: "list" });
+  return true;
 }
 
 function row(view, t, note, selected) {
@@ -60,7 +53,7 @@ function row(view, t, note, selected) {
     .drag_paths([note.file])
     .on_click((_e, cx) => {
       view.panel.tabs.reports.cursor = note.id;
-      view.float(note);
+      view.float(note, cx);
       cx.notify();
     })
     .child(div().truncate().text_size(14).font_medium().text_color(t.foreground).child(title(note)))
