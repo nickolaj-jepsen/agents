@@ -1,0 +1,486 @@
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { EVERY, POLL, WATCH_AGAIN, createController, store } from "../mods/notes/controller.js";
+import { READS, READ_TIMEOUT, RETRY, createCatalog, createNotes } from "../mods/notes/work.js";
+import { TABS, badgeOf, firstTab, listShown } from "../mods/notes/tabs.js";
+import {
+  CHIP_GAP,
+  FILTERS,
+  chipLines,
+  chipWidth,
+  periodOf,
+  recentOf,
+} from "../mods/notes/lists/recent.pure.js";
+import { FILTER_WIDTH } from "../mods/notes/ui.js";
+import { reportsOf } from "../mods/notes/lists/reports.pure.js";
+
+// The catalogue as the Notes tab runs it: every note's type and title, read once for each time it
+// is written, with bounded reads, and the Recent list over it. The steps are the real ones
+// (`work.js`, `controller.js`) over a fake host; fixtures are invented.
+
+type Entry = { name: string; kind: "file" | "dir" | "other"; mtimeMs: number };
+type Tree = Record<string, Entry[]>;
+type Note = { id: string; file: string; at: number; type: string; path: string };
+type Snapshot = { groups: { label: string; notes: Note[] }[]; badge: number };
+
+const HOME = "/home/n";
+const STORE = "/data/agents/store/harbour-1a2b3c4d";
+const REPO = "/repo";
+const ROOT = `${REPO}/.agents/store`;
+const MEMORY = `${HOME}/.claude/projects/-repo/memory`;
+const link = [
+  `root\t${REPO}`,
+  `main\t${REPO}`,
+  "id\tharbour-1a2b3c4d",
+  `store\t${STORE}`,
+  "state\tok",
+].join("\n");
+
+const file = (name: string, mtimeMs: number): Entry => ({ name, kind: "file", mtimeMs });
+const dir = (name: string): Entry => ({ name, kind: "dir", mtimeMs: 0 });
+
+/** A host over `tree` and `texts`; `read` counts, holds `hang` forever, and records how many run at once. */
+function fake(tree: Tree, texts: Record<string, string>, { hang = "" } = {}) {
+  const seen = { reads: [] as string[], running: 0, most: 0 };
+  return {
+    seen,
+    run: async (argv: string[]) =>
+      argv[0] === "sh" && argv[1] === "-c"
+        ? { exitCode: 0, stdout: `${link}\n` }
+        : { exitCode: 0, stdout: "" },
+    list: async (folder: string) => tree[folder] ?? [],
+    stat: async (path: string) =>
+      path in texts
+        ? { kind: "file" as const, size: (texts[path] as string).length, realPath: path }
+        : path in tree || path.endsWith("/.agents/store")
+          ? { kind: "dir" as const, size: 0, realPath: path }
+          : undefined,
+    read: async (path: string) => {
+      if (path.startsWith(ROOT)) seen.reads.push(path);
+      if (hang && path.includes(hang)) return new Promise<string>(() => {}) as Promise<string>;
+      seen.running += 1;
+      seen.most = Math.max(seen.most, seen.running);
+      await Promise.resolve();
+      seen.running -= 1;
+      if (!(path in texts)) throw new Error("no such file");
+      return texts[path] as string;
+    },
+    env: async (name: string) => (name === "HOME" ? HOME : undefined),
+    platform: async () => "linux" as const,
+  };
+}
+
+let now = Date.UTC(2026, 11, 15, 12);
+const clock = () => now;
+const pending: Promise<void>[] = [];
+const spawn = (work: (cx?: unknown) => Promise<void>) => {
+  pending.push(work());
+};
+const settle = async () => {
+  for (let pass = 0; pass < 20; pass++) {
+    const running = pending.splice(0, pending.length);
+    if (!running.length) return;
+    await Promise.all(running);
+  }
+};
+const flush = async () => {
+  for (let turn = 0; turn < 2000; turn++) await Promise.resolve();
+};
+
+function tab(host: ReturnType<typeof fake>, { open = false } = {}) {
+  const view = { open, shared: [] as { badge: number }[] };
+  const notes = createNotes({
+    host,
+    home: HOME,
+    env: async () => ({ HOME, XDG_DATA_HOME: "/data" }),
+    clock,
+  });
+  const controller = createController({
+    notes: () => notes,
+    followed: () => ({ cwd: REPO, machine: null }),
+    openTab: () => view.open,
+    share: (_key: string, value: { badge: number }) => view.shared.push(value),
+    clock,
+  });
+  return { view, notes, controller, snapshot: () => notes.snapshot() as unknown as Snapshot };
+}
+
+beforeEach(() => {
+  Object.assign(store, {
+    key: null,
+    at: 0,
+    loading: null,
+    feeding: false,
+    watched: null,
+    refused: null,
+    refusedAt: 0,
+    shelf: null,
+    open: false,
+    error: null,
+    rev: null,
+    list: firstTab(),
+  });
+  now = Date.UTC(2026, 11, 15, 12);
+});
+afterEach(settle);
+
+/** A store of `count` notes across plans, reports, ideas and spikes, each with its own heading. */
+function store800(count = 800) {
+  const folders = ["plans", "reports", "ideas", "spikes"];
+  const tree: Tree = { [ROOT]: folders.map(dir) };
+  const texts: Record<string, string> = {};
+  for (const folder of folders) tree[`${ROOT}/${folder}`] = [];
+  for (let i = 0; i < count; i++) {
+    const folder = folders[i % folders.length] as string;
+    (tree[`${ROOT}/${folder}`] as Entry[]).push(file(`n${i}.md`, now - i * 60_000));
+    texts[`${ROOT}/${folder}/n${i}.md`] = `# Title ${i}\n\nBody of note ${i}.\n`;
+  }
+  return { tree, texts };
+}
+
+test("Recent is the first tab, so the panel opens on it", () => {
+  expect(firstTab()).toBe("recent");
+  expect(TABS[0]?.id).toBe("recent");
+});
+
+test("an 800-note store is read once; its second load reads only the note that changed", async () => {
+  const { tree, texts } = store800();
+  const host = fake(tree, texts);
+  const t = tab(host);
+  t.controller.tick(spawn);
+  await settle();
+  t.controller.catalogue(spawn);
+  await settle();
+  expect(host.seen.reads).toHaveLength(800);
+  expect(host.seen.most).toBeLessThanOrEqual(READS);
+  const note = t
+    .snapshot()
+    .groups.flatMap((g) => g.notes)
+    .find((n) => n.path === "ideas/n6.md");
+  expect(t.notes.entry(note)).toMatchObject({ type: "idea", title: "Title 6" });
+  // A list that needs more than the title takes the text from the catalogue: no read of its own.
+  expect(t.controller.textOf(note)).toBe("# Title 6\n\nBody of note 6.\n");
+
+  // One note written again: the next load lists it with its new time, and only it is read.
+  const ideas = tree[`${ROOT}/ideas`] as Entry[];
+  ideas[1] = file("n6.md", now + 1000);
+  texts[`${ROOT}/ideas/n6.md`] = "# Title six, rewritten\n";
+  now += EVERY + 1000;
+  t.controller.tick(spawn);
+  await settle();
+  t.controller.catalogue(spawn);
+  await settle();
+  expect(host.seen.reads).toHaveLength(801);
+  expect(host.seen.reads.at(-1)).toBe(`${ROOT}/ideas/n6.md`);
+  const again = t
+    .snapshot()
+    .groups.flatMap((g) => g.notes)
+    .find((n) => n.path === "ideas/n6.md");
+  expect(t.notes.entry(again).title).toBe("Title six, rewritten");
+});
+
+test("rows are drawn by file name while a read that never answers is still pending", async () => {
+  const tree: Tree = {
+    [ROOT]: [dir("plans"), dir("reports")],
+    [`${ROOT}/plans`]: [file("stuck.md", now - 1000), file("tide.md", now - 2000)],
+    [`${ROOT}/reports`]: [file("gauges.md", now - 3000)],
+  };
+  const texts = {
+    [`${ROOT}/plans/stuck.md`]: "# Never shown\n",
+    [`${ROOT}/plans/tide.md`]: "# Tide plan\n",
+    [`${ROOT}/reports/gauges.md`]: "# Gauge report\n",
+  };
+  const host = fake(tree, texts, { hang: "stuck.md" });
+  const t = tab(host);
+  t.controller.tick(spawn);
+  await settle();
+  // Drawn before any read: every row by its file name.
+  const before = recentOf(t.snapshot(), t.notes.entry, { now });
+  expect(before.flatMap((g) => g.rows.map((r) => r.entry.title))).toEqual([
+    "stuck",
+    "tide",
+    "gauges",
+  ]);
+  // The fill never ends while one read hangs: it is not waited for, and the others answer.
+  void t.notes.catalog.fill(t.snapshot().groups.flatMap((g) => g.notes));
+  await flush();
+  const rows = recentOf(t.snapshot(), t.notes.entry, { now }).flatMap((g) => g.rows);
+  expect(rows.map((r) => r.entry.title)).toEqual(["stuck", "Tide plan", "Gauge report"]);
+  expect(rows[0]?.entry).toMatchObject({ pending: true, type: "plan" });
+});
+
+test("the type filter finds a note of no other kind, and offers every type in a 368 px panel", async () => {
+  const tree: Tree = {
+    [ROOT]: [dir("reports"), dir("spikes"), file("loose.md", now - 5000)],
+    [`${ROOT}/reports`]: [file("gauges.md", now - 3000)],
+    [`${ROOT}/spikes`]: [file("probe.md", now - 4000)],
+    [MEMORY]: [file("MEMORY.md", now - 6000)],
+  };
+  const host = fake(tree, {});
+  const t = tab(host);
+  t.controller.tick(spawn);
+  await settle();
+  const ids = (type: string | null) =>
+    recentOf(t.snapshot(), t.notes.entry, { type, now }).flatMap((g) =>
+      g.rows.map((r) => r.note.path),
+    );
+  expect(ids("note")).toEqual(["spikes/probe.md", "loose.md"]);
+  expect(ids("memory")).toEqual(["MEMORY.md"]);
+  expect(ids(null)).toHaveLength(4);
+  // Reports lists by type, so the spike is in none of the other tabs' lists.
+  expect(reportsOf(t.snapshot()).map((n: Note) => n.path)).toEqual(["reports/gauges.md"]);
+
+  const types = FILTERS.map((f) => f.type);
+  for (const type of ["plan", "report", "source", "idea", "finding", "fix", "note", "memory"])
+    expect(types).toContain(type);
+  // The chips are laid out for the panel's 280 px minimum, so they fit at 368 px too.
+  expect(FILTER_WIDTH).toBeLessThanOrEqual(348);
+  const lines = chipLines(FILTER_WIDTH);
+  expect(lines.flat()).toHaveLength(FILTERS.length);
+  for (const line of lines)
+    expect(
+      line.reduce((w, f) => w + chipWidth(f.label), 0) + (line.length - 1) * CHIP_GAP,
+    ).toBeLessThanOrEqual(FILTER_WIDTH);
+});
+
+test("the dot on Recent appears for a new note and clears when Recent is opened", async () => {
+  const tree: Tree = { [ROOT]: [file("old.md", now - 5000)] };
+  const host = fake(tree, {});
+  const t = tab(host);
+  const recent = TABS.find((tab) => tab.id === "recent")!;
+  t.controller.tick(spawn);
+  await settle();
+  expect(badgeOf(recent, { shown: null, notes: t.view.shared.at(-1) ?? null })).toBeNull();
+
+  now += EVERY + 1000;
+  tree[ROOT] = [...(tree[ROOT] as Entry[]), file("new.md", now)];
+  t.controller.tick(spawn);
+  await settle();
+  expect(badgeOf(recent, { shown: null, notes: t.view.shared.at(-1) ?? null })).toBe("dot");
+
+  // The panel open on another list: the dot stays.
+  store.list = "reports";
+  t.view.open = true;
+  t.controller.tick(spawn);
+  await settle();
+  expect(badgeOf(recent, { shown: null, notes: t.view.shared.at(-1) ?? null })).toBe("dot");
+
+  // Recent opened: cleared in the same look.
+  store.list = "recent";
+  t.controller.tick(spawn);
+  expect(badgeOf(recent, { shown: null, notes: t.view.shared.at(-1) ?? null })).toBeNull();
+  await settle();
+});
+
+test("a store Herdr refuses to watch is asked again on a timer", async () => {
+  const tree: Tree = { [ROOT]: [file("a.md", now - 5000)] };
+  const host = fake(tree, {});
+  const t = tab(host);
+  t.controller.tick(spawn);
+  await settle();
+  expect(store.shelf).toBeTruthy();
+  const loadedAt = store.at;
+
+  // Watched: no load before the 30-second look.
+  let watches = 0;
+  const watching = () => {
+    watches += 1;
+    return new Promise<string[]>(() => {});
+  };
+  t.controller.watch(spawn, watching);
+  pending.length = 0;
+  now += POLL + 1000;
+  t.controller.tick(spawn);
+  await settle();
+  expect(store.at).toBe(loadedAt);
+
+  // Refused: not asked to watch again, and read every POLL instead.
+  store.watched = null;
+  const refusing = () => {
+    watches += 1;
+    return Promise.reject(new Error("too many folders to watch"));
+  };
+  t.controller.watch(spawn, refusing);
+  await settle();
+  expect(store.refused).toBe(store.shelf);
+  t.controller.watch(spawn, refusing);
+  await settle();
+  expect(watches).toBe(2);
+  now += POLL + 1000;
+  t.controller.tick(spawn);
+  await settle();
+  expect(store.at).toBe(now);
+});
+
+test("a store Herdr refused to watch is asked again later, and watched once it accepts", async () => {
+  const tree: Tree = { [ROOT]: [file("a.md", now - 5000)] };
+  const t = tab(fake(tree, {}));
+  t.controller.tick(spawn);
+  await settle();
+  let asks = 0;
+  let accepting = false;
+  const watchFolder = () => {
+    asks += 1;
+    return accepting ? new Promise<string[]>(() => {}) : Promise.reject(new Error("too many"));
+  };
+  t.controller.watch(spawn, watchFolder);
+  await settle();
+  expect(store.refused).toBe(store.shelf);
+  expect(store.watched).toBeNull();
+
+  // Soon after: not asked again. Later, and Herdr accepts: watched, no longer polled.
+  now += WATCH_AGAIN - 1000;
+  t.controller.watch(spawn, watchFolder);
+  await settle();
+  expect(asks).toBe(1);
+  accepting = true;
+  now += 2000;
+  t.controller.watch(spawn, watchFolder);
+  // The watch it accepted never ends: it is not waited for.
+  pending.length = 0;
+  await flush();
+  expect(asks).toBe(2);
+  expect(store.refused).toBeNull();
+  expect(store.watched).toBe(store.shelf);
+  t.controller.tick(spawn);
+  await settle();
+  const loadedAt = store.at;
+  now += POLL + 1000;
+  t.controller.tick(spawn);
+  await settle();
+  expect(store.at).toBe(loadedAt);
+});
+
+test("the dot stays while a search's answer, not Recent, is the list on screen", () => {
+  const panel = { tab: "recent" };
+  const answers = (id: string) => id === "files";
+  expect(listShown(panel, "idle", answers)).toBe("recent");
+  expect(listShown(panel, "found", answers)).toBe("files");
+  expect(listShown({ tab: "files" }, "found", answers)).toBe("files");
+});
+
+test("reads that never answer free their slots after a while, and the other titles arrive", async () => {
+  const files = Array.from({ length: READS }, (_, i) => file(`stuck${i}.md`, now - 1000 - i));
+  const tree: Tree = {
+    [ROOT]: [dir("plans")],
+    [`${ROOT}/plans`]: [...files, file("tide.md", now - 9000), file("gauges.md", now - 9500)],
+  };
+  const texts = {
+    [`${ROOT}/plans/tide.md`]: "# Tide plan\n",
+    [`${ROOT}/plans/gauges.md`]: "# Gauges\n",
+  };
+  const t = tab(fake(tree, texts, { hang: "stuck" }));
+  t.controller.tick(spawn);
+  await settle();
+  const notes = t.snapshot().groups.flatMap((g) => g.notes);
+  void t.notes.catalog.fill(notes);
+  await flush();
+  const title = (name: string) =>
+    t.notes.entry(notes.find((n) => n.path === `plans/${name}.md`)).title;
+  // Every slot is held: the rows are drawn by name, and nothing else has been read.
+  expect(title("tide")).toBe("tide");
+  now += READ_TIMEOUT + 1;
+  void t.notes.catalog.fill(notes);
+  await flush();
+  expect(title("tide")).toBe("Tide plan");
+  expect(title("gauges")).toBe("Gauges");
+});
+
+test("a read that ran out of time still counts when it answers late", async () => {
+  let at = 1000;
+  let answer: (text: string) => void = () => {};
+  const catalog = createCatalog({
+    read: () => new Promise<string>((resolve) => (answer = resolve)),
+    concurrency: 1,
+    clock: () => at,
+  });
+  const note = { id: "n:a.md", file: "/s/a.md", at: 1, path: "a.md", type: "note" };
+  void catalog.fill([note]);
+  await flush();
+  at += READ_TIMEOUT + 1;
+  void catalog.fill([note]);
+  answer("# Late title\n");
+  await flush();
+  expect(catalog.entry(note).title).toBe("Late title");
+});
+
+test("a read for an older state of a note ends without touching what the newer one found", async () => {
+  let at = 1000;
+  const answers: ((text: string) => void)[] = [];
+  const catalog = createCatalog({
+    read: () => new Promise<string>((resolve) => answers.push(resolve)),
+    clock: () => at,
+  });
+  const note = { id: "n:a.md", file: "/s/a.md", at: 1, path: "a.md", type: "note" };
+  const written = { ...note, at: 2 };
+  void catalog.fill([note]);
+  void catalog.fill([written]);
+  await flush();
+  answers[1]?.("# Written again\n");
+  await flush();
+  expect(catalog.entry(written).title).toBe("Written again");
+  at += READ_TIMEOUT + 1;
+  void catalog.fill([written]);
+  await flush();
+  expect(catalog.entry(written).title).toBe("Written again");
+});
+
+test("a read that failed is tried again after a while, not at every look", async () => {
+  let at = 1_000_000;
+  let reads = 0;
+  const catalog = createCatalog({
+    read: async () => {
+      reads += 1;
+      if (reads === 1) throw new Error("busy");
+      return "# Back again\n";
+    },
+    clock: () => at,
+  });
+  const note = { id: "n:a.md", file: "/s/a.md", at: 1, path: "a.md", type: "note" };
+  await catalog.fill([note]);
+  expect(catalog.entry(note).title).toBe("a");
+  at += RETRY - 1000;
+  await catalog.fill([note]);
+  expect(reads).toBe(1);
+  at += 2000;
+  await catalog.fill([note]);
+  expect(reads).toBe(2);
+  expect(catalog.entry(note).title).toBe("Back again");
+});
+
+test("a note's one entry stays one however many times it is written", async () => {
+  let at = 1;
+  const catalog = createCatalog({ read: async () => `# Version ${at}\n` });
+  for (let i = 0; i < 5; i++) {
+    at += 1;
+    const note = { id: "n:a.md", file: "/s/a.md", at, path: "a.md", type: "note" };
+    await catalog.fill([note]);
+    expect(catalog.entry(note).title).toBe(`Version ${at}`);
+  }
+  expect(catalog.size()).toBe(1);
+});
+
+test("a note is put under its period in the local time of a fixed zone", () => {
+  const was = process.env.TZ;
+  process.env.TZ = "Europe/Copenhagen";
+  try {
+    const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
+    const now = at(2026, 12, 15);
+    expect(periodOf(at(2026, 12, 15, 1), now)).toBe("Since yesterday");
+    expect(periodOf(at(2026, 12, 14, 0), now)).toBe("Since yesterday");
+    expect(periodOf(at(2026, 12, 13, 23), now)).toBe("Earlier in December");
+    // A note from the future is as new as it gets.
+    expect(periodOf(at(2027, 3, 1), now)).toBe("Since yesterday");
+    // The month boundary: the first of the month at midnight, seen from the 1st.
+    const first = at(2026, 12, 1, 0);
+    expect(periodOf(at(2026, 11, 30, 23), first)).toBe("Since yesterday");
+    expect(periodOf(at(2026, 11, 29, 23), first)).toBe("November");
+    // The year changes: January seen from the year after.
+    expect(periodOf(at(2026, 12, 20), at(2027, 1, 15))).toBe("December 2026");
+    expect(periodOf(at(2027, 1, 2), at(2027, 1, 15))).toBe("Earlier in January");
+    expect(periodOf(at(2026, 12, 31, 23), at(2027, 1, 1, 9))).toBe("Since yesterday");
+    expect(periodOf(at(2026, 12, 30, 23), at(2027, 1, 1, 9))).toBe("December 2026");
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+});

@@ -12,6 +12,10 @@ import { firstTab, slices } from "./tabs.js";
 
 /** How long a load stands before the tab asks again, in case a watch said nothing. */
 export const EVERY = 30000;
+/** How long a load stands when the store can't be watched (Herdr refuses past 4,096 folders). */
+export const POLL = 5000;
+/** How long a store Herdr refused to watch is left before Herdr is asked again. */
+export const WATCH_AGAIN = 60000;
 
 const message = (e) => String(e?.message ?? e);
 
@@ -22,6 +26,9 @@ export const store = {
   loading: null, // the folder being loaded, while one is
   feeding: false,
   watched: null, // the store's folder, while it is watched
+  refused: null, // the store's folder Herdr would not watch: read every `POLL`, asked again after `WATCH_AGAIN`
+  refusedAt: 0, // when it said so
+  list: firstTab(), // the list the panel shows: Recent's dot clears only while it is the one
   shelf: null, // the store's folder the last load found
   open: false, // whether the tab was shown a moment ago
   error: null,
@@ -55,11 +62,20 @@ function hash(text) {
  * @param openTab Whether the panel is open with this tab shown.
  * @param share `setShared`, to tell the tab strip what the count is.
  * @param clock The time in ms.
+ * @param loaded Called with the load's `spawn` after each load: what the catalogue lacks is read
+ *   at once, not at the panel's next look.
  *
  * Every step that runs a task takes the `spawn` to run it on: the copy that called it, which is
  * also the copy to redraw when the task is done. Nothing here holds a context of its own.
  */
-export function createController({ notes, followed, openTab, share, clock = () => Date.now() }) {
+export function createController({
+  notes,
+  followed,
+  openTab,
+  share,
+  clock = () => Date.now(),
+  loaded = (_spawn) => {},
+}) {
   /** The followed folder, and the list it was given for it, or nothing while it has none. */
   const following = () => {
     const key = followKey(followed());
@@ -117,6 +133,7 @@ export function createController({ notes, followed, openTab, share, clock = () =
       } finally {
         if (store.loading === key) store.loading = null;
         publish(key);
+        loaded(spawn);
       }
     });
   }
@@ -128,15 +145,74 @@ export function createController({ notes, followed, openTab, share, clock = () =
     const open = openTab();
     // Reading is what settles the count: only a note written from now on is news. Its clearing is
     // published in this same look, so the tab strip does not wait for the next load.
-    if (open) notes().opened(follow);
+    // The dot is on Recent: the tab counts as read while Recent is the list shown.
+    if (open && store.list === "recent") notes().opened(follow);
     // A tab that has just been shown asks about the link at once: another session may have been
     // setting the store up, and said so, since the last look.
     if (open && !store.open) load(spawn, true);
     store.open = open;
     // The count belongs to the folder the tab follows, whether or not that one can be read.
     publish(key);
-    if (key !== store.key || clock() - store.at > EVERY) load(spawn);
+    const every = store.refused && store.refused === store.shelf ? POLL : EVERY;
+    if (key !== store.key || clock() - store.at > every) load(spawn);
   }
+
+  /**
+   * Watches the store the last load found, so a note an agent writes shows up as it is written.
+   * One Herdr refuses (a store past 4,096 folders) is read every `POLL` by `tick`, and asked again
+   * after `WATCH_AGAIN`: a store that shrank is watched from then on.
+   * @param watchFolder Herdr's: resolves when the folder changed, rejects when it can't be watched.
+   * @param changed Called with the task's context after each change, to look again at once.
+   */
+  function watch(spawn, watchFolder, changed) {
+    const dir = store.shelf;
+    if (!dir) {
+      store.watched = null;
+      return;
+    }
+    if (store.watched === dir) return;
+    if (store.refused === dir && clock() - store.refusedAt < WATCH_AGAIN) return;
+    store.watched = dir;
+    // Asked, and not refused yet: read at the usual pace until Herdr says no.
+    if (store.refused === dir) store.refused = null;
+    spawn(async (cx) => {
+      try {
+        while (store.watched === dir) {
+          await watchFolder(dir);
+          if (store.watched !== dir) return;
+          store.at = 0;
+          changed?.(cx);
+        }
+      } catch {
+        if (store.watched === dir) {
+          store.watched = null;
+          store.refused = dir;
+          store.refusedAt = clock();
+        }
+      }
+    });
+  }
+
+  /**
+   * Has the catalogue read what it has not of the shown store: titles come in as the reads answer,
+   * and a list is drawn by file name until then.
+   */
+  function catalogue(spawn) {
+    const { shown } = following();
+    if (!shown) return;
+    const started = notes().catalog.fill(shown.groups.flatMap((group) => group.notes));
+    if (started) spawn(() => started);
+  }
+
+  /** What the catalogue says of a note now: its type and title, or its file name while unread. */
+  const entry = (note) => notes().entry(note);
+
+  /**
+   * A note's text as the catalogue read it (within `MAX_READ_BYTES`), for a list that needs more
+   * than its title, such as a plan's `PROGRESS.md`: nothing until `catalogue` has read it, and the
+   * panel redraws when it has.
+   */
+  const textOf = (note) => notes().catalog.cached(note);
 
   /** Whether an answer for `asked` is still the one this tab would ask for. */
   function stillAsked(panel, asked) {
@@ -362,5 +438,9 @@ export function createController({ notes, followed, openTab, share, clock = () =
     hand,
     publish,
     following,
+    watch,
+    catalogue,
+    entry,
+    textOf,
   };
 }

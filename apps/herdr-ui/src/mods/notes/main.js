@@ -25,7 +25,7 @@ import { createController, createPanel, store } from "./controller.js";
 import { createReader } from "./reader-state.js";
 import { headingOf, searchState } from "./present.js";
 import { herdrHost, shellEnv } from "./host.js";
-import { badgeOf, shownTabs, tabOf } from "./tabs.js";
+import { badgeOf, listShown, shownTabs, tabOf } from "./tabs.js";
 import { LISTS } from "./lists/index.js";
 import { openFloating, readerWindow } from "./window.js";
 import {
@@ -88,6 +88,7 @@ const controller = () =>
     openTab,
     share: setShared,
     clock: () => Date.now(),
+    loaded: (spawn) => controller().catalogue(spawn),
   });
 
 /** The floating reader's steps, over the same notes and the folder the tab follows. */
@@ -156,7 +157,7 @@ export default class Notes extends View {
     return (work) =>
       cx.spawn(async (cx) => {
         try {
-          await work();
+          await work(cx);
         } finally {
           cx.notify();
         }
@@ -200,6 +201,8 @@ export default class Notes extends View {
     this.rowAt = new Map();
     // A search's answer is drawn as Files draws it, whichever list is shown.
     const tab = this.listShown(search);
+    // Recent's dot clears only while Recent is what is drawn, not while a search's answer is.
+    store.list = tab;
     const body = LISTS[tab].draw(this, t, { shown, search });
     const said = this.panel.said;
     return (
@@ -307,27 +310,13 @@ export default class Notes extends View {
 
   /** Watches the store itself, so a note an agent writes shows up as it is written. */
   syncWatch(cx) {
-    const dir = store.shelf;
     // Only the feed watches: one loop for both copies, and one task for each store it follows.
     if (this.feed !== true) return;
-    if (!dir) {
-      store.watched = null;
-      return;
-    }
-    if (store.watched === dir) return;
-    store.watched = dir;
-    cx.spawn(async (cx) => {
-      try {
-        while (store.watched === dir) {
-          await watchFolder(dir);
-          if (store.watched !== dir) return;
-          store.at = 0;
-          this.tick(cx);
-        }
-      } catch {
-        if (store.watched === dir) store.watched = null;
-      }
-    });
+    controller().watch(
+      (work) => cx.spawn(work),
+      watchFolder,
+      (cx) => this.tick(cx),
+    );
   }
 
   // ---- search, and what the tab was told ----
@@ -340,6 +329,13 @@ export default class Notes extends View {
   /** What the tab's own answers are about: asked again when the store or the folder moves. */
   revalidate(cx) {
     controller().revalidate(this.spawnFor(cx), this.panel);
+    controller().catalogue(this.spawnFor(cx));
+    // Titles that came in since the last draw, from reads that answered one by one.
+    const version = state().catalog.version();
+    if (version !== this.titled) {
+      this.titled = version;
+      cx.notify();
+    }
   }
 
   // ---- actions ----
@@ -398,9 +394,12 @@ export default class Notes extends View {
    * list doesn't draw one, the first list that does.
    */
   listShown(search) {
-    const tab = tabOf(this.panel);
-    if (search.state === "idle" || LISTS[tab].answersSearch) return tab;
-    return Object.keys(LISTS).find((id) => LISTS[id].answersSearch) ?? tab;
+    return listShown(
+      this.panel,
+      search.state,
+      (id) => Boolean(LISTS[id].answersSearch),
+      Object.keys(LISTS),
+    );
   }
 
   /**

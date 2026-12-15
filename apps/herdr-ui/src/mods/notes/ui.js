@@ -48,3 +48,27 @@ export const READER = { key: "notes-reader" };
 /** The reader's header, and the inset of its body under it. */
 export const READER_HEAD = 40;
 export const READER_PAD = { x: 20, y: 12 };
+
+/** A type's mark in a list: a plan's, a report's, an idea's, a doc fix's, or a plain note's. */
+export const TYPE_ICON = (type) =>
+  OWN(
+    `type-${
+      {
+        plan: "plan",
+        report: "report",
+        source: "report",
+        idea: "idea",
+        finding: "idea",
+        fix: "fix",
+      }[type] ?? "note"
+    }`,
+  );
+/** A row in Recent: its title line and its detail line. */
+export const RECENT_ROW = 52;
+/** A group's heading in a list: more space above it than below. */
+export const GROUP_HEAD = 38;
+/** A filter chip, and the width its lines are laid out in: the panel's 280 px minimum, less its inset. */
+export const CHIP = 22;
+export const FILTER_WIDTH = 260;
+/** A report's summary under its title: two lines. */
+export const REPORT_LEAD = 34;

@@ -17,6 +17,7 @@ import {
 import { MAX_READ_BYTES } from "@agents/notes/hand.ts";
 import { baseName } from "./present.js";
 import { LOOSE, written } from "@agents/notes/shelf.ts";
+import { describe, fileTitle, sourceTopics, typeOf } from "@agents/notes/catalog.ts";
 import { storeRoot } from "@agents/notes/store.ts";
 
 /** Files whose text a search reads: a store can hold thousands, and each read is a file. */
@@ -53,6 +54,188 @@ const revisionOf = (snapshot) =>
       snapshot.unsupported,
     ]),
   );
+
+/** Reads the catalogue runs at once: one that never answers holds one of them, not the list. */
+export const READS = 6;
+
+/** A note's path below its store (`plans/x.md`; a loose one's own name), as its id holds it. */
+export const storePathOf = (note) => note.id.slice(note.id.indexOf(":") + 1);
+
+/**
+ * The store's groups with every note's catalogue type (`note.type`) and its path below the store
+ * (`note.path`), and the report topics that have sources: what a list needs before any note is read.
+ */
+export function typed(groups) {
+  const out = groups.map((group) => ({
+    ...group,
+    notes: group.notes.map((note) => {
+      const path = storePathOf(note);
+      return { ...note, path, type: typeOf(path, { memory: group.isMemory === true }) };
+    }),
+  }));
+  const sources = sourceTopics(out.flatMap((group) => group.notes.map((note) => note.path)));
+  return { groups: out, sources };
+}
+
+/** How long a read may hold one of the catalogue's slots before the next one takes it. */
+export const READ_TIMEOUT = 10000;
+/** How long a note that could not be read is left alone; it doubles with each failure, up to ten times. */
+export const RETRY = 30000;
+
+/**
+ * The catalogue's reads and what they found, by file and the time it was written: a note is read
+ * once for each time it is written, `concurrency` at a time. A read that has not answered within
+ * `timeout` frees its slot and counts as one that failed; its answer, if it comes, still counts.
+ * What it found is the note's text, kept within `MAX_READ_BYTES`, so a list that needs more than a
+ * title (a plan's `PROGRESS.md`) takes it from here and reads nothing itself.
+ *
+ * A read that failed is read again `RETRY` later (longer after each failure), at the next `fill`.
+ * One over `MAX_READ_BYTES` is not: its text is as large until it is written again. Herdr's
+ * `readTextFile` stops at 1 MiB, which is more characters than `MAX_READ_BYTES`, so a text it cut
+ * is over the limit and never taken for the whole note.
+ * @param read A file's whole text; a rejection is a note that can't be read.
+ */
+export function createCatalog({
+  read,
+  concurrency = READS,
+  timeout = READ_TIMEOUT,
+  clock = () => Date.now(),
+}) {
+  /** file → { at, text, large?, retryAt?, fails }: `text` is undefined when it can't be read or is too large. */
+  const known = new Map();
+  /** file → { at, promise }: asked, and not answered yet. */
+  const asked = new Map();
+  /** file → the time of the note as last asked for: a late answer for an older one is dropped. */
+  const newest = new Map();
+  const queue = [];
+  const running = new Set();
+  let active = 0;
+  /** Goes up with every answer, so a view can tell it has more to draw. */
+  let version = 0;
+  /** file → { key, entry }, one per file, so a redraw does not parse a note again. */
+  const entries = new Map();
+
+  const fresh = (note) => {
+    const found = known.get(note.file);
+    return found?.at === note.at && (found.retryAt === undefined || clock() < found.retryAt);
+  };
+
+  const keep = (job, text) => {
+    const { file, at } = job.note;
+    const large = typeof text === "string" && text.length > MAX_READ_BYTES;
+    if (typeof text === "string" && !large) {
+      known.set(file, { at, text, fails: 0 });
+    } else {
+      const fails = known.get(file)?.at === at ? known.get(file).fails + 1 : 1;
+      known.set(file, {
+        at,
+        text: undefined,
+        fails,
+        ...(large ? {} : { retryAt: clock() + RETRY * 2 ** Math.min(fails - 1, 3) }),
+      });
+    }
+    version += 1;
+  };
+
+  /** An answer, or the end of the time a read had: the first frees the slot, a later one only counts. */
+  function finish(job, text = undefined) {
+    const { file, at } = job.note;
+    if (job.over) {
+      if (typeof text === "string" && newest.get(file) === at) keep(job, text);
+      return;
+    }
+    job.over = true;
+    running.delete(job);
+    active -= 1;
+    if (asked.get(file) === job.ask) asked.delete(file);
+    // An answer for a time the note has been written past is not what it says now.
+    if (newest.get(file) === at) keep(job, text);
+    job.done(known.get(file)?.at === at ? known.get(file).text : undefined);
+    pump();
+  }
+
+  function pump() {
+    while (active < concurrency && queue.length) {
+      const job = queue.shift();
+      active += 1;
+      job.started = clock();
+      running.add(job);
+      Promise.resolve()
+        .then(() => read(job.note.file))
+        .then(
+          (text) => finish(job, text),
+          () => finish(job, undefined),
+        );
+    }
+  }
+
+  /** The note's text when it has been read at its time; asks for it otherwise. */
+  function want(note) {
+    if (fresh(note)) return Promise.resolve(known.get(note.file).text);
+    const pending = asked.get(note.file);
+    if (pending?.at === note.at) return pending.promise;
+    let done;
+    const promise = new Promise((resolve) => (done = resolve));
+    const ask = { at: note.at, promise };
+    asked.set(note.file, ask);
+    newest.set(note.file, note.at);
+    queue.push({ note, ask, done, over: false });
+    pump();
+    return promise;
+  }
+
+  return {
+    /** How many answers have come in: a view redraws when this moved. */
+    version: () => version,
+    /** How many entries it keeps: one per file. */
+    size: () => entries.size,
+    /**
+     * Asks for every note of `notes` not read at its time, and forgets the files not among them.
+     * @returns The answers to what it asked, or nothing when every note was read already.
+     */
+    fill(notes) {
+      // No `setTimeout`: a mod has none that works, and a call to it stops every read. The panel's
+      // look, once a second, ends the reads that are out of time.
+      for (const job of running) if (clock() - job.started >= timeout) finish(job);
+      const files = new Set(notes.map((note) => note.file));
+      for (const file of known.keys()) if (!files.has(file)) known.delete(file);
+      for (const file of newest.keys()) if (!files.has(file)) newest.delete(file);
+      for (const file of entries.keys()) if (!files.has(file)) entries.delete(file);
+      const started = notes.filter((note) => !fresh(note) && asked.get(note.file)?.at !== note.at);
+      for (const note of notes) if (!fresh(note)) want(note);
+      return started.length ? Promise.all(started.map(want)).then(() => undefined) : undefined;
+    },
+    /**
+     * What the catalogue says of a typed note: from its text when it was read at its time, else
+     * from its path alone, with `pending` while the read is still out.
+     * @param sources The report topics that have sources (`typed`).
+     */
+    entry(note, sources) {
+      const path = note.path ?? storePathOf(note);
+      const memory = note.type === "memory";
+      const found = known.get(note.file);
+      if (found?.at !== note.at) {
+        return {
+          type: note.type ?? typeOf(path, { memory }),
+          title: fileTitle(path),
+          pending: asked.has(note.file),
+        };
+      }
+      const key = `${note.at}:${sources?.has(fileTitle(path)) ? 1 : 0}:${found.text === undefined ? 0 : 1}`;
+      let kept = entries.get(note.file);
+      if (kept?.key !== key) {
+        kept = { key, entry: describe(path, found.text, { memory, sources }) };
+        entries.set(note.file, kept);
+      }
+      return kept.entry;
+    },
+    /** A note's text as read at its time; nothing while it is not, or when it can't be read. */
+    cached: (note) =>
+      known.get(note.file)?.at === note.at ? known.get(note.file).text : undefined,
+    /** A note's text, read through the catalogue's queue and kept there. */
+    text: (note) => want(note),
+  };
+}
 
 /**
  * Which repository a folder's store belongs to, the same from every worktree of it: the store's
@@ -155,6 +338,7 @@ export async function searchNotes({ groups, query, read, maxScan = MAX_SCAN }) {
  */
 export function createNotes({ host, home, env = async () => ({}), clock = () => Date.now() }) {
   const links = createLinks();
+  const catalog = createCatalog({ read: (file) => host.read(file), clock });
   /**
    * A repository's first sighting this session, and the last time its tab was opened: notes older
    * than the later of the two are no news. By repository (`repoKeyOf`), not by folder, so every
@@ -232,6 +416,7 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
       notice: undefined,
       unsupported: undefined,
       groups: [],
+      sources: new Set(),
       shelf: undefined,
       memory: undefined,
       badge: 0,
@@ -254,7 +439,7 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
       fresh,
     });
     const memory = await memoryOf(environment, ensured.root ?? follow.cwd);
-    const groups = await loadGroups(host, ensured, memory);
+    const { groups, sources } = typed(await loadGroups(host, ensured, memory));
     const shelf = await shelfOf(host, ensured);
     // What an agent wrote since the repository was first seen — read again now, because the tab may
     // have been opened while the store was read, which settles what is news. Memory is Claude's own
@@ -271,6 +456,7 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
       place: placeOf(ensured),
       notice: linkWords(ensured),
       groups,
+      sources,
       shelf,
       memory,
       badge: news.length,
@@ -298,6 +484,13 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
       snapshot = { ...snapshot, badge: 0, newest: undefined };
       return true;
     },
+    /**
+     * The catalogue: every note's type and title, read once for each time it is written. A list
+     * calls `entry(note)` while it draws and `fill(notes)` to have what is missing read.
+     */
+    catalog,
+    /** What the catalogue says of a note of the last snapshot (`createCatalog().entry`). */
+    entry: (note) => catalog.entry(note, snapshot?.sources),
     /** A note's text for the reader: its words, or why it is not read here. */
     read: (note) => readBody(host, note),
     /**

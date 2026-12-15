@@ -62,6 +62,17 @@ describe.skipIf(!canStart)(named("the floating reader"), () => {
   const enter = () => h.key("-k", "Return");
   const copy = () => h.key("-M", "ctrl", "c", "-m", "ctrl");
 
+  test("a report's row shows the note's heading, read in Herdr, and not its file name", async () => {
+    // "beta" ends before 50 px of its row; "Beta report" goes on past it.
+    const past = () => {
+      const at = h.row(2);
+      const box = { x: at.x - 72 + 50, y: at.y - 18, width: 35, height: 18 };
+      return readShot(h.shot(`title-${++shots}`)).ink(box);
+    };
+    h.click(h.tab("reports"));
+    expect(await h.until(() => past().includes("1"), 15_000)).toBe(true);
+  });
+
   test("control: the instance's clipboard holds what is put on it", async () => {
     h.setClipboard("notes clipboard control");
     expect(await h.until(() => h.clipboard() === "notes clipboard control")).toBe(true);
@@ -80,7 +91,11 @@ describe.skipIf(!canStart)(named("the floating reader"), () => {
 
   test("pressing a report opens it in a window, and the terminal keeps the keyboard", async () => {
     // The list is drawn once the store is linked and read.
-    await h.until(() => (h.click(h.row(2)), overlays().length === 1), 15_000);
+    // Recent is the first tab: Reports is pressed first.
+    await h.until(
+      () => (h.click(h.tab("reports")), h.click(h.row(2)), overlays().length === 1),
+      15_000,
+    );
     const status = h.status();
     expect(status.overlays).toEqual(["notes"]);
     expect(status.errors).toEqual([]);

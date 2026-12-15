@@ -12,7 +12,14 @@
 
 /** @type {Tab[]} */
 export const TABS = [
-  { id: "recent", label: "Recent", shown: false, slice: () => ({ cursor: null }) },
+  {
+    id: "recent",
+    label: "Recent",
+    shown: true,
+    slice: () => ({ cursor: null, type: null }),
+    // Notes written since the repository was first seen; opening Recent clears it.
+    badge: ({ notes }) => (notes?.badge > 0 ? "dot" : null),
+  },
   { id: "plans", label: "Plans", shown: false, slice: () => ({ cursor: null, folded: [] }) },
   { id: "reports", label: "Reports", shown: true, slice: () => ({ cursor: null }) },
   { id: "ideas", label: "Ideas", shown: false, slice: () => ({ cursor: null, folded: [] }) },
@@ -35,3 +42,15 @@ export const tabOf = (panel) =>
 
 /** What `tab` shows after its label now. */
 export const badgeOf = (tab, cx) => tab.badge?.(cx) ?? null;
+
+/**
+ * The list the body draws: the tab chosen, or while a search's answer is drawn and the chosen list
+ * doesn't draw one, the first list that does.
+ * @param answers Whether a list draws a search's answer, by its id.
+ * @param order The lists' ids, in the order the registry holds them.
+ */
+export function listShown(panel, searchState, answers, order = TABS.map((tab) => tab.id)) {
+  const tab = tabOf(panel);
+  if (searchState === "idle" || answers(tab)) return tab;
+  return order.find(answers) ?? tab;
+}

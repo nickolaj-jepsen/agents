@@ -61,6 +61,11 @@ test("the artifact is the mods and the layout, and the files Herdr needs to load
     "mods/notes/main.js",
     "mods/notes/mod.json",
     "mods/notes/note.svg",
+    "mods/notes/type-fix.svg",
+    "mods/notes/type-idea.svg",
+    "mods/notes/type-note.svg",
+    "mods/notes/type-plan.svg",
+    "mods/notes/type-report.svg",
     "mods/open-from/main.js",
     "mods/open-from/mod.json",
     // The one mod with two entries: the overlay, and the terminal link handler Herdr loads apart.
