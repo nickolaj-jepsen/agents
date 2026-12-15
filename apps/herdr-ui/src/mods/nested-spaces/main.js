@@ -113,6 +113,7 @@ const failedBg = (k) => isBg(k) && k.status === "error";
 const FAILED_FOR = 60000;
 
 const PR_EVERY = 120000;
+const FOLD_MS = 160;
 // Asking wt about every worktree takes seconds of work: seldom, and not while starting up.
 const WT_EVERY = 1800000;
 const WT_FIRST = 20000;
@@ -295,6 +296,7 @@ export default class Spaces extends View {
     // Agent rows, by address, in the order dragged; new ones go after.
     this.agentOrder = readJSON(localStorage, "order.agents", [], isArray);
     this.rowDrag = null; // { id, from, y, start, sizes, over }: set on a press, a drag once `over` is a number
+    this.cardSizes = {}; // repo id -> height of its card, open or folded
     this.rowSizes = {}; // address -> height of that agent's block, as laid out
     this.droppedAt = 0; // when a row drag last ended, so its release is no click
     this.needs = [];
@@ -1462,6 +1464,7 @@ export default class Spaces extends View {
       .pr(4)
       .items_center()
       .rounded_t(8)
+      .when(folded, (el) => el.rounded_b(8))
       .bg(ground)
       .cursor_pointer()
       .tooltip(`${main?.top || r.name}\non ${r.machine ?? "this computer"}`)
@@ -1486,6 +1489,7 @@ export default class Spaces extends View {
           .gap(6)
           .items_center()
           .rounded_tl(8)
+          .when(folded, (el) => el.rounded_bl(8))
           .bg(fill(hue, t))
           .text_size(12)
           .text_color(soft(hue, t))
@@ -1555,27 +1559,44 @@ export default class Spaces extends View {
       .id(`repo-box-${r.id}`)
       .flex_none()
       .child(head);
-    if (folded) return box.child(div().h(4).flex_none().rounded_b(4).rounded_tr(4).bg(ground));
     const keys = r.checkouts.map((c) => c.key);
     const last = r.checkouts.length - 1;
+    // A folded card is drawn too, behind a height of 0, so that it can slide both ways. Its
+    // agents are out of the agent keys' order and its PRs are not asked for.
+    const [seen, keyed] = folded ? [[], []] : [visible, order];
+    const height = folded ? 0 : this.cardSizes[r.id];
     return box.child(
-      v_flex()
-        .rounded(8)
-        .rounded_tl(0)
-        .bg(t.background)
-        .children(
-          this.marked(
-            "checkout",
-            r.id,
-            keys,
-            r.checkouts.map((c, i) =>
-              this.card(r, c, hue, t, now, visible, order, keys, {
-                first: i === 0,
-                last: i === last,
-              }),
+      div()
+        .id(`repo-fold-${r.id}`)
+        .flex_none()
+        .overflow_hidden()
+        .when(height !== undefined, (el) => el.h(height))
+        .transition("height", { duration: FOLD_MS, easing: "ease-out" })
+        .child(
+          v_flex()
+            .flex_none()
+            .rounded(8)
+            .rounded_tl(0)
+            .bg(t.background)
+            .on_size_change((size, cx) => {
+              if (this.cardSizes[r.id] === size.height) return;
+              this.cardSizes[r.id] = size.height;
+              cx.notify();
+            })
+            .children(
+              this.marked(
+                "checkout",
+                r.id,
+                keys,
+                r.checkouts.map((c, i) =>
+                  this.card(r, c, hue, t, now, seen, keyed, keys, {
+                    first: i === 0,
+                    last: i === last,
+                  }),
+                ),
+                t,
+              ),
             ),
-            t,
-          ),
         ),
     );
   }
