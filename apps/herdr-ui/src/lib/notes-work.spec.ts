@@ -577,5 +577,5 @@ test("a note too large to read says so instead of being read", async () => {
   });
   host.stat = async () => ({ kind: "file", size: 10 });
   host.read = async () => "hello";
-  expect(await tab.read(note)).toEqual({ text: "hello" });
+  expect(await tab.read(note)).toEqual({ text: "hello", raw: "hello" });
 });

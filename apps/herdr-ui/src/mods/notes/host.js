@@ -1,7 +1,7 @@
 // What `@agents/notes` asks of a harness (`Host` in `@agents/host/contract.ts`), over what Herdr gives a
 // mod: `exec` for a command and for a look at a path, `readTextFile` for a note, a listing with each
 // file's time, and the window's platform. Notes are local, so nothing here names a machine.
-import { exec, home, readTextFile, window } from "herdr";
+import { exec, home, readTextFile, window, writeTextFile } from "herdr";
 import { parseListing } from "./listing.js";
 
 // One line per entry: its kind, the second it was written, and its name. GNU find does it in one
@@ -50,6 +50,12 @@ while :; do
 done`;
 
 const KINDS = new Set(["file", "dir", "other"]);
+
+// A file's version is its text: Herdr's `writeTextFile(path, text, expected)` writes only while the
+// file still holds `expected`, so the check and the write are one step in Herdr. A file past what
+// `readTextFile` returns (1 MiB) has no version, and nothing is written to it.
+const versionOf = (text) => `t:${text}`;
+const textOfVersion = (version) => version.slice(2);
 
 /** Runs a command to its end, its status and both streams; nothing when it could not start. */
 async function run(argv, o = {}) {
@@ -104,18 +110,39 @@ export function herdrHost() {
       return parseListing(r.stdout);
     },
     /** What a path leads to; nothing when nothing is there, a rejection when it can't be told. */
-    async stat(path) {
+    async stat(path, o) {
       const r = await run(shell(STAT, [path]));
       if (r?.exitCode === 3) return undefined;
       const [kind, size, ...real] = r?.exitCode === 0 ? r.stdout.split("\t") : [];
       if (!KINDS.has(kind)) throw new Error(`Couldn't look at ${path}.`);
       const realPath = real.join("\t");
-      return { kind, size: Number(size) || 0, ...(realPath ? { realPath } : {}) };
+      const text = o?.version && kind === "file" ? await readTextFile(path) : null;
+      return {
+        kind,
+        size: Number(size) || 0,
+        ...(realPath ? { realPath } : {}),
+        ...(text !== null ? { version: versionOf(text) } : {}),
+      };
     },
-    async read(path) {
+    /** With a version, nothing when the file no longer holds it. */
+    async read(path, o) {
       const text = await readTextFile(path);
-      if (text === null) throw new Error("the file is gone");
+      if (text === null) {
+        if (o?.version !== undefined) return undefined;
+        throw new Error("the file is gone");
+      }
+      if (o?.version !== undefined && versionOf(text) !== o.version) return undefined;
       return text;
+    },
+    /** False when the file no longer holds the version, or could not be written; a version is needed. */
+    async write(path, text, o) {
+      if (typeof o?.version !== "string" || !o.version.startsWith("t:")) return false;
+      try {
+        await writeTextFile(path, text, textOfVersion(o.version));
+        return true;
+      } catch {
+        return false;
+      }
     },
     env: async (name) => (await shellEnv())[name],
     /** The window's platform; nothing while there is no window to ask. */

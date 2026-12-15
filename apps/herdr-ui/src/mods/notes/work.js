@@ -617,7 +617,7 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
     /** What the catalogue says of a note of the last snapshot (`createCatalog().entry`). */
     entry: (note) => catalog.entry(note, snapshot?.sources),
     /** A note's text for the reader: its words, or why it is not read here. */
-    read: (note) => readBody(host, note),
+    read: (note) => readBody(host, note, { raw: true }),
     /**
      * One bounded look at a note's own file, for a reader whose store is not followed: "gone" only
      * when nothing is there, its words when they can be read, and nothing when it can't be told.
@@ -626,7 +626,7 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
       const at = await host.stat(note.file).catch(() => null);
       if (at === undefined) return "gone";
       if (at?.kind !== "file") return undefined;
-      const body = await readBody(host, note);
+      const body = await readBody(host, note, { raw: true });
       return "text" in body ? body : undefined;
     },
     /** A note's text for a search: bounded, and nothing for one too large to read. */

@@ -16,7 +16,7 @@ import { walk, type WalkLimits } from "./walk.ts";
 export type Place = "store" | "outside" | "none";
 
 /** What a reader shows of a note: its text, or why it is not read here. */
-export type Body = { text: string } | { problem: string };
+export type Body = { text: string; raw?: string } | { problem: string };
 
 /**
  * How long the link script may run: well over the few seconds it waits on a store another session
@@ -164,15 +164,19 @@ export async function loadGroups(host: Host, e: Ensured, memoryDir?: string): Pr
   return groups;
 }
 
-/** A note's text for the reader, or why it is not read here. */
-export async function readBody(host: Host, note: Note): Promise<Body> {
+/**
+ * A note's text for the reader, or why it is not read here. `raw` also gives the file's own text,
+ * which a write must compare with: `text` is cleaned for drawing.
+ */
+export async function readBody(host: Host, note: Note, o: { raw?: boolean } = {}): Promise<Body> {
   const at = await host.stat(note.file).catch(() => undefined);
   const bytes = at?.kind === "file" ? at.size : undefined;
   if (bytes === undefined) return { problem: "This note is no longer in the store." };
   const big = tooLarge(bytes);
   if (big) return { problem: big };
   try {
-    return { text: clean(await host.read(note.file)) };
+    const text = await host.read(note.file);
+    return o.raw ? { text: clean(text), raw: text } : { text: clean(text) };
   } catch (error) {
     return { problem: clean(`Couldn't read this note: ${message(error)}`) };
   }

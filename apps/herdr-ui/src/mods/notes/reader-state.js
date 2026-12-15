@@ -126,6 +126,7 @@ export function createReader({ notes, following, clock = () => Date.now() }) {
       // Where the note's checkout and store are, for a paste's path relative to a terminal's folder.
       root: shown?.root ?? null,
       shelf: shown?.shelf ?? null,
+      memory: shown?.memory ?? null,
       body: undefined,
       version: 0,
       busy: false,

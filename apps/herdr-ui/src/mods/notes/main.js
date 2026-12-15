@@ -509,6 +509,8 @@ export default class Notes extends View {
             .cursor_pointer()
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => {
+              // The list left forgets what it kept only until then (Fixes' Undo).
+              if (this.panel.tab !== tab.id) LISTS[this.panel.tab]?.leave?.(this);
               this.panel.tab = tab.id;
               this.takeKeys();
               cx.notify();

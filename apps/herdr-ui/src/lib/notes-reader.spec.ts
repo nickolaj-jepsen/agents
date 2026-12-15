@@ -186,7 +186,7 @@ test("a look at a file tells gone from can't-tell", async () => {
     home: "/home/n",
   });
   const at = (file: string) => ({ ...note(1), file });
-  expect(await notes.look(at("/s/a.md"))).toEqual({ text: "# A\n" });
+  expect(await notes.look(at("/s/a.md"))).toEqual({ text: "# A\n", raw: "# A\n" });
   expect(await notes.look(at("/s/none.md"))).toBe("gone");
   expect(await notes.look(at("/s/broken.md"))).toBeUndefined();
 });

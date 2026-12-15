@@ -114,7 +114,7 @@ export const readerWindow = {
         body: record.body,
         path: record.path,
         groups: record.groups,
-        where: { root: record.root, shelf: record.shelf },
+        where: { root: record.root, shelf: record.shelf, memory: record.memory },
       },
       {
         still: true,

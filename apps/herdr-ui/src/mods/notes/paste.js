@@ -76,7 +76,7 @@ export async function pasteInto(target, text, cx) {
 }
 
 /** Where a copy says what happened: under the reader's header, or the panel's notice. */
-function say(view, said) {
+export function say(view, said) {
   if (view.saying) view.saying.said = said;
   else if (view.panel) view.panel.said = said;
 }
@@ -84,11 +84,16 @@ function say(view, said) {
 /**
  * Runs a paste of `text(target)` from `view` and says what happened there. It is worked out on the
  * press, never on a draw, for the folder the terminal is in by then; null is a file name that can't
- * be pasted as itself (`referenceOf`).
+ * be pasted as itself (`referenceOf`), and `{ problem }` is a reason in its own words.
  */
 export function pasteFrom(view, cx, target, text) {
   if (pasting.busy) return;
   const body = text({ ...target, cwd: paneOf(target.terminal)?.cwd ?? null });
+  if (body && typeof body === "object") {
+    say(view, { text: body.problem, warn: true });
+    cx.notify();
+    return;
+  }
   if (body == null) {
     say(view, {
       text: "This file's name has characters that can't be pasted safely: nothing was pasted.",

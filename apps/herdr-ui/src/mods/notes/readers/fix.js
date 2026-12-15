@@ -3,6 +3,9 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
+import { herdrHost } from "../host.js";
+import { pasteActions, say } from "../paste.js";
+import { applyPaste, batchesIn, dismissFixes, undoDismiss } from "../lists/fixes.act.js";
 import { fixView } from "../lists/fixes.pure.js";
 import * as markdown from "./markdown.js";
 import { perText } from "./outline.pure.js";
@@ -17,6 +20,60 @@ const caption = (t, text) =>
 
 const body = (t, text, color) =>
   div().whitespace_normal().text_size(13).line_height("19px").text_color(color).child(text);
+
+/**
+ * Apply and Dismiss for a fix that is open, Undo while the last dismissal can be taken back. The
+ * file is the one the reader opened (`reading.note`), whatever the text says.
+ */
+export function actions(view, t, reading) {
+  const text = reading.body && "text" in reading.body ? reading.body.text : undefined;
+  // What a write compares with is the file's own text, not the cleaned one drawn.
+  const raw = reading.body && "text" in reading.body ? reading.body.raw : undefined;
+  const where = { shelf: reading.where?.shelf, memory: reading.where?.memory ?? null };
+  const open = text !== undefined && perText(text, "fix.view", fixView)?.status === "open";
+  const out = [];
+  if (open) {
+    const apply = pasteActions(view, t, {
+      id: "notes-fix-apply",
+      verb: "Apply",
+      text: () => applyPaste([{ note: reading.note }], () => text),
+      tooltip: "Pastes docfix's prompt for this fix, without pressing Enter",
+    });
+    out.push(apply.main, apply.menu, {
+      id: "notes-fix-dismiss",
+      label: "Dismiss",
+      tooltip: "Marks the fix dismissed; Undo puts it back",
+      run: (cx) =>
+        view.spawnFor(cx)(async () => {
+          if (raw === undefined)
+            return say(view, {
+              text: "This fix can't be read as it is on disk: nothing was written.",
+              warn: true,
+            });
+          const { text: words, warn } = await dismissFixes(herdrHost(), where, [
+            { note: reading.note, text: raw },
+          ]);
+          say(view, { text: words, warn });
+        }),
+    });
+  }
+  if (
+    batchesIn(where.shelf)
+      .at(-1)
+      ?.some((d) => d.note.id === reading.note.id)
+  ) {
+    out.push({
+      id: "notes-fix-undo",
+      label: "Undo",
+      tooltip: "Puts the fix back as it was",
+      run: (cx) =>
+        view.spawnFor(cx)(async () => {
+          say(view, await undoDismiss(herdrHost(), where));
+        }),
+    });
+  }
+  return out.filter(Boolean);
+}
 
 /** The reader's body: three parts, each under a caption, in one column. */
 export function draw(view, t, reading) {

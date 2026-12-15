@@ -4,7 +4,8 @@
 // holds one per tab, at `panel.tabs[id]`), and what its tab shows after the label. `shown: false` is
 // a list not built yet: it is neither drawn nor chosen. Pure, so the controller and specs import it.
 
-import { fixesKept } from "./lists/fixes.pure.js";
+import { hiddenIn } from "./lists/fixes.act.js";
+import { fixesKept, openCount } from "./lists/fixes.pure.js";
 import { FOLDED, plansKept } from "./lists/plans.pure.js";
 
 /**
@@ -39,9 +40,16 @@ export const TABS = [
     id: "fixes",
     label: "Fixes",
     shown: true,
-    slice: () => ({ cursor: null }),
-    // Open fixes, by docfix's own reading of the texts the catalogue has; nothing at zero.
-    badge: (cx) => (cx.shown && cx.textOf ? fixesKept(/** @type {any} */ (cx)).open || null : null),
+    slice: () => ({ cursor: null, chosen: {} }),
+    // The open fixes the list draws, by docfix's own reading of the texts the catalogue has (not
+    // those dismissed from here); nothing at zero.
+    badge: (cx) =>
+      cx.shown && cx.textOf
+        ? openCount(
+            fixesKept(/** @type {any} */ (cx)),
+            hiddenIn(/** @type {any} */ (cx.shown).shelf),
+          )
+        : null,
   },
   { id: "files", label: "Files", shown: true, slice: () => ({ opened: [], cursor: null }) },
 ];

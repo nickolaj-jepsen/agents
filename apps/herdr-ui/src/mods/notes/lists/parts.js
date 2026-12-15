@@ -172,3 +172,30 @@ export function revealIn({ handle, sizes, tops }, index) {
   // The handle has "top" and "center" only; "top" left a cursor stepping down behind the view.
   handle.scroll_to_item(index, "center");
 }
+
+/**
+ * A row's selection mark, a small box at the row's left: filled with a tick when `on`. A press on it
+ * toggles through `press` and does not reach the row.
+ * @param {{ id: string, on: boolean, press: (e: unknown, cx: any) => void }} o
+ */
+export function selectMark(t, { id, on, press }) {
+  return div()
+    .id(id)
+    .flex_none()
+    .size(16)
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(3)
+    .border_1()
+    .border_color(on ? t.foreground : t.dim)
+    .when(on, (e) => e.bg(t.foreground))
+    .tooltip(on ? "Chosen" : "Choose")
+    .cursor_pointer()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((e, cx) => {
+      cx.stop_propagation();
+      press(e, cx);
+    })
+    .child(on ? div().text_size(11).text_color(t.background).child("✓") : div());
+}
