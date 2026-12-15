@@ -7,9 +7,9 @@
   },
   "agent-setup": {
     "kind": "skill",
-    "version": "0.1.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.2.0",
+    "source": "59814022b5ae02bbc5877777601bbf3a2f247d05",
+    "date": "2026-12-15"
   },
   "answer": {
     "kind": "plugin",
@@ -127,9 +127,9 @@
   },
   "harnesses": {
     "kind": "bundle",
-    "version": "ad19bf279251",
-    "source": "8454d47d22f4656aafb45a6f58ec55908cddf2b6",
-    "date": "2026-12-08"
+    "version": "eab6089eda55",
+    "source": "59814022b5ae02bbc5877777601bbf3a2f247d05",
+    "date": "2026-12-15"
   },
   "ideate": {
     "kind": "skill",
