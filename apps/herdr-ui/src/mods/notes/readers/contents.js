@@ -118,7 +118,8 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
       );
   }
   const text = body && "text" in body ? body.text : "";
-  const headings = kind.headed && text ? outlineOf(text).headings : [];
+  const headed = typeof kind.headed === "function" ? kind.headed(reading) : kind.headed;
+  const headings = headed && text ? outlineOf(text).headings : [];
   if (headings.length) {
     rows.push(heading(t, "On this page"));
     const top = Math.min(...headings.map((h) => h.level));

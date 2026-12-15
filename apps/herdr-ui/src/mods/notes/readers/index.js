@@ -3,7 +3,7 @@
 // the body under the header, and may export `actions(view, t, reading)`: the header's buttons, each
 // `{ id, label, icon?, tooltip?, disabled?, run(cx) }`, and `groups(view, reading)`: groups the
 // contents panel adds, `[{ title, rows: [{ id, label, current?, run(cx) }] }]` (a report's sources),
-// and `headed = true` when its `draw` returns one child per `outlineOf(text).sections`, so that the
+// and `headed = true` (or a function of `reading`, for a kind that draws some notes in its own way) when its `draw` returns one child per `outlineOf(text).sections`, so that the
 // panel lists the headings and can jump to them. `reading` is `{ note, body, path, groups }` (`groups`: the list the note was opened from). Until a
 // module is built (`shown`), its note is read as Markdown.
 import * as plan from "./plan.js";

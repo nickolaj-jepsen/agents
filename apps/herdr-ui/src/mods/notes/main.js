@@ -471,7 +471,16 @@ export default class Notes extends View {
               el.child(div().size(6).flex_none().rounded(3).bg(t.accent)),
             )
             .when(typeof badge === "number", (el) =>
-              el.child(div().flex_none().text_size(11).text_color(t.accent).child(String(badge))),
+              el.child(
+                div()
+                  .flex_none()
+                  .px(5)
+                  .rounded(4)
+                  .bg(t.border)
+                  .text_size(11)
+                  .text_color(t.muted)
+                  .child(String(badge)),
+              ),
             );
         }),
       );

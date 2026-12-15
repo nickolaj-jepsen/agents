@@ -5,6 +5,7 @@
 // a list not built yet: it is neither drawn nor chosen. Pure, so the controller and specs import it.
 
 import { openBadge } from "./lists/fixes.pure.js";
+import { FOLDED, waitingBadge } from "./lists/plans.pure.js";
 
 /**
  * What a tab shows after its label: a dot, a number, or nothing. `notes` is `shared("notes")`, `textOf` the catalogue's cached text of a note.
@@ -22,7 +23,14 @@ export const TABS = [
     // Notes written since the repository was first seen; opening Recent clears it.
     badge: ({ notes }) => (notes?.badge > 0 ? "dot" : null),
   },
-  { id: "plans", label: "Plans", shown: false, slice: () => ({ cursor: null, folded: [] }) },
+  {
+    id: "plans",
+    label: "Plans",
+    shown: true,
+    slice: () => ({ cursor: null, folded: [...FOLDED] }),
+    // Plans with a parked or blocked step: waiting on the owner. Nothing at zero.
+    badge: ({ shown, textOf }) => (shown && textOf ? waitingBadge(shown, textOf) : null),
+  },
   { id: "reports", label: "Reports", shown: true, slice: () => ({ cursor: null }) },
   { id: "ideas", label: "Ideas", shown: false, slice: () => ({ cursor: null, folded: [] }) },
   {

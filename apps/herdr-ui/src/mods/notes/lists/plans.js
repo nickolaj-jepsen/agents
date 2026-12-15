@@ -1,12 +1,178 @@
-// Plans: not built yet (`shown: false` in `tabs.js`). Its list is drawn by `draw`, and the keys
-// it takes by `key`, as in `reports.js`.
+// Plans: a plan is a folder under plans/ (or one file in it), grouped by what it needs of the
+// owner or how far it got: Waiting on you, Unfinished, one group per stage of a plan without steps,
+// Done, Archive. The first two have large rows with the next step and a progress bar; Done and
+// Archive start folded. The list reads nothing: `view.ctl().textOf` is the catalogue's cache, and
+// a plan whose PROGRESS.md has not arrived is drawn under its stage until it does.
+import { div } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { FOLDED, plansOf, stepPlans } from "./plans.pure.js";
+import { ageText, detailText, rowFrame, scrollArea, titleText } from "./parts.js";
+import { DETAIL_SIZE, HEAD_BOTTOM, HEAD_GAP, HEAD_SIZE, HEAD_TOP, ROW_PAD } from "../ui.js";
 
-/** The body of the tab while Plans is shown. */
-export function draw(view, t) {
-  return view.hint(t, "Not built yet.");
+const slice = (view) => view.panel.tabs.plans;
+
+/** The groups, worked out again only when the store or an answer of the catalogue changed. */
+const groupsOf = (view, shown) => {
+  const version = view.ctl().version();
+  const kept = view.plansCache;
+  if (kept?.shown === shown && kept.version === version) return kept.groups;
+  const { groups } = plansOf(shown, (note) => view.ctl().textOf(note));
+  view.plansCache = { shown, version, groups };
+  return groups;
+};
+
+const folded = (view) => slice(view).folded ?? FOLDED;
+
+function toggle(view, id) {
+  const now = folded(view);
+  slice(view).folded = now.includes(id) ? now.filter((f) => f !== id) : [...now, id];
 }
 
-/** The keys, while the list has them; true when one was taken. */
-export function key() {
-  return false;
+/** The body of the tab while Plans is shown. */
+export function draw(view, t, { shown }) {
+  if (!shown) return view.hint(t, "Reading this repository's store…");
+  if (shown.unsupported) return view.notice(t, shown.unsupported);
+  const groups = groupsOf(view, shown);
+  if (!groups.length)
+    return scrollArea(view, "notes-plans", [
+      view.hint(t, "No plans yet. What an agent writes under plans/ shows up here."),
+    ]);
+  const entries = groups.flatMap((group) => {
+    const closed = folded(view).includes(group.id);
+    const head = {
+      id: `group:${group.id}`,
+      el: heading(view, t, group, closed, slice(view).cursor === `group:${group.id}`),
+    };
+    if (closed) return [head];
+    return [
+      head,
+      ...group.plans.map((plan) => ({
+        id: plan.id,
+        el: group.big
+          ? bigRow(view, t, plan, slice(view).cursor === plan.id)
+          : lineRow(view, t, plan, slice(view).cursor === plan.id),
+      })),
+    ];
+  });
+  return scrollArea(view, "notes-plans", entries);
+}
+
+/** The keys, while the list has them: a step through headings and plans, Enter to read or fold. */
+export function key(view, key, cx) {
+  const step = stepPlans(
+    groupsOf(view, view.ctl().following().shown),
+    folded(view),
+    slice(view).cursor,
+    key,
+  );
+  if (!step) return false;
+  if (step.cursor) {
+    slice(view).cursor = step.cursor;
+    view.reveal(step.cursor);
+  }
+  if (step.fold) toggle(view, step.fold);
+  if (step.open) view.float(step.open.lead, cx, { keys: "list" });
+  return true;
+}
+
+function open(view, plan, cx) {
+  slice(view).cursor = plan.id;
+  view.float(plan.lead, cx);
+  cx.notify();
+}
+
+/** A group's heading: its name, a thin line, its count and a fold mark; orange for what needs you. */
+function heading(view, t, group, closed, selected) {
+  const needs = group.id === "waiting";
+  return h_flex()
+    .id(`notes-plans-group-${group.id}`)
+    .flex_none()
+    .gap(HEAD_GAP)
+    .items_center()
+    .pt(HEAD_TOP)
+    .pb(HEAD_BOTTOM)
+    .px(ROW_PAD)
+    .text_size(HEAD_SIZE)
+    .cursor_pointer()
+    .on_click((_e, cx) => {
+      slice(view).cursor = `group:${group.id}`;
+      toggle(view, group.id);
+      view.takeKeys();
+      cx.notify();
+    })
+    .child(
+      div()
+        .flex_none()
+        .font_semibold()
+        .text_color(needs ? t.accent : selected ? t.foreground : t.muted)
+        .child(group.label),
+    )
+    .child(div().flex_1().h(1).bg(t.border))
+    .child(div().flex_none().text_color(t.dim).child(String(group.plans.length)))
+    .child(
+      div()
+        .flex_none()
+        .text_color(t.dim)
+        .child(closed ? "›" : "⌄"),
+    );
+}
+
+/** A plan with steps: title and age, what it needs, its next step, the bar and "21 of 25". */
+function bigRow(view, t, plan, selected) {
+  const asks = plan.owner.open;
+  const pct = plan.total ? Math.round((plan.done / plan.total) * 100) : 0;
+  return rowFrame(t, {
+    id: `notes-plan-${plan.id}`,
+    note: plan.lead,
+    selected,
+    column: true,
+    press: (_e, cx) => open(view, plan, cx),
+  })
+    .py(8)
+    .child(
+      h_flex()
+        .gap(10)
+        .child(titleText(t, plan.title))
+        .child(ageText(t, { at: plan.at })),
+    )
+    .when(asks > 0, (el) =>
+      el.child(
+        div()
+          .truncate()
+          .text_size(DETAIL_SIZE)
+          .text_color(t.accent)
+          .child(`${asks} ${asks === 1 ? "question" : "questions"} for you`),
+      ),
+    )
+    .when(Boolean(plan.next), (el) =>
+      el.child(detailText(t, `Next: ${plan.next.title} · ${plan.next.status}`)),
+    )
+    .child(
+      h_flex()
+        .gap(10)
+        .items_center()
+        .pt(4)
+        .child(
+          div()
+            .flex_1()
+            .h(4)
+            .rounded(2)
+            .bg(t.border)
+            .child(div().h(4).rounded(2).w(`${pct}%`).bg(t.muted)),
+        )
+        .child(detailText(t, `${plan.done} of ${plan.total}`).flex_none()),
+    );
+}
+
+/** A plan in a group of its own: one line, the title and its age. */
+function lineRow(view, t, plan, selected) {
+  return rowFrame(t, {
+    id: `notes-plan-${plan.id}`,
+    note: plan.lead,
+    selected,
+    height: 30,
+    press: (_e, cx) => open(view, plan, cx),
+  })
+    .child(titleText(t, plan.title))
+    .child(ageText(t, { at: plan.at }));
 }
