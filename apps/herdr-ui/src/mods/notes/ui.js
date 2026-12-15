@@ -43,8 +43,8 @@ export const tabWidth = (label, badge = null) =>
   label.length * 7 +
   (badge === null ? 0 : badge === "dot" ? 10 : 6 + String(badge).length * 7);
 
-/** The floating reader: its window's key and share of the app's window, the first time it opens. */
-export const READER = { key: "notes-reader", width: 0.5, height: 0.8 };
+/** The floating reader's window name; its size and place come from `readerBox` (readers/contents.pure.js). */
+export const READER = { key: "notes-reader" };
 /** The reader's header, and the inset of its body under it. */
 export const READER_HEAD = 40;
 export const READER_PAD = { x: 20, y: 12 };

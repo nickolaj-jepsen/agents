@@ -1,11 +1,15 @@
-// The reader, without a frame: a header that names the note and holds its actions, the contents
-// panel's place, and the note's body by its kind (`readers/`). The floating window draws it now and
-// the dock will; each passes its own actions (Close, later Dock or Float) after the note's own.
+// The reader, without a frame: a header with the contents button, the kind of note and its actions,
+// the contents panel beside the text (or over it where there is no room), and the note's body by its
+// kind (`readers/`). The floating window draws it now and the dock will; each passes its own
+// actions (Close, later Dock or Float) after the note's own, and defines `view.navigate(note, cx)`
+// (another note in the same reader) and `view.jump` needs `view.bodyScroll` (a `ScrollHandle`).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { labelOf, readerOf } from "./readers/index.js";
 import * as contents from "./readers/contents.js";
-import { READER_HEAD, READER_PAD } from "./ui.js";
+import { PANEL_WIDTH, contentsPlace } from "./readers/contents.pure.js";
+import { contents as open, toggleContents } from "./reader-state.js";
+import { ICON, READER_HEAD, READER_PAD } from "./ui.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 
@@ -32,20 +36,67 @@ function button(t, action) {
       // A press on a button is the button's: it neither drags a window nor reaches what is under it.
       .on_mouse_down("left", stop)
       .when(Boolean(action.icon), (el) => el.child(svg(action.icon).size(11)))
-      .child(action.label)
+      .when(Boolean(action.label), (el) => el.child(action.label))
   );
+}
+
+/** What opens the note outside the reader: the editor, and for an HTML note the browser too. */
+function handActions(view, note) {
+  return [
+    ...(note.kind === "html"
+      ? [
+          {
+            id: "notes-reader-browser",
+            label: "Open in browser",
+            icon: ICON("git-compare"),
+            run: (cx) => view.hand(note, "browser", cx),
+          },
+        ]
+      : []),
+    {
+      id: "notes-reader-editor",
+      label: "Edit",
+      icon: ICON("square-pen"),
+      tooltip: "Open in your editor",
+      run: (cx) => view.hand(note, "app", cx),
+    },
+  ];
 }
 
 /**
  * The reader's whole content for `reading` (`{ note, body, path }`).
  * @param frame `actions`: the frame's own buttons, after the note's; `still`: presses in the body
- *   are stopped there, so that they don't drag the window.
+ *   are stopped there, so that they don't drag the window; `mode`: "floating" or "docked", which
+ *   keeps its own contents state; `width`: the reader's width in px, which decides where the panel lies (a window knows its own;
+ *   a dock measures).
  */
-export function drawReader(view, t, reading, { actions = [], still = false } = {}) {
+export function drawReader(
+  view,
+  t,
+  reading,
+  { actions = [], still = false, mode = "floating", width = 1000 } = {},
+) {
   const { note, path } = reading;
   const kind = readerOf(note);
-  const name = (path.split("/").pop() ?? path).replace(/\.md$/i, "");
   const own = kind.actions?.(view, t, reading) ?? [];
+  const place = contentsPlace(width, open[mode]);
+  const close = (cx) => {
+    if (place === "over") {
+      toggleContents(mode);
+      cx.notify();
+    }
+  };
+  const toggle = {
+    id: "notes-contents-toggle",
+    label: "",
+    icon: ICON("panel-left"),
+    tooltip: open[mode] ? "Hide the contents" : "Show the contents",
+    run: (cx) => {
+      toggleContents(mode);
+      cx.notify();
+    },
+  };
+  const drawn = kind.draw(view, t, reading);
   const body = v_flex()
     .id("notes-reading-body")
     .flex_1()
@@ -54,14 +105,14 @@ export function drawReader(view, t, reading, { actions = [], still = false } = {
     .px(READER_PAD.x)
     .py(READER_PAD.y)
     .overflow_y_scrollbar()
+    .when(Boolean(view.bodyScroll), (el) => el.track_scroll(view.bodyScroll))
     // Herdr 0.1.21: a press that reaches the TextView to select also drags the window, and any
     // press, move or release stopped above it ends the selection. Only the title bar drags.
     .when(still, (el) => el.on_mouse_down("left", stop))
-    .child(kind.draw(view, t, reading));
+    .children(Array.isArray(drawn) ? drawn : [drawn]);
   return v_flex()
     .id("notes-reading")
     .size_full()
-    .min_h(0)
     .bg(t.background)
     .text_color(t.foreground)
     .text_size(13)
@@ -70,16 +121,34 @@ export function drawReader(view, t, reading, { actions = [], still = false } = {
         .id("notes-reading-head")
         .flex_none()
         .h(READER_HEAD)
-        .px(12)
+        .px(8)
         .gap(8)
         .items_center()
         .border_b(1)
         .border_color(t.border)
-        .child(div().flex_none().text_size(12).text_color(t.dim).child(labelOf(note)))
+        .child(button(t, toggle))
         .child(
-          div().flex_1().min_w(0).truncate().text_size(14).font_medium().tooltip(path).child(name),
+          div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_size(14)
+            .font_medium()
+            .tooltip(path)
+            .child(labelOf(note)),
         )
-        .children([...own, ...actions].map((action) => button(t, action))),
+        .children([...own, ...handActions(view, note), ...actions].map((a) => button(t, a))),
+    )
+    .when(Boolean(view.saying?.said), (el) =>
+      el.child(
+        div()
+          .flex_none()
+          .px(12)
+          .py(4)
+          .text_size(11.5)
+          .text_color(view.saying.said.warn ? t.blocked : t.muted)
+          .child(view.saying.said.text),
+      ),
     )
     .child(
       // A row that stretches its children: h_flex would centre them, and the body would not scroll.
@@ -87,7 +156,22 @@ export function drawReader(view, t, reading, { actions = [], still = false } = {
         .flex()
         .flex_1()
         .min_h(0)
-        .when(contents.shown, (el) => el.child(contents.draw(view, t, reading)))
-        .child(body),
+        .relative()
+        .when(place === "beside", (el) =>
+          el.child(contents.draw(view, t, reading, { kind, pick: close })),
+        )
+        .child(body)
+        // Over the text: on top of the body, which keeps its width, and closed by a pick.
+        .when(place === "over", (el) =>
+          el.child(
+            div()
+              .absolute()
+              .top(0)
+              .left(0)
+              .bottom(0)
+              .w(PANEL_WIDTH)
+              .child(contents.draw(view, t, reading, { kind, pick: close })),
+          ),
+        ),
     );
 }

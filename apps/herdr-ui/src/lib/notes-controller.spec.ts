@@ -37,7 +37,6 @@ type Panel = {
     key: string;
     rev: string;
   } | null;
-  reader: { note: Note; body?: { text: string } | { problem: string } } | null;
   said: { text: string; warn: boolean } | null;
   tab: string;
   tabs: { files: { opened: string[]; cursor: string | null } } & Record<string, unknown>;
@@ -174,13 +173,6 @@ beforeEach(() => {
   });
   now = 1_000_000;
 });
-
-/** Lets everything that is not waiting on a held read run: microtasks, and turns of the loop. */
-const flush = async () => {
-  for (let turn = 0; turn < 500; turn++) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  for (let turn = 0; turn < 500; turn++) await Promise.resolve();
-};
 
 afterEach(settle);
 
@@ -332,169 +324,6 @@ test("a search answered for another folder is never drawn", async () => {
   expect(t.view.panel.hits).toBeNull();
 });
 
-test("the note being read is read again when it is written, and closed when it is deleted", async () => {
-  const tree = storeTree();
-  const path = `${REPO}/.agents/store/plans/retry-after.md`;
-  const files: Record<string, string> = { [path]: "# Retry\n" };
-  const t = tab({ host: fake({ tree, files }) });
-  await look(t);
-  const note = snapshot(t).groups[0]?.notes[0] as Note;
-  expect(note.name).toBe("retry-after.md");
-
-  t.controller.read(t.spawn, t.view.panel, note);
-  await settle();
-  expect(t.view.panel.reader?.body).toEqual({ text: "# Retry\n" });
-
-  // Written again by an agent: the reader has the new words, without being opened again.
-  now += EVERY + 10_000;
-  tree[`${REPO}/.agents/store/plans`] = [file("retry-after.md", now)];
-  files[path] = "# Retry\n\nNow with backoff.\n";
-  t.controller.tick(t.spawn);
-  await settle();
-  t.controller.revalidate(t.spawn, t.view.panel);
-  await settle();
-  expect(t.view.panel.reader?.body).toEqual({ text: "# Retry\n\nNow with backoff.\n" });
-
-  // Deleted: the reader closes rather than showing what is no longer there.
-  now += EVERY + 10_000;
-  tree[`${REPO}/.agents/store/plans`] = [];
-  t.controller.tick(t.spawn);
-  await settle();
-  t.controller.revalidate(t.spawn, t.view.panel);
-  expect(t.view.panel.reader).toBeNull();
-});
-
-test("a note of the same path in another repository is not what this repository's note reads as", async () => {
-  const other = "/other";
-  const planA = `${REPO}/.agents/store/plans/x.md`;
-  const planB = `${other}/.agents/store/plans/x.md`;
-  const tree: Tree = {
-    [`${REPO}/.agents/store`]: [dir("plans")],
-    [`${REPO}/.agents/store/plans`]: [file("x.md", 900)],
-    [`${other}/.agents/store`]: [dir("plans")],
-    [`${other}/.agents/store/plans`]: [file("x.md", 500)],
-  };
-  const files: Record<string, string> = { [planA]: "# A's plan\n", [planB]: "# B's plan\n" };
-  const host = fake({ tree, files });
-  const baseRun = host.run;
-  host.run = async (argv: string[]) => {
-    const cwd = argv[4];
-    if (cwd === other)
-      return { exitCode: 0, stdout: `${linkFor(other, { id: "other-9f8e7d6c", main: other })}\n` };
-    return baseRun(argv);
-  };
-  const t = tab({ host });
-  await look(t);
-  expect(snapshot(t).repo).toBe("id:shop-1a2b3c4d");
-  const a = groups(t)[0]?.notes[0] as Note;
-  expect(a.id).toBe("plans:plans/x.md");
-
-  t.controller.read(t.spawn, t.view.panel, a);
-  await settle();
-  expect(t.view.panel.reader?.body).toEqual({ text: "# A's plan\n" });
-  expect(t.controller.readerIn(t.view.panel)?.shown.repo).toBe("id:shop-1a2b3c4d");
-
-  // The other repository has a note of the same id. Nothing of A's is drawn as B's: the reader
-  // belongs to the repository it was opened in.
-  await look(t, { cwd: other, machine: null });
-  expect(snapshot(t).repo).toBe("id:other-9f8e7d6c");
-  expect(t.controller.readerIn(t.view.panel)).toBeNull();
-  // And the panel's own look closes it rather than reading B's note into it.
-  t.controller.revalidate(t.spawn, t.view.panel);
-  expect(t.view.panel.reader).toBeNull();
-  await settle();
-});
-
-test("another worktree of the same repository keeps the note open, and reads it again if written", async () => {
-  const worktree = `${REPO}-feature`;
-  const plan = `${STORE}/plans/x.md`;
-  const tree: Tree = {
-    [STORE]: [dir("plans")],
-    [`${STORE}/plans`]: [file("x.md", 900)],
-  };
-  const files: Record<string, string> = { [plan]: "# Plan\n" };
-  const real: Record<string, string> = {
-    [`${REPO}/.agents/store`]: STORE,
-    [`${worktree}/.agents/store`]: STORE,
-  };
-  const host = fake({ tree, files, real });
-  const baseRun = host.run;
-  host.run = async (argv: string[]) => {
-    const cwd = argv[4];
-    if (cwd === REPO || cwd === worktree)
-      return { exitCode: 0, stdout: `${linkFor(cwd, { main: REPO })}\n` };
-    return baseRun(argv);
-  };
-
-  const t = tab({ host });
-  await look(t);
-  const note = groups(t)[0]?.notes[0] as Note;
-  t.controller.read(t.spawn, t.view.panel, note);
-  await settle();
-  expect(t.view.panel.reader?.body).toEqual({ text: "# Plan\n" });
-
-  // Another worktree of the same repository lists the same store: the note stays open.
-  await look(t, { cwd: worktree, machine: null });
-  expect(snapshot(t).repo).toBe("id:shop-1a2b3c4d");
-  expect(t.controller.readerIn(t.view.panel)?.note.id).toBe("plans:plans/x.md");
-
-  // Written since: read again, in place.
-  now += EVERY + 10_000;
-  tree[`${STORE}/plans`] = [file("x.md", now)];
-  files[plan] = "# Plan\n\nNow with backoff.\n";
-  t.controller.tick(t.spawn);
-  await settle();
-  t.controller.revalidate(t.spawn, t.view.panel);
-  await settle();
-  expect(t.view.panel.reader?.body).toEqual({ text: "# Plan\n\nNow with backoff.\n" });
-});
-
-test("a read that answers late for an older state of the note does not overwrite the newer words", async () => {
-  const plan = `${REPO}/.agents/store/plans/x.md`;
-  const tree: Tree = {
-    [`${REPO}/.agents/store`]: [dir("plans")],
-    [`${REPO}/.agents/store/plans`]: [file("x.md", 900)],
-  };
-  const host = fake({ tree });
-  const waiting: ((text: string) => void)[] = [];
-  // Every read of this note waits, so two of them can be answered out of order.
-  host.read = async (path: string) =>
-    new Promise<string>((resolve) => {
-      if (path !== plan) throw new Error("no such file");
-      waiting.push(resolve);
-    });
-  const baseStat = host.stat;
-  host.stat = async (path: string) => (path === plan ? { kind: "file", size: 10 } : baseStat(path));
-
-  const t = tab({ host });
-  await look(t);
-  const first = groups(t)[0]?.notes[0] as Note;
-  t.controller.read(t.spawn, t.view.panel, first);
-  await flush();
-  expect(waiting).toHaveLength(1);
-
-  // Written again while the first read is still out, and read again: the newer state of the note.
-  now += EVERY + 10_000;
-  tree[`${REPO}/.agents/store/plans`] = [file("x.md", now)];
-  t.controller.tick(t.spawn);
-  await flush();
-  t.controller.revalidate(t.spawn, t.view.panel);
-  await flush();
-  const second = groups(t)[0]?.notes[0] as Note;
-  expect(second.at).toBe(now);
-  expect(waiting).toHaveLength(2);
-
-  // The newer read answers first...
-  waiting[1]?.("# Plan, the newer words\n");
-  await flush();
-  expect(t.view.panel.reader?.body).toEqual({ text: "# Plan, the newer words\n" });
-  // ...and the older one, arriving late, has nowhere to land.
-  waiting[0]?.("# Plan, the older words\n");
-  await flush();
-  expect(t.view.panel.reader?.body).toEqual({ text: "# Plan, the newer words\n" });
-  expect(t.view.panel.reader?.note.at).toBe(now);
-});
-
 test("folders open and close, and the keyboard walks the tree as it is drawn", async () => {
   const tree: Tree = {
     [`${REPO}/.agents/store`]: [dir("plans"), dir("reports")],
@@ -544,29 +373,24 @@ test("folders open and close, and the keyboard walks the tree as it is drawn", a
   expect(t.view.panel.tabs.files.cursor).toBe("store:plans");
   expect(t.view.panel.tabs.files.opened).toEqual([]);
 
-  // Up and down walk folders and files alike; Enter opens a folder, and reads a note.
+  // Up and down walk folders and files alike; Enter opens a folder, and hands a note back.
   t.view.panel.tabs.files.cursor = null;
   expect(t.controller.move(t.view.panel, 1)).toBe("store:plans");
-  t.controller.enter(t.spawn, t.view.panel);
+  t.controller.enter(t.view.panel);
   await settle();
   expect(t.view.panel.tabs.files.cursor).toBe("store:plans");
-  expect(t.view.panel.reader).toBeNull();
   expect(t.view.panel.tabs.files.opened).toEqual(["store:plans"]);
   t.controller.move(t.view.panel, 1);
   expect(t.view.panel.tabs.files.cursor).toBe("store:plans/api");
-  t.controller.enter(t.spawn, t.view.panel);
+  t.controller.enter(t.view.panel);
   await settle();
   expect(t.view.panel.tabs.files.opened).toEqual(["store:plans", "store:plans/api"]);
   t.controller.move(t.view.panel, 1);
   expect(t.view.panel.tabs.files.cursor).toBe("store:plans/api/a.md");
-  t.controller.enter(t.spawn, t.view.panel);
-  await settle();
-  expect(t.view.panel.reader?.body).toEqual({ text: "# A\n" });
-  // Walking on from a note being read stays on notes, and reads the next one in place.
-  expect(t.controller.move(t.view.panel, 1, true)).toBe("store:plans/root.md");
-  t.controller.enter(t.spawn, t.view.panel);
-  await settle();
-  expect(t.view.panel.reader?.body).toEqual({ text: "# Root\n" });
+  // Enter on a note hands it back for the reader to open; nothing is read here.
+  expect(t.controller.enter(t.view.panel)).toMatchObject({ note: { id: "plans:plans/api/a.md" } });
+  expect(t.controller.move(t.view.panel, 1)).toBe("store:plans/root.md");
+  expect(t.controller.enter(t.view.panel)).toMatchObject({ note: { id: "plans:plans/root.md" } });
   // A click on a folder's row is the same as Enter on it.
   expect(t.controller.toggle(t.view.panel, "store:reports")).toBe(true);
   expect(t.view.panel.tabs.files.opened).toContain("store:reports");
@@ -580,7 +404,7 @@ test("folders open and close, and the keyboard walks the tree as it is drawn", a
   const nowhere = tab({ host: fake({ tree }), follow: { cwd: "/srv/api", machine: "vps" } });
   await look(nowhere);
   expect(nowhere.controller.rows(nowhere.view.panel)).toEqual([]);
-  expect(nowhere.controller.enter(nowhere.spawn, nowhere.view.panel)).toBe(false);
+  expect(nowhere.controller.enter(nowhere.view.panel)).toBe(false);
 });
 
 test("a search opens the folders above its matches, and leaves the saved folds alone", async () => {
@@ -628,7 +452,7 @@ test("a search opens the folders above its matches, and leaves the saved folds a
   expect(t.view.panel.tabs.files.opened).toEqual([]);
   // Enter on a search's folder steps into it rather than closing it.
   t.view.panel.tabs.files.cursor = "store:plans/api";
-  t.controller.enter(t.spawn, t.view.panel);
+  t.controller.enter(t.view.panel);
   expect(t.view.panel.tabs.files.cursor).toBe("store:plans/api/v2");
   // So does a click: it moves the keys to the folder, then to its first child, and writes no fold.
   expect(t.controller.clickFolder(t.view.panel, "store:plans")).toBe(true);

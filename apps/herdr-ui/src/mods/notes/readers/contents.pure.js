@@ -113,10 +113,10 @@ const stem = (name) => (name.split("/").pop() ?? name).replace(/\.md$/i, "");
 /** What the panel calls a note: its title when the catalogue gave one, else its name. */
 export const nameOf = (note) => note.title ?? stem(note.name);
 
-/** The folder that makes notes a set: the first two parts of a path with three or more. */
+/** The folder that makes notes a set: the first part of a path below its group's folder, if it has two. */
 function bundleOf(name) {
   const parts = name.split("/").filter(Boolean);
-  return parts.length >= 3 ? `${parts[0]}/${parts[1]}/` : null;
+  return parts.length >= 2 ? `${parts[0]}/` : null;
 }
 
 const FIRST = ["handoff", "status", "progress"];
@@ -129,7 +129,7 @@ const rank = (note) => {
 /**
  * The notes that belong with `note`, itself included, for the panel to list: a plan's other
  * notes (everything in its folder, `notes/` too), and for any note in a folder of its own
- * (`<group>/<folder>/…`) the files of that folder. A note directly in a group's folder, like
+ * (`<folder>/…` below its group) the files of that folder. A note directly in a group's folder, like
  * a report, belongs with no others. Each is `{ note, label, current }`, the handoff and progress
  * first, then by name; `label` is the title or the name, with a `notes/` prefix kept.
  * @param {{ notes: any[] }[]} groups The followed store's groups.

@@ -1,4 +1,11 @@
-import { expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  canStart,
+  named,
+  readShot,
+  startNotes,
+  type NotesInstance,
+} from "../test/notes-instance.ts";
 import {
   contentsPlace,
   headingsOf,
@@ -14,7 +21,7 @@ import { contents, toggleContents } from "../mods/notes/reader-state.js";
 
 // The reader's contents panel and its window, without Herdr: what the headings of a note are, the
 // sections it is cut into, which notes sit beside it, where the panel lies, and how big the window
-// is. What a press on the panel does in a real Herdr is `notes-contents-instance.spec.ts`.
+// is. What a press on the panel does is the last describe, in a real Herdr.
 
 const texts = (text: string) => headingsOf(text).map((h) => h.text);
 
@@ -78,17 +85,17 @@ type N = { id: string; name: string; title?: string };
 const note = (name: string, title?: string): N => ({ id: `store:${name}`, name, title });
 
 test("a plan's other notes, its notes/ folder included, are its siblings; a lone report has none", () => {
-  const plan = note("plans/x/PLAN.md");
+  const plan = note("x/PLAN.md");
   const groups = [
     {
       notes: [
-        note("plans/x/notes/probes.md"),
+        note("x/notes/probes.md"),
         plan,
-        note("plans/x/PROGRESS.md"),
-        note("plans/x/HANDOFF.md"),
-        note("plans/y/HANDOFF.md"),
-        note("reports/a.md"),
-        note("reports/b.md"),
+        note("x/PROGRESS.md"),
+        note("x/HANDOFF.md"),
+        note("y/HANDOFF.md"),
+        note("a.md"),
+        note("b.md"),
       ],
     },
   ];
@@ -98,7 +105,7 @@ test("a plan's other notes, its notes/ folder included, are its siblings; a lone
   expect(siblingsOf(groups, groups[0]!.notes[5]!)).toEqual([]);
   expect(siblingsOf([], plan)).toEqual([]);
   // The catalogue's title wins over the name.
-  const titled = [{ notes: [note("plans/x/HANDOFF.md", "Retry plan"), plan] }];
+  const titled = [{ notes: [note("x/HANDOFF.md", "Retry plan"), plan] }];
   expect(siblingsOf(titled, plan)[0]?.label).toBe("Retry plan");
   expect(nameOf(note("a/b.md", "T"))).toBe("T");
   expect(nameOf(note("a/b.md"))).toBe("b");
@@ -156,4 +163,135 @@ test("a window remembered by Herdr is only reused at the size it was made for", 
   expect(mustRefit(placed, { width: 1200, height: 920 }, 100)).toBe(false);
   expect(mustRefit(placed, { width: 1200, height: 920 }, 600)).toBe(true);
   expect(mustRefit(placed, null, 600)).toBe(false);
+});
+
+// ---- in a real Herdr ----
+
+/** A note of many sections, the last of them tall enough to be scrolled to the top of the view. */
+const longNote = (count: number) =>
+  [
+    "# Long note",
+    "",
+    ...Array.from(
+      { length: count },
+      (_, i) => `## Part ${i + 1}\n\n${"Words of part. ".repeat(24)}\n`,
+    ),
+    "## The last part",
+    "",
+    ...Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the last part.\n`),
+  ].join("\n");
+/** The same last part drawn alone, to know what it looks like at the top of the view. */
+const ALONE = [
+  "## The last part",
+  "",
+  ...Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the last part.\n`),
+].join("\n");
+const SECTIONS = 120;
+
+import { READER_PAD } from "../mods/notes/ui.js";
+/** How much of the ink of two renderings differs: 0 for the same, near 1 for other words. */
+const unlike = (a: string, b: string) => {
+  let both = 0;
+  let apart = 0;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] === "1";
+    const y = b[i] === "1";
+    if (x || y) both++;
+    if (x !== y) apart++;
+  }
+  return both ? apart / both : 1;
+};
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe.skipIf(!canStart)(named("the reader's contents panel"), () => {
+  let h: NotesInstance;
+  let shots = 0;
+
+  beforeAll(async () => {
+    h = await startNotes({
+      notes: {
+        "plans/x/HANDOFF.md": "# Handoff\n\nWords.\n",
+        "plans/x/PROGRESS.md": "# Progress\n\n## Done\n\nWords.\n",
+      },
+    });
+    // Newest first in Reports: long (row 0), alone (row 1).
+    await pause(50);
+    h.writeNote("reports/alone.md", ALONE);
+    await pause(50);
+    h.writeNote("reports/long.md", longNote(SECTIONS));
+  }, 180_000);
+  afterAll(() => h?.stop(), 60_000);
+
+  const overlays = () => h.status().overlays;
+  /** The body's top as rows of bright pixels, from the first row that has any: equal for equal words. */
+  const top = () => {
+    const png = h.shot(`contents-${++shots}`);
+    const shot = readShot(png);
+    // From the body's own top edge: a section scrolled to the top has no padding above it.
+    const at = h.inWindow(0, -READER_PAD.y);
+    const rows: string[] = [];
+    for (let y = 0; y < 260; y++) {
+      let row = "";
+      for (let x = 0; x < 300; x++) row += shot.light(at.x + x, at.y + y) > 128 ? "1" : "0";
+      rows.push(row);
+    }
+    const first = rows.findIndex((row) => row.includes("1"));
+    return first < 0 ? "" : rows.slice(first, first + 70).join("\n");
+  };
+
+  test("pressing a note in Files opens it in the reader", async () => {
+    h.click(h.tab("files"));
+    await pause(800);
+    // Down, Enter: plans, then x, then its first note, which opens.
+    for (let i = 0; i < 3; i++) {
+      h.key("-k", "Down");
+      h.key("-k", "Return");
+      await pause(400);
+    }
+    expect(await h.until(() => overlays().length === 1, 10_000)).toBe(true);
+    expect(overlays()).toEqual(["notes"]);
+    expect(h.status().errors).toEqual([]);
+  });
+
+  test("a plan's other notes are listed in the panel, and one opens in the same reader", async () => {
+    const before = top();
+    const o = h.spot() ?? { x: h.window.x + 1, y: h.window.y + 1 };
+    // Under the header (40) and the panel's padding (8): a heading (24 and 6 above) and its rows
+    // of 28, the handoff first and the progress log second.
+    h.click({ x: o.x + 100, y: o.y + 40 + 8 + 6 + 24 + 28 + 14 });
+    expect(await h.until(() => top() !== before, 10_000)).toBe(true);
+    expect(overlays()).toEqual(["notes"]);
+    expect(h.status().errors).toEqual([]);
+  });
+
+  test("the last heading of a long note is brought to the top of the view from the panel", async () => {
+    h.click(h.tab("reports"));
+    await pause(300);
+    const before = top();
+    h.click(h.row(1));
+    // Settled: drawn the same twice in a row, and not what the window showed before.
+    let last = "";
+    const alone = await h.until(() => {
+      const now = top();
+      const still = now !== "" && now === last && now !== before;
+      last = now;
+      return still ? now : "";
+    }, 15_000);
+    expect(alone).not.toBe("");
+    const opened = Date.now();
+    h.click(h.row(0));
+    expect(await h.until(() => top() !== alone, 15_000)).toBe(true);
+    // 122 sections, each its own view of Markdown: drawn within seconds, polling included.
+    expect(Date.now() - opened).toBeLessThan(8000);
+    const o = h.spot() ?? { x: h.window.x + 2, y: h.window.y + 2 };
+    // The panel lists every heading and scrolls: wheel to its end, where the last one is.
+    const inside = { x: o.x + 100, y: o.y + 300 };
+    h.sh("wheel", String(inside.x), String(inside.y), "80");
+    await pause(500);
+    h.click({ x: o.x + 100, y: o.y + h.window.height - 8 - 14 });
+    let ratio = 1;
+    const reached = await h.until(() => ((ratio = unlike(top(), alone)), ratio < 0.2), 15_000);
+    expect(reached).toBe(true);
+    expect(h.status().errors).toEqual([]);
+  });
 });

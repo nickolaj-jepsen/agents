@@ -37,6 +37,7 @@ import {
   tabWidth,
 } from "../mods/notes/ui.js";
 import { shownTabs } from "../mods/notes/tabs.js";
+import { PANEL_WIDTH, readerBox, windowKey } from "../mods/notes/readers/contents.pure.js";
 
 const script = fileURLToPath(new URL("../../scripts/instance.sh", import.meta.url));
 
@@ -72,8 +73,8 @@ const PANEL = 368;
 const EDGE = 8; // the root's padding at either side
 const PANEL_TOP = 58; // header inset and the tab bar above the workspace
 const LIST_TOP = PANEL_TOP + LIST;
-/** Herdr's frame around a window: its content starts this far in from the spot. */
-const FRAME = 2;
+/** Herdr's frame around a window: a window opened `at` x, y has its content at x + 1, y + 1. */
+const FRAME = 1;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -139,19 +140,14 @@ export async function startNotes({
   }
 
   const panelLeft = size.width - EDGE - PANEL;
-  const box = {
-    x: Math.round((size.width * (1 - READER.width)) / 2),
-    y: Math.round((size.height * (1 - READER.height)) / 2),
-    width: Math.round(size.width * READER.width),
-    height: Math.round(size.height * READER.height),
-  };
+  const box = readerBox(size);
 
   const at = (p: Point) => [String(Math.round(p.x)), String(Math.round(p.y))];
 
   function spot(): Point | null {
     const file = join(base, "home", ".config", "herdr-app", "windows.json");
     if (!existsSync(file)) return null;
-    const place = JSON.parse(readFileSync(file, "utf8"))?.places?.[READER.key];
+    const place = JSON.parse(readFileSync(file, "utf8"))?.places?.[windowKey(READER.key, size)];
     return Array.isArray(place) ? { x: place[0], y: place[1] } : null;
   }
   const origin = () => spot() ?? { x: box.x + FRAME, y: box.y + FRAME };
@@ -235,7 +231,11 @@ export async function startNotes({
       /** A point in the reader's body: `dx` from its left, `dy` below its header. */
       inWindow(dx: number, dy: number): Point {
         const o = origin();
-        return { x: o.x + READER_PAD.x + dx, y: o.y + READER_HEAD + READER_PAD.y + dy };
+        // The contents panel is open when the reader floats: the body starts after it.
+        return {
+          x: o.x + PANEL_WIDTH + READER_PAD.x + dx,
+          y: o.y + READER_HEAD + READER_PAD.y + dy,
+        };
       },
       /** A point on the reader's title bar, `dx` from its left. */
       onTitle(dx: number): Point {

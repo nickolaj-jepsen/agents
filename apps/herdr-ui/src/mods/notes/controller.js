@@ -33,7 +33,6 @@ export const createPanel = () => ({
   query: "",
   hits: null, // the answer drawn, and the query, folder and revision of the store it is about
   asked: null, // the ask on its way
-  reader: null, // the note read in place, and what became of reading it
   said: null, // { text, warn }: what the last action had to say
   tab: firstTab(), // the list shown
   tabs: slices(), // each list's own folds and selection; Files: `opened` folders, `cursor` row
@@ -223,97 +222,6 @@ export function createController({ notes, followed, openTab, share, clock = () =
       !rows(panel).some((row) => row.id === filesOf(panel).cursor)
     )
       filesOf(panel).cursor = null;
-
-    follow(spawn, panel);
-  }
-
-  /**
-   * Keeps what the panel reads in place in step with the store: read again when the note was
-   * written, dropped when it is gone or belongs to another repository. The floating reader is
-   * pinned to its note instead (`reader-state.js`).
-   */
-  function follow(spawn, holder) {
-    const { shown } = following();
-    const reader = holder.reader;
-    // Nothing read yet, or the list under it is being read: the reader keeps, and draws nothing.
-    if (!reader || !shown) return;
-    // Another repository, or the note is no longer in this one: what was open is not here.
-    if (!belongs(reader, shown)) {
-      holder.reader = null;
-      return;
-    }
-    const note = noteIn(shown, reader.note.id);
-    // Gone from this repository: the reader closes rather than showing what is no longer there.
-    if (!note) {
-      holder.reader = null;
-      return;
-    }
-    // Written again, or listed from another folder of this repository: read it again, keeping the
-    // words already shown until the new ones are there.
-    if (stale(reader, note, shown)) read(spawn, holder, note, { again: true });
-  }
-
-  /**
-   * Whether the note being read is this repository's, and this note is still here.
-   *
-   * The reader belongs to the repository it was opened in, not to the folder: every worktree of one
-   * repository keeps it. Two repositories hold notes with the same path — `plans/x.md` in both —
-   * so the note's id alone would let the one's words be drawn as the other's.
-   */
-  const belongs = (reader, shown) => Boolean(shown.repo) && reader.repo === shown.repo;
-
-  /** The note a list holds by its id, if it holds one. */
-  const noteIn = (shown, id) =>
-    shown.groups.flatMap((group) => group.notes).find((note) => note.id === id);
-
-  /** Whether what is read is behind what the list says: written again, or listed from another folder. */
-  const stale = (reader, note, shown) =>
-    note.at !== reader.note.at || (shown.shelf ?? null) !== (reader.shelf ?? null);
-
-  /**
-   * The note to draw in the reader, and the list it is read from — nothing while the next store is
-   * read, for another repository, or for a note that is gone. Nothing here changes what is read.
-   */
-  function readerIn(panel) {
-    const reader = panel.reader;
-    if (!reader) return null;
-    const { shown } = following();
-    if (!shown || !belongs(reader, shown)) return null;
-    const note = noteIn(shown, reader.note.id);
-    return note ? { reader: { ...reader, note }, note, shown } : null;
-  }
-
-  /**
-   * Reads a note in place; an HTML note is not read here, as in `/notes`.
-   *
-   * What is read is recorded with the repository it was opened in, the list it was opened from and
-   * the time the note was written, and the task that reads it writes only into the record it was
-   * started with: a read for an older state of the note, or for one the tab has left, has nowhere
-   * to land.
-   * @param again Read a note already shown again, after it was written: its words stay until the
-   *   new ones are there.
-   */
-  function read(spawn, panel, note, { again = false } = {}) {
-    panel.said = null;
-    const { key, shown } = following();
-    const previous = panel.reader;
-    const keeping = again && previous && previous.note.id === note.id && belongs(previous, shown);
-    const record = {
-      note,
-      key, // the folder it was opened from
-      repo: shown?.repo, // the repository, which every worktree of it shares
-      shelf: shown?.shelf ?? null, // the list it was read from
-      body: keeping ? previous.body : undefined,
-    };
-    panel.reader = record;
-    if (note.kind === "html") return;
-    spawn(async () => {
-      const body = await notes().read(note);
-      // Not the record this read was started for any more: another note, another repository, or a
-      // newer read of this one — which this one must not overwrite, however late it arrives.
-      if (panel.reader !== record) return;
-      panel.reader = { ...record, body };
-    });
   }
 
   /**
@@ -355,14 +263,9 @@ export function createController({ notes, followed, openTab, share, clock = () =
     return true;
   }
 
-  /** Moves the keyboard `by` rows — over notes only when walking on from a note being read. */
-  function move(panel, by, filesOnly = false) {
-    const visible = rows(panel);
-    filesOf(panel).cursor = stepRow(
-      filesOnly ? visible.filter((row) => row.node.kind === "file") : visible,
-      filesOf(panel).cursor,
-      by,
-    );
+  /** Moves the keyboard `by` rows. */
+  function move(panel, by) {
+    filesOf(panel).cursor = stepRow(rows(panel), filesOf(panel).cursor, by);
     return filesOf(panel).cursor;
   }
 
@@ -414,9 +317,10 @@ export function createController({ notes, followed, openTab, share, clock = () =
 
   /**
    * Enter: a folder opens or closes — a search's folder is open already, so this steps into it —
-   * and a note is read. With no row under the keys, the first one is meant.
+   * and a note is handed back, `{ note }`, for the caller to open in the reader. With no row under
+   * the keys, the first one is meant. False when there is no row.
    */
-  function enter(spawn, panel) {
+  function enter(panel) {
     const visible = rows(panel);
     const row =
       visible.find((candidate) => candidate.id === filesOf(panel).cursor) ??
@@ -425,8 +329,7 @@ export function createController({ notes, followed, openTab, share, clock = () =
     if (!row) return false;
     filesOf(panel).cursor = row.id;
     if (row.node.kind === "dir") return clickFolder(panel, row.id);
-    read(spawn, panel, row.node.note);
-    return true;
+    return { note: row.node.note };
   }
 
   /** Hands a note to your editor, or an HTML note to the browser, through `open.json`. */
@@ -447,9 +350,6 @@ export function createController({ notes, followed, openTab, share, clock = () =
     tick,
     find,
     revalidate,
-    follow,
-    read,
-    readerIn,
     rows,
     toggle,
     clickFolder,

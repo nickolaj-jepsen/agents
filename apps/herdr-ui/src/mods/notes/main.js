@@ -1,6 +1,6 @@
 // The Notes tab: the shown repository's store beside the work queue — a heading that says which
 // repository it is and how much is in it, its folders with what each holds, the notes under them,
-// a search over names and text, and a note read in place. One copy (the layout's 0px `feed` block)
+// a search over names and text; a note is read in the reader (`window.js`). One copy (the layout's 0px `feed` block)
 // follows the shown space, links the store and publishes how many notes were written since the
 // repository was first seen; every copy reads the same module-level state. What the tab does is in
 // `controller.js`, how a list is presented is in `present.js`, and this file draws it.
@@ -107,10 +107,7 @@ export default class Notes extends View {
       this.panel = createPanel();
       this.handle = cx.focus_handle();
       this.scroll = ScrollHandle.new();
-      this.bodyScroll = ScrollHandle.new(); // the open note's
       this.cx = cx;
-      this.tries = 0;
-      this.scrolledTo = null; // the note and query the reader was last brought to the first match for
       this.typing = false;
       this.rowAt = new Map(); // a note's row in what the list drew, for the keyboard to find it
       this.input = InputState.new({ placeholder: "Search notes" });
@@ -199,36 +196,35 @@ export default class Notes extends View {
     if (this.copy) return this.copy.render(this, t);
     // The list drawn is the one read for the folder followed now: anything else is asking again.
     const shown = controller().following().shown;
-    // The reader is drawn only for the repository it was opened in, and for a note still in this
-    // one; `readerIn` says which, so the note's path alone never stands for another repository's.
-    const reading = controller().readerIn(this.panel);
     const search = searchState(this.panel, shown);
     this.rowAt = new Map();
     // A search's answer is drawn as Files draws it, whichever list is shown.
     const tab = this.listShown(search);
-    const body = LISTS[tab].draw(this, t, {
-      shown,
-      search,
-      reading: LISTS[tab].readsInPlace ? reading : null,
-    });
+    const body = LISTS[tab].draw(this, t, { shown, search });
     const said = this.panel.said;
-    return v_flex()
-      .id("notes-root")
-      .size_full()
-      .min_h(0)
-      .bg(t.canvas)
-      .text_color(t.foreground)
-      .text_size(12)
-      .track_focus(this.handle)
-      .on_key_down((e, cx) => this.onKey(e, cx))
-      .child(this.header(t, shown, search))
-      .child(this.searchRow(t, search))
-      .child(this.tabBar(t, shown))
-      .when(Boolean(store.error), (el) =>
-        el.child(this.notice(t, `Couldn't read this repository's notes: ${store.error}`, true)),
-      )
-      .child(body)
-      .when(Boolean(said), (el) => el.child(this.notice(t, said.text, said.warn)));
+    return (
+      v_flex()
+        .id("notes-root")
+        .size_full()
+        // What the terminal area has left of the window is what is left of the panel's width.
+        .on_size_change((size) => {
+          this.panelWidth = size.width;
+        })
+        .min_h(0)
+        .bg(t.canvas)
+        .text_color(t.foreground)
+        .text_size(12)
+        .track_focus(this.handle)
+        .on_key_down((e, cx) => this.onKey(e, cx))
+        .child(this.header(t, shown, search))
+        .child(this.searchRow(t, search))
+        .child(this.tabBar(t, shown))
+        .when(Boolean(store.error), (el) =>
+          el.child(this.notice(t, `Couldn't read this repository's notes: ${store.error}`, true)),
+        )
+        .child(body)
+        .when(Boolean(said), (el) => el.child(this.notice(t, said.text, said.warn)))
+    );
   }
 
   // ---- the keys ----
@@ -348,16 +344,12 @@ export default class Notes extends View {
 
   // ---- actions ----
 
-  /** Reads a note in place; an HTML one is not read here, as in `/notes`. */
-  read(note, cx) {
-    controller().read(this.spawnFor(cx), this.panel, note);
-    this.takeKeys();
-    this.reveal(note.id);
-  }
-
-  /** Hands a note to your editor, or an HTML note to the browser, through `open.json`. */
+  /**
+   * Hands a note to your editor, or an HTML note to the browser, through `open.json`. What it says
+   * goes where the copy has a place for it: the panel's notice, or the reader window's `saying`.
+   */
   hand(note, way, cx) {
-    controller().hand(this.spawnFor(cx), this.panel, note, way);
+    controller().hand(this.spawnFor(cx), this.panel ?? this.saying, note, way);
   }
 
   clear(cx) {

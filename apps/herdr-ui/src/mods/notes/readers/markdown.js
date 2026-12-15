@@ -1,24 +1,39 @@
 // A note as Markdown: the reader's view for every kind that has no view of its own.
 import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
+import { outlineOf } from "./contents.js";
 
 export const shown = true;
 
 /** What the header calls a note with no kind of its own. */
 export const label = "Note";
 
-/** The reader's body: the note's words, selectable. */
-export function draw(view, t, { body }) {
+/** The note's headings are listed in the contents panel and jumped to: it is drawn a section a view. */
+export const headed = true;
+
+/**
+ * The reader's body: the note's words, selectable, one view of Markdown for each section (the
+ * words from one heading to the next) so that the contents panel can bring a section to the top.
+ * Each section is a direct child of the scrolling body, which `draw` returns as an array.
+ */
+export function draw(view, t, { body, note }) {
+  if (note.kind === "html")
+    return view.hint(t, "An HTML note is opened in the browser, not read in here.");
   if (!body) return view.hint(t, "Reading…");
   if ("problem" in body) return view.notice(t, body.problem, true);
   if (!body.text.trim()) return view.hint(t, "This note is empty.");
-  return div()
-    .max_w(760)
-    .child(
-      TextView.markdown("notes-window-md", body.text)
-        .id("notes-window-md")
-        .selectable(true)
-        .text_size(13)
-        .text_color(t.foreground),
-    );
+  return outlineOf(body.text).sections.map((section, i) =>
+    div()
+      .id(`notes-section-${i}`)
+      .max_w(760)
+      // The space a heading has above it inside one view is lost between views.
+      .when(i > 0, (el) => el.mt(10))
+      .child(
+        TextView.markdown(`notes-window-md-${i}`, section.text)
+          .id(`notes-window-md-${i}`)
+          .selectable(true)
+          .text_size(13)
+          .text_color(t.foreground),
+      ),
+  );
 }

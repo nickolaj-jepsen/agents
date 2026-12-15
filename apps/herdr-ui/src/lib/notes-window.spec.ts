@@ -95,8 +95,8 @@ describe.skipIf(!canStart)(named("the floating reader"), () => {
     const from = h.onTitle(300);
     h.drag(from, { x: from.x - 60, y: from.y + 30 });
     expect(await h.until(() => h.spot())).toEqual({
-      x: h.window.x + 2 - 60,
-      y: h.window.y + 2 + 30,
+      x: h.window.x + 1 - 60,
+      y: h.window.y + 1 + 30,
     });
   });
 

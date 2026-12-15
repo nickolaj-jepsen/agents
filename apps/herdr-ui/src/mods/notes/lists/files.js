@@ -1,25 +1,19 @@
-// Files: the store as a folder tree, and a note read in place in the panel (until the floating
-// reader serves it too). The search's answer is drawn here too, as the tree its matches sit in, and
-// the header's Collapse all / Expand all is this list's.
+// Files: the store as a folder tree; a note pressed in it opens in the floating reader, like every
+// list's. The search's answer is drawn here too, as the tree its matches sit in, and the header's
+// Collapse all / Expand all is this list's.
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, TextView } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { age } from "@agents/notes/shelf.ts";
 import { clean } from "@agents/notes/clean.ts";
 import { pathOf } from "../work.js";
 import { rowIdOf } from "../tree.js";
-import { matchRanges } from "../mark.js";
 import { DIR, GAP, ICON, INDENT, MARK, OWN, ROW, ROW_HIT } from "../ui.js";
 
 /** A search's answer is drawn here, as the tree its matches sit in. */
 export const answersSearch = true;
-/** The panel's own reader is drawn here, in place of the tree. */
-export const readsInPlace = true;
-
 /** The body of the tab while Files is shown, or while a search is drawn. */
-export function draw(view, t, { shown, search, reading }) {
-  return reading
-    ? readView(view, t, reading.shown, reading.reader)
-    : listView(view, t, shown, search);
+export function draw(view, t, { shown, search }) {
+  return listView(view, t, shown, search);
 }
 
 /**
@@ -50,19 +44,12 @@ export function action(view, t, { shown }) {
     .child(files.opened.length ? "Collapse all" : "Expand all");
 }
 
-/** The way back: from a note read in place to the tree. */
-export function back(view) {
-  if (!view.panel.reader) return false;
-  view.panel.reader = null;
-  view.panel.said = null;
-  return true;
-}
-
-/** Reads a note in place, and puts the keys on its row. */
-function readRow(view, note, cx) {
+/** Opens a note in the reader, and puts the keys on its row. */
+function openRow(view, note, cx) {
   const shown = view.ctl().following().shown;
   if (shown) view.panel.tabs.files.cursor = rowIdOf(shown.groups, note);
-  view.read(note, cx);
+  view.float(note, cx);
+  view.reveal(note.id);
 }
 
 /** The tree's keys; true when one was taken. */
@@ -71,10 +58,7 @@ export function key(view, key, cx) {
   const files = panel.tabs.files;
   const step = key === "down" || key === "j" ? 1 : key === "up" || key === "k" ? -1 : 0;
   if (step) {
-    // Reading is walking too: the next note is read in place, as `/notes` does. A folder row has
-    // no words, so a note being read moves on through notes only.
-    view.ctl().move(panel, step, Boolean(panel.reader));
-    if (panel.reader) view.ctl().enter(view.spawnFor(cx), panel);
+    view.ctl().move(panel, step);
     view.reveal(files.cursor);
     return true;
   }
@@ -91,7 +75,10 @@ export function key(view, key, cx) {
     return true;
   }
   if (key === "enter") {
-    if (view.ctl().enter(view.spawnFor(cx), panel)) {
+    const entered = view.ctl().enter(panel);
+    // A note opens in the reader and the keys stay in the list; a folder opened or closed.
+    if (entered?.note) view.float(entered.note, cx, { keys: "list" });
+    if (entered) {
       view.takeKeys();
       view.reveal(files.cursor);
     }
@@ -259,7 +246,7 @@ function treeRow(view, t, row, hits) {
     .hover((s) => s.bg(t.hover))
     .tooltip(path)
     .drag_paths([node.note.file])
-    .on_click((_e, cx) => readRow(view, node.note, cx))
+    .on_click((_e, cx) => openRow(view, node.note, cx))
     .child(
       h_flex()
         .pl(setIn)
@@ -326,167 +313,4 @@ function nothing(view, t, search) {
       ? [view.hint(t, `Read the text of ${search.scanned} notes; any others matched by name only.`)]
       : []),
   ];
-}
-
-// ---- drawing: the reader ----
-
-function readView(view, t, snapshot, reader) {
-  const { note, body } = reader;
-  const path = snapshot ? pathOf(snapshot.groups, note) : note.name;
-  const base = path.split("/").pop() || path;
-  const action = (id, icon, label, onClick) =>
-    h_flex()
-      .id(id)
-      .h(24)
-      .px(9)
-      .flex_none()
-      .gap(5)
-      .items_center()
-      .rounded(6)
-      .bg(t.background)
-      .text_size(11.5)
-      .text_color(t.foreground)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.selected))
-      .on_click(onClick)
-      .child(svg(icon).size(12).text_color(t.muted))
-      .child(label);
-  return v_flex()
-    .id("notes-reader")
-    .flex_1()
-    .min_h(0)
-    .gap(6)
-    .px(10)
-    .pt(8)
-    .on_click(() => view.takeKeys())
-    .child(
-      h_flex()
-        .flex_none()
-        .h(24)
-        .gap(GAP)
-        .items_center()
-        .child(
-          h_flex()
-            .id("notes-back")
-            .h(24)
-            .px(6)
-            .flex_none()
-            .gap(4)
-            .items_center()
-            .rounded(6)
-            .text_size(11.5)
-            .text_color(t.muted)
-            .cursor_pointer()
-            .hover((s) => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => {
-              view.panel.reader = null;
-              view.panel.said = null;
-              view.handle.focus();
-              cx.notify();
-            })
-            .child(svg(ICON("chevron-left")).size(11))
-            .child("Back"),
-        )
-        .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().child(base))
-        .child(
-          div()
-            .flex_none()
-            .text_size(11)
-            .text_color(t.dim)
-            .child(age(Date.now() - note.at)),
-        ),
-    )
-    .child(
-      div()
-        .pl(6 + 11 + 4)
-        .truncate()
-        .text_size(10.5)
-        .text_color(t.dim)
-        .tooltip(path)
-        .child(path),
-    )
-    .child(
-      h_flex()
-        .flex_none()
-        .h(24)
-        .mt(2)
-        .gap(6)
-        .items_center()
-        .when(note.kind === "html", (el) =>
-          el.child(
-            action("notes-browser", ICON("git-compare"), "Open in browser", (_e, cx) =>
-              view.hand(note, "browser", cx),
-            ),
-          ),
-        )
-        .child(
-          action("notes-editor", ICON("square-pen"), "Open in editor", (_e, cx) =>
-            view.hand(note, "app", cx),
-          ),
-        ),
-    )
-    .child(div().flex_none().h(1).w_full().bg(t.border))
-    .child(
-      v_flex()
-        .id("notes-body")
-        .flex_1()
-        .min_h(0)
-        .gap(4)
-        .py(4)
-        .relative()
-        .overflow_y_scrollbar()
-        .track_scroll(view.bodyScroll)
-        .children(bodyRows(view, t, note, body)),
-    );
-}
-
-function bodyRows(view, t, note, body) {
-  if (note.kind === "html")
-    return [
-      view.hint(t, "An HTML note is opened in the browser or your editor, not read in here."),
-    ];
-  if (!body) return [view.hint(t, "Reading…")];
-  if ("problem" in body) return [view.notice(t, body.problem, true)];
-  if (!body.text.trim()) return [view.hint(t, "This note is empty.")];
-  // The search's words are painted where they sit, and the first is brought into view once per
-  // note and query: Herdr scrolls only to a child, so a see-through one stands where it is.
-  const ranges = matchRanges(body.text, view.panel.query);
-  const text = TextView.markdown("notes-md", body.text)
-    .id("notes-md")
-    .selectable(true)
-    .text_size(12)
-    .text_color(t.foreground);
-  for (const { start, end } of ranges) text.highlight_range(start, end, t.selection);
-  const rows = [
-    // A line of text is read at a comfortable measure, however wide the panel is.
-    div().max_w(720).child(text),
-  ];
-  const key = ranges.length ? `${note.id}\n${view.panel.query.trim()}` : null;
-  if (key !== view.scrolledTo) {
-    const total = view.bodyScroll.content_size().height;
-    const span = view.bodyScroll.viewport_size().height;
-    if (!key) view.scrolledTo = null;
-    else if (total > 0 && span > 0) {
-      // Where the first match sits is guessed from how far into the text it is; a marker a screen
-      // tall, centred on the guess, is what is revealed, so the guess may be a screen out.
-      const guess = (ranges[0].start / body.text.length) * total;
-      rows.push(
-        div()
-          .absolute()
-          .top(Math.max(0, guess - span / 2))
-          .h(span)
-          .w(1),
-      );
-      view.bodyScroll.scroll_to_item(rows.length - 1);
-      view.scrolledTo = key;
-      view.tries = 0;
-    } else if (view.tries++ < 20) {
-      // The first frame of a note has no size yet: look again once it has one.
-      view.cx.spawn(async (cx) => {
-        await cx.sleep(100);
-        cx.notify();
-      });
-    }
-  }
-  return rows;
 }

@@ -10,9 +10,17 @@ export const LOOK = 2000;
 
 /**
  * The note read in the floating window: one for every copy, since the window is one.
- * `reader`: `{ note, path, repo, body, version, busy, lookedAt, retryAt }`, or null.
+ * `reader`: `{ note, path, repo, groups, body, version, busy, lookedAt, retryAt }`, or null; `groups`
+ * is the list the note was opened from, for the contents panel's sibling notes: the window can't ask
+ * the panel, whose folder may be another by then.
  */
-export const floating = { reader: null };
+export const floating = {
+  reader: null,
+  /** The overlay's id, the app window's size it was placed for, and the panel's width then. */
+  id: null,
+  placed: null,
+  panel: null,
+};
 
 /**
  * Whether the contents panel is open, kept for each mode of the reader apart: open when floating,
@@ -84,6 +92,7 @@ export function createReader({ notes, following, clock = () => Date.now() }) {
       note,
       path: shown ? pathOf(shown.groups, note) : note.name,
       repo: shown?.repo ?? null,
+      groups: shown?.groups ?? [],
       body: undefined,
       version: 0,
       busy: false,
@@ -103,6 +112,7 @@ export function createReader({ notes, following, clock = () => Date.now() }) {
     if (now < record.retryAt) return;
     const { shown } = following();
     if (shown?.repo && shown.repo === record.repo) {
+      record.groups = shown.groups;
       const note = shown.groups
         .flatMap((group) => group.notes)
         .find((candidate) => candidate.id === record.note.id);
