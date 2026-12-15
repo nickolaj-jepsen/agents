@@ -5,6 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { fixView } from "../lists/fixes.pure.js";
 import * as markdown from "./markdown.js";
+import { perText } from "./outline.pure.js";
 
 export const shown = true;
 
@@ -20,7 +21,7 @@ const body = (t, text, color) =>
 /** The reader's body: three parts, each under a caption, in one column. */
 export function draw(view, t, reading) {
   const text = reading.body && "text" in reading.body ? reading.body.text : null;
-  const fix = text === null ? null : fixView(text);
+  const fix = text === null ? null : perText(text, "fix.view", fixView);
   if (!fix) return markdown.draw(view, t, reading);
   return [
     v_flex()

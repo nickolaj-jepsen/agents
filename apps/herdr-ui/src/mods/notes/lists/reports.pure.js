@@ -37,9 +37,10 @@ export function readingTime(text) {
  * @param {{ path?: string, name: string }} note
  * @param {{ title: string, lead?: string }} entry
  * @param {string | undefined} [text]
+ * @param {string} [time] its reading time, when it was worked out already (`readingTime`)
  * @returns {{ title: string, lead: string | undefined, topic: string, time: string | undefined }}
  */
-export function reportRow(note, entry, text) {
+export function reportRow(note, entry, text, time = undefined) {
   const lead = entry.lead ? clean(entry.lead) : undefined;
   const cut = lead
     ? lead.length > SUMMARY
@@ -49,7 +50,7 @@ export function reportRow(note, entry, text) {
   const topic = (note.path ?? "").startsWith("research_notes/")
     ? "Research note"
     : clean((note.name.split("/").pop() ?? note.name).replace(/\.md$/i, ""));
-  return { title: clean(entry.title), lead: cut, topic, time: readingTime(text) };
+  return { title: clean(entry.title), lead: cut, topic, time: time ?? readingTime(text) };
 }
 
 /**

@@ -6,12 +6,12 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { age } from "@agents/notes/shelf.ts";
-import { fixesOf, stepFixes } from "./fixes.pure.js";
+import { fixesKept, stepFixes } from "./fixes.pure.js";
 import { CLAIM_LINES } from "../ui.js";
 
 const slice = (view) => view.panel.tabs.fixes;
 
-const rowsOf = (view, shown) => fixesOf(shown, (note) => view.ctl().textOf(note)).rows;
+const rowsOf = (view, shown) => fixesKept({ ...view.ctl(), shown }).rows;
 
 /** The body of the tab while Fixes is shown. */
 export function draw(view, t, { shown }) {

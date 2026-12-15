@@ -8,6 +8,7 @@ import { clean } from "@agents/notes/clean.ts";
 import { decisionOf, itemsOf, restOf, sizeOf } from "../lists/ideas.pure.js";
 import { outlineOf } from "./contents.js";
 import * as markdown from "./markdown.js";
+import { perText } from "./outline.pure.js";
 
 export const shown = true;
 
@@ -20,8 +21,11 @@ export const headed = true;
 /** The reader's body. */
 export function draw(view, t, reading) {
   // The outline's offsets are in the cleaned text, whose line ends are `\n`: the items' must be too.
-  const text = reading.body && "text" in reading.body ? clean(reading.body.text) : null;
-  const items = text ? itemsOf(text).items : [];
+  const text =
+    reading.body && "text" in reading.body
+      ? perText(reading.body.text, "ideas.clean", clean)
+      : null;
+  const items = text ? perText(text, "ideas.items", (safe) => itemsOf(safe).items) : [];
   if (!text || !items.length) return markdown.draw(view, t, reading);
   const byOffset = new Map(items.map((item) => [item.from, item]));
   const { sections } = outlineOf(text);

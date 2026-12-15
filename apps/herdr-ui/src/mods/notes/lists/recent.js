@@ -35,18 +35,10 @@ const slice = (view) => view.panel.tabs.recent;
 const groupsOf = (view, shown) => {
   const type = slice(view).type;
   const stamp = Math.floor(Date.now() / 60000);
-  const version = view.ctl().version();
-  const kept = view.recentGroups;
-  if (
-    kept?.shown === shown &&
-    kept.version === version &&
-    kept.type === type &&
-    kept.stamp === stamp
-  )
-    return kept.groups;
-  const groups = recentOf(shown, (note) => view.ctl().entry(note), { type });
-  view.recentGroups = { shown, version, type, stamp, groups };
-  return groups;
+  const ctl = view.ctl();
+  return ctl.memo("recent", [`${shown.key}:${type}`, shown, stamp], () =>
+    recentOf(shown, ctl.entry, { type }),
+  );
 };
 
 /** The body of the tab while Recent is shown. */

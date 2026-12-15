@@ -5,21 +5,14 @@
 // a plan whose PROGRESS.md has not arrived is drawn under its stage until it does.
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { FOLDED, plansOf, stepPlans } from "./plans.pure.js";
+import { FOLDED, plansKept, stepPlans } from "./plans.pure.js";
 import { ageText, detailText, rowFrame, scrollArea, titleText } from "./parts.js";
 import { DETAIL_SIZE, HEAD_BOTTOM, HEAD_GAP, HEAD_SIZE, HEAD_TOP, ROW_PAD } from "../ui.js";
 
 const slice = (view) => view.panel.tabs.plans;
 
-/** The groups, worked out again only when the store or an answer of the catalogue changed. */
-const groupsOf = (view, shown) => {
-  const version = view.ctl().version();
-  const kept = view.plansCache;
-  if (kept?.shown === shown && kept.version === version) return kept.groups;
-  const { groups } = plansOf(shown, (note) => view.ctl().textOf(note));
-  view.plansCache = { shown, version, groups };
-  return groups;
-};
+/** The groups, worked out again only when the store or what the catalogue knows changed. */
+const groupsOf = (view, shown) => plansKept({ ...view.ctl(), shown }).groups;
 
 const folded = (view) => slice(view).folded ?? FOLDED;
 

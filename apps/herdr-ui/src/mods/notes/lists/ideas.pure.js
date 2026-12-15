@@ -4,6 +4,7 @@
 // untrusted, so every string a row or the reader draws is cleaned here.
 import { clean } from "@agents/notes/clean.ts";
 import { headingsOf } from "../readers/contents.pure.js";
+import { deriving } from "./plans.pure.js";
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const NUMBERED = /^(\d+)\.\s+(\S.*)$/;
@@ -233,8 +234,10 @@ export const headOf = (title) => clean(title.replace(/\s*\([^()]*\)\s*$/, "")) |
  * @param {(note: any) => string | undefined} textOf the catalogue's cached text
  * @param {(note: any) => { title: string }} entryOf the catalogue's entry
  * @param {"open" | "decided"} [view]
+ * @param {<T>(note: any, name: string, fn: (text: string) => T) => T | undefined} [derive] the catalogue's `derive`: what is worked out of a text, kept
  */
-export function ideasOf(snapshot, textOf, entryOf, view = "open") {
+export function ideasOf(snapshot, textOf, entryOf, view = "open", derive = undefined) {
+  const of = deriving(textOf, derive);
   const notes = (snapshot?.groups ?? [])
     .filter((group) => !group.isMemory)
     .flatMap((group) => group.notes)
@@ -245,8 +248,9 @@ export function ideasOf(snapshot, textOf, entryOf, view = "open") {
   const groups = [];
   const rows = [];
   for (const note of notes) {
-    const text = textOf(note);
-    const items = text === undefined ? [] : itemsOf(text).items;
+    const found = of(note, "ideas.items", (text) => itemsOf(text).items);
+    const text = found === undefined ? undefined : true;
+    const items = found ?? [];
     const title = headOf(entryOf(note).title ?? stem(note));
     if (!items.length) {
       const row = {

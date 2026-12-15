@@ -110,10 +110,16 @@ export function createCatalog({
   const queue = [];
   const running = new Set();
   let active = 0;
-  /** Goes up with every answer, so a view can tell it has more to draw. */
+  /** Goes up with every answer and every value worked out, so a view can tell it has more to draw. */
   let version = 0;
-  /** file → { key, entry }, one per file, so a redraw does not parse a note again. */
+  /** file → { at, read, sources, has, entry }, one per file, so a redraw does not parse a note again. */
   const entries = new Map();
+  /** Until when a draw may work values out (`budget`); after it, `derive` leaves them to `work`. */
+  let deadline = Infinity;
+  /** `${file}\0${name}` → the step that works out a value a draw left for `work`. */
+  const owed = new Map();
+  /** name → { deps, version, value } */
+  const memos = new Map();
 
   const fresh = (note) => {
     const found = known.get(note.file);
@@ -135,6 +141,16 @@ export function createCatalog({
       });
     }
     version += 1;
+  };
+
+  /** `fn` of the note's text, kept on what was read: a note written again is worked out again. */
+  const worked = (found, name, fn) => {
+    found.derived ??= new Map();
+    if (!found.derived.has(name)) {
+      found.derived.set(name, fn(found.text));
+      version += 1;
+    }
+    return found.derived.get(name);
   };
 
   /** An answer, or the end of the time a read had: the first frees the slot, a later one only counts. */
@@ -221,13 +237,107 @@ export function createCatalog({
           pending: asked.has(note.file),
         };
       }
-      const key = `${note.at}:${sources?.has(fileTitle(path)) ? 1 : 0}:${found.text === undefined ? 0 : 1}`;
-      let kept = entries.get(note.file);
-      if (kept?.key !== key) {
-        kept = { key, entry: describe(path, found.text, { memory, sources }) };
-        entries.set(note.file, kept);
+      // Asked for every note at every pass of a list: what is kept is found without a new string.
+      const read = found.text !== undefined;
+      const kept = entries.get(note.file);
+      if (kept?.at === note.at && kept.read === read) {
+        if (kept.sources === sources) return kept.entry;
+        if (kept.has === Boolean(sources?.has(fileTitle(path)))) {
+          kept.sources = sources;
+          return kept.entry;
+        }
       }
-      return kept.entry;
+      const make = () => {
+        const has = Boolean(sources?.has(fileTitle(path)));
+        const entry = describe(path, found.text, { memory, sources });
+        entries.set(note.file, { at: note.at, read, sources, has, entry });
+        version += 1;
+      };
+      if (clock() > deadline) {
+        // Past the draw's share: the file name until `work` reads the note's title.
+        owed.set(`${note.file}\0entry`, make);
+        return {
+          type: note.type ?? typeOf(path, { memory }),
+          title: fileTitle(path),
+          pending: true,
+        };
+      }
+      make();
+      return entries.get(note.file).entry;
+    },
+    /**
+     * `fn(text)` of a note read at its time, worked out once per file, time and `name`, and kept
+     * until the note is written again; undefined while it is not read, or can't be. Past the draw's
+     * `budget` a value not yet worked out is undefined too, and left for `work`.
+     * @template T
+     * @param {{ file: string, at: number }} note
+     * @param {string} name
+     * @param {(text: string) => T} fn
+     * @returns {T | undefined}
+     */
+    derive(note, name, fn) {
+      const found = known.get(note.file);
+      if (found?.at !== note.at || found.text === undefined) return undefined;
+      if (found.derived?.has(name)) return found.derived.get(name);
+      if (clock() > deadline) {
+        owed.set(`${note.file}\0${name}`, () => {
+          const now = known.get(note.file);
+          if (now?.at === note.at && now.text !== undefined) worked(now, name, fn);
+        });
+        return undefined;
+      }
+      return worked(found, name, fn);
+    },
+    /**
+     * `fn()`, kept while `deps` are the same (`===`) and nothing was read or worked out since: a
+     * list's groups, once per revision of the store and of what the catalogue knows. The first dep
+     * names what is shown (the store's folder, the filter): past the draw's `budget`, a value for
+     * the same is drawn as it was and worked out again by `work`, so 800 answers are not 800 passes.
+     * @template T
+     * @param {string} name
+     * @param {unknown[]} deps
+     * @param {() => T} fn
+     * @returns {T}
+     */
+    memo(name, deps, fn) {
+      const kept = memos.get(name);
+      const same = kept?.deps.length === deps.length && kept.deps.every((d, i) => d === deps[i]);
+      if (same && kept.version === version) return kept.value;
+      const make = () => {
+        const value = fn();
+        memos.set(name, { deps, version, value });
+        return value;
+      };
+      if (kept?.deps[0] === deps[0] && clock() > deadline) {
+        owed.set(`\0memo\0${name}`, make);
+        return kept.value;
+      }
+      return make();
+    },
+    /** Lets `derive` work for `ms` from now (a draw's share), or without end with no argument. */
+    budget(ms = Infinity) {
+      deadline = clock() + ms;
+    },
+    /** Whether a draw left values to work out. */
+    owed: () => owed.size > 0,
+    /**
+     * Works out what draws left, for up to `ms`.
+     * @returns {boolean} whether some is left
+     */
+    work(ms) {
+      const end = clock() + ms;
+      const was = deadline;
+      deadline = end; // what a step asks of `derive` is worked out in the same slice
+      try {
+        for (const [key, step] of owed) {
+          if (clock() > end) return true;
+          owed.delete(key);
+          step();
+        }
+        return owed.size > 0;
+      } finally {
+        deadline = was;
+      }
     },
     /** A note's text as read at its time; nothing while it is not, or when it can't be read. */
     cached: (note) =>

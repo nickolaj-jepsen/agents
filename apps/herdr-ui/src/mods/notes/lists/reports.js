@@ -2,7 +2,7 @@
 // gives the keyboard back to the terminal; Enter opens one and keeps it in the list.
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { reportRow, reportsOf, stepReports } from "./reports.pure.js";
+import { readingTime, reportRow, reportsOf, stepReports } from "./reports.pure.js";
 import { DETAIL_SIZE, REPORT_LEAD, REPORT_ROW, REPORT_TITLE_SIZE } from "../ui.js";
 import { ageText, detailText, rowFrame, scrollArea, titleText } from "./parts.js";
 
@@ -35,7 +35,8 @@ function row(view, t, note, selected) {
   const { title, lead, topic, time } = reportRow(
     note,
     view.ctl().entry(note),
-    view.ctl().textOf(note),
+    undefined,
+    view.ctl().derive(note, "reports.time", readingTime),
   );
   return rowFrame(t, {
     id: `notes-report-${note.id}`,

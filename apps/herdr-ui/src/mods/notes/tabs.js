@@ -4,12 +4,12 @@
 // holds one per tab, at `panel.tabs[id]`), and what its tab shows after the label. `shown: false` is
 // a list not built yet: it is neither drawn nor chosen. Pure, so the controller and specs import it.
 
-import { openBadge } from "./lists/fixes.pure.js";
-import { FOLDED, waitingBadge } from "./lists/plans.pure.js";
+import { fixesKept } from "./lists/fixes.pure.js";
+import { FOLDED, plansKept } from "./lists/plans.pure.js";
 
 /**
- * What a tab shows after its label: a dot, a number, or nothing. `notes` is `shared("notes")`, `textOf` the catalogue's cached text of a note.
- * @typedef {(cx: { shown: object | null, notes: object | null, textOf?: (note: object) => string | undefined }) => null | "dot" | number} Badge
+ * What a tab shows after its label: a dot, a number, or nothing. `notes` is `shared("notes")`, `textOf` the catalogue's cached text of a note, `derive` and `memo` the catalogue's.
+ * @typedef {(cx: { shown: object | null, notes: object | null, textOf?: (note: object) => string | undefined, derive?: <T>(note: any, name: string, fn: (text: string) => T) => T | undefined, memo?: <T>(name: string, deps: unknown[], fn: () => T) => T }) => null | "dot" | number} Badge
  */
 /** @typedef {{ id: string, label: string, shown: boolean, slice: () => Record<string, unknown>, badge?: Badge }} Tab */
 
@@ -29,7 +29,8 @@ export const TABS = [
     shown: true,
     slice: () => ({ cursor: null, folded: [...FOLDED] }),
     // Plans with a parked or blocked step: waiting on the owner. Nothing at zero.
-    badge: ({ shown, textOf }) => (shown && textOf ? waitingBadge(shown, textOf) : null),
+    badge: (cx) =>
+      cx.shown && cx.textOf ? plansKept(/** @type {any} */ (cx)).waiting || null : null,
   },
   { id: "reports", label: "Reports", shown: true, slice: () => ({ cursor: null }) },
   // No number: a count of undecided ideas would be a count of what the files do not say.
@@ -40,7 +41,7 @@ export const TABS = [
     shown: true,
     slice: () => ({ cursor: null }),
     // Open fixes, by docfix's own reading of the texts the catalogue has; nothing at zero.
-    badge: ({ shown, textOf }) => (shown && textOf ? openBadge(shown, textOf) : null),
+    badge: (cx) => (cx.shown && cx.textOf ? fixesKept(/** @type {any} */ (cx)).open || null : null),
   },
   { id: "files", label: "Files", shown: true, slice: () => ({ opened: [], cursor: null }) },
 ];

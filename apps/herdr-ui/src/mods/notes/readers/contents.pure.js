@@ -171,6 +171,7 @@ const rank = (note) => {
  * a report, belongs with no others. Each is `{ note, label, current }`, the handoff and progress
  * first, then by name; `label` is the title or the name, with a `notes/` prefix kept.
  * @param {{ notes: any[] }[]} groups The followed store's groups.
+ * @returns {{ note: any, label: string, current: boolean }[]}
  */
 export function siblingsOf(groups, note) {
   const group = groups.find((candidate) => candidate.notes.some((other) => other.id === note.id));

@@ -213,6 +213,10 @@ export function createController({
    * panel redraws when it has.
    */
   const textOf = (note) => notes().catalog.cached(note);
+  /** What is worked out of a note's text, once per file, time and name (`createCatalog().derive`). */
+  const derive = (note, name, fn) => notes().catalog.derive(note, name, fn);
+  /** A list's groups, once per store and what the catalogue knows (`createCatalog().memo`). */
+  const memo = (name, deps, fn) => notes().catalog.memo(name, deps, fn);
 
   /** Whether an answer for `asked` is still the one this tab would ask for. */
   function stillAsked(panel, asked) {
@@ -442,6 +446,8 @@ export function createController({
     catalogue,
     entry,
     textOf,
+    derive,
+    memo,
     /** How many answers the catalogue has had: what is drawn from it is stale when this moved. */
     version: () => notes().catalog.version(),
   };

@@ -264,16 +264,31 @@ function stageOf({ single }, root) {
  *   lead: any, at: number, progress: any }} Plan
  */
 
-/** One plan, from its notes. `textOf(note)` is the catalogue's cache: undefined until read. */
-function build(info, notes, textOf) {
+/**
+ * `fn` of a note's text: the catalogue's `derive(note, name, fn)`, which works it out once per file
+ * and time; without one, `fn(textOf(note))` each time. Undefined while the text is not there.
+ * @typedef {<T>(note: any, name: string, fn: (text: string) => T) => T | undefined} Derive
+ */
+/** @returns {Derive} */
+export const deriving = (textOf, derive) =>
+  derive ??
+  ((note, _name, fn) => {
+    const text = textOf(note);
+    return text === undefined ? undefined : fn(text);
+  });
+
+/** One plan, from its notes. `derive` works out what it needs of a text, undefined until read. */
+function build(info, notes, derive) {
   const root = notes.filter((n) => planOfPath(n.path).rel.length <= 1);
   const rootNamed = (re) => root.find((n) => re.test(baseName(n)));
   const progress = rootNamed(/^progress\.md$/i);
   const handoff = rootNamed(/^handoff\.md$/i);
-  const text = progress ? textOf(progress) : undefined;
-  const steps = text === undefined ? [] : stepsOf(text);
+  // The kept steps are shared by every draw: the titles below go on copies.
+  const kept = progress ? derive(progress, "plans.steps", stepsOf) : undefined;
+  const text = kept === undefined ? undefined : true;
+  const steps = (kept ?? []).map((s) => ({ ...s }));
   if (steps.some((s) => !s.done && !s.title) && handoff) {
-    const titles = titlesOf(textOf(handoff) ?? "");
+    const titles = derive(handoff, "plans.titles", titlesOf) ?? titlesOf("");
     for (const s of steps) if (!s.title) s.title = titles.get(s.id) ?? "";
   }
   for (const s of steps) s.title ||= `Item ${s.id}`;
@@ -308,7 +323,7 @@ function build(info, notes, textOf) {
     owner:
       text === undefined
         ? { questions: [], open: 0, notes: 0, older: [] }
-        : withFile(ownerOf(text), progress),
+        : withFile(derive(progress, "plans.owner", ownerOf) ?? ownerOf(""), progress),
     notes: [...notes].sort((a, b) => a.path.localeCompare(b.path)),
     lead,
     progress: progress ?? null,
@@ -320,7 +335,8 @@ function build(info, notes, textOf) {
  * Every plan of a snapshot, in groups; `waiting` is the number the tab shows.
  * @returns {{ plans: Plan[], groups: { id: string, label: string, big?: boolean, plans: Plan[] }[], waiting: number }}
  */
-export function plansOf(snapshot, textOf) {
+export function plansOf(snapshot, textOf, derive = undefined) {
+  const of = deriving(textOf, derive);
   const byPlan = new Map();
   for (const group of snapshot?.groups ?? []) {
     if (group.isMemory) continue;
@@ -333,7 +349,7 @@ export function plansOf(snapshot, textOf) {
     }
   }
   const plans = [...byPlan.values()]
-    .map(({ info, notes }) => build(info, notes, textOf))
+    .map(({ info, notes }) => build(info, notes, of))
     .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
   const groups = GROUPS.map((g) => ({ ...g, plans: plans.filter((p) => p.group === g.id) })).filter(
     (g) => g.plans.length,
@@ -341,9 +357,19 @@ export function plansOf(snapshot, textOf) {
   return { plans, groups, waiting: plans.filter((p) => p.group === "waiting").length };
 }
 
+/**
+ * `plansOf` once per store and what the catalogue knows, shared by the list and its tab's number:
+ * `memo` and `derive` are the catalogue's; without them, worked out each time.
+ * @returns {ReturnType<typeof plansOf>}
+ */
+export const plansKept = ({ shown, textOf, derive = undefined, memo = undefined }) =>
+  memo
+    ? memo("plans", [shown?.key, shown], () => plansOf(shown, textOf, derive))
+    : plansOf(shown, textOf, derive);
+
 /** The number the tab shows: plans waiting on the owner, nothing at zero. */
-export function waitingBadge(snapshot, textOf) {
-  const { waiting } = plansOf(snapshot, textOf);
+export function waitingBadge(snapshot, textOf, derive = undefined) {
+  const { waiting } = plansOf(snapshot, textOf, derive);
   return waiting > 0 ? waiting : null;
 }
 
@@ -351,13 +377,13 @@ export function waitingBadge(snapshot, textOf) {
  * The plan a note belongs to, for the reader's status page; `groups` are the store's groups.
  * @returns {Plan | null}
  */
-export function planFor(groups, note, textOf) {
+export function planFor(groups, note, textOf, derive = undefined) {
   const info = planOfPath(note?.path);
   if (!info) return null;
   const notes = (groups ?? [])
     .flatMap((g) => g.notes)
     .filter((n) => n.type === "plan" && planOfPath(n.path)?.id === info.id);
-  return notes.length ? build(info, notes, textOf) : null;
+  return notes.length ? build(info, notes, deriving(textOf, derive)) : null;
 }
 
 /** Whether `note` is the file a plan's steps are read from (the status page replaces it). */

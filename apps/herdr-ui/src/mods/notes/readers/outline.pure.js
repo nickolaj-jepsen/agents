@@ -4,8 +4,27 @@ import { clean } from "@agents/notes/clean.ts";
 import { headingsOf, sectionsOf } from "./contents.pure.js";
 import { withDefinitions } from "./refs.pure.js";
 
-/** The last outline: a redraw runs this often, and the text rarely changes. */
-let last = { text: null, arrange: null, headings: [], sections: [] };
+/** name → the last few { text, value }: the window, the dock and the contents panel each draw one. */
+const kept = new Map();
+const KEPT = 4;
+
+/**
+ * `fn(text)`, kept for the last few texts each `name` (any value) was asked about: a reader's
+ * redraw of the same note works nothing out again.
+ * @template T
+ * @param {string} text
+ * @param {unknown} name
+ * @param {(text: string) => T} fn
+ * @returns {T}
+ */
+export function perText(text, name, fn) {
+  const slots = kept.get(name) ?? [];
+  const found = slots.find((slot) => slot.text === text);
+  if (found) return found.value;
+  const value = fn(text);
+  kept.set(name, [{ text, value }, ...slots].slice(0, KEPT));
+  return value;
+}
 
 /**
  * The note's headings and the sections it is drawn in, worked out once per text. `text` is made
@@ -16,7 +35,7 @@ let last = { text: null, arrange: null, headings: [], sections: [] };
  * @param {((sections: any[], headings: any[]) => any[]) | undefined} [arrange]
  */
 export function outlineOf(text, arrange) {
-  if (last.text !== text || last.arrange !== (arrange ?? null)) {
+  return perText(text, arrange ?? outlineOf, () => {
     const safe = clean(text);
     const all = headingsOf(safe);
     const cut = sectionsOf(safe, all);
@@ -24,7 +43,6 @@ export function outlineOf(text, arrange) {
     const sections = withDefinitions(placed, undefined);
     const byId = new Map(all.map((heading) => [heading.id, heading]));
     const headings = sections.flatMap((section) => (section.id ? [byId.get(section.id)] : []));
-    last = { text, arrange: arrange ?? null, headings, sections };
-  }
-  return last;
+    return { text, arrange: arrange ?? null, headings, sections };
+  });
 }

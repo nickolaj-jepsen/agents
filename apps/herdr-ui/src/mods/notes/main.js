@@ -52,6 +52,11 @@ import {
 } from "./ui.js";
 /** How often a copy looks: a space switch, a clear, or a search to ask again is noticed within a second. */
 const TICK = 1000;
+// Herdr 0.1.21 stops a view's `render` after about 50 ms (the strip "could not be re-rendered"),
+// and a task's or a timer's run between two awaits after about 500 ms; loading a module may take
+// longer. A draw works out at most DERIVE ms of what notes say, a task WORK ms at a time.
+const DERIVE = 8;
+const WORK = 40;
 /** The wait before a search runs while the query is still being typed. */
 const TYPING = 160;
 /**
@@ -99,16 +104,20 @@ function openTab() {
 /** The folder the shown space stands in, and the machine it is on. */
 const followed = () => followOf({ spaces: spaces(), panes: panes(), focused: focused() });
 
-/** The tab's steps, over the state this copy of the mod was given. */
+let steps;
+/**
+ * The tab's steps, over the state this copy of the mod was given. Made once: a list asks for them
+ * once per note, and making them anew each time cost a draw of Recent 800 times as much.
+ */
 const controller = () =>
-  createController({
+  (steps ??= createController({
     notes: state,
     followed,
     openTab,
     share: setShared,
     clock: () => Date.now(),
     loaded: (spawn) => controller().catalogue(spawn),
-  });
+  }));
 
 /** The floating reader's steps, over the same notes and the folder the tab follows. */
 const reader = () =>
@@ -120,6 +129,7 @@ const reader = () =>
 
 export default class Notes extends View {
   init(_props, cx) {
+    this.async = cx; // for `settle`, which a draw starts
     keepPlace();
     this.feed = Boolean(props()?.feed);
     this.copy = Object.entries(COPIES).find(([prop]) => props()?.[prop])?.[1] ?? null;
@@ -217,7 +227,35 @@ export default class Notes extends View {
     if (this.feed) return div();
     const t = theme();
     shared("notes"); // redraw with the feed
-    if (this.copy) return this.copy.render(this, t);
+    state().catalog.budget(DERIVE);
+    try {
+      if (this.copy) return this.copy.render(this, t);
+      return this.draw(t);
+    } finally {
+      // Outside a draw (keys, tasks, the dock's watch) the catalogue works out what is asked.
+      state().catalog.budget();
+      this.settle();
+    }
+  }
+
+  /**
+   * Has what the draw left to the catalogue worked out in a task, a slice at a time, then draws
+   * again: the first draw over a large store would otherwise parse every note in one go.
+   */
+  settle() {
+    const catalog = state().catalog;
+    if (!catalog.owed() || this.settling || !this.async) return;
+    this.settling = true;
+    this.async.spawn(async (cx) => {
+      // A task runs at once up to its first await: inside the draw that started it, without it.
+      do await cx.sleep(1);
+      while (catalog.work(WORK));
+      this.settling = false;
+      cx.notify();
+    });
+  }
+
+  draw(t) {
     // The list drawn is the one read for the folder followed now: anything else is asking again.
     const shown = controller().following().shown;
     const search = searchState(this.panel, shown);
@@ -434,7 +472,14 @@ export default class Notes extends View {
    */
   tabBar(t, shown) {
     const active = tabOf(this.panel);
-    const cx = { shown, notes: shared("notes") ?? null, textOf: (note) => this.ctl().textOf(note) };
+    const ctl = this.ctl();
+    const cx = {
+      shown,
+      notes: shared("notes") ?? null,
+      textOf: ctl.textOf,
+      derive: ctl.derive,
+      memo: ctl.memo,
+    };
     return h_flex()
       .id("notes-tabs")
       .flex_none()

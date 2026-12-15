@@ -32,16 +32,34 @@ const MONTHS = [
 ];
 
 /** The heading a note written at `at` is under, seen at `now`, in local time. */
-export function periodOf(at, now) {
+export const periodOf = (at, now) => periodsAt(now)(at);
+
+/**
+ * `periodOf` for the notes of one list, seen at `now`: the day's bounds are worked out once, and a
+ * month's while the notes stay in it (a `Date` costs a draw in Herdr's engine).
+ * @returns {(at: number) => string}
+ */
+export function periodsAt(now) {
   const today = new Date(now);
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime();
-  if (at >= yesterday) return "Since yesterday";
-  const when = new Date(at);
-  if (when.getFullYear() === today.getFullYear() && when.getMonth() === today.getMonth())
-    return `Earlier in ${MONTHS[when.getMonth()]}`;
-  return when.getFullYear() === today.getFullYear()
-    ? MONTHS[when.getMonth()]
-    : `${MONTHS[when.getMonth()]} ${when.getFullYear()}`;
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const yesterday = new Date(year, month, today.getDate() - 1).getTime();
+  const thisMonth = new Date(year, month, 1).getTime();
+  let from = Infinity;
+  let to = -Infinity;
+  let label = "";
+  return (at) => {
+    if (at >= yesterday) return "Since yesterday";
+    if (at >= thisMonth) return `Earlier in ${MONTHS[month]}`;
+    if (at >= from && at < to) return label;
+    const when = new Date(at);
+    const y = when.getFullYear();
+    const m = when.getMonth();
+    from = new Date(y, m, 1).getTime();
+    to = new Date(y, m + 1, 1).getTime();
+    label = y === year ? MONTHS[m] : `${MONTHS[m]} ${y}`;
+    return label;
+  };
 }
 
 const baseName = (note) => note.name.split("/").pop() ?? note.name;
@@ -183,9 +201,10 @@ export function recentOf(snapshot, entryOf, o = {}) {
   const { type = null, now = Date.now() } = o;
   /** @type {Period[]} */
   const groups = [];
+  const period = periodsAt(now);
   for (const row of bundlesOf(snapshot)) {
     if (type && !row.notes.some((note) => note.type === type)) continue;
-    const label = periodOf(row.at, now);
+    const label = period(row.at);
     let group = groups.at(-1);
     if (group?.label !== label) {
       group = { label, rows: [] };

@@ -2,6 +2,7 @@
 // Docfix's own `parse` and `openQueue` decide what a fix is and which are open; nothing here parses
 // a second time. A note's text is untrusted, so every string a row or the reader draws is cleaned.
 import { clean } from "@agents/notes/clean.ts";
+import { deriving } from "./plans.pure.js";
 import {
   evidenceBlocks,
   evidenceLabel,
@@ -44,7 +45,8 @@ const nameOf = (note) => clean((note.path ?? note.name).split("/").pop() ?? note
  * written. A dismissed fix is left out. `textOf(note)` is the catalogue's cached text.
  * @returns {{ rows: FixRow[], open: number }} `open` counts only the fixes known to be open.
  */
-export function fixesOf(snapshot, textOf) {
+export function fixesOf(snapshot, textOf, derive = undefined) {
+  const of = deriving(textOf, derive);
   const notes = (snapshot?.groups ?? [])
     .filter((group) => !group.isMemory)
     .flatMap((group) => group.notes)
@@ -53,10 +55,13 @@ export function fixesOf(snapshot, textOf) {
   const parsed = [];
   const rest = [];
   for (const note of notes) {
-    const text = textOf(note);
-    const fix = text === undefined ? null : parse(text);
+    const fix = of(note, "fixes.parse", parse);
     if (fix) parsed.push({ fix, note });
-    else rest.push({ note, text });
+    else
+      rest.push({
+        note,
+        written: fix === undefined ? undefined : of(note, "fixes.written", writtenFields),
+      });
   }
   const noteOf = new Map(parsed.map((p) => [p.fix, p.note]));
   /** @type {FixRow[]} */
@@ -75,23 +80,31 @@ export function fixesOf(snapshot, textOf) {
     };
   });
   const open = rows.length;
-  for (const { note, text } of rest) {
-    const written = text === undefined ? {} : writtenFields(text);
+  for (const { note, written } of rest) {
     rows.push({
       id: note.id,
       note,
-      state: text === undefined ? "unread" : "unknown",
+      state: written === undefined ? "unread" : "unknown",
       title: nameOf(note),
-      kind: written.kind,
-      status: written.status,
+      kind: written?.kind,
+      status: written?.status,
     });
   }
   return { rows, open };
 }
 
 /** The number the tab shows: open fixes, and nothing at zero. */
-export const openBadge = (snapshot, textOf) => {
-  const { open } = fixesOf(snapshot, textOf);
+/**
+ * `fixesOf` once per store and what the catalogue knows, shared by the list and its tab's number.
+ * @returns {ReturnType<typeof fixesOf>}
+ */
+export const fixesKept = ({ shown, textOf, derive = undefined, memo = undefined }) =>
+  memo
+    ? memo("fixes", [shown?.key, shown], () => fixesOf(shown, textOf, derive))
+    : fixesOf(shown, textOf, derive);
+
+export const openBadge = (snapshot, textOf, derive = undefined) => {
+  const { open } = fixesOf(snapshot, textOf, derive);
   return open > 0 ? open : null;
 };
 

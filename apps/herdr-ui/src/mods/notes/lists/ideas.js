@@ -12,11 +12,14 @@ import { ageText, detailText, groupHead, rowFrame, scrollArea, titleText } from 
 const slice = (view) => view.panel.tabs.ideas;
 
 const listOf = (view, shown) =>
-  ideasOf(
-    shown,
-    (note) => view.ctl().textOf(note),
-    (note) => view.ctl().entry(note),
-    slice(view).show,
+  view.ctl().memo("ideas", [`${shown.key}:${slice(view).show}`, shown], () =>
+    ideasOf(
+      shown,
+      (note) => view.ctl().textOf(note),
+      (note) => view.ctl().entry(note),
+      slice(view).show,
+      view.ctl().derive,
+    ),
   );
 
 /** The body of the tab while Ideas is shown. */

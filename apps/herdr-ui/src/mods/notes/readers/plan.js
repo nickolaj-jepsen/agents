@@ -9,6 +9,7 @@ import { GROUPS, isProgress, planFor } from "../lists/plans.pure.js";
 import * as markdown from "./markdown.js";
 import { pasteFrom, pasting, targets } from "../paste.js";
 import { answerText } from "../paste.pure.js";
+import { perText } from "./outline.pure.js";
 
 export const shown = true;
 
@@ -65,7 +66,11 @@ export function draw(view, t, reading) {
   const text = reading.body && "text" in reading.body ? reading.body.text : undefined;
   const textOf = (note) =>
     note.id === reading.note.id && text !== undefined ? text : view.ctl().textOf(note);
-  const plan = planFor(reading.groups, reading.note, textOf);
+  const derive = (note, name, fn) =>
+    note.id === reading.note.id && text !== undefined
+      ? perText(text, name, fn)
+      : view.ctl().derive(note, name, fn);
+  const plan = planFor(reading.groups, reading.note, textOf, derive);
   if (!plan) return markdown.draw(view, t, reading);
   const pct = plan.total ? Math.round((plan.done / plan.total) * 100) : 0;
   const stage = GROUPS.find((g) => g.id === plan.group)?.label ?? "";
