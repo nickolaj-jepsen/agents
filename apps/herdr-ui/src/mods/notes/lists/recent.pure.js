@@ -2,7 +2,7 @@
 // the harness's memory by date, grouped Since yesterday, Earlier in <month>, then by month, and a
 // type filter, which is how a note that fits no other tab is found. A spec imports it as is.
 import { TYPES, typeLabel } from "@agents/notes/catalog.ts";
-import { bundleOf, hasDirect, siblingsOf } from "../readers/contents.pure.js";
+import { bundleOf, hasDirect, inOrder } from "../readers/contents.pure.js";
 import { sourcesOf } from "../readers/source.pure.js";
 import { isProgress } from "./plans.pure.js";
 
@@ -99,7 +99,8 @@ function groupBundles(groups, group) {
     set.notes.push(note);
   }
   for (const { key, notes } of sets.values()) {
-    const ordered = siblingsOf(groups, notes[0]).map((s) => s.note);
+    // The set's notes in the panel's order (`siblingsOf`), without asking the group for each set.
+    const ordered = inOrder(notes);
     const first = ordered[0] ?? notes[0];
     const plan = group.label === "plans";
     const titled = plan

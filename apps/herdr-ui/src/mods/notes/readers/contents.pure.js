@@ -174,21 +174,37 @@ const rank = (note) => {
  * @returns {{ note: any, label: string, current: boolean }[]}
  */
 export function siblingsOf(groups, note) {
+  // Asked at every draw of the reader, and of every set by Recent: once per snapshot and note.
+  let known = siblingsKept.get(groups);
+  if (!known) siblingsKept.set(groups, (known = new Map()));
+  if (!known.has(note.id)) known.set(note.id, siblingsNow(groups, note));
+  return known.get(note.id);
+}
+const siblingsKept = new WeakMap();
+
+/** The notes of one set in the panel's order: the handoff and progress first, then by depth and name. */
+export const inOrder = (notes) =>
+  notes
+    // Ranked once each, not per comparison: a folder of 700 notes got the reader's draw stopped.
+    .map((note) => ({ note, rank: rank(note), depth: depth(note) }))
+    .sort((a, b) => a.rank - b.rank || a.depth - b.depth || a.note.name.localeCompare(b.note.name))
+    .map((ranked) => ranked.note);
+
+function siblingsNow(groups, note) {
   const group = groups.find((candidate) => candidate.notes.some((other) => other.id === note.id));
   const bundle = group ? bundleOf(group, note) : null;
   if (!group || !bundle) return [];
   const direct = hasDirect(group);
-  return group.notes
-    .filter((other) => bundleOf(group, other, direct)?.key === bundle.key)
-    .sort((a, b) => rank(a) - rank(b) || depth(a) - depth(b) || a.name.localeCompare(b.name))
-    .map((other) => {
-      const inner = other.name.slice(bundle.prefix.length).replace(/\.md$/i, "");
-      return {
-        note: other,
-        label: other.title ?? (inner.includes("/") ? inner : stem(other.name)),
-        current: other.id === note.id,
-      };
-    });
+  return inOrder(
+    group.notes.filter((other) => bundleOf(group, other, direct)?.key === bundle.key),
+  ).map((other) => {
+    const inner = other.name.slice(bundle.prefix.length).replace(/\.md$/i, "");
+    return {
+      note: other,
+      label: other.title ?? (inner.includes("/") ? inner : stem(other.name)),
+      current: other.id === note.id,
+    };
+  });
 }
 
 // ---- the contents panel's place ----

@@ -55,7 +55,7 @@ const TICK = 1000;
 // Herdr 0.1.21 stops a view's `render` after about 50 ms (the strip "could not be re-rendered"),
 // and a task's or a timer's run between two awaits after about 500 ms; loading a module may take
 // longer. A draw works out at most DERIVE ms of what notes say, a task WORK ms at a time.
-const DERIVE = 8;
+const DERIVE = 4;
 const WORK = 40;
 /** The wait before a search runs while the query is still being typed. */
 const TYPING = 160;
