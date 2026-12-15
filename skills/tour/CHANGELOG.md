@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-15
+
 - A large generated file marked only by a comment at its top is counted as generated, where it could be listed as an edit to read.
 
 ## [0.0.2] - 2026-12-01
