@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, props, knownAgents, run, closeOverlay, spaces } from "herdr";
+import { theme, props, knownAgents, run, openOverlay, closeOverlay, spaces } from "herdr";
 
 export default class RepoAgentMenu extends View {
   init(_props, cx) {
@@ -28,12 +28,25 @@ export default class RepoAgentMenu extends View {
     closeOverlay(overlay);
   }
 
+  // The repo's other worktrees, branches and PRs: `from` is what that overlay needs to find them.
+  openFrom() {
+    const overlay = props()?.overlay;
+    openOverlay({
+      mod: "open-from",
+      kind: "popup",
+      width: 300,
+      height: 380,
+      props: this.target.from,
+    });
+    closeOverlay(overlay);
+  }
+
   render() {
     const t = theme();
     const target = this.target;
     return v_flex()
       .w_full()
-      .h(320)
+      .h(target.from ? 362 : 320)
       .min_h(0)
       .p(6)
       .gap(3)
@@ -65,6 +78,24 @@ export default class RepoAgentMenu extends View {
           .on_click(() => this.start(null))
           .child(svg("icons/shell.svg").size(16).text_color(t.muted))
           .child("Shell"),
+      )
+      .when(Boolean(target.from), (el) =>
+        el.child(
+          h_flex()
+            .id("start-from")
+            .h(34)
+            .flex_none()
+            .px(8)
+            .gap(9)
+            .items_center()
+            .rounded(6)
+            .text_color(t.foreground)
+            .hover((row) => row.bg(t.hover))
+            .cursor_pointer()
+            .on_click(() => this.openFrom())
+            .child(svg("mods/workspace-chrome/git-branch.svg").size(16).text_color(t.muted))
+            .child("Worktree, branch or PR…"),
+        ),
       )
       .child(div().h(1).flex_none().mx(8).my(4).bg(t.border))
       .child(div().px(8).text_size(11).text_color(t.dim).child("Agents"))

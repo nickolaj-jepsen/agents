@@ -1,1 +1,5 @@
-{ "place": "none", "overlay": { "width": 280, "height": 320 } }
+{
+  "place": "none",
+  "overlay": { "width": 280, "height": 320 },
+  "requires": { "mods": ["open-from"] }
+}
