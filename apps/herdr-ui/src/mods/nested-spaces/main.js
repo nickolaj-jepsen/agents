@@ -1,7 +1,7 @@
 // The sidebar: every repo, on any machine, then one row with New space and the rest. A repo is
 // a folder: its tab says which machine it is on and its name, and the card under it holds its
 // checkouts, each a bar with its branch, git counters, PR, new agent and open-in, over its
-// agents and shells. A bar has the machine's color, and a worktree's a green tree on it.
+// agents and shells. A bar has the machine's color, and a worktree's a cyan tree on it.
 // Rows keep their place whatever their status; ctrl-shift-j shows the agent that has needed
 // you longest.
 
@@ -97,10 +97,11 @@ const statusOf = (s) => (s === "error" ? "blocked" : STATES.includes(s) ? s : "i
 // Hosts get a Flexoki accent each, unless the machine's file names theirs, for their part of a
 // repo's tab and its checkouts' bars: laid low over the background by `fill`, enough to tell
 // them apart at a glance. Not green, orange or red, the colors of done, blocked and failing,
-// and this computer first.
-const HUES = [FLEXOKI.cyan, FLEXOKI.purple, FLEXOKI.yellow, FLEXOKI.magenta, FLEXOKI.blue];
-// Cooler than the green of a finished agent, so the two do not read as one state.
-const PINE = "#5FB48A";
+// nor cyan, the tree's; this computer first.
+const HUES = [FLEXOKI.purple, FLEXOKI.yellow, FLEXOKI.magenta, FLEXOKI.blue];
+// The tree that marks a worktree on every host: cooler than the green of a finished agent, so
+// the two do not read as one state.
+const PINE = FLEXOKI.cyan;
 // Solid, not see-through: what a color is laid over differs between a tab and its card.
 const fill = (color, t) => mix(color, t.background, 0.27);
 const soft = (color, t) => mix(color, t.foreground, 0.5);
@@ -150,10 +151,10 @@ function lineBits(g, t) {
     .text_size(10.5)
     .font_normal()
     .when(lines?.added > 0, (el) =>
-      el.child(div().text_color(soft(t.ansi2, t)).child(`+${lines.added}`)),
+      el.child(div().text_color(soft(t.ansi10, t)).child(`+${lines.added}`)),
     )
     .when(lines?.removed > 0, (el) =>
-      el.child(div().text_color(soft(t.ansi1, t)).child(`\u2212${lines.removed}`)),
+      el.child(div().text_color(soft(t.ansi9, t)).child(`\u2212${lines.removed}`)),
     );
 }
 
