@@ -22,18 +22,23 @@ export function draw(view, t, { body, note }) {
   if (!body) return view.hint(t, "Reading…");
   if ("problem" in body) return view.notice(t, body.problem, true);
   if (!body.text.trim()) return view.hint(t, "This note is empty.");
-  return outlineOf(body.text).sections.map((section, i) =>
+  return outlineOf(body.text).sections.map((section, i) => sectionView(t, section.text, i));
+}
+
+/** One section's view of Markdown, `i`th of the body: a reader that draws part of it differently keeps these ids. */
+export function sectionView(t, text, i) {
+  return (
     div()
       .id(`notes-section-${i}`)
       .max_w(760)
       // The space a heading has above it inside one view is lost between views.
       .when(i > 0, (el) => el.mt(10))
       .child(
-        TextView.markdown(`notes-window-md-${i}`, section.text)
+        TextView.markdown(`notes-window-md-${i}`, text)
           .id(`notes-window-md-${i}`)
           .selectable(true)
           .text_size(13)
           .text_color(t.foreground),
-      ),
+      )
   );
 }

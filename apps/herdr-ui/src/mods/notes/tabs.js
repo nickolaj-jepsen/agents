@@ -32,7 +32,8 @@ export const TABS = [
     badge: ({ shown, textOf }) => (shown && textOf ? waitingBadge(shown, textOf) : null),
   },
   { id: "reports", label: "Reports", shown: true, slice: () => ({ cursor: null }) },
-  { id: "ideas", label: "Ideas", shown: false, slice: () => ({ cursor: null, folded: [] }) },
+  // No number: a count of undecided ideas would be a count of what the files do not say.
+  { id: "ideas", label: "Ideas", shown: true, slice: () => ({ cursor: null, show: "open" }) },
   {
     id: "fixes",
     label: "Fixes",
