@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Gives each review one reviewer. Only a security review adds a second on the same diff.
+- pi: the final review runs on `expert`, and a run gets four experts instead of two.
+- pi: an item whose repair fails goes to a worker on GPT-6.2 Sol before an expert.
+
 ## [0.3.0] - 2026-12-07
 
 - Tells each worker which tests to add: only those that fail without the change, at the smallest size that can catch the bug. A change the existing tests already cover ships with none.
