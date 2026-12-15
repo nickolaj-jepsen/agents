@@ -5,7 +5,7 @@
 // repository was first seen; every copy reads the same module-level state. What the tab does is in
 // `controller.js`, how a list is presented is in `present.js`, and this file draws it.
 import { View, div, svg } from "gpui-kit";
-import { ScrollHandle, h_flex, v_flex, Input, InputState, TextView } from "gpui-base";
+import { ScrollHandle, h_flex, v_flex, Input, InputState } from "gpui-base";
 import {
   theme,
   props,
@@ -18,31 +18,23 @@ import {
   layout,
   watchFolder,
   checking,
+  closeOverlay,
+  run,
 } from "herdr";
-import { age } from "@agents/notes/shelf.ts";
-import { clean } from "@agents/notes/clean.ts";
-import { createNotes, followKey, followOf, pathOf } from "./work.js";
-import { createController, createPanel, store } from "./controller.js";
-import { matchRanges } from "./mark.js";
+import { createNotes, followKey, followOf } from "./work.js";
+import { createController, createPanel, floating, store } from "./controller.js";
 import { headingOf, searchState } from "./present.js";
 import { herdrHost, shellEnv } from "./host.js";
-
-/** The app's own marks: chevrons, the spinner and the search lens are drawn from here. */
-const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
-/** This tab's own: a note, and an HTML note. */
-const OWN = (name) => `mods/notes/${name}.svg`;
+import { shownTabs, tabOf } from "./tabs.js";
+import { LISTS } from "./lists/index.js";
+import { drawWindow, openFloating } from "./window.js";
+import { ICON, TAB_BAR } from "./ui.js";
 /** How often a copy looks: a space switch, a clear, or a search to ask again is noticed within a second. */
 const TICK = 1000;
 /** The wait before a search runs while the query is still being typed. */
 const TYPING = 160;
-/** A row's mark, the gap after it, and how far a folder's children are set in under it. */
-const MARK = 12;
-const GAP = 6;
-const INDENT = 12;
-/** Rows: a folder, a note, and a note with the matched line under it. */
-const DIR = 24;
-const ROW = 26;
-const ROW_HIT = 40;
+/** How often the floating reader looks at the note it shows: a new one is drawn within this. */
+const WATCH = 250;
 
 let notes;
 /** The Notes tab's steps, made once the first copy runs: they ask the host for the home folder. */
@@ -87,6 +79,23 @@ const controller = () =>
 export default class Notes extends View {
   init(_props, cx) {
     this.feed = Boolean(props()?.feed);
+    this.window = Boolean(props()?.reader);
+    if (this.window) {
+      this.cx = cx;
+      if (checking()) return;
+      this.seen = floating.reader;
+      // The copy that opened the window reads the note; this one draws each new record of it, and
+      // closes when there is none: the note was deleted, or the repository is another.
+      cx.timer.every(WATCH, (cx) => {
+        controller().follow(this.spawnFor(cx), floating);
+        if (!floating.reader) return this.closeWindow();
+        if (floating.reader !== this.seen) {
+          this.seen = floating.reader;
+          cx.notify();
+        }
+      });
+      return;
+    }
     if (!this.feed) {
       this.panel = createPanel();
       this.handle = cx.focus_handle();
@@ -150,10 +159,41 @@ export default class Notes extends View {
       });
   }
 
+  /** The steps, for the list and reader modules. */
+  ctl() {
+    return controller();
+  }
+
+  /** Closes the floating reader this copy is. */
+  closeWindow() {
+    floating.reader = null;
+    const id = props()?.overlay;
+    if (id) closeOverlay(id);
+  }
+
+  /**
+   * Herdr's hook, when this copy goes: a window replaced by the next note's is not the reader
+   * closing, so nothing of `floating` is dropped here.
+   */
+  async close() {
+    if (this.window && floating.overlay === props()?.overlay) floating.overlay = null;
+  }
+
+  /**
+   * Opens a note in the floating reader. The press that asked for it took the keyboard from the
+   * terminal; it goes back to the terminal that had it.
+   */
+  float(note) {
+    const terminal = focused()?.terminal;
+    openFloating(controller(), this.spawnFor(this.cx), note);
+    if (terminal) run("pane.focus", { terminal });
+  }
+
   render() {
     if (this.feed) return div();
     const t = theme();
     shared("notes"); // redraw with the feed
+    if (this.window) return drawWindow(this, t, () => this.closeWindow());
     // The list drawn is the one read for the folder followed now: anything else is asking again.
     const shown = controller().following().shown;
     // The reader is drawn only for the repository it was opened in, and for a note still in this
@@ -161,9 +201,13 @@ export default class Notes extends View {
     const reading = controller().readerIn(this.panel);
     const search = searchState(this.panel, shown);
     this.rowAt = new Map();
-    const body = reading
-      ? this.readView(t, reading.shown, reading.reader)
-      : this.listView(t, shown, search);
+    // A search's answer is drawn as Files draws it, whichever list is shown.
+    const tab = this.listShown(search);
+    const body = LISTS[tab].draw(this, t, {
+      shown,
+      search,
+      reading: tab === "files" ? reading : null,
+    });
     const said = this.panel.said;
     return v_flex()
       .id("notes-root")
@@ -176,6 +220,7 @@ export default class Notes extends View {
       .on_key_down((e, cx) => this.onKey(e, cx))
       .child(this.header(t, shown, search))
       .child(this.searchRow(t, search))
+      .child(this.tabBar(t))
       .when(Boolean(store.error), (el) =>
         el.child(this.notice(t, `Couldn't read this repository's notes: ${store.error}`, true)),
       )
@@ -208,8 +253,10 @@ export default class Notes extends View {
       return;
     }
     const back = key === "escape" || key === "left" || key === "backspace";
+    const shown = controller().following().shown;
+    const tab = this.listShown(searchState(panel, shown));
     if (back) {
-      if (panel.reader) {
+      if (tab === "files" && panel.reader) {
         panel.reader = null;
         panel.said = null;
         cx.stop_propagation();
@@ -226,38 +273,7 @@ export default class Notes extends View {
         return;
       }
     }
-    const step = key === "down" || key === "j" ? 1 : key === "up" || key === "k" ? -1 : 0;
-    if (step) {
-      // Reading is walking too: the next note is read in place, as `/notes` does. A folder row has
-      // no words, so a note being read moves on through notes only.
-      controller().move(panel, step, Boolean(panel.reader));
-      if (panel.reader) controller().enter(this.spawnFor(cx), panel);
-      this.reveal(panel.cursor);
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-    // Right opens the folder the keys are on, and then steps into it; left closes it, and then
-    // steps out to the folder that holds it.
-    if (key === "right" || key === "l") {
-      controller().right(panel);
-      this.reveal(panel.cursor);
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-    if (key === "left" || key === "h") {
-      controller().left(panel);
-      this.reveal(panel.cursor);
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-    if (key === "enter") {
-      if (controller().enter(this.spawnFor(cx), panel)) {
-        this.takeKeys();
-        this.reveal(panel.cursor);
-      }
+    if (LISTS[tab].key(this, key, cx)) {
       cx.stop_propagation();
       cx.notify();
     }
@@ -383,7 +399,7 @@ export default class Notes extends View {
         .child(div().flex_1())
         // One control, named for what it does now: after a walk down the tree it closes it again,
         // and on the roots it opens everything.
-        .when(Boolean(snapshot?.groups.length), (el) =>
+        .when(Boolean(snapshot?.groups.length) && this.listShown(search) === "files", (el) =>
           el.child(
             h_flex()
               .id("notes-fold-all")
@@ -396,19 +412,63 @@ export default class Notes extends View {
               .text_color(t.muted)
               .cursor_pointer()
               .tooltip(
-                this.panel.opened.length ? "Close every folder" : "Open every folder in this tree",
+                this.panel.tabs.files.opened.length
+                  ? "Close every folder"
+                  : "Open every folder in this tree",
               )
               .hover((s) => s.bg(t.hover).text_color(t.foreground))
               .on_click((_e, cx) => {
-                if (this.panel.opened.length) controller().collapseAll(this.panel);
+                if (this.panel.tabs.files.opened.length) controller().collapseAll(this.panel);
                 else controller().expandAll(this.panel);
                 this.takeKeys();
                 cx.notify();
               })
-              .child(this.panel.opened.length ? "Collapse all" : "Expand all"),
+              .child(this.panel.tabs.files.opened.length ? "Collapse all" : "Expand all"),
           ),
         )
     );
+  }
+
+  /** The list the body draws: the tab chosen, or Files while a search's answer is drawn. */
+  listShown(search) {
+    return search.state === "idle" ? tabOf(this.panel) : "files";
+  }
+
+  /** One tab a list, in the registry's order; the one shown is filled. */
+  tabBar(t) {
+    const active = tabOf(this.panel);
+    return h_flex()
+      .id("notes-tabs")
+      .flex_none()
+      .h(TAB_BAR)
+      .mx(10)
+      .mt(6)
+      .px(3)
+      .gap(2)
+      .items_center()
+      .rounded(8)
+      .bg(t.background)
+      .children(
+        shownTabs().map((tab) =>
+          h_flex()
+            .id(`notes-tab-${tab.id}`)
+            .h(24)
+            .px(8)
+            .flex_none()
+            .items_center()
+            .rounded(6)
+            .text_size(12)
+            .when(tab.id === active, (el) => el.bg(t.selected).text_color(t.foreground))
+            .when(tab.id !== active, (el) => el.text_color(t.muted))
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_click((_e, cx) => {
+              this.panel.tab = tab.id;
+              cx.notify();
+            })
+            .child(tab.label),
+        ),
+      );
   }
 
   searchRow(t, search) {
@@ -478,403 +538,5 @@ export default class Notes extends View {
       .text_color(warn ? t.blocked : t.muted)
       .whitespace_normal()
       .child(text);
-  }
-
-  // ---- drawing: the tree ----
-
-  listView(t, snapshot, search) {
-    const rows = [];
-    const tree = controller().rows(this.panel);
-    const hits =
-      search.state === "found" ? new Map(search.found.hits.map((hit) => [hit.note.id, hit])) : null;
-    if (!snapshot) rows.push(this.hint(t, "Reading this repository's store…"));
-    else if (snapshot.unsupported) rows.push(this.notice(t, snapshot.unsupported));
-    else if (search.state === "waiting" || search.state === "looking")
-      rows.push(this.looking(t, search));
-    else if (search.state === "none") rows.push(...this.nothing(t, search));
-    else {
-      if (snapshot.notice) rows.push(this.notice(t, snapshot.notice));
-      if (search.state === "found")
-        rows.push(
-          h_flex()
-            .flex_none()
-            .h(26)
-            .mt(4)
-            .gap(6)
-            .items_center()
-            .child(
-              div()
-                .text_size(11.5)
-                .font_semibold()
-                .text_color(t.muted)
-                .child(
-                  search.found.hits.length === 1
-                    ? "1 match"
-                    : `${search.found.hits.length} matches`,
-                ),
-            ),
-        );
-      else rows.push(...this.empty(t, snapshot));
-      for (const row of tree) {
-        this.rowAt.set(row.id, rows.length);
-        rows.push(this.treeRow(t, row, hits));
-      }
-      if (search.state === "found" && search.found.held)
-        rows.push(
-          this.hint(
-            t,
-            `Read the text of ${search.found.scanned} notes; any others matched by name only.`,
-          ),
-        );
-    }
-    return (
-      v_flex()
-        .id("notes-list")
-        .flex_1()
-        .min_h(0)
-        .py(6)
-        .px(10)
-        .overflow_y_scrollbar()
-        .track_scroll(this.scroll)
-        // The keyboard comes after the click that was meant, on the release: what the click opened is
-        // opened first, and the keys are the tree's from then on.
-        .on_click(() => this.takeKeys())
-        .children(rows)
-    );
-  }
-
-  /** What stands in for rows when the store has none: why, and where notes would be written. */
-  empty(t, snapshot) {
-    const empty = !snapshot.groups.length;
-    if (snapshot.place === "outside")
-      return [this.hint(t, "This folder is in no git repository, so it has no store.")];
-    if (empty && snapshot.place === "store")
-      return [
-        v_flex()
-          .flex_none()
-          .py(8)
-          .gap(3)
-          .child(div().text_size(12.5).child("No notes yet"))
-          .child(
-            div()
-              .text_size(11)
-              .text_color(t.dim)
-              .whitespace_normal()
-              .child("What an agent writes under .agents/store shows up here."),
-          ),
-      ];
-    // No folder at all (a window with no space yet): nothing to say about a store.
-    if (empty && !snapshot.cwd && !snapshot.notice)
-      return [this.hint(t, "Follow a folder in a git repository to see its notes.")];
-    return [];
-  }
-
-  /**
-   * One row of the tree: a folder with what it holds and a chevron, or a note with its kind and
-   * age — and, when a search found it, the line that matched under it. A row's depth sets it in
-   * under its folder; nothing repeats the path, which the folders above it already say.
-   */
-  treeRow(t, row, hits) {
-    const node = row.node;
-    const root = row.depth === 0;
-    const cursor = this.panel.cursor === row.id;
-    const setIn = row.depth * INDENT;
-    if (node.kind === "dir") {
-      return h_flex()
-        .id(`notes-${row.id}`)
-        .flex_none()
-        .h(root ? DIR + 2 : DIR)
-        .mt(root ? 4 : 0)
-        .pl(setIn)
-        .gap(GAP)
-        .items_center()
-        .rounded(6)
-        .cursor_pointer()
-        .when(cursor, (el) => el.bg(t.selected))
-        .hover((s) => s.bg(t.hover))
-        .tooltip(`${row.open ? "Close" : "Open"} ${node.id.replace(/^(store:|memory)/, "")}`)
-        .on_click((_e, cx) => {
-          // A search's folders are open for its answer: a click there steps into the folder, as
-          // Enter does, rather than writing a fold the answer would hide.
-          controller().clickFolder(this.panel, row.id);
-          this.takeKeys();
-          this.reveal(this.panel.cursor);
-          cx.notify();
-        })
-        .child(
-          svg(ICON(row.open ? "chevron-down" : "chevron-right"))
-            .size(MARK)
-            .flex_none()
-            .text_color(root ? t.muted : t.dim),
-        )
-        .child(
-          div()
-            .min_w(0)
-            .truncate()
-            .text_size(root ? 11.5 : 12)
-            .when(root, (el) => el.font_semibold())
-            .text_color(root ? t.muted : t.foreground)
-            .child(node.name),
-        )
-        .when(root && node.memory, (el) =>
-          el.child(div().flex_none().text_size(10.5).text_color(t.dim).child("read-only")),
-        )
-        .child(div().flex_1())
-        .when(node.notes > 0, (el) =>
-          el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(String(node.notes))),
-        )
-        .when(root && node.artefacts > 0, (el) =>
-          el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(`+${node.artefacts}`)),
-        );
-    }
-    const hit = hits?.get(node.note.id);
-    const path = pathOf(controller().following().shown?.groups ?? [], node.note) ?? node.name;
-    return v_flex()
-      .id(`notes-${row.id}`)
-      .flex_none()
-      .h(hit?.snippet ? ROW_HIT : ROW)
-      .gap(1)
-      .justify_center()
-      .rounded(6)
-      .cursor_pointer()
-      .when(cursor, (el) => el.bg(t.selected))
-      .hover((s) => s.bg(t.hover))
-      .tooltip(path)
-      .drag_paths([node.note.file])
-      .on_click((_e, cx) => this.read(node.note, cx))
-      .child(
-        h_flex()
-          .pl(setIn)
-          .gap(GAP)
-          .items_center()
-          .child(
-            svg(node.note.kind === "html" ? OWN("html") : OWN("note"))
-              .size(MARK)
-              .flex_none()
-              .text_color(cursor ? t.muted : t.dim),
-          )
-          .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(node.name))
-          .child(
-            div()
-              .flex_none()
-              .text_size(11)
-              .text_color(t.dim)
-              .child(age(Date.now() - node.note.at)),
-          ),
-      )
-      .when(Boolean(hit?.snippet), (el) =>
-        el.child(
-          div()
-            .pl(setIn + MARK + GAP)
-            .truncate()
-            .text_size(10.5)
-            .text_color(t.muted)
-            .child(hit.snippet),
-        ),
-      );
-  }
-
-  looking(t, search) {
-    return h_flex()
-      .flex_none()
-      .py(10)
-      .gap(GAP)
-      .items_center()
-      .child(svg(ICON("spinner")).size(12).text_color(t.muted).spin(900))
-      .child(div().text_size(11.5).text_color(t.muted).child(`Searching for “${search.query}”`));
-  }
-
-  /** Nothing in this repository holds the words: say so, and say what the search looked at. */
-  nothing(t, search) {
-    return [
-      v_flex()
-        .flex_none()
-        .py(10)
-        .gap(4)
-        .child(
-          div()
-            .text_size(12.5)
-            .whitespace_normal()
-            .child(`No note matches “${clean(search.query)}”`),
-        )
-        .child(
-          div()
-            .text_size(11)
-            .text_color(t.dim)
-            .whitespace_normal()
-            .child("Search looks at the names of these notes and the words in them."),
-        ),
-      ...(search.held
-        ? [
-            this.hint(
-              t,
-              `Read the text of ${search.scanned} notes; any others matched by name only.`,
-            ),
-          ]
-        : []),
-    ];
-  }
-
-  // ---- drawing: the reader ----
-
-  readView(t, snapshot, reader) {
-    const { note, body } = reader;
-    const path = snapshot ? pathOf(snapshot.groups, note) : note.name;
-    const base = path.split("/").pop() || path;
-    const action = (id, icon, label, onClick) =>
-      h_flex()
-        .id(id)
-        .h(24)
-        .px(9)
-        .flex_none()
-        .gap(5)
-        .items_center()
-        .rounded(6)
-        .bg(t.background)
-        .text_size(11.5)
-        .text_color(t.foreground)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.selected))
-        .on_click(onClick)
-        .child(svg(icon).size(12).text_color(t.muted))
-        .child(label);
-    return v_flex()
-      .id("notes-reader")
-      .flex_1()
-      .min_h(0)
-      .gap(6)
-      .px(10)
-      .pt(8)
-      .on_click(() => this.takeKeys())
-      .child(
-        h_flex()
-          .flex_none()
-          .h(24)
-          .gap(GAP)
-          .items_center()
-          .child(
-            h_flex()
-              .id("notes-back")
-              .h(24)
-              .px(6)
-              .flex_none()
-              .gap(4)
-              .items_center()
-              .rounded(6)
-              .text_size(11.5)
-              .text_color(t.muted)
-              .cursor_pointer()
-              .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .on_click((_e, cx) => {
-                this.panel.reader = null;
-                this.panel.said = null;
-                this.handle.focus();
-                cx.notify();
-              })
-              .child(svg(ICON("chevron-left")).size(11))
-              .child("Back"),
-          )
-          .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().child(base))
-          .child(
-            div()
-              .flex_none()
-              .text_size(11)
-              .text_color(t.dim)
-              .child(age(Date.now() - note.at)),
-          ),
-      )
-      .child(
-        div()
-          .pl(6 + 11 + 4)
-          .truncate()
-          .text_size(10.5)
-          .text_color(t.dim)
-          .tooltip(path)
-          .child(path),
-      )
-      .child(
-        h_flex()
-          .flex_none()
-          .h(24)
-          .mt(2)
-          .gap(6)
-          .items_center()
-          .when(note.kind === "html", (el) =>
-            el.child(
-              action("notes-browser", ICON("git-compare"), "Open in browser", (_e, cx) =>
-                this.hand(note, "browser", cx),
-              ),
-            ),
-          )
-          .child(
-            action("notes-editor", ICON("square-pen"), "Open in editor", (_e, cx) =>
-              this.hand(note, "app", cx),
-            ),
-          ),
-      )
-      .child(div().flex_none().h(1).w_full().bg(t.border))
-      .child(
-        v_flex()
-          .id("notes-body")
-          .flex_1()
-          .min_h(0)
-          .gap(4)
-          .py(4)
-          .relative()
-          .overflow_y_scrollbar()
-          .track_scroll(this.bodyScroll)
-          .children(this.bodyRows(t, note, body)),
-      );
-  }
-
-  bodyRows(t, note, body) {
-    if (note.kind === "html")
-      return [
-        this.hint(t, "An HTML note is opened in the browser or your editor, not read in here."),
-      ];
-    if (!body) return [this.hint(t, "Reading…")];
-    if ("problem" in body) return [this.notice(t, body.problem, true)];
-    if (!body.text.trim()) return [this.hint(t, "This note is empty.")];
-    // The search's words are painted where they sit, and the first is brought into view once per
-    // note and query: Herdr scrolls only to a child, so a see-through one stands where it is.
-    const ranges = matchRanges(body.text, this.panel.query);
-    const view = TextView.markdown("notes-md", body.text)
-      .id("notes-md")
-      .selectable(true)
-      .text_size(12)
-      .text_color(t.foreground);
-    for (const { start, end } of ranges) view.highlight_range(start, end, t.selection);
-    const rows = [
-      // A line of text is read at a comfortable measure, however wide the panel is.
-      div().max_w(720).child(view),
-    ];
-    const key = ranges.length ? `${note.id}\n${this.panel.query.trim()}` : null;
-    if (key !== this.scrolledTo) {
-      const total = this.bodyScroll.content_size().height;
-      const span = this.bodyScroll.viewport_size().height;
-      if (!key) this.scrolledTo = null;
-      else if (total > 0 && span > 0) {
-        // Where the first match sits is guessed from how far into the text it is; a marker a screen
-        // tall, centred on the guess, is what is revealed, so the guess may be a screen out.
-        const guess = (ranges[0].start / body.text.length) * total;
-        rows.push(
-          div()
-            .absolute()
-            .top(Math.max(0, guess - span / 2))
-            .h(span)
-            .w(1),
-        );
-        this.bodyScroll.scroll_to_item(rows.length - 1);
-        this.scrolledTo = key;
-        this.tries = 0;
-      } else if (this.tries++ < 20) {
-        // The first frame of a note has no size yet: look again once it has one.
-        this.cx.spawn(async (cx) => {
-          await cx.sleep(100);
-          cx.notify();
-        });
-      }
-    }
-    return rows;
   }
 }

@@ -5,6 +5,7 @@
 import { followKey, pathOf, searchNotes } from "./work.js";
 import { searchState } from "./present.js";
 import { folderIds, forestOf, keptIds, rowIdOf, rowsOf, stepRow, toggleFold } from "./tree.js";
+import { firstTab, slices } from "./tabs.js";
 
 /** A note as the notes plugin's shelf lists it. */
 /** @typedef {{ id: string, name: string, file: string, kind: "markdown" | "html", at: number }} Note */
@@ -34,10 +35,16 @@ export const createPanel = () => ({
   asked: null, // the ask on its way
   reader: null, // the note read in place, and what became of reading it
   said: null, // { text, warn }: what the last action had to say
-  opened: [], // folders the person opened by hand; every folder starts closed
-  cursor: null, // the row the keyboard is on: a folder's, or a note's
-  repo: undefined, // the repository the folders and the cursor were arranged in
+  tab: firstTab(), // the list shown
+  tabs: slices(), // each list's own folds and selection; Files: `opened` folders, `cursor` row
+  repo: undefined, // the repository the folds and the selections were arranged in
 });
+
+/** The note read in the floating window: one for every copy, since the window is one. */
+export const floating = { reader: null, overlay: null };
+
+/** Files' slice: the folders opened by hand, and the row the keyboard is on. */
+const filesOf = (panel) => panel.tabs.files;
 
 function hash(text) {
   let h = 5381;
@@ -210,30 +217,42 @@ export function createController({ notes, followed, openTab, share, clock = () =
     // one starts with its own list open. A cursor that is no longer in the list goes too.
     if (shown && panel.repo !== shown.repo) {
       panel.repo = shown.repo;
-      panel.opened = [];
-      panel.cursor = null;
+      panel.tabs = slices();
     }
     // A row a fold or a search took away is no place for the keys to stay.
-    if (panel.cursor && shown && !rows(panel).some((row) => row.id === panel.cursor))
-      panel.cursor = null;
+    if (
+      filesOf(panel).cursor &&
+      shown &&
+      !rows(panel).some((row) => row.id === filesOf(panel).cursor)
+    )
+      filesOf(panel).cursor = null;
 
-    const reader = panel.reader;
+    follow(spawn, panel);
+  }
+
+  /**
+   * Keeps what `holder` reads (the panel, or the floating window) in step with the store: read
+   * again when the note was written, dropped when it is gone or belongs to another repository.
+   */
+  function follow(spawn, holder) {
+    const { shown } = following();
+    const reader = holder.reader;
     // Nothing read yet, or the list under it is being read: the reader keeps, and draws nothing.
     if (!reader || !shown) return;
     // Another repository, or the note is no longer in this one: what was open is not here.
     if (!belongs(reader, shown)) {
-      panel.reader = null;
+      holder.reader = null;
       return;
     }
     const note = noteIn(shown, reader.note.id);
     // Gone from this repository: the reader closes rather than showing what is no longer there.
     if (!note) {
-      panel.reader = null;
+      holder.reader = null;
       return;
     }
     // Written again, or listed from another folder of this repository: read it again, keeping the
     // words already shown until the new ones are there.
-    if (stale(reader, note, shown)) read(spawn, panel, note, { again: true });
+    if (stale(reader, note, shown)) read(spawn, holder, note, { again: true });
   }
 
   /**
@@ -280,7 +299,7 @@ export function createController({ notes, followed, openTab, share, clock = () =
     panel.said = null;
     const { key, shown } = following();
     // The note read is the row the keys are on, so walking on from it reads the next note.
-    if (shown) panel.cursor = rowIdOf(shown.groups, note);
+    if (shown && panel.tabs) filesOf(panel).cursor = rowIdOf(shown.groups, note);
     const previous = panel.reader;
     const keeping = again && previous && previous.note.id === note.id && belongs(previous, shown);
     const record = {
@@ -310,7 +329,7 @@ export function createController({ notes, followed, openTab, share, clock = () =
     if (!shown) return [];
     const forest = forestOf(shown.groups);
     const search = searchState(panel, shown);
-    if (search.state !== "found") return rowsOf(forest, { state: panel });
+    if (search.state !== "found") return rowsOf(forest, { state: filesOf(panel) });
     const keep = keptIds(shown.groups, new Set(search.found.hits.map((hit) => hit.note.id)));
     return rowsOf(forest, { keep: (node) => keep.has(node.id) });
   }
@@ -324,61 +343,61 @@ export function createController({ notes, followed, openTab, share, clock = () =
   /** Opens every folder in the tree, from the roots down; the way back from a deep walk. */
   function expandAll(panel) {
     const { shown } = following();
-    panel.opened = shown ? folderIds(forestOf(shown.groups)) : [];
+    filesOf(panel).opened = shown ? folderIds(forestOf(shown.groups)) : [];
   }
 
   /** Closes every folder: the roots and their counts, as a repository is first drawn. */
   function collapseAll(panel) {
-    panel.opened = [];
+    filesOf(panel).opened = [];
   }
 
   /** Opens a folder, or closes it: a click on a folder's row means this, and so does Enter. */
   function toggle(panel, id) {
     const row = rows(panel).find((candidate) => candidate.id === id);
     if (!row || row.node.kind !== "dir") return false;
-    Object.assign(panel, toggleFold(panel, row.node));
+    Object.assign(filesOf(panel), toggleFold(filesOf(panel), row.node));
     return true;
   }
 
   /** Moves the keyboard `by` rows — over notes only when walking on from a note being read. */
   function move(panel, by, filesOnly = false) {
     const visible = rows(panel);
-    panel.cursor = stepRow(
+    filesOf(panel).cursor = stepRow(
       filesOnly ? visible.filter((row) => row.node.kind === "file") : visible,
-      panel.cursor,
+      filesOf(panel).cursor,
       by,
     );
-    return panel.cursor;
+    return filesOf(panel).cursor;
   }
 
   /** Right: opens the folder the keys are on, else steps into it — the row of its first child. */
   function right(panel) {
     const visible = rows(panel);
-    const at = visible.findIndex((row) => row.id === panel.cursor);
+    const at = visible.findIndex((row) => row.id === filesOf(panel).cursor);
     if (at < 0) return false;
     const row = visible[at];
     if (row.node.kind !== "dir") return false;
     if (!row.open && !searching(panel)) {
-      Object.assign(panel, toggleFold(panel, row.node));
+      Object.assign(filesOf(panel), toggleFold(filesOf(panel), row.node));
       return true;
     }
     const child = visible[at + 1];
-    if (child && child.parent === row.id) panel.cursor = child.id;
+    if (child && child.parent === row.id) filesOf(panel).cursor = child.id;
     return true;
   }
 
   /** Left: closes the open folder the keys are on, else steps to the folder that holds the row. */
   function left(panel) {
     const visible = rows(panel);
-    const at = visible.findIndex((row) => row.id === panel.cursor);
+    const at = visible.findIndex((row) => row.id === filesOf(panel).cursor);
     if (at < 0) return false;
     const row = visible[at];
     if (row.node.kind === "dir" && row.open && !searching(panel)) {
-      Object.assign(panel, toggleFold(panel, row.node));
+      Object.assign(filesOf(panel), toggleFold(filesOf(panel), row.node));
       return true;
     }
     if (row.parent) {
-      panel.cursor = row.parent;
+      filesOf(panel).cursor = row.parent;
       return true;
     }
     return false;
@@ -392,7 +411,7 @@ export function createController({ notes, followed, openTab, share, clock = () =
   function clickFolder(panel, id) {
     const row = rows(panel).find((candidate) => candidate.id === id);
     if (!row || row.node.kind !== "dir") return false;
-    panel.cursor = row.id;
+    filesOf(panel).cursor = row.id;
     if (searching(panel)) return right(panel);
     return toggle(panel, row.id);
   }
@@ -404,11 +423,11 @@ export function createController({ notes, followed, openTab, share, clock = () =
   function enter(spawn, panel) {
     const visible = rows(panel);
     const row =
-      visible.find((candidate) => candidate.id === panel.cursor) ??
+      visible.find((candidate) => candidate.id === filesOf(panel).cursor) ??
       visible.find((candidate) => candidate.node.kind === "file") ??
       visible[0];
     if (!row) return false;
-    panel.cursor = row.id;
+    filesOf(panel).cursor = row.id;
     if (row.node.kind === "dir") return clickFolder(panel, row.id);
     read(spawn, panel, row.node.note);
     return true;
@@ -432,6 +451,7 @@ export function createController({ notes, followed, openTab, share, clock = () =
     tick,
     find,
     revalidate,
+    follow,
     read,
     readerIn,
     rows,

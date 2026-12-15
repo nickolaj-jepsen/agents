@@ -1,0 +1,311 @@
+// What a Notes spec needs to drive a real Herdr: `scripts/instance.sh` started in a folder of its
+// own on a fixture repository, the Notes tab open, presses at the tab's rows, the status Herdr
+// reports, the clipboard and a terminal's text, and `stop()` that ends it all.
+//
+// Herdr reports no element's position (`app status` has none, and `layout()` gives no rects), so a
+// point in the panel is worked out from the layout's sizes and the mod's own (`ui.js`): the panel
+// is the right-hand 368 px of the window, under the 58 px of tab bar and inset. The reader's window
+// is where Herdr says: `windows.json` records its spot once it was dragged, else it is centred.
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { inflateSync } from "node:zlib";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { REPORT_ROW, TAB_BAR } from "../mods/notes/ui.js";
+import { shownTabs } from "../mods/notes/tabs.js";
+
+const script = fileURLToPath(new URL("../../scripts/instance.sh", import.meta.url));
+
+/** The Herdr to start: `HERDR_APP`, or the one on `PATH`. */
+export const herdrApp =
+  process.env.HERDR_APP ??
+  (process.env.PATH ?? "")
+    .split(delimiter)
+    .map((dir) => join(dir, "herdr-app"))
+    .find((file) => existsSync(file));
+
+/** Whether an instance can be started here: a Herdr, and Linux for sway, wtype and grim. */
+export const canStart = Boolean(herdrApp) && process.platform === "linux";
+
+/** A describe's name that says why it skipped, when it does. */
+export const named = (name: string) =>
+  process.platform !== "linux"
+    ? `${name} (skipped: the instance is Linux-only)`
+    : herdrApp
+      ? name
+      : `${name} (skipped: no herdr-app on PATH or in HERDR_APP)`;
+
+export type Point = { x: number; y: number };
+export type Status = {
+  overlays: string[];
+  errors: unknown[];
+  focused_pane: string | null;
+  [key: string]: unknown;
+};
+
+/** The layout's sizes the points are worked out from (`layouts/nested.json`). */
+const PANEL = 368;
+const EDGE = 8; // the root's padding at either side
+const PANEL_TOP = 58; // header inset and the tab bar above the workspace
+/** The Notes tab's own rows above its list: heading, search field (and its margin), tab bar. */
+const HEAD = 38;
+const SEARCH = 8 + 30;
+const TABS = 6 + TAB_BAR;
+const LIST_TOP = PANEL_TOP + HEAD + SEARCH + TABS + 6;
+/** The floating reader the first time it opens: centred, half the width and 0.8 of the height. */
+const WINDOW_W = 0.5;
+const WINDOW_H = 0.8;
+const WINDOW_HEAD = 40;
+/** Herdr's frame around a window: its content starts this far in from the spot. */
+const FRAME = 2;
+/** The reader's window key (`window.js`). */
+const READER = "notes-reader";
+const WINDOW_PAD = { x: 20, y: 12 };
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export type NotesInstance = Awaited<ReturnType<typeof startNotes>>;
+
+/**
+ * Starts an instance of this checkout's build, opens a space on a new git repository with a bash
+ * terminal (`t1`), opens the Notes tab, waits for the repository's store and writes `notes` into
+ * it (paths relative to the store). Throws when anything of that fails, after stopping it.
+ */
+export async function startNotes({
+  notes = {} as Record<string, string>,
+  size = { width: 1600, height: 1000 },
+} = {}) {
+  if (!canStart) throw new Error("no herdr-app to start, or not Linux");
+  const base = mkdtempSync(join(tmpdir(), "herdr-notes-"));
+  const env = { ...process.env, HERDR_INSTANCE: base, HERDR_APP: herdrApp };
+
+  function sh(...args: string[]): { status: number; out: string } {
+    try {
+      const out = execFileSync(script, args, {
+        encoding: "utf8",
+        stdio: "pipe",
+        timeout: 120_000,
+        env,
+      });
+      return { status: 0, out };
+    } catch (error) {
+      const { status, stdout, stderr } = error as {
+        status?: number;
+        stdout?: string;
+        stderr?: string;
+      };
+      return { status: status ?? -1, out: `${stdout ?? ""}${stderr ?? ""}` };
+    }
+  }
+  const must = (...args: string[]) => {
+    const done = sh(...args);
+    if (done.status !== 0) throw new Error(`instance.sh ${args.join(" ")}: ${done.out}`);
+    return done.out;
+  };
+
+  let stopped = false;
+  /** Ends every process of the instance and removes its folder. Safe to call twice. */
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    sh("down");
+    rmSync(base, { recursive: true, force: true });
+  }
+
+  const status = (): Status => JSON.parse(must("app", "status"));
+
+  /** Asks `check` again until it holds, for up to `ms`; its last answer either way. */
+  async function until<T>(check: () => T, ms = 10_000): Promise<T> {
+    const end = Date.now() + ms;
+    let last = check();
+    while (!last && Date.now() < end) {
+      await sleep(200);
+      last = check();
+    }
+    return last;
+  }
+
+  const panelLeft = size.width - EDGE - PANEL;
+  const box = {
+    x: Math.round((size.width * (1 - WINDOW_W)) / 2),
+    y: Math.round((size.height * (1 - WINDOW_H)) / 2),
+    width: Math.round(size.width * WINDOW_W),
+    height: Math.round(size.height * WINDOW_H),
+  };
+
+  const at = (p: Point) => [String(Math.round(p.x)), String(Math.round(p.y))];
+
+  function spot(): Point | null {
+    const file = join(base, "home", ".config", "herdr-app", "windows.json");
+    if (!existsSync(file)) return null;
+    const place = JSON.parse(readFileSync(file, "utf8"))?.places?.[READER];
+    return Array.isArray(place) ? { x: place[0], y: place[1] } : null;
+  }
+  const origin = () => spot() ?? { x: box.x + FRAME, y: box.y + FRAME };
+
+  try {
+    must("up", "--size", `${size.width}x${size.height}`);
+    const repo = join(base, "repo");
+    mkdirSync(repo);
+    execFileSync("git", ["init", "-q", repo]);
+    must("app", "do", "space.new", "--folder", repo, "--argv", JSON.stringify(["bash"]));
+    must("app", "do", "layout.select", JSON.stringify({ stack: "panel-body", child: "notes" }));
+    must("app", "do", "layout.show", JSON.stringify({ id: "panel" }));
+    const link = join(repo, ".agents", "store");
+    if (!(await until(() => existsSync(link), 20_000)))
+      throw new Error("the Notes tab never linked the repository's store");
+    const store = realpathSync(link);
+
+    const writeNote = (path: string, text: string) => {
+      mkdirSync(dirname(join(store, path)), { recursive: true });
+      writeFileSync(join(store, path), text);
+    };
+    for (const [path, text] of Object.entries(notes)) writeNote(path, text);
+
+    return {
+      base,
+      repo,
+      store,
+      size,
+      sh,
+      status,
+      until,
+      stop,
+      writeNote,
+      removeNote: (path: string) => unlinkSync(join(store, path)),
+      /** The left button pressed and released at `p`. */
+      click: (p: Point) => must("click", ...at(p)),
+      /** A drag: pressed at `from`, moved halfway, then to `to`, and released there. */
+      drag(from: Point, to: Point) {
+        must("press", ...at(from));
+        must("move", ...at({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }));
+        must("move", ...at(to));
+        must("release", ...at(to));
+      },
+      /** Keys as wtype takes them: `key("hello")`, `key("-M", "ctrl", "c", "-m", "ctrl")`. */
+      key: (...args: string[]) => must("key", ...args),
+      /** What the clipboard holds, or "" when it holds nothing. */
+      clipboard: () => {
+        const got = sh("run", "timeout", "3", "wl-paste", "-n");
+        return got.status === 0 ? got.out : "";
+      },
+      /** Empties the clipboard, so what is read next was copied after this. */
+      clearClipboard: () => sh("run", "timeout", "3", "wl-copy", "--clear"),
+      /** A terminal's text (`hc read`). */
+      read: (terminal = "t1") => must("run", "hc", "read", terminal),
+      /** A PNG of the whole output; its path. */
+      shot: (name: string) => must("shot", name).trim(),
+      /** The middle of the tab bar's tab `id`, from the labels' lengths. */
+      tab(id: string): Point {
+        let x = panelLeft + 10;
+        for (const tab of shownTabs()) {
+          const width = 16 + tab.label.length * 7;
+          if (tab.id === id) return { x: x + width / 2, y: LIST_TOP - 6 - TAB_BAR / 2 };
+          x += width + 2;
+        }
+        throw new Error(`no tab ${id} is shown`);
+      },
+      /** The middle of row `index` of a list of rows `height` high (a report's, by default). */
+      row: (index: number, height = REPORT_ROW): Point => ({
+        x: panelLeft + 10 + 80,
+        y: LIST_TOP + index * height + height / 2,
+      }),
+      /** Where the floating reader is the first time it opens. */
+      window: box,
+      /** Where Herdr put the reader after it was dragged (`windows.json`), or null if it never was. */
+      spot,
+      /** A point in the reader's body: `dx` from its left, `dy` below its header. */
+      inWindow(dx: number, dy: number): Point {
+        const o = origin();
+        return { x: o.x + WINDOW_PAD.x + dx, y: o.y + WINDOW_HEAD + WINDOW_PAD.y + dy };
+      },
+      /** A point on the reader's title bar, `dx` from its left. */
+      onTitle(dx: number): Point {
+        const o = origin();
+        return { x: o.x + dx, y: o.y + WINDOW_HEAD / 2 };
+      },
+      /** The reader's Close, at the right of its header. */
+      close(): Point {
+        const o = origin();
+        return { x: o.x + box.width - 44, y: o.y + WINDOW_HEAD / 2 };
+      },
+    };
+  } catch (error) {
+    stop();
+    throw error;
+  }
+}
+
+/** An RGB screenshot (`instance.sh shot`), decoded: 8-bit RGB or RGBA, not interlaced, as grim writes. */
+export function readShot(file: string) {
+  const png = readFileSync(file);
+  let at = 8;
+  let width = 0;
+  let height = 0;
+  let channels = 0;
+  const data: Buffer[] = [];
+  while (at < png.length) {
+    const length = png.readUInt32BE(at);
+    const type = png.toString("ascii", at + 4, at + 8);
+    const body = png.subarray(at + 8, at + 8 + length);
+    if (type === "IHDR") {
+      width = body.readUInt32BE(0);
+      height = body.readUInt32BE(4);
+      channels = body[9] === 6 ? 4 : body[9] === 2 ? 3 : 0;
+      if (body[8] !== 8 || !channels || body[12] !== 0) throw new Error("not an 8-bit RGB(A) PNG");
+    }
+    if (type === "IDAT") data.push(body);
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const out = Buffer.alloc(height * stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const value = raw[y * (stride + 1) + 1 + x] ?? 0;
+      const a = x >= channels ? (out[y * stride + x - channels] ?? 0) : 0;
+      const b = y > 0 ? (out[(y - 1) * stride + x] ?? 0) : 0;
+      const c = x >= channels && y > 0 ? (out[(y - 1) * stride + x - channels] ?? 0) : 0;
+      let add = 0;
+      if (filter === 1) add = a;
+      else if (filter === 2) add = b;
+      else if (filter === 3) add = (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        add = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      out[y * stride + x] = (value + add) & 0xff;
+    }
+  }
+  /** The brightness, 0 to 255, of the pixel at `x`, `y`. */
+  const light = (x: number, y: number) => {
+    const i = y * stride + x * channels;
+    return ((out[i] ?? 0) + (out[i + 1] ?? 0) + (out[i + 2] ?? 0)) / 3;
+  };
+  return {
+    width,
+    height,
+    light,
+    /** The bright pixels (text on the dark theme) in a box, as one string: equal for equal text. */
+    ink(box: { x: number; y: number; width: number; height: number }) {
+      let marks = "";
+      for (let y = box.y; y < box.y + box.height; y++)
+        for (let x = box.x; x < box.x + box.width; x++) marks += light(x, y) > 128 ? "1" : "0";
+      return marks;
+    },
+  };
+}
