@@ -13,6 +13,7 @@ import { dockReader, restorePlace } from "./dock.js";
 import { appSize, placeWindow as place } from "./where.js";
 import { drawReader } from "./reader.js";
 import { mustRefit, readerBox } from "./readers/contents.pure.js";
+import { noticeFocus } from "./paste.js";
 import { ICON } from "./ui.js";
 
 /** How often the window looks at the note it shows: new words are drawn within this. */
@@ -91,6 +92,7 @@ export const readerWindow = {
         refit(view);
         return;
       }
+      noticeFocus();
       restorePlace(view, cx);
       view.reader().watch(view.spawnFor(cx), floating);
       if (record.version !== view.seen) {
@@ -107,7 +109,13 @@ export const readerWindow = {
     return drawReader(
       view,
       t,
-      { note: record.note, body: record.body, path: record.path, groups: record.groups },
+      {
+        note: record.note,
+        body: record.body,
+        path: record.path,
+        groups: record.groups,
+        where: { root: record.root, shelf: record.shelf },
+      },
       {
         still: true,
         mode: "floating",

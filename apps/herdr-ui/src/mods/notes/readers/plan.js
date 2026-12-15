@@ -7,6 +7,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { clean } from "@agents/notes/clean.ts";
 import { GROUPS, isProgress, planFor } from "../lists/plans.pure.js";
 import * as markdown from "./markdown.js";
+import { pasteFrom, pasting, targets } from "../paste.js";
+import { answerText } from "../paste.pure.js";
 
 export const shown = true;
 
@@ -23,12 +25,38 @@ const line = (t, text, color) =>
   div().whitespace_normal().text_size(13).line_height("19px").text_color(color).child(text);
 
 /**
- * The place for an owner question's button, at the right of the question: item 9 draws Answer here
- * with what it needs, `{ file, id, text }` (the PROGRESS.md the question is in, its ID, and its full
- * text as written), and nothing else. Nothing is drawn yet.
+ * Answer, at the right of an owner question that has no answer recorded: it pastes the path of the
+ * PROGRESS.md the question is in, its ID and its full text, with an empty line for the reply, into
+ * the terminal the reader's paste button names.
  */
-export function answerSlot(_view, _t, _question) {
-  return null;
+export function answerSlot(view, t, question) {
+  if (question.state === "answered") return null;
+  const { target, reason } = targets();
+  const where = { root: view.record?.root, shelf: view.record?.shelf };
+  const disabled = !target || pasting.busy;
+  return div()
+    .id(`notes-plan-answer-${question.id}`)
+    .flex_none()
+    .h(24)
+    .px(10)
+    .flex()
+    .items_center()
+    .rounded(6)
+    .text_size(12)
+    .border_1()
+    .border_color(t.border)
+    .text_color(disabled ? t.dim : t.foreground)
+    .tooltip(target ? `Paste it into ${target.label}, with room for your reply` : reason)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .when(!disabled, (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) =>
+          pasteFrom(view, cx, target, (to) => answerText(question, { ...where, cwd: to.cwd })),
+        ),
+    )
+    .child("Answer");
 }
 
 /** The reader's body: the status page for a plan's PROGRESS.md, Markdown for the rest. */

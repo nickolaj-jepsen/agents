@@ -409,6 +409,7 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
     const base = {
       key,
       repo: undefined,
+      root: undefined,
       repoName: undefined,
       cwd: follow.cwd,
       machine: follow.machine,
@@ -451,6 +452,7 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
     return shown({
       ...base,
       repo,
+      root: ensured.root,
       // The repository's own name, the same from every worktree: its main checkout's folder.
       repoName: baseName(ensured.main ?? follow.cwd),
       place: placeOf(ensured),

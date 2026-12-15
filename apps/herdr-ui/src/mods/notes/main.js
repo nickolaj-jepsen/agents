@@ -37,6 +37,7 @@ import { LISTS } from "./lists/index.js";
 import { revealIn } from "./lists/parts.js";
 import { openFloating, readerWindow } from "./window.js";
 import { openDocked, readerDock } from "./dock.js";
+import { noticeFocus } from "./paste.js";
 import {
   HEADER,
   ICON,
@@ -324,6 +325,7 @@ export default class Notes extends View {
   tick(cx) {
     controller().tick(this.spawnFor(cx));
     this.syncWatch(cx);
+    noticeFocus();
   }
 
   /** Links the followed folder and lists its store, asking about the link now if the tab opened. */

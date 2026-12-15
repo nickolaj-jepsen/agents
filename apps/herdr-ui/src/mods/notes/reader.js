@@ -11,6 +11,8 @@ import * as contents from "./readers/contents.js";
 import { PANEL_WIDTH, contentsPlace } from "./readers/contents.pure.js";
 import { contents as open, toggleContents } from "./reader-state.js";
 import { ICON, READER_HEAD, READER_PAD } from "./ui.js";
+import { pasteActions } from "./paste.js";
+import { noteText } from "./paste.pure.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 
@@ -26,8 +28,13 @@ function titleOf(view, { note, body, path }) {
   return entry.title;
 }
 
-/** One of the header's buttons: `{ id, label, icon?, tooltip?, disabled?, run(cx) }`. */
+/**
+ * One of the header's buttons: `{ id, label, icon?, tooltip?, disabled?, primary?, run(cx) }`, or an
+ * `{ element }`, drawn as it is (the paste button's menu). `primary` is the reader's main action, filled.
+ */
 function button(t, action) {
+  if (action.element) return action.element;
+  const primary = action.primary && !action.disabled;
   return (
     h_flex()
       .id(action.id)
@@ -38,12 +45,16 @@ function button(t, action) {
       .items_center()
       .rounded(6)
       .text_size(12)
-      .text_color(action.disabled ? t.dim : t.muted)
+      .text_color(primary ? t.background : action.disabled ? t.dim : t.muted)
+      .when(primary, (el) => el.bg(t.foreground).font_medium())
+      .when(Boolean(action.primary && action.disabled), (el) =>
+        el.border_1().border_color(t.border),
+      )
       .when(Boolean(action.tooltip), (el) => el.tooltip(action.tooltip))
       .when(!action.disabled, (el) =>
         el
           .cursor_pointer()
-          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .hover((s) => (primary ? s.bg(t.muted) : s.bg(t.hover).text_color(t.foreground)))
           .on_click((_e, cx) => action.run(cx)),
       )
       // A press on a button is the button's: it neither drags a window nor reaches what is under it.
@@ -93,6 +104,13 @@ export function drawReader(
   const kind = readerOf(note);
   const name = titleOf(view, reading);
   const own = kind.actions?.(view, t, reading) ?? [];
+  // The note's reference, worked out for the terminal it goes to on the press, never on a draw.
+  const paste = pasteActions(view, t, {
+    id: "notes-reader-paste",
+    text: (target) =>
+      note.file ? noteText(note.file, { ...reading.where, cwd: target.cwd }) : null,
+    tooltip: "Pastes the note's path into the prompt, without pressing Enter",
+  });
   const place = contentsPlace(width, open[mode]);
   const close = (cx) => {
     if (place === "over") {
@@ -145,7 +163,11 @@ export function drawReader(
         .child(
           div().flex_1().min_w(0).truncate().text_size(14).font_medium().tooltip(path).child(name),
         )
-        .children([...own, ...handActions(view, note), ...actions].map((a) => button(t, a))),
+        .children(
+          [paste.main, paste.menu, ...own, ...handActions(view, note), ...actions]
+            .filter(Boolean)
+            .map((a) => button(t, a)),
+        ),
     )
     .when(Boolean(view.saying?.said), (el) =>
       el.child(

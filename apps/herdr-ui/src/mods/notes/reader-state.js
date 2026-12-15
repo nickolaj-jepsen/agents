@@ -10,7 +10,7 @@ export const LOOK = 2000;
 
 /**
  * The note read in the floating window: one for every copy, since the window is one.
- * `reader`: `{ note, path, repo, groups, body, version, busy, lookedAt, retryAt }`, or null; `groups`
+ * `reader`: `{ note, path, repo, groups, root, shelf, body, version, busy, lookedAt, retryAt }`, or null; `groups`
  * is the list the note was opened from, for the contents panel's sibling notes: the window can't ask
  * the panel, whose folder may be another by then.
  */
@@ -123,6 +123,9 @@ export function createReader({ notes, following, clock = () => Date.now() }) {
       path: shown ? pathOf(shown.groups, note) : note.name,
       repo: shown?.repo ?? null,
       groups: shown?.groups ?? [],
+      // Where the note's checkout and store are, for a paste's path relative to a terminal's folder.
+      root: shown?.root ?? null,
+      shelf: shown?.shelf ?? null,
       body: undefined,
       version: 0,
       busy: false,

@@ -13,6 +13,7 @@ import { drawReader } from "./reader.js";
 import { outlineOf, scrollToSection } from "./readers/contents.js";
 import { readerOf } from "./readers/index.js";
 import { appSize, node, panelNow, placeWindow } from "./where.js";
+import { noticeFocus } from "./paste.js";
 import { ICON } from "./ui.js";
 
 const WATCH = 250;
@@ -170,6 +171,7 @@ export const readerDock = {
         place.width = view.width;
         place.save?.();
       }
+      noticeFocus();
       restorePlace(view, cx);
       view.reader().watch(view.spawnFor(cx), floating);
       if (record.version !== view.seen) {
@@ -186,7 +188,13 @@ export const readerDock = {
     return drawReader(
       view,
       t,
-      { note: record.note, body: record.body, path: record.path, groups: record.groups },
+      {
+        note: record.note,
+        body: record.body,
+        path: record.path,
+        groups: record.groups,
+        where: { root: record.root, shelf: record.shelf },
+      },
       {
         mode: "docked",
         width: view.width,
