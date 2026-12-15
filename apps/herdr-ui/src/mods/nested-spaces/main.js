@@ -1,7 +1,7 @@
 // The sidebar: every repo, on any machine, then one row with New space and the rest. A repo is
 // a folder: its tab says which machine it is on and its name, and the card under it holds its
 // checkouts, each a bar with its branch, git counters, PR, new agent and open-in, over its
-// agents and shells. The main checkout's bar has the machine's color, a worktree's is sand.
+// agents and shells. A bar has the machine's color, and a worktree's a green tree on it.
 // Rows keep their place whatever their status; ctrl-shift-j shows the agent that has needed
 // you longest.
 
@@ -91,11 +91,12 @@ const SETTLE_IN = 1500;
 
 const STATES = ["blocked", "done", "working", "idle"];
 const statusOf = (s) => (s === "error" ? "blocked" : STATES.includes(s) ? s : "idle");
-// Hosts get a muted color each, for their part of a repo's tab and its main checkout's bar:
-// enough to tell them apart at a glance, quiet next to status colors. None is near SAND, the
-// worktrees' color on every host.
+// Hosts get a muted color each, for their part of a repo's tab and its checkouts' bars:
+// enough to tell them apart at a glance, quiet next to status colors. None is near PINE, the
+// tree that marks a worktree on every host.
 const HUES = ["#7F9A96", "#A48E9A", "#8E96AB", "#A68B84", "#8FA27F"];
-const SAND = "#A3895A";
+// Cooler than the green of a finished agent, so the two do not read as one state.
+const PINE = "#5FB48A";
 // Solid, not see-through: what a color is laid over differs between a tab and its card.
 const fill = (color, t) => mix(color, t.background, 0.27);
 const soft = (color, t) => mix(color, t.foreground, 0.5);
@@ -1587,7 +1588,6 @@ export default class Spaces extends View {
     const pr = g ? this.prs[c.key] : null;
     if (g && !NO_PR.has(g.branch))
       visible.push({ key: c.key, on: r.machine, top: g.top, branch: g.branch });
-    const tint = g?.linked ? SAND : hue;
     const name = g ? g.branch : c.top.replace(/^\/home\/[^/]+|^\/Users\/[^/]+/, "~") || r.name;
     const line = h_flex()
       .id(`line-${c.key}`)
@@ -1597,7 +1597,7 @@ export default class Spaces extends View {
       .pr(4)
       .gap(8)
       .items_center()
-      .bg(fill(tint, t))
+      .bg(fill(hue, t))
       .border_b(1)
       .border_color(t.background)
       .when(first, (el) => el.rounded_tr(8))
@@ -1609,12 +1609,18 @@ export default class Spaces extends View {
       .child(
         h_flex()
           .w(16)
+          .h(18)
           .flex_none()
           .justify_center()
+          .items_center()
           .child(
-            svg(g?.linked ? OWN("tree") : ICON(g ? "git-branch" : "folder"))
-              .size(g?.linked ? 12 : 11)
-              .text_color(soft(tint, t)),
+            g?.linked
+              ? svg(OWN("tree"))
+                  .size(15)
+                  .text_color(mix(PINE, t.foreground, 0.85))
+              : svg(ICON(g ? "git-branch" : "folder"))
+                  .size(11)
+                  .text_color(soft(hue, t)),
           ),
       )
       .child(
