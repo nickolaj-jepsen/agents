@@ -4,9 +4,11 @@
 // holds one per tab, at `panel.tabs[id]`), and what its tab shows after the label. `shown: false` is
 // a list not built yet: it is neither drawn nor chosen. Pure, so the controller and specs import it.
 
+import { openBadge } from "./lists/fixes.pure.js";
+
 /**
- * What a tab shows after its label: a dot, a number, or nothing. `notes` is `shared("notes")`.
- * @typedef {(cx: { shown: object | null, notes: object | null }) => null | "dot" | number} Badge
+ * What a tab shows after its label: a dot, a number, or nothing. `notes` is `shared("notes")`, `textOf` the catalogue's cached text of a note.
+ * @typedef {(cx: { shown: object | null, notes: object | null, textOf?: (note: object) => string | undefined }) => null | "dot" | number} Badge
  */
 /** @typedef {{ id: string, label: string, shown: boolean, slice: () => Record<string, unknown>, badge?: Badge }} Tab */
 
@@ -23,7 +25,14 @@ export const TABS = [
   { id: "plans", label: "Plans", shown: false, slice: () => ({ cursor: null, folded: [] }) },
   { id: "reports", label: "Reports", shown: true, slice: () => ({ cursor: null }) },
   { id: "ideas", label: "Ideas", shown: false, slice: () => ({ cursor: null, folded: [] }) },
-  { id: "fixes", label: "Fixes", shown: false, slice: () => ({ cursor: null }) },
+  {
+    id: "fixes",
+    label: "Fixes",
+    shown: true,
+    slice: () => ({ cursor: null }),
+    // Open fixes, by docfix's own reading of the texts the catalogue has; nothing at zero.
+    badge: ({ shown, textOf }) => (shown && textOf ? openBadge(shown, textOf) : null),
+  },
   { id: "files", label: "Files", shown: true, slice: () => ({ opened: [], cursor: null }) },
 ];
 

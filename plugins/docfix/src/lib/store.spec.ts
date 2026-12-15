@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ABSENT, type Host, type Ran } from "@agents/host/contract.ts";
-import { serialize, type Input, type Suggestion } from "./docfix.ts";
+import { serialize, type Input, type Suggestion } from "@agents/docfix/docfix.ts";
 import {
   CHANGED,
   confineTarget,
@@ -12,7 +12,7 @@ import {
   removeSuggestion,
   repoRoot,
   saveSuggestion,
-} from "./store.ts";
+} from "@agents/docfix/store.ts";
 import { reminderFor, runTool } from "./tool.ts";
 
 const ROOT = "/repo";

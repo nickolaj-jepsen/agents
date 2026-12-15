@@ -237,7 +237,7 @@
     },
     // An override replaces a rule's options whole, so each restates what it keeps of the shared ones.
     // A lib is harness-free (docs/development.md#change-or-add-a-plugin): it imports its own files, the
-    // kit's packages and the pure shared libraries (`@agents/launch`, `@agents/status`, `@agents/notes`,
+    // kit's packages and the pure shared libraries (`@agents/launch`, `@agents/status`, `@agents/notes`, `@agents/docfix`,
     // `@agents/herdr`), which keeps it
     // clear of pi-tui, and runs in the mod engine, which has no Node. This is where
     // "no node: imports" is held, in place of a tsconfig without Node types.
@@ -281,6 +281,7 @@
                   "!@agents/launch/**",
                   "!@agents/status/**",
                   "!@agents/notes/**",
+                  "!@agents/docfix/**",
                   "!@agents/herdr/**",
                   "!@agents/host/contract.ts",
                   "@agents/kit-*/internal.ts",
@@ -291,7 +292,7 @@
                   "../../claude/**",
                   "../claude.*"
                 ],
-                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), docfix's suggestions (@agents/docfix), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
               }
             ]
           }
@@ -352,6 +353,7 @@
                   "!@agents/launch/**",
                   "!@agents/status/**",
                   "!@agents/notes/**",
+                  "!@agents/docfix/**",
                   "!@agents/herdr/**",
                   "!@agents/host/contract.ts",
                   "@agents/kit-*/internal.ts",
@@ -362,7 +364,7 @@
                   "../../claude/**",
                   "../claude.*"
                 ],
-                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), docfix's suggestions (@agents/docfix), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
               }
             ]
           }
@@ -421,6 +423,7 @@
                   "!@agents/launch/**",
                   "!@agents/status/**",
                   "!@agents/notes/**",
+                  "!@agents/docfix/**",
                   "!@agents/herdr/**",
                   "!@agents/host/contract.ts",
                   "@agents/kit-*/internal.ts",
@@ -431,7 +434,7 @@
                   "../../claude/**",
                   "../claude.*"
                 ],
-                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), docfix's suggestions (@agents/docfix), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
               }
             ]
           }

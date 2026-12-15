@@ -14,12 +14,12 @@ import {
   TOOL_DESCRIPTION,
   TOOL_NAME,
   type Input,
-} from "./lib/docfix.ts";
+} from "@agents/docfix/docfix.ts";
 import { line, span } from "@agents/kit-core/lines.ts";
 import { draw } from "@agents/kit-core/paint/pi.ts";
 import { DocsPanel, sidebarOptions, type PanelResult } from "./pi/panel.ts";
 import { nodeHost } from "@agents/host/node.ts";
-import { CHANGED, loadAll, newVersions, placeStore, saveSuggestion } from "./lib/store.ts";
+import { CHANGED, loadAll, newVersions, placeStore, saveSuggestion } from "@agents/docfix/store.ts";
 import { loadQueue, reminderFor, runTool } from "./lib/tool.ts";
 
 const STATUS_KEY = "docfix";

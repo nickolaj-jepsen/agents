@@ -5,7 +5,12 @@
  * says what goes where, and the kit draws it.
  */
 import type { DetailSection } from "@agents/kit-detail/contract.ts";
-import { evidenceBlocks, evidenceLabel, readEvidence, type Evidence } from "../lib/docfix";
+import {
+  evidenceBlocks,
+  evidenceLabel,
+  readEvidence,
+  type Evidence,
+} from "@agents/docfix/docfix.ts";
 
 /**
  * The evidence, newest first: one piece under a rule that says `Evidence`, the row's meta line

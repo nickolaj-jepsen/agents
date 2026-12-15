@@ -30,8 +30,8 @@ import {
   type Choice,
   type Input,
   type Suggestion,
-} from "./lib/docfix";
-import { CHANGED, newVersions, placeStore, saveSuggestion } from "./lib/store";
+} from "@agents/docfix/docfix.ts";
+import { CHANGED, newVersions, placeStore, saveSuggestion } from "@agents/docfix/store.ts";
 import { loadQueue, reminderFor, runTool } from "./lib/tool";
 import { engineHost } from "@agents/host/engine.ts";
 import type { Said, View } from "./claude/types.d.ts";

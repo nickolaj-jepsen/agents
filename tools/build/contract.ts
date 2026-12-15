@@ -6,7 +6,7 @@
  * it refuses): types only, every top-level one exported, nothing that reaches outside the file and
  * no `declare` but `declare module "claude-code" { ... }`. A state file that imports nothing is
  * copied as it is. One that imports types from the plugin's own files (`import type { Suggestion }
- * from "../lib/docfix.ts"`, which `tsc` reads in source) opts in to a generated block: the build
+ * from "../../../../packages/runtime/docfix/src/docfix.ts"`, which `tsc` reads in source) opts in to a generated block: the build
  * bundles the declarations of the types it imports, and of what they reach, into one block,
  * exports each, and writes that block followed by the state file less its imports.
  *

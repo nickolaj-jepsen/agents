@@ -15,7 +15,13 @@ import { emptyState, notice } from "@agents/kit-notice/gui.tsx";
 import type { MeaningName } from "@agents/kit-core/icons.ts";
 import { blocks, type Gui } from "@agents/kit-core/paint/gui.tsx";
 import { evidenceSections } from "./evidence.ts";
-import { byTarget, choiceSummary, seen, type Choice, type Suggestion } from "../lib/docfix";
+import {
+  byTarget,
+  choiceSummary,
+  seen,
+  type Choice,
+  type Suggestion,
+} from "@agents/docfix/docfix.ts";
 import { ageText, rowHit, TITLE } from "../lib/screen";
 import type { Said } from "./types.d.ts";
 

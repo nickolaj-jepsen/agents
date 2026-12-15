@@ -1,7 +1,7 @@
 // The mod's state contract. Claude Code wants it self-contained: the build writes the types this
 // file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts). The shapes
 // written here are the mod's own.
-import type { Choice, Suggestion } from "../lib/docfix.ts";
+import type { Choice, Suggestion } from "../../../../packages/runtime/docfix/src/docfix.ts";
 
 /** What the line under the title says when something went wrong, and in which role. */
 export type Said = { text: string; status: "success" | "warning" | "error" };

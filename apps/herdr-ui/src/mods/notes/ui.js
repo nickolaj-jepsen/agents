@@ -72,3 +72,5 @@ export const CHIP = 22;
 export const FILTER_WIDTH = 260;
 /** A report's summary under its title: two lines of 17 px, and the space under them. */
 export const REPORT_LEAD = 38;
+/** The lines of a claim a row in Fixes shows, of 17 px each: the rest is cut. */
+export const CLAIM_LINES = 3;

@@ -11,7 +11,7 @@ import {
   readReminder,
   type Input,
   type Target,
-} from "./docfix.ts";
+} from "@agents/docfix/docfix.ts";
 import {
   CHANGED,
   confineTarget,
@@ -23,7 +23,7 @@ import {
   repoRoot,
   saveSuggestion,
   type Versions,
-} from "./store.ts";
+} from "@agents/docfix/store.ts";
 
 export type ToolCall = {
   /** The session's own folder. */

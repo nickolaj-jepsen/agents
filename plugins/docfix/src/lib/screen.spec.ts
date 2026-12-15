@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { cellWidth, textOf, widthOf, type Line, type Span } from "@agents/kit-core/lines.ts";
-import { openQueue, type Suggestion } from "./docfix.ts";
+import { openQueue, type Suggestion } from "@agents/docfix/docfix.ts";
 import {
   drawReaderParts,
   drawScreen,

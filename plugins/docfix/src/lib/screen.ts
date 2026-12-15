@@ -47,7 +47,7 @@ import {
   toggleChoice,
   type Choice,
   type Suggestion,
-} from "./docfix.ts";
+} from "@agents/docfix/docfix.ts";
 
 export const TITLE = "Doc suggestions";
 

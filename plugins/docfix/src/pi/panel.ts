@@ -6,7 +6,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import { Sidebar, sidebarFrame, type SidebarScreen } from "@agents/kit-core/paint/pi-host.ts";
-import { openQueue, type Suggestion } from "../lib/docfix.ts";
+import { openQueue, type Suggestion } from "@agents/docfix/docfix.ts";
 import {
   decided,
   drawScreen,

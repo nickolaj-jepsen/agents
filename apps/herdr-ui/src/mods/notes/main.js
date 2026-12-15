@@ -408,7 +408,7 @@ export default class Notes extends View {
    */
   tabBar(t, shown) {
     const active = tabOf(this.panel);
-    const cx = { shown, notes: shared("notes") ?? null };
+    const cx = { shown, notes: shared("notes") ?? null, textOf: (note) => this.ctl().textOf(note) };
     return h_flex()
       .id("notes-tabs")
       .flex_none()

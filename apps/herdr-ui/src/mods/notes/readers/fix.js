@@ -1,12 +1,85 @@
-// The reader's view of a doc fix: not built yet (`shown = false`), so `readerOf` gives Markdown
-// instead. Fill `draw` as in `markdown.js`, add header `actions` if it has any, then set `shown`.
+// The reader's view of a doc fix: the file, what it should say, and the evidence. A file docfix
+// cannot read is drawn as Markdown, as it is.
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { settings } from "herdr";
+import { fixView } from "../lists/fixes.pure.js";
+import * as markdown from "./markdown.js";
 
-export const shown = false;
+export const shown = true;
 
 /** What the reader's header calls this kind of note. */
 export const label = "Doc fix";
 
-/** The reader's body for this kind of note. */
-export function draw() {
-  return null;
+const caption = (t, text) =>
+  div().text_size(11).font_semibold().text_color(t.dim).mt(14).mb(4).child(text);
+
+const body = (t, text, color) =>
+  div().whitespace_normal().text_size(13).line_height("19px").text_color(color).child(text);
+
+/** The reader's body: three parts, each under a caption, in one column. */
+export function draw(view, t, reading) {
+  const text = reading.body && "text" in reading.body ? reading.body.text : null;
+  const fix = text === null ? null : fixView(text);
+  if (!fix) return markdown.draw(view, t, reading);
+  return [
+    v_flex()
+      .id("notes-fix")
+      .max_w(760)
+      .child(caption(t, "FILE").mt(0))
+      .child(
+        h_flex()
+          .gap(10)
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .whitespace_normal()
+              .text_size(13)
+              .font_family(settings().font_family ?? "JetBrains Mono")
+              .text_color(t.foreground)
+              .child(fix.target),
+          )
+          .child(div().flex_none().text_size(12).text_color(t.muted).child(fix.kind))
+          .when(fix.status !== "open", (el) =>
+            el.child(div().flex_none().text_size(12).text_color(t.dim).child(fix.status)),
+          ),
+      )
+      .child(caption(t, "IT SHOULD SAY"))
+      .child(body(t, fix.claim, t.foreground))
+      .child(caption(t, fix.evidence.length > 1 ? `EVIDENCE (${fix.evidence.length})` : "EVIDENCE"))
+      .children(
+        fix.evidence.length
+          ? fix.evidence.map((piece, i) => evidence(t, piece, i))
+          : [body(t, "No evidence was filed.", t.dim)],
+      ),
+  ];
+}
+
+function evidence(t, piece, i) {
+  return v_flex()
+    .id(`notes-fix-evidence-${i}`)
+    .gap(4)
+    .mb(10)
+    .child(div().text_size(12).text_color(t.dim).child(piece.label))
+    .children(
+      piece.blocks.map((block) =>
+        v_flex()
+          .gap(2)
+          .when(Boolean(block.heading), (el) =>
+            el.child(div().text_size(12).font_semibold().text_color(t.muted).child(block.heading)),
+          )
+          .children(block.lines.map((line) => body(t, line, t.foreground)))
+          .children(
+            block.items.map((item) =>
+              div()
+                .whitespace_normal()
+                .text_size(12)
+                .font_family(settings().font_family ?? "JetBrains Mono")
+                .text_color(t.muted)
+                .child(`${item.kind}  ${item.value}`),
+            ),
+          ),
+      ),
+    );
 }

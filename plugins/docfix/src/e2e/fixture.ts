@@ -2,7 +2,7 @@
  * A checkout with a store folder of its own, so no scenario reads or writes the real
  * `.agents/store`, which the `notes` plugin links into `~/.local/share/agents/store`.
  */
-import { fileName, serialize, STORE_DIR, type Suggestion } from "../lib/docfix.ts";
+import { fileName, serialize, STORE_DIR, type Suggestion } from "@agents/docfix/docfix.ts";
 import type { SetupContext } from "@agents/testkit/session.ts";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
