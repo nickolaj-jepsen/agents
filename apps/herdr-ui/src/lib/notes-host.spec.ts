@@ -55,6 +55,7 @@ type Stat = { kind: "file" | "dir" | "other"; size: number; realPath?: string };
 type Host = {
   run(argv: string[], o?: { cwd?: string; timeoutMs?: number }): Promise<unknown>;
   stat(path: string): Promise<Stat | undefined>;
+  list(dir: string): Promise<unknown[]>;
   env(name: string): Promise<string | undefined>;
   read(path: string): Promise<string>;
   platform(): Promise<"linux" | "mac" | undefined>;
@@ -159,6 +160,25 @@ test.skipIf(process.getuid?.() === 0)(
     // No shell to ask: the look did not happen.
     herdr.env = { ...herdr.env, PATH: join(scratch, "empty") };
     await expect(host.stat(join(scratch, "shut", "x.md"))).rejects.toThrow();
+  },
+);
+
+test.skipIf(process.getuid?.() === 0)(
+  "a listing that failed rejects, and a folder that is not there is an empty one",
+  async () => {
+    const host = await hostWith();
+    mkdirSync(join(scratch, "shut"));
+    writeFileSync(join(scratch, "shut", "x.md"), "x");
+    expect(await host.list(join(scratch, "missing"))).toEqual([]);
+    expect(await host.list(join(scratch, "shut"))).toHaveLength(1);
+    chmodSync(join(scratch, "shut"), 0o000);
+    try {
+      await expect(host.list(join(scratch, "shut"))).rejects.toThrow("Couldn't list");
+    } finally {
+      chmodSync(join(scratch, "shut"), 0o755);
+    }
+    herdr.env = { ...herdr.env, PATH: join(scratch, "empty") };
+    await expect(host.list(join(scratch, "shut"))).rejects.toThrow("Couldn't list");
   },
 );
 

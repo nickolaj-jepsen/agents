@@ -99,7 +99,9 @@ export function herdrHost() {
     run,
     async list(dir) {
       const r = await run(shell(LIST, [dir]));
-      return r && r.exitCode === 0 ? parseListing(r.stdout) : [];
+      // A listing that failed or ran out is not an empty folder, which would read as "no notes".
+      if (!r || r.exitCode !== 0) throw new Error(`Couldn't list ${dir}.`);
+      return parseListing(r.stdout);
     },
     /** What a path leads to; nothing when nothing is there, a rejection when it can't be told. */
     async stat(path) {

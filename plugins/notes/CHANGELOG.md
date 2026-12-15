@@ -16,5 +16,6 @@
 - A note is only handed to an app that is set up: one whose `ready` check fails, such as a terminal with no terminal chosen, is passed over for the next app that takes the file.
 - When none can take a note, the message names the app that is there but not set up, or that has no terminal to run in, instead of saying no app is installed.
 - Licensed under GPL-3.0-or-later. It stated no licence before.
+- Characters in a note or a folder's name that reorder or hide the text around them (the bidirectional marks and the zero-width space) are drawn as `�` instead of taking effect.
 - Linking a checkout no longer shows it as dirty for a moment: the link is hidden from git before it is made, so pi's footer stops flashing an untracked `?` beside the branch when a session starts.
 - Claude Code: the notes pane no longer shows "Keys here" after it opens with the keyboard on a busy machine, where its focus is recorded a moment late.

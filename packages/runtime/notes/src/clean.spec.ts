@@ -30,4 +30,10 @@ describe("clean", () => {
   it("replaces a form feed", () => {
     expect(clean("a\fb")).toBe(`a${REPLACEMENT}b`);
   });
+
+  it("replaces the characters that reorder or hide text, and keeps a joiner in an emoji", () => {
+    for (const char of ["\u202E", "\u2066", "\u2069", "\u200B", "\u200F", "\u2060"])
+      expect(clean(`a${char}b`)).toBe(`a${REPLACEMENT}b`);
+    expect(clean("👨\u200D👩")).toBe("👨\u200D👩");
+  });
 });
