@@ -82,6 +82,22 @@ function frontMatterEnd(text) {
 }
 
 /**
+ * The lines of a section that is only a front-matter block (a note's leading `---` lines, as Claude
+ * Code's memory notes have), without the `---` lines; null for any other text.
+ * @param {string} text
+ * @returns {string[] | null}
+ */
+export function frontLines(text) {
+  const end = frontMatterEnd(text);
+  if (!end || text.slice(end).trim()) return null;
+  return text
+    .slice(0, end)
+    .split(/\r?\n/)
+    .slice(1, -1)
+    .filter((line) => line.trim());
+}
+
+/**
  * The lines of `text` that are prose: not inside a code fence (backticks or tildes, as long as the
  * fence that opened it), not a fence line itself, and not in a leading front-matter block.
  * `{ offset, line }`, `offset` where the line starts in the text, `line` without its line end.
@@ -149,7 +165,11 @@ export function headingsOf(text) {
  */
 export function sectionsOf(text, headings = headingsOf(text)) {
   const starts = headings.map((heading) => heading.offset);
-  const cuts = starts[0] === 0 ? starts : [0, ...starts];
+  // Front matter is a section of its own: it is data, not the words that follow.
+  const front = frontMatterEnd(text);
+  const cuts = [
+    ...new Set([...(starts[0] === 0 ? [] : [0]), ...(front ? [front] : []), ...starts]),
+  ].sort((a, b) => a - b);
   const byOffset = new Map(headings.map((heading) => [heading.offset, heading]));
   const out = [];
   cuts.forEach((from, i) => {

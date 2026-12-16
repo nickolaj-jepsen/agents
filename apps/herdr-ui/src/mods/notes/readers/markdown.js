@@ -1,8 +1,10 @@
 // A note as Markdown: the reader's view for every kind that has no view of its own.
 import { div } from "gpui-kit";
+import { settings } from "herdr";
 import { TextView } from "gpui-base";
 import { outlineOf } from "./outline.pure.js";
 import { scrollToSection } from "./contents.js";
+import { frontLines } from "./contents.pure.js";
 import { marks } from "../reader-state.js";
 import { rangesOf } from "../lists/search.pure.js";
 import { openable } from "./links.pure.js";
@@ -62,6 +64,22 @@ export function drawText(view, t, { body, note }, { arrange, accent } = {}) {
  * keeps these ids. `bar` is the colour of a line at its left, for a section that stands out.
  */
 export function sectionView(t, text, i, bar = undefined, needle = "") {
+  const front = frontLines(text);
+  if (front)
+    return div()
+      .id(`notes-section-${i}`)
+      .max_w(760)
+      .pb(6)
+      .children(
+        front.map((line) =>
+          div()
+            .text_size(12)
+            .line_height("18px")
+            .font_family(settings().font_family ?? "JetBrains Mono")
+            .text_color(t.dim)
+            .child(line),
+        ),
+      );
   // Raw HTML shows as the text it is, and only web and mail links are followed (`links.pure.js`).
   const md = TextView.markdown(`notes-window-md-${i}`, text)
     .raw_html(false)

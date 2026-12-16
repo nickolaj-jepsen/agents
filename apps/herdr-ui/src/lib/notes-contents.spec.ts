@@ -8,6 +8,7 @@ import {
 } from "../test/notes-instance.ts";
 import {
   contentsPlace,
+  frontLines,
   headingsOf,
   MAX_HEADINGS,
   mustRefit,
@@ -406,4 +407,33 @@ test("a click in a note follows web and mail links only", () => {
     "",
   ])
     expect(openable(url)).toBe(false);
+});
+
+describe("front matter", () => {
+  const memory =
+    "---\nname: harbour\ndescription: the pier lights\ntype: project\n---\n\nThe words.\n\n## Part\n\nMore.\n";
+  test("is a section of its own, with no heading, and the sections are still the note", () => {
+    const sections = sectionsOf(memory);
+    expect(sections.map((s) => s.id)).toEqual([null, null, "part"]);
+    expect(sections[0].text.startsWith("---\nname: harbour")).toBe(true);
+    expect(sections.map((s) => s.text).join("")).toBe(memory);
+    expect(sections.every((s) => s.offset === memory.indexOf(s.text))).toBe(true);
+    expect(headingsOf(memory).map((h) => h.text)).toEqual(["Part"]);
+  });
+
+  test("its lines come out without the dashes, and only for a section that is nothing else", () => {
+    const [front, body] = sectionsOf(memory);
+    expect(frontLines(front.text)).toEqual([
+      "name: harbour",
+      "description: the pier lights",
+      "type: project",
+    ]);
+    expect(frontLines(body.text)).toBeNull();
+    expect(frontLines("# Title\n\nwords\n")).toBeNull();
+  });
+
+  test("a note that is only front matter, or has a heading straight after it, is cut the same", () => {
+    expect(sectionsOf("---\na: b\n---\n").map((s) => s.id)).toEqual([null]);
+    expect(sectionsOf("---\na: b\n---\n# T\n").map((s) => s.id)).toEqual([null, "t"]);
+  });
 });
