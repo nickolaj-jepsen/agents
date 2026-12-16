@@ -5,7 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { settings } from "herdr";
 import { herdrHost } from "../host.js";
 import { pasteActions, say } from "../paste.js";
-import { applyPaste, batchesIn, dismissFixes, undoDismiss } from "../lists/fixes.act.js";
+import { applyPaste, batchesIn, dismissOnce, undoOnce } from "../lists/fixes.act.js";
 import { undoWords } from "../lists/acts.js";
 import { fixView } from "../lists/fixes.pure.js";
 import * as markdown from "./markdown.js";
@@ -51,10 +51,8 @@ export function actions(view, t, reading) {
               text: "This fix can't be read as it is on disk: nothing was written.",
               warn: true,
             });
-          const { text: words, warn } = await dismissFixes(herdrHost(), where, [
-            { note: reading.note, text: raw },
-          ]);
-          say(view, { text: words, warn });
+          const said = await dismissOnce(herdrHost(), where, [{ note: reading.note, text: raw }]);
+          if (said) say(view, { text: said.text, warn: said.warn });
         }),
     });
   }
@@ -65,7 +63,8 @@ export function actions(view, t, reading) {
       ...undoWords(latest, "fix"),
       run: (cx) =>
         view.spawnFor(cx)(async () => {
-          say(view, await undoDismiss(herdrHost(), where));
+          const said = await undoOnce(herdrHost(), where);
+          if (said) say(view, said);
         }),
     });
   }

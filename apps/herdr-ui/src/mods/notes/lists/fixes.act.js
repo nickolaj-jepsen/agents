@@ -7,7 +7,7 @@
 // the same batches, and a note id (a file name, no repository in it) never leaks into another store.
 // Words go to one place, the newest only: `say` (the panel's notice, or the reader's strip).
 import { guardedWrite } from "../write.js";
-import { createBatches, memoryOf, wordsOf } from "./acts.js";
+import { createBatches, exclusive, memoryOf, undoWords, wordsOf } from "./acts.js";
 import { applyOf, dismissedText, targetsOfFixes, visibleRows, without } from "./fixes.pure.js";
 
 /**
@@ -76,6 +76,17 @@ export async function dismissFixes(host, where, items, clock = () => Date.now())
 export const undoDismiss = (host, where) => batches.undo(host, where);
 
 /**
+ * `dismissFixes` and `undoDismiss` as the buttons and keys run them: one write at a time, shared
+ * with Pick and Reject (`exclusive`). A press while another write runs does nothing: undefined.
+ */
+export const dismissOnce = (host, where, items, clock) =>
+  exclusive(() => dismissFixes(host, where, items, clock));
+export const undoOnce = (host, where) => exclusive(() => undoDismiss(host, where));
+
+/** What the Undo control of `shelf`'s store says: of the latest batch, which is what a press restores. */
+export const undoWordsIn = (shelf) => undoWords(batches.batchesIn(shelf).at(-1) ?? [], "fix");
+
+/**
  * Dismisses `rows` from `ctx`, then says what happened and takes the marks of what was written
  * away; the other marks, and any made meanwhile, stay.
  * @param {any} host
@@ -89,7 +100,8 @@ export async function dismissRows(host, ctx, rows) {
     return text === undefined ? [] : [{ note: row.note, text }];
   });
   if (!items.length) return;
-  const said = await dismissFixes(host, ctx.where, items, ctx.clock);
+  const said = await dismissOnce(host, ctx.where, items, ctx.clock);
+  if (!said) return;
   ctx.slice.chosen = without(ctx.slice.chosen, said.done);
   ctx.say({ text: said.text, warn: said.warn });
 }

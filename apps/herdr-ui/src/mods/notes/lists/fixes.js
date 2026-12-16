@@ -15,7 +15,8 @@ import {
   hiddenIn,
   leave as forget,
   targetsOfFixes,
-  undoDismiss,
+  undoOnce,
+  undoWordsIn,
 } from "./fixes.act.js";
 import { CLAIM_LINES, DETAIL_SIZE } from "../ui.js";
 import { cutOf } from "./fit.pure.js";
@@ -58,7 +59,8 @@ function undo(view, cx) {
   const where = whereOf(view);
   if (!batchesIn(where.shelf).length) return;
   view.spawnFor(cx)(async () => {
-    say(view, await undoDismiss(herdrHost(), where));
+    const said = await undoOnce(herdrHost(), where);
+    if (said) say(view, said);
   });
 }
 
@@ -96,7 +98,7 @@ export function draw(view, t, { shown }) {
 
 /** Undo, while the store has a dismissal to take back; what was said is the panel's notice. */
 function undoBar(view, t, shown) {
-  const n = batchesIn(shown.shelf).length;
+  const words = undoWordsIn(shown.shelf);
   return h_flex()
     .id("notes-fixes-undo-bar")
     .flex_none()
@@ -106,8 +108,7 @@ function undoBar(view, t, shown) {
     .child(
       barButton(t, {
         id: "notes-fixes-undo",
-        label: n > 1 ? `Undo (${n})` : "Undo",
-        tooltip: "Puts the latest dismissal back as it was",
+        ...words,
         run: (cx) => undo(view, cx),
       }),
     );

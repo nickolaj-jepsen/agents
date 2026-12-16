@@ -23,11 +23,14 @@ import {
   applyPaste,
   batchesIn,
   dismissFixes,
+  dismissOnce,
   dismissRows,
   hiddenIn,
   leave as leaveFixes,
   targetsOfFixes,
   undoDismiss,
+  undoOnce,
+  undoWordsIn,
 } from "../mods/notes/lists/fixes.act.js";
 import { undoWords } from "../mods/notes/lists/acts.js";
 import { guardedWrite } from "../mods/notes/write.js";
@@ -436,6 +439,48 @@ test("Dismiss writes the status line, Undo gives back the original bytes", async
   expect(back.text).toBe("Restored 1 fix.");
   expect(d.files[fileOf("a.md")]).toBe(text);
   expect(batchesIn(SHELF)).toEqual([]);
+  leave();
+});
+
+test("a second Dismiss or Undo while one writes does nothing", async () => {
+  leave();
+  const text = serialize(fix({}));
+  const d = disk({ [fileOf("a.md")]: text });
+  const slow = {
+    ...d,
+    write: async (...a: Parameters<typeof d.write>) => (await Promise.resolve(), d.write(...a)),
+  };
+  const item = { note: noteOf("a.md"), text };
+  const [first, second, undo] = await Promise.all([
+    dismissOnce(slow, { shelf: SHELF }, [item]),
+    dismissOnce(slow, { shelf: SHELF }, [item]),
+    undoOnce(slow, { shelf: SHELF }),
+  ]);
+  expect(first).toMatchObject({ text: "Dismissed 1 fix.", warn: false });
+  expect(second).toBeUndefined();
+  expect(undo).toBeUndefined();
+  expect(d.log).toHaveLength(1);
+  leave();
+});
+
+test("the list's Undo says what one press restores: the latest batch", async () => {
+  leave();
+  const [a, b, c] = ["a", "b", "c"].map((id) => serialize(fix({ id })) as string);
+  const d = disk({ [fileOf("a.md")]: a, [fileOf("b.md")]: b, [fileOf("c.md")]: c } as Record<
+    string,
+    string
+  >);
+  await dismissFixes(d, { shelf: SHELF }, [{ note: noteOf("a.md"), text: a }]);
+  await dismissFixes(d, { shelf: SHELF }, [{ note: noteOf("b.md"), text: b }]);
+  expect(undoWordsIn(SHELF).label).toBe("Undo");
+  // Two batches, but a press restores the latest, one fix.
+  expect(batchesIn(SHELF)).toHaveLength(2);
+  await undoOnce(d, { shelf: SHELF });
+  await dismissFixes(d, { shelf: SHELF }, [
+    { note: noteOf("b.md"), text: b },
+    { note: noteOf("c.md"), text: c },
+  ]);
+  expect(undoWordsIn(SHELF).label).toBe("Undo (2)");
   leave();
 });
 

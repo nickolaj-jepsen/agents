@@ -11,6 +11,20 @@ import { guardedWrite } from "../write.js";
 
 const NONE = new Set();
 
+/** One write at a time, Dismiss and Undo and Pick alike: a second press while one runs does nothing. */
+export const running = { now: false };
+
+/** Runs `fn` unless a write is running; undefined then. A throw frees the guard. */
+export async function exclusive(fn) {
+  if (running.now) return undefined;
+  running.now = true;
+  try {
+    return await fn();
+  } finally {
+    running.now = false;
+  }
+}
+
 /** The note's own memory flag and the store's memory folder, as `guardedWrite` takes them. */
 export const memoryOf = (note, where) => ({
   memory: note.type === "memory",

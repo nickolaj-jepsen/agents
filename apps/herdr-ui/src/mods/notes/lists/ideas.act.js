@@ -4,7 +4,7 @@
 // (`acts.js`); what a write made is also kept here, until the catalogue has read it, so that the next
 // decision in the file starts from what was written and the list moves the item at once.
 import { guardedWrite } from "../write.js";
-import { createBatches, memoryOf, wordsOf } from "./acts.js";
+import { createBatches, exclusive, memoryOf, running, wordsOf } from "./acts.js";
 import { applyEdits, itemsOf, statusEdit, unreadable, wordsOfDecision } from "./ideas.pure.js";
 import { without } from "./fixes.pure.js";
 
@@ -114,19 +114,7 @@ export const asked = {
   ),
 };
 
-/** One write at a time: a second press while one runs does nothing. */
-export const running = { now: false };
-
-/** Runs `fn` unless a write is running; undefined then. A throw frees the guard. */
-export async function exclusive(fn) {
-  if (running.now) return undefined;
-  running.now = true;
-  try {
-    return await fn();
-  } finally {
-    running.now = false;
-  }
-}
+export { exclusive, running };
 
 /**
  * The question as it stands against the rows drawn now: the rows it still names, the words for
