@@ -16,6 +16,7 @@ import { serialize } from "@agents/docfix/docfix.ts";
 import {
   canStart,
   named,
+  readShot,
   startNotes,
   stripIn,
   type NotesInstance,
@@ -187,6 +188,19 @@ describe.skipIf(!canStart)(named("the Notes tab on a store of 1,500 notes"), () 
     60_000,
   );
 
+  // What each kind's reader drew, by its top left: a case of another kind must not have drawn it.
+  const drawn = new Map<string, string>();
+  let looks = 0;
+  /** The open reader's top left as bright pixels. */
+  const window = () => {
+    return readShot(h.shot(`scale-window-${++looks}`)).ink({
+      x: h.window.x,
+      y: h.window.y,
+      width: 700,
+      height: 300,
+    });
+  };
+
   test.each([
     ["plan", "plans", 2],
     ["report", "reports", 1],
@@ -196,12 +210,23 @@ describe.skipIf(!canStart)(named("the Notes tab on a store of 1,500 notes"), () 
   ] as const)(
     "a %s opens in the reader",
     async (kind, tab, steps) => {
+      // The reader of the case before would satisfy every look below: it is closed first.
+      if (h.status().overlays.length > 0) {
+        h.click(h.close());
+        expect(await h.until(() => h.status().overlays.length === 0, 10_000)).toBe(true);
+      }
       h.click(h.tab(tab, badges));
       await pause(500);
       down(steps);
       enter();
       expect(await h.until(() => h.status().overlays.length > 0, 10_000)).toBe(true);
-      await pause(1500);
+      const seen = await h.still(window);
+      expect(seen).not.toBeNull();
+      expect(seen).toContain("1");
+      // A reader of this kind draws what no other kind's reader drew.
+      for (const [other, ink] of drawn)
+        expect(seen === ink, `${kind} drew what ${other} did`).toBe(false);
+      drawn.set(kind, seen!);
       expect(h.shot(`scale-reader-${kind}`)).toBeTruthy();
     },
     60_000,

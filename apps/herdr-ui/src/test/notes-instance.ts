@@ -176,6 +176,15 @@ export async function startNotes({
   }
 
   const panelLeft = size.width - EDGE - PANEL;
+  let looks = 0;
+  /** The panel's list, as bright pixels: the same for the same rows drawn. */
+  const list = () =>
+    readShot(guarded(must("shot", `list-${++looks}`).trim())).ink({
+      x: panelLeft + 4,
+      y: LIST_TOP,
+      width: PANEL - 8,
+      height: 240,
+    });
   const box = readerBox(size);
 
   // The pointer's extent is the size the instance started at, whatever the output is changed to
@@ -263,30 +272,30 @@ export async function startNotes({
         }
         throw new Error(`no tab ${id} is shown`);
       },
+      /** The panel's list, as bright pixels: the same for the same rows drawn. */
+      list,
+      /**
+       * What `look` gives once it holds still (the same twice in a row) and is not `not`, asked
+       * again for up to `ms`; null if it never does.
+       */
+      async still(look: () => string, not?: string, ms = 20_000) {
+        let last: string | null = null;
+        const seen = await until(() => {
+          const now = look();
+          const held = now === last && now !== not;
+          last = now;
+          return held ? now : null;
+        }, ms);
+        return seen ?? null;
+      },
       /**
        * Opens tab `id` (`badges` as for `tab`) and waits, up to `ms`, until its list is drawn: the
-       * list's top differs from before the press and holds still. Whether it did.
+       * list differs from before the press and holds still. Whether it did.
        */
       async showTab(id: string, badges: Record<string, null | "dot" | number> = {}, ms = 20_000) {
-        const list = (name: string) =>
-          readShot(guarded(must("shot", name).trim())).ink({
-            x: panelLeft + 4,
-            y: LIST_TOP,
-            width: PANEL - 8,
-            height: 240,
-          });
-        let n = 0;
-        const before = list(`tab-${id}-${n++}`);
+        const before = list();
         must("click", ...at(this.tab(id, badges)));
-        let last = before;
-        return Boolean(
-          await until(() => {
-            const now = list(`tab-${id}-${n++}`);
-            const still = now !== before && now === last;
-            last = now;
-            return still;
-          }, ms),
-        );
+        return (await this.still(list, before, ms)) !== null;
       },
       /** A point in the search field, `dx` into it. */
       search: (dx = 60): Point => ({ x: panelLeft + 10 + dx, y: PANEL_TOP + SEARCH_MID }),
