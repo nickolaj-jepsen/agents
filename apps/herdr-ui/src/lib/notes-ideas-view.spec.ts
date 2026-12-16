@@ -35,12 +35,11 @@ describe.skipIf(!canStart)(named("the Ideas tab"), () => {
     h = await startNotes({
       notes: { "ideas/harbour.md": IDEAS, "findings/plain.md": "# Plain\n\nNo items.\n" },
     });
-  }, 180_000);
+  }, 900_000);
   afterAll(() => h?.stop(), 60_000);
 
   test("a row of an idea file opens the reader, and a plain file opens as Markdown", async () => {
-    h.click(h.tab("ideas"));
-    await pause(800);
+    expect(await h.showTab("ideas")).toBe(true);
     h.shot("ideas-list");
     h.key("-k", "Down");
     h.key("-k", "Return");

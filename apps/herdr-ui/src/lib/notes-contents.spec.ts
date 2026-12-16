@@ -220,7 +220,7 @@ describe.skipIf(!canStart)(named("the reader's contents panel"), () => {
     h.writeNote("reports/alone.md", ALONE);
     await pause(50);
     h.writeNote("reports/long.md", longNote(SECTIONS));
-  }, 180_000);
+  }, 900_000);
   afterAll(() => h?.stop(), 60_000);
 
   const overlays = () => h.status().overlays;
@@ -241,8 +241,7 @@ describe.skipIf(!canStart)(named("the reader's contents panel"), () => {
   };
 
   test("pressing a note in Files opens it in the reader", async () => {
-    h.click(h.tab("files"));
-    await pause(800);
+    expect(await h.showTab("files")).toBe(true);
     // Down, Enter: plans, then x, then its first note, which opens.
     for (let i = 0; i < 3; i++) {
       h.key("-k", "Down");
@@ -266,8 +265,7 @@ describe.skipIf(!canStart)(named("the reader's contents panel"), () => {
   });
 
   test("the last heading of a long note is brought to the top of the view from the panel", async () => {
-    h.click(h.tab("reports"));
-    await pause(300);
+    expect(await h.showTab("reports")).toBe(true);
     const before = top();
     h.click(h.row(1));
     // Settled: drawn the same twice in a row, and not what the window showed before.

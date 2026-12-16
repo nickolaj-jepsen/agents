@@ -166,7 +166,7 @@ describe.skipIf(!canStart)(named("the Notes tab on a store of 800 notes"), () =>
     h = await startNotes({ notes: scaleStore() });
     // The catalogue reads the store a few notes at a time; its first pass is over in seconds.
     await pause(8000);
-  }, 240_000);
+  }, 900_000);
 
   afterAll(() => h?.stop(), 60_000);
 
@@ -226,5 +226,5 @@ describe.skipIf(!canStart)(named("the guard over Herdr's strip"), () => {
     } finally {
       expect(() => h.stop()).toThrow(/stopped drawing a view/);
     }
-  }, 120_000);
+  }, 900_000);
 });

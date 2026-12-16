@@ -824,9 +824,8 @@ describe.skipIf(!canStart)(named("Apply and Dismiss in a real Herdr"), () => {
 
   beforeAll(async () => {
     h = await startNotes({ notes: { "docfix/one.md": one, "docfix/two.md": two } });
-    h.click(h.tab("fixes", { fixes: 2 }));
-    await pause(2500);
-  }, 180_000);
+    if (!(await h.showTab("fixes", { fixes: 2 }))) throw new Error("the Fixes tab never drew");
+  }, 900_000);
   afterAll(() => h?.stop(), 60_000);
 
   test("Apply pastes docfix's prompt naming the fix and writes nothing", async () => {

@@ -236,7 +236,7 @@ describe.skipIf(!canStart)(named("pasting into a terminal"), () => {
     });
     const now = Date.now() / 1000;
     REPORTS.forEach((path, i) => utimesSync(join(h.store, path), now - 60 * i, now - 60 * i));
-  }, 180_000);
+  }, 900_000);
   afterAll(() => h?.stop(), 60_000);
 
   /** Runs of more than `min` pixels in row `y`, from `x0` to `x1`, whose brightness passes `on`. */
@@ -320,16 +320,16 @@ describe.skipIf(!canStart)(named("pasting into a terminal"), () => {
       let text: string;
       if (round < 5) {
         // A report pressed in its list, then the reader's paste button.
-        h.click(h.tab("reports"));
-        await pause(300);
+        if (round === 0) expect(await h.showTab("reports")).toBe(true);
+        else h.click(h.tab("reports"));
         h.click(h.row(round));
         await pause(1000);
         h.click(pasteButton());
         text = `${REPORTS[round]!.includes(" ") ? `'.agents/store/${REPORTS[round]}'` : `.agents/store/${REPORTS[round]}`}`;
       } else {
         // The plan's status page, and Answer on one question after another.
-        h.click(h.tab("plans", { plans: 1 }));
-        await pause(300);
+        if (round === 5) expect(await h.showTab("plans", { plans: 1 })).toBe(true);
+        else h.click(h.tab("plans", { plans: 1 }));
         h.click(h.row(0, 2 * 38 + 30));
         await pause(1000);
         focus(into);

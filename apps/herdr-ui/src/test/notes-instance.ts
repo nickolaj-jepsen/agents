@@ -38,6 +38,7 @@ import {
 } from "../mods/notes/ui.js";
 import { shownTabs } from "../mods/notes/tabs.js";
 import { PANEL_WIDTH, readerBox, windowKey } from "../mods/notes/readers/contents.pure.js";
+import { takeSlot } from "./slots.ts";
 
 const script = fileURLToPath(new URL("../../scripts/instance.sh", import.meta.url));
 
@@ -90,6 +91,7 @@ export async function startNotes({
   size = { width: 1600, height: 1000 },
 } = {}) {
   if (!canStart) throw new Error("no herdr-app to start, or not Linux");
+  const release = await takeSlot();
   const base = mkdtempSync(join(tmpdir(), "herdr-notes-"));
   const env = { ...process.env, HERDR_INSTANCE: base, HERDR_APP: herdrApp };
 
@@ -155,6 +157,7 @@ export async function startNotes({
       if (tasks.length) seen += `\nHerdr stopped a script: ${tasks.slice(0, 3).join("\n")}`;
     }
     sh("down");
+    release();
     if (seen) throw new Error(seen.trim());
     rmSync(base, { recursive: true, force: true });
   }
@@ -259,6 +262,31 @@ export async function startNotes({
           x += width + TAB_GAP;
         }
         throw new Error(`no tab ${id} is shown`);
+      },
+      /**
+       * Opens tab `id` (`badges` as for `tab`) and waits, up to `ms`, until its list is drawn: the
+       * list's top differs from before the press and holds still. Whether it did.
+       */
+      async showTab(id: string, badges: Record<string, null | "dot" | number> = {}, ms = 20_000) {
+        const list = (name: string) =>
+          readShot(guarded(must("shot", name).trim())).ink({
+            x: panelLeft + 4,
+            y: LIST_TOP,
+            width: PANEL - 8,
+            height: 240,
+          });
+        let n = 0;
+        const before = list(`tab-${id}-${n++}`);
+        must("click", ...at(this.tab(id, badges)));
+        let last = before;
+        return Boolean(
+          await until(() => {
+            const now = list(`tab-${id}-${n++}`);
+            const still = now !== before && now === last;
+            last = now;
+            return still;
+          }, ms),
+        );
       },
       /** A point in the search field, `dx` into it. */
       search: (dx = 60): Point => ({ x: panelLeft + 10 + dx, y: PANEL_TOP + SEARCH_MID }),

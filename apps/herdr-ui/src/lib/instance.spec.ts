@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { takeSlot } from "../test/slots.ts";
 
 const script = fileURLToPath(new URL("../../scripts/instance.sh", import.meta.url));
 
@@ -76,9 +77,11 @@ function blocked(agent: string): string {
   ]);
 }
 
+let release = () => {};
 afterAll(() => {
   if (!base) return;
   instance("down");
+  release();
   rmSync(base, { recursive: true, force: true });
 }, 60_000);
 
@@ -113,10 +116,11 @@ describe.skipIf(!app || !linux)(
       ? "instance"
       : "instance (skipped: no herdr-app on PATH or in HERDR_APP)",
   () => {
-    beforeAll(() => {
+    beforeAll(async () => {
+      release = await takeSlot();
       const up = instance("up");
       expect(up.status, up.out).toBe(0);
-    }, 180_000);
+    }, 900_000);
 
     test("runs this checkout's nested layout, without errors", () => {
       const status = JSON.parse(instance("app", "status").out);

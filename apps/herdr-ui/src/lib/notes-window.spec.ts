@@ -39,7 +39,7 @@ describe.skipIf(!canStart)(named("the floating reader"), () => {
     h.writeNote("reports/plain.md", PLAIN);
     await pause(50);
     h.writeNote("reports/alpha.md", ALPHA);
-  }, 180_000);
+  }, 900_000);
 
   afterAll(() => h?.stop(), 60_000);
 
