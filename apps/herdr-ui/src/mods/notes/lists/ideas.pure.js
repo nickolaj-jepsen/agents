@@ -5,7 +5,7 @@
 import { clean } from "@agents/notes/clean.ts";
 import { headingsOf } from "../readers/contents.pure.js";
 import { deriving } from "./plans.pure.js";
-import { cutOf, linesOf } from "./fit.pure.js";
+import { layoutOf } from "./fit.pure.js";
 import { IDEA_APART, IDEA_LINE, IDEA_PAD, IDEA_SIZE, IDEA_WORD, TITLE_SIZE } from "../ui.js";
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
@@ -269,8 +269,9 @@ export function ideaLayout(row, width) {
   const item = row.state === "item";
   // The list's inset, the row's padding, the mark and its gap, the size column and its gap.
   const inside = item ? width - 20 - 20 - 26 - IDEA_SIZE - 10 : width - 20 - 20 - 40;
-  const title = item ? cutOf(row.title, inside, TITLE_SIZE, 2) : row.title;
-  const lines = item ? linesOf(title, inside, TITLE_SIZE, 2) : 1;
+  const laid = item ? layoutOf(row.title, inside, TITLE_SIZE, 2, true) : null;
+  const title = laid ? laid.text : row.title;
+  const lines = laid ? laid.lines : 1;
   const extra = (item && row.word) || row.state === "unread" ? IDEA_WORD + 1 : 0;
   return {
     title,

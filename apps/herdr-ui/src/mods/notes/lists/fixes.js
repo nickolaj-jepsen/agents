@@ -210,6 +210,20 @@ const detailWithAge = (row, note) => {
   return said ? `${said}, ${ago}` : ago;
 };
 
+/** The UI's mono face: asked of Herdr once a second, not for each of a list's rows. */
+const mono = (() => {
+  let face = "";
+  let at = 0;
+  return () => {
+    const now = Date.now();
+    if (!face || now - at > 1000) {
+      face = settings().font_family ?? "JetBrains Mono";
+      at = now;
+    }
+    return face;
+  };
+})();
+
 const capital = (word) => (word ? word[0].toUpperCase() + word.slice(1) : word);
 
 function line(view, t, row, selected, chosen) {
@@ -257,7 +271,7 @@ function line(view, t, row, selected, chosen) {
                 .min_w(0)
                 .truncate()
                 .text_size(13)
-                .font_family(settings().font_family ?? "JetBrains Mono")
+                .font_family(mono())
                 .font_medium()
                 .text_color(t.foreground)
                 .child(row.title),

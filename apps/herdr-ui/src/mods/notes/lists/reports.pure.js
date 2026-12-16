@@ -1,7 +1,7 @@
 // What the Reports list holds and how its keys walk it, without drawing: a spec imports it as is.
 
 import { clean } from "@agents/notes/clean.ts";
-import { cutOf, linesOf } from "./fit.pure.js";
+import { cutOf, layoutOf } from "./fit.pure.js";
 import {
   REPORT_AFTER,
   REPORT_GAP,
@@ -10,6 +10,7 @@ import {
   REPORT_PAD,
   REPORT_SUMMARY,
   REPORT_TITLE_SIZE,
+  DETAIL_SIZE,
 } from "../ui.js";
 
 /** The width a report's text has in a panel `width` wide: the list's inset and the row's padding. */
@@ -26,8 +27,8 @@ export const reportsOf = (snapshot) =>
     .filter((note) => note.type === "report" && note.kind === "markdown")
     .sort((a, b) => b.at - a.at);
 
-/** Characters of a report's summary: two lines of the narrowest panel. */
-export const SUMMARY = 76;
+/** Lines of a report's summary. */
+export const SUMMARY_LINES = 2;
 
 /** Words read a minute. */
 const WORDS_PER_MINUTE = 230;
@@ -57,20 +58,16 @@ export function readingTime(text) {
  */
 export function reportRow(note, entry, text, time = undefined, width = 368) {
   const lead = entry.lead ? clean(entry.lead) : undefined;
-  const cut = lead
-    ? lead.length > SUMMARY
-      ? `${lead.slice(0, SUMMARY - 1).trimEnd()}…`
-      : lead
-    : undefined;
   const topic = (note.path ?? "").startsWith("research_notes/")
     ? "Research note"
     : clean((note.name.split("/").pop() ?? note.name).replace(/\.md$/i, ""));
   const inside = textWidth(width);
-  const title = cutOf(clean(entry.title), inside, REPORT_TITLE_SIZE, 2);
+  const cut = lead && cutOf(lead, inside, DETAIL_SIZE, SUMMARY_LINES);
+  const laid = layoutOf(clean(entry.title), inside, REPORT_TITLE_SIZE, 2, true);
   return {
-    title,
-    titleLines: linesOf(title, inside, REPORT_TITLE_SIZE, 2),
-    lead: cut,
+    title: laid.text,
+    titleLines: laid.lines,
+    lead: cut || undefined,
     topic,
     time: time ?? readingTime(text),
   };
