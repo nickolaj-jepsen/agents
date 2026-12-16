@@ -21,6 +21,9 @@ import { undoWords } from "../mods/notes/lists/acts.js";
 import { GROUP_HEAD, IDEA_ROW_PLAIN } from "../mods/notes/ui.js";
 import {
   chosenIdeas,
+  heldMarks,
+  isMarked,
+  toggledIdea,
   cursorAfter,
   dateOf,
   itemsOf,
@@ -266,7 +269,11 @@ test("an item whose status says something is asked about, by name and with the s
   );
   expect(replacing([rows[1]], "pick")).toBeNull();
   expect(replacing(rows, "pick")?.text).toBe(
-    "1 of these 2 items already have a status. Replace them?",
+    '1 of these 2 ideas already has a status: item 1, "T" says "built, uncommitted". Replace it?',
+  );
+  const three = [rows[0], { ...rows[1], word: "rejected" }, { ...rows[1], number: 3, word: null }];
+  expect(replacing(three, "pick")?.text).toBe(
+    '2 of these 3 ideas already have a status, among them item 1, "T", which says "built, uncommitted". Replace them?',
   );
   const long = { ...rows[0], word: `built ${"x".repeat(200)}` };
   expect(replacing([long], "pick")?.text.length).toBeLessThan(110);
@@ -411,6 +418,37 @@ test("the cursor goes to the row that takes the place of one that left, or the l
   expect(cursorAfter(before, ids("a", "b", "c"), "b")).toBe("b");
   expect(cursorAfter(before, [], "b")).toBeNull();
   expect(cursorAfter(before, ids("a"), null)).toBeNull();
+  // Several rows leave at once: the next one still there, not the one that is far on.
+  const five = ids("a", "b", "c", "d", "e");
+  expect(cursorAfter(five, ids("d", "e"), "c")).toBe("d");
+  expect(cursorAfter(five, ids("a", "b"), "c")).toBe("b");
+});
+
+test("a mark holds only while its row has the title it was made on, and is dropped when it doesn't", () => {
+  const row = (id: string, title: string) => ({ id, title, state: "item" });
+  const rows = [row("n#0", "Lamps"), row("n#1", "Boats")];
+  const list = {
+    rows,
+    groups: [
+      { note: { id: "n" }, items: [] },
+      { note: { id: "m" }, items: null },
+    ],
+  };
+  let chosen = toggledIdea({}, rows[0]!);
+  chosen = toggledIdea(chosen, rows[1]!);
+  expect(chosenIdeas(rows, chosen).map((r: { id: string }) => r.id)).toEqual(["n#0", "n#1"]);
+  expect(heldMarks(list, chosen)).toBe(chosen);
+  // Another program added an item above: the place now holds another title.
+  const moved = [row("n#0", "Piers"), row("n#1", "Lamps")];
+  expect(isMarked(chosen, moved[1]!)).toBe(false);
+  expect(chosenIdeas(moved, chosen)).toEqual([]);
+  expect(Object.keys(heldMarks({ ...list, rows: moved }, chosen))).toEqual([]);
+  // A row gone from a file that was read loses its mark; a file not read says nothing.
+  expect(Object.keys(heldMarks({ ...list, rows: [rows[0]!] }, chosen))).toEqual(["n#0"]);
+  const kept = { "m#0": { title: "x" } };
+  expect(heldMarks({ rows: [], groups: list.groups }, kept)).toBe(kept);
+  // Pressing a marked row lets it go.
+  expect(toggledIdea(chosen, rows[0]!)).toEqual({ "n#1": { title: "Boats" } });
 });
 
 test("keys: space chooses, p picks, r rejects, u undoes; a plain file has no mark", () => {
@@ -426,7 +464,7 @@ test("keys: space chooses, p picks, r rejects, u undoes; a plain file has no mar
   expect(stepIdeas(rows, "a#1", "y")).toEqual({ act: "yes" });
   expect(targetsOfIdeas(rows, {}, "a#1").map((r: { id: string }) => r.id)).toEqual(["a#1"]);
   expect(targetsOfIdeas(rows, {}, "b")).toEqual([]);
-  expect(chosenIdeas(rows, { b: true })).toEqual([]);
+  expect(chosenIdeas(rows, { b: { title: "x" } })).toEqual([]);
 });
 
 describe.skipIf(!canStart)(named("Pick, Reject and Undo in a real Herdr"), () => {

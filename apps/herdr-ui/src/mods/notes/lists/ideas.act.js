@@ -84,10 +84,14 @@ export function replacing(rows, verb) {
   const says = rows.filter((row) => row.word);
   if (!says.length) return null;
   const [first] = says;
+  const named = `item ${first.number}, "${shorten(first.title ?? "", 40)}"`;
+  const quoted = `"${shorten(first.word ?? "", 60)}"`;
   const text =
     rows.length === 1
-      ? `Item ${first.number}, "${shorten(first.title ?? "", 40)}", already says "${shorten(first.word ?? "", 60)}". Replace it?`
-      : `${says.length} of these ${rows.length} items already have a status. Replace ${says.length === 1 && rows.length === 1 ? "it" : "them"}?`;
+      ? `Item ${first.number}, "${shorten(first.title ?? "", 40)}", already says ${quoted}. Replace it?`
+      : says.length === 1
+        ? `1 of these ${rows.length} ideas already has a status: ${named} says ${quoted}. Replace it?`
+        : `${says.length} of these ${rows.length} ideas already have a status, among them ${named}, which says ${quoted}. Replace them?`;
   return { verb, text };
 }
 

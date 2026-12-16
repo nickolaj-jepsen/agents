@@ -8,6 +8,9 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
   chosenIdeas,
+  heldMarks,
+  isMarked,
+  toggledIdea,
   cursorAfter,
   ideaLayout,
   ideasOf,
@@ -30,7 +33,6 @@ import {
   without,
 } from "./ideas.act.js";
 import { undoWords } from "./acts.js";
-import { toggled } from "./fixes.pure.js";
 import { herdrHost } from "../host.js";
 import { say } from "../paste.js";
 import {
@@ -82,8 +84,16 @@ export function leave(view) {
   say(view, null);
 }
 
+/** Drops the marks that no longer hold in `list`; the list itself. */
+function holding(view, list) {
+  if (!list) return list;
+  const held = heldMarks(list, slice(view).chosen);
+  if (held !== slice(view).chosen) slice(view).chosen = held;
+  return list;
+}
+
 const targetsOf = (view) => {
-  const list = listOf(view, view.ctl().following().shown);
+  const list = holding(view, listOf(view, view.ctl().following().shown));
   return targetsOfIdeas(list.rows, slice(view).chosen, slice(view).cursor);
 };
 
@@ -131,6 +141,7 @@ export function draw(view, t, { shown }) {
   if (shown.unsupported) return view.notice(t, shown.unsupported);
   const list = listOf(view, shown);
   if (!list) return view.hint(t, "Reading this repository's store…");
+  holding(view, list);
   // Only the rows in view are built: 12 files of findings are hundreds of rows.
   const width = view.panelWidth ?? 368;
   const items = list.groups.flatMap((group) => [
@@ -157,13 +168,13 @@ export function draw(view, t, { shown }) {
             row,
             layout,
             slice(view).cursor === row.id,
-            Boolean(slice(view).chosen[row.id]),
+            isMarked(slice(view).chosen, row),
           ),
         mark:
           row.state === "item"
             ? (cx) => {
                 slice(view).cursor = row.id;
-                toggle(view, row.id);
+                toggle(view, row);
                 view.takeKeys();
                 cx.notify();
               }
@@ -318,8 +329,8 @@ export function back(view) {
 }
 
 /** Chooses the row, or lets it go: space, or a press on its mark. */
-function toggle(view, id) {
-  slice(view).chosen = toggled(slice(view).chosen, id);
+function toggle(view, row) {
+  slice(view).chosen = toggledIdea(slice(view).chosen, row);
   asked.now = null;
 }
 
@@ -327,6 +338,7 @@ function toggle(view, id) {
 export function key(view, key, cx) {
   const list = listOf(view, view.ctl().following().shown);
   if (!list) return false;
+  holding(view, list);
   const step = stepIdeas(list.rows, slice(view).cursor, key);
   if (!step) return false;
   if (step.cursor) {
@@ -335,7 +347,11 @@ export function key(view, key, cx) {
     view.reveal(step.cursor);
   }
   if (step.open) view.float(step.open, cx, { keys: "list" });
-  if (step.toggle) toggle(view, step.toggle);
+  if (step.toggle)
+    toggle(
+      view,
+      list.rows.find((row) => row.id === step.toggle),
+    );
   if (step.act === "undo") undo(view, cx);
   else if (step.act === "yes") confirm(view, cx);
   else if (step.act) decide(view, cx, step.act);

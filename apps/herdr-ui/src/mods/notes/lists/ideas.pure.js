@@ -384,9 +384,50 @@ export function stepIdeas(rows, cursor, key) {
   return null;
 }
 
+/**
+ * The marks: a row's id to `{ title }`, the title it had when it was marked. The id is a place in
+ * the file, so another program adding an item above would leave a mark on the item that took the
+ * place; a mark holds only while its row has the same title.
+ * @typedef {Record<string, { title: string }>} Marks
+ */
+
+/** Whether `row` is marked. */
+export const isMarked = (chosen, row) =>
+  Boolean(chosen[row.id]) && chosen[row.id].title === row.title;
+
+/** The marks after `row` was pressed or the space key was on it. */
+export function toggledIdea(chosen, row) {
+  const next = { ...chosen };
+  if (isMarked(chosen, row)) delete next[row.id];
+  else next[row.id] = { title: row.title };
+  return next;
+}
+
+/**
+ * The marks that still hold in `list`: a row gone from a file that was read, or with another
+ * title, loses its mark, and is not only left out of what is drawn. `chosen` itself when nothing
+ * changed.
+ * @param {{ rows: { id: string, title: string }[], groups: { note: { id: string }, items: unknown }[] }} list
+ * @param {Marks} chosen
+ */
+export function heldMarks(list, chosen) {
+  const byId = new Map(list.rows.map((row) => [row.id, row]));
+  const unread = new Set(list.groups.filter((g) => g.items === null).map((g) => g.note.id));
+  const next = {};
+  let changed = false;
+  for (const [id, mark] of Object.entries(chosen)) {
+    const row = byId.get(id);
+    // A file not read at the moment says nothing of its rows: the mark waits.
+    const holds = row ? row.title === mark.title : unread.has(id.slice(0, id.lastIndexOf("#")));
+    if (holds) next[id] = mark;
+    else changed = true;
+  }
+  return changed ? next : chosen;
+}
+
 /** The item rows among `rows` that have a mark. */
 export const chosenIdeas = (rows, chosen) =>
-  rows.filter((row) => row.state === "item" && chosen[row.id]);
+  rows.filter((row) => row.state === "item" && isMarked(chosen, row));
 
 /** What Pick and Reject act on: the chosen item rows, or the item row under the cursor. */
 export function targetsOfIdeas(rows, chosen, cursor) {
@@ -466,14 +507,20 @@ export function unreadable(before, after, edited) {
 }
 
 /**
- * Where the cursor goes after a decision: where it was if its row is still drawn, else the row
- * that took its place in `after`, else the last one.
+ * Where the cursor goes after a decision: where it was if its row is still drawn, else the next
+ * row of `before` that is still in `after`, else the last one.
  * @param {{ id: string }[]} before
  * @param {{ id: string }[]} after
  * @param {string | null} cursor
  */
 export function cursorAfter(before, after, cursor) {
   if (cursor === null || after.some((row) => row.id === cursor)) return cursor;
-  const at = before.findIndex((row) => row.id === cursor);
-  return after[Math.min(after.length - 1, Math.max(0, at))]?.id ?? null;
+  const at = Math.max(
+    0,
+    before.findIndex((row) => row.id === cursor),
+  );
+  const left = new Set(after.map((row) => row.id));
+  // The next row that is still there, several rows may have left at once; else the last.
+  const next = before.slice(at).find((row) => left.has(row.id));
+  return next?.id ?? after[after.length - 1]?.id ?? null;
 }
