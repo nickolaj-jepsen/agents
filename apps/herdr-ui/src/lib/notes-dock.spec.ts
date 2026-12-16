@@ -225,7 +225,7 @@ describe.skipIf(!canStart)(named("the docked reader"), () => {
       true,
     );
     expect(h.shared()["notes.reader"]?.mode).toBe("docked");
-    expect(await cols()).toBeLessThan(before);
+    expect(await colsWhen((now) => now < before)).toBeLessThan(before);
     h.key("echo typed-in-the-terminal");
     expect(await h.until(() => h.read().includes("echo typed-in-the-terminal"))).toBe(true);
   });
@@ -333,7 +333,8 @@ describe.skipIf(!canStart)(named("the docked reader"), () => {
   test("docked, an app window that gets too narrow floats the reader again", async () => {
     h.resize(SIZE);
     // The window opens again where the app's new size puts it; Dock is pressed there.
-    expect(await h.until(() => windowAt(SIZE), 15_000)).toBe(true);
+    // At its new place in two looks in a row: the first may be a window about to be opened again.
+    expect(await h.still(() => (windowAt(SIZE) ? "there" : ""), "")).toBe("there");
     h.click(h.dockButton());
     expect(await h.until(() => overlays().length === 0, 8000)).toBe(true);
     h.resize({ width: 1100, height: 700 });

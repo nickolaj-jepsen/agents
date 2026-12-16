@@ -224,6 +224,14 @@ describe.skipIf(!canStart)(named("the reader's contents panel"), () => {
   afterAll(() => h?.stop(), 60_000);
 
   const overlays = () => h.status().overlays;
+  /** A box of a new shot as its lit pixels, the panel's dim words included. */
+  const dimInk = (box: { x: number; y: number; width: number; height: number }) => {
+    const shot = readShot(h.shot(`contents-${++shots}`));
+    let marks = "";
+    for (let y = box.y; y < box.y + box.height; y++)
+      for (let x = box.x; x < box.x + box.width; x++) marks += shot.light(x, y) > 70 ? "1" : "0";
+    return marks;
+  };
   /** The body's top as rows of bright pixels, from the first row that has any: equal for equal words. */
   const top = () => {
     const png = h.shot(`contents-${++shots}`);
@@ -242,20 +250,29 @@ describe.skipIf(!canStart)(named("the reader's contents panel"), () => {
 
   test("pressing a note in Files opens it in the reader", async () => {
     expect(await h.showTab("files")).toBe(true);
-    // Down, Enter: plans, then x, then its first note, which opens.
-    for (let i = 0; i < 3; i++) {
-      h.key("-k", "Down");
+    // The newest folder first: reports, then plans. Down to plans and Enter, then x, then its
+    // first note, which opens. The keys walk the tree as it is drawn: each step waits for the
+    // folder it opened.
+    for (const downs of [2, 1]) {
+      const drawn = h.list();
+      for (let i = 0; i < downs; i++) h.key("-k", "Down");
       h.key("-k", "Return");
-      await pause(400);
+      expect(await h.still(h.list, drawn)).not.toBeNull();
     }
+    h.key("-k", "Down");
+    h.key("-k", "Return");
     expect(await h.until(() => overlays().length === 1, 10_000)).toBe(true);
     expect(overlays()).toEqual(["notes"]);
     expect(h.status().errors).toEqual([]);
   });
 
   test("a plan's other notes are listed in the panel, and one opens in the same reader", async () => {
-    const before = top();
     const o = h.spot() ?? { x: h.window.x + 1, y: h.window.y + 1 };
+    // The reader drawn whole, its panel and its text, before a row of the panel is pressed.
+    const panel = () => dimInk({ x: o.x, y: o.y + 40, width: 220, height: 120 });
+    expect(await h.still(() => (panel().includes("1") ? panel() : ""), "")).not.toBeNull();
+    const before = await h.still(top, "");
+    expect(before).not.toBeNull();
     // Under the header (40) and the panel's padding (8): a heading (24 and 6 above) and its rows
     // of 28, the handoff first and the progress log second.
     h.click({ x: o.x + 100, y: o.y + 40 + 8 + 6 + 24 + 28 + 14 });
@@ -285,12 +302,21 @@ describe.skipIf(!canStart)(named("the reader's contents panel"), () => {
     const o = h.spot() ?? { x: h.window.x + 2, y: h.window.y + 2 };
     // The panel lists every heading and scrolls: wheel to its end, where the last one is.
     const inside = { x: o.x + 100, y: o.y + 300 };
+    const list = () => dimInk({ x: o.x, y: o.y + 300, width: 220, height: 300 });
+    const unscrolled = list();
     h.sh("wheel", String(inside.x), String(inside.y), "80");
-    await pause(500);
+    expect(await h.still(list, unscrolled)).not.toBeNull();
+    // The row above the last one is Part 120: it is brought to the top, and that is not the last part.
+    h.click({ x: o.x + 100, y: o.y + h.window.height - 8 - 14 - 29 });
+    let beside = 1;
+    expect(
+      await h.until(() => ((beside = unlike(top(), alone)), beside > 0.5 && top() !== ""), 15_000),
+    ).toBe(true);
+    expect(await h.still(top, alone)).not.toBeNull();
     h.click({ x: o.x + 100, y: o.y + h.window.height - 8 - 14 });
     let ratio = 1;
     const reached = await h.until(() => ((ratio = unlike(top(), alone)), ratio < 0.2), 15_000);
     expect(reached).toBe(true);
     expect(h.status().errors).toEqual([]);
-  });
+  }, 90_000);
 });
