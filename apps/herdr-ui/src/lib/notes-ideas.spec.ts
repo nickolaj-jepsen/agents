@@ -5,6 +5,7 @@ import {
   ideasOf,
   itemsOf,
   remainderOf,
+  keepOf,
   restOf,
   headOf,
   ideaLayout,
@@ -253,6 +254,19 @@ test("the words around an item's fields stay: its heading and field lines are dr
   const a = item(text, 1);
   const cut = text.indexOf("#### Inner");
   expect(remainderOf(text, a.from, cut, a)).toBe("Before.");
+});
+
+test("a field line under a #### heading in an item is drawn once, at the item's head", () => {
+  const text =
+    "### 1. A\n\n- Size: S\n\n#### Inner\n\n- Why: kept here\nWords after it.\n\n### 2. B\n\n- Size: M\n";
+  const { items } = itemsOf(text);
+  const { sections } = outlineOf(text);
+  expect(items[0]!.fields).toEqual([{ name: "Why", value: "kept here" }]);
+  const at = sections.findIndex((section) => section.text.startsWith("#### Inner"));
+  const shown = keepOf(text, sections, at, items[0]!);
+  expect(shown).not.toContain("kept here");
+  expect(shown).toContain("#### Inner");
+  expect(shown).toContain("Words after it.");
 });
 
 test("an item's words keep their links and stop at the next item, whatever the line ends", () => {

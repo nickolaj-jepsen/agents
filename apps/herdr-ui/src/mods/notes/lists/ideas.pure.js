@@ -203,6 +203,29 @@ export function restOf(text, sections, i, item) {
   return left && (left + drawn.slice(text.slice(offset, end).trimEnd().length)).trimEnd();
 }
 
+/**
+ * The `i`th of the outline's `sections` when it lies inside `item` but doesn't start it (a `####`
+ * heading under the item): its own words without the item's field lines, which the reader draws
+ * once, at the item's head.
+ * @param {string} text
+ * @param {{ offset: number, text: string }[]} sections
+ * @param {number} i
+ * @param {Item} item
+ */
+export function keepOf(text, sections, i, item) {
+  const { offset, text: drawn } = sections[i];
+  const end = sections[i + 1]?.offset ?? text.length;
+  let out = "";
+  let at = offset;
+  for (const cut of item.lines) {
+    if (cut.to <= offset || cut.from >= end) continue;
+    out += text.slice(at, Math.max(at, cut.from));
+    at = Math.min(end, cut.to);
+  }
+  out += text.slice(at, end);
+  return (out.trimEnd() + drawn.slice(text.slice(offset, end).trimEnd().length)).trimEnd();
+}
+
 /** The sizes a file writes, as the row names them; any other value is shown as written. */
 export const sizeOf = (size) =>
   ({ S: "Small", M: "Medium", L: "Large" })[String(size).toUpperCase()] ??

@@ -20,7 +20,7 @@ import {
   undoDecided,
 } from "../lists/ideas.act.js";
 import { barButton } from "../lists/parts.js";
-import { decisionOf, itemsOf, restOf, sizeOf } from "../lists/ideas.pure.js";
+import { decisionOf, itemsOf, keepOf, restOf, sizeOf } from "../lists/ideas.pure.js";
 import { outlineOf } from "./contents.js";
 import * as markdown from "./markdown.js";
 import { perText } from "./outline.pure.js";
@@ -169,7 +169,11 @@ export function draw(view, t, reading) {
   const { sections } = outlineOf(text);
   return sections.map((section, i) => {
     const item = byOffset.get(section.offset);
-    if (!item) return markdown.sectionView(t, section.text, i);
+    if (!item) {
+      // A `####` heading under an item: its field lines are drawn at the item's head, once.
+      const within = items.find((it) => section.offset >= it.from && section.offset < it.to);
+      return markdown.sectionView(t, within ? keepOf(text, sections, i, within) : section.text, i);
+    }
     const rest = restOf(text, sections, i, item);
     return v_flex()
       .id(`notes-section-${i}`)
