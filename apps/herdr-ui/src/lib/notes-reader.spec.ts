@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { LOOK, createReader } from "../mods/notes/reader-state.js";
+import { GIVE_UP, LOOK, createReader } from "../mods/notes/reader-state.js";
 import { createNotes } from "../mods/notes/work.js";
 import { reportsOf, stepReports } from "../mods/notes/lists/reports.pure.js";
 
@@ -36,6 +36,7 @@ function setup() {
   let now = 1_000;
   const disk: Record<string, string | undefined> = { "/store/reports/alpha.md": "# Alpha\n" };
   let failing = false;
+  let hanging = false;
   const calls = { read: 0, look: 0 };
   const pending: Promise<void>[] = [];
   const rawDisk: Record<string, string | undefined> = {};
@@ -46,6 +47,7 @@ function setup() {
     rawDisk,
     calls,
     fail: (on: boolean) => (failing = on),
+    hang: (on: boolean) => (hanging = on),
     tick: (ms: number) => (now += ms),
     spawn: (work: () => Promise<void>) => {
       pending.push(work());
@@ -57,12 +59,14 @@ function setup() {
   const notes = {
     read: async (n: Note): Promise<Body> => {
       calls.read++;
+      if (hanging) await new Promise(() => {});
       if (failing) return { problem: "Couldn't read this note: busy" };
       const text = disk[n.file];
       return text === undefined ? { problem: "This note is no longer in the store." } : { text };
     },
     look: async (n: Note) => {
       calls.look++;
+      if (hanging) await new Promise(() => {});
       if (failing) return undefined;
       const text = disk[n.file];
       if (text === undefined) return "gone" as const;
@@ -214,4 +218,103 @@ test("Enter on a report opens it and the cursor stays; the steps walk the list",
   expect(stepReports(notes, b.id, "j")).toEqual({ cursor: a.id });
   expect(stepReports(notes, a.id, "enter")).toEqual({ open: notes[1] });
   expect(stepReports(notes, a.id, "x")).toBeNull();
+});
+
+test("a note that can't be read says so after a second failed look, and shows its words again once it can", async () => {
+  const { t, reader } = await opened();
+  // Another repository is followed, so the file itself is looked at: now unreadable.
+  t.shown = listing("repo-b", note(5, "other.md"));
+  t.fail(true);
+  t.tick(LOOK);
+  reader.watch(t.spawn, t.holder);
+  await t.flush();
+  expect(t.holder.reader?.body).toEqual({ text: "# Alpha\n" }); // one failure: the words stay
+  t.tick(LOOK);
+  reader.watch(t.spawn, t.holder);
+  await t.flush();
+  expect(t.holder.reader?.body).toHaveProperty("problem");
+
+  t.fail(false);
+  t.tick(LOOK);
+  reader.watch(t.spawn, t.holder);
+  await t.flush();
+  expect(t.holder.reader?.body).toEqual({ text: "# Alpha\n" });
+});
+
+test("in the followed list too: a file that grew past what is read says so, then reads again", async () => {
+  const { t, reader } = await opened();
+  t.shown = listing("repo-a", note(2));
+  t.fail(true);
+  for (let i = 0; i < 3; i++) {
+    t.tick(LOOK);
+    reader.watch(t.spawn, t.holder);
+    await t.flush();
+  }
+  expect(t.holder.reader?.body).toHaveProperty("problem");
+  t.fail(false);
+  t.tick(LOOK);
+  reader.watch(t.spawn, t.holder);
+  await t.flush();
+  expect(t.holder.reader?.body).toEqual({ text: "# Alpha\n" });
+});
+
+test("a read or look that never answers is given up after a while, and the reader goes on following", async () => {
+  const { t, reader } = await opened();
+  t.shown = listing("repo-b", note(5, "other.md"));
+  const started = () => t.calls.look;
+  const spawn = (work: () => Promise<void>) => void work();
+  t.hang(true);
+  t.tick(LOOK);
+  reader.watch(spawn, t.holder);
+  expect(started()).toBe(1);
+  // Still waiting: nothing new is started.
+  t.tick(LOOK);
+  reader.watch(spawn, t.holder);
+  expect(started()).toBe(1);
+  // Given up, and asked again.
+  t.tick(GIVE_UP);
+  reader.watch(spawn, t.holder);
+  t.tick(LOOK);
+  reader.watch(spawn, t.holder);
+  expect(started()).toBe(2);
+
+  t.hang(false);
+  t.disk["/store/reports/alpha.md"] = "# Alpha, after\n";
+  t.tick(GIVE_UP);
+  reader.watch(spawn, t.holder);
+  t.tick(LOOK);
+  reader.watch(spawn, t.holder);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(t.holder.reader?.body).toEqual({ text: "# Alpha, after\n" });
+});
+
+test("a first read of a note in the followed store that never answers is asked again, and the second failure says so", async () => {
+  const { t, reader } = setup();
+  const spawn = (work: () => Promise<void>) => void work();
+  t.hang(true);
+  reader.open(spawn, t.holder, note(1));
+  t.tick(GIVE_UP);
+  reader.watch(spawn, t.holder);
+  expect(t.holder.reader?.body).toBeUndefined();
+  t.hang(false);
+  t.tick(LOOK);
+  reader.watch(spawn, t.holder);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(t.calls.read).toBe(2);
+  expect(t.holder.reader?.body).toEqual({ text: "# Alpha\n" });
+
+  // Two gives-up in a row: the reader says so.
+  const second = setup();
+  second.t.hang(true);
+  const r2 = second.reader;
+  r2.open(spawn, second.t.holder, note(1));
+  for (let i = 0; i < 2; i++) {
+    second.t.tick(GIVE_UP);
+    r2.watch(spawn, second.t.holder);
+    second.t.tick(LOOK);
+    r2.watch(spawn, second.t.holder);
+  }
+  second.t.tick(GIVE_UP);
+  r2.watch(spawn, second.t.holder);
+  expect(second.t.holder.reader?.body).toEqual({ problem: "This note did not answer." });
 });

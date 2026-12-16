@@ -577,14 +577,13 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
     read: (note) => readBody(host, note, { raw: true }),
     /**
      * One bounded look at a note's own file, for a reader whose store is not followed: "gone" only
-     * when nothing is there, its words when they can be read, and nothing when it can't be told.
+     * when nothing is there, its words when they can be read, why not when it can't be read, and nothing when it can't be told.
      */
     look: async (note) => {
       const at = await host.stat(note.file).catch(() => null);
       if (at === undefined) return "gone";
       if (at?.kind !== "file") return undefined;
-      const body = await readBody(host, note, { raw: true });
-      return "text" in body ? body : undefined;
+      return readBody(host, note, { raw: true });
     },
     /** Hands a note to an app: your editor for a note, the browser for an HTML one. */
     hand: (note, way) => handNote(host, note, way),

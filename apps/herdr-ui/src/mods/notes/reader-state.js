@@ -7,6 +7,8 @@ import { pathOf } from "./work.js";
 
 /** How often a note outside the followed store is looked at: one stat and one bounded read. */
 export const LOOK = 2000;
+/** How long a read or look may go unanswered before it is given up, and the reader goes on. */
+export const GIVE_UP = 10_000;
 
 /**
  * The note read in the floating window: one for every copy, since the window is one.
@@ -85,38 +87,71 @@ export function createReader({
     record.version++;
   };
 
+  /**
+   * Starts a read or look of `record`: false while one is out. The answer of one that was given up
+   * is `stale`, and changes nothing.
+   */
+  function begin(record) {
+    record.busy = true;
+    record.busyAt = clock();
+    return ++record.seq;
+  }
+  const stale = (holder, record, token) => holder.reader !== record || record.seq !== token;
+  const done = (record, token) => {
+    if (record.seq === token) record.busy = false;
+  };
+
+  /**
+   * A read or look that could not tell the note's words. The old words stay through the first; the
+   * second says why instead, and it is tried again every `LOOK` either way.
+   */
+  function failed(record, why) {
+    record.retryAt = clock() + LOOK;
+    if (++record.failures < 2) return;
+    if (record.body && "problem" in record.body && record.body.problem === why) return;
+    set(record, { problem: why });
+  }
+  const healthy = (record) => {
+    record.failures = 0;
+  };
+
   /** Reads `note` into `record`. A failure after words were shown keeps them, and is tried again. */
   function fetch(spawn, holder, record, note) {
-    record.busy = true;
+    const token = begin(record);
     spawn(async () => {
       try {
         const body = await notes().read(note);
-        if (holder.reader !== record) return;
+        if (stale(holder, record, token)) return;
         if ("problem" in body && record.body && "text" in record.body) {
-          record.retryAt = clock() + LOOK;
+          failed(record, body.problem);
           return;
         }
+        // A note that is read again: the words replace what said it could not be.
+        if ("problem" in body) record.retryAt = clock() + LOOK;
+        else healthy(record);
         record.note = note;
         set(record, body);
       } finally {
-        record.busy = false;
+        done(record, token);
       }
     });
   }
 
   /** The bounded look at the note's own file: gone closes it, new words are drawn. */
   function look(spawn, holder, record) {
-    record.busy = true;
+    const token = begin(record);
     record.lookedAt = clock();
     spawn(async () => {
       try {
         const seen = await notes().look(record.note);
-        if (holder.reader !== record) return;
+        if (stale(holder, record, token)) return;
         if (seen === "gone") holder.reader = null;
-        else if (seen && (seen.text !== record.body?.text || seen.raw !== record.body?.raw))
-          set(record, seen);
+        else if (seen && "text" in seen) {
+          healthy(record);
+          if (seen.text !== record.body?.text || seen.raw !== record.body?.raw) set(record, seen);
+        } else failed(record, seen?.problem ?? "This note can't be read right now.");
       } finally {
-        record.busy = false;
+        done(record, token);
       }
     });
   }
@@ -139,6 +174,9 @@ export function createReader({
       body: undefined,
       version: 0,
       busy: false,
+      busyAt: 0,
+      seq: 0,
+      failures: 0,
       lookedAt: clock(),
       retryAt: 0,
     };
@@ -151,8 +189,16 @@ export function createReader({
   /** One look at what `holder` shows: written again is read again, gone is dropped. */
   function watch(spawn, holder) {
     const record = holder.reader;
-    if (!record || record.busy || record.note.kind === "html") return;
+    if (!record || record.note.kind === "html") return;
     const now = clock();
+    if (record.busy) {
+      // Never answered: given up, so that the next look is asked, and the late answer is ignored.
+      if (now - record.busyAt < GIVE_UP) return;
+      record.seq++;
+      record.busy = false;
+      failed(record, "This note did not answer.");
+      return;
+    }
     if (now < record.retryAt) return;
     const { shown } = following();
     if (shown?.repo && shown.repo === record.repo) {
@@ -162,7 +208,12 @@ export function createReader({
         .flatMap((group) => group.notes)
         .find((candidate) => candidate.id === record.note.id);
       if (note) {
-        if (note.at !== record.note.at) fetch(spawn, holder, record, note);
+        // A note that said it can't be read, or whose first read was given up, is read again
+        // though its time didn't change.
+        if (note.at !== record.note.at || record.body === undefined || "problem" in record.body) {
+          record.retryAt = now + LOOK;
+          fetch(spawn, holder, record, note);
+        }
         return;
       }
     }
