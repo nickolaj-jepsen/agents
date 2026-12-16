@@ -149,6 +149,7 @@ export default class Notes extends View {
     if (this.copy) return this.copy.init(this, cx);
     if (!this.feed) {
       this.panel = createPanel();
+      this.panel.askedAt = shared("notes.show")?.n ?? null; // a request of an earlier run is not new
       this.handle = cx.focus_handle();
       this.scroll = ScrollHandle.new();
       this.vscroll = VirtualListScrollHandle.new();
@@ -242,6 +243,8 @@ export default class Notes extends View {
     if (this.feed) return div();
     const t = theme();
     shared("notes"); // redraw with the feed
+    // And when the reader asks for a note in Files; a timer's read of it was not seen to change.
+    if (this.panel && !this.copy) this.takeShow();
     state().catalog.budget(DERIVE);
     try {
       if (this.copy) return this.copy.render(this, t);
@@ -370,6 +373,19 @@ export default class Notes extends View {
     }
   }
 
+  /** Moves the panel to the note the reader asked for in Files, once; whether it did. */
+  takeShow() {
+    const before = this.panel.tab;
+    if (!controller().takeFilesAsk(this.panel, shared("notes.show"))) return false;
+    if (before !== this.panel.tab) LISTS[before]?.leave?.(this);
+    return true;
+  }
+
+  /** Asks the panel to show a note in Files (see `takeFilesAsk`); this copy may be the reader's. */
+  showInFiles(note) {
+    setShared("notes.show", { id: note.id, n: Date.now() });
+  }
+
   /**
    * Hands the list the keyboard, unless it has it: the tab is not `focusable`, so a press is what
    * gives it. Asking only when it is elsewhere keeps a click from changing focus needlessly.
@@ -391,13 +407,7 @@ export default class Notes extends View {
   /** One look at what is followed: a switch, the tab being opened, or a load gone stale. */
   tick(cx) {
     controller().tick(this.spawnFor(cx));
-    if (this.panel) {
-      const before = this.panel.tab;
-      if (controller().takeFilesAsk(this.panel)) {
-        if (before !== this.panel.tab) LISTS[before]?.leave?.(this);
-        cx.notify();
-      }
-    }
+    if (this.panel && this.takeShow()) cx.notify();
     this.syncWatch(cx);
     noticeFocus();
   }

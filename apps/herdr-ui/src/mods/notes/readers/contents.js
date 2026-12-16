@@ -5,7 +5,6 @@
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { nearby, sectionIndex, siblingsOf } from "./contents.pure.js";
-import { filesAsk } from "../controller.js";
 import { outlineOf } from "./outline.pure.js";
 import { PANEL_WIDTH } from "./contents.pure.js";
 
@@ -103,7 +102,7 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
           id: "notes-contents-more",
           label: `${more} more in Files`,
           run: (cx) => {
-            filesAsk.note = note;
+            view.showInFiles?.(note);
             pick(cx);
           },
         }),

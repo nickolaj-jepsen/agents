@@ -53,9 +53,6 @@ const treeKept = new WeakMap();
 const forests = new WeakMap();
 /** @type {{ rows: ReturnType<typeof rowsOf>, forest: ReturnType<typeof forestOf>, index: Map<string, number> }} */
 const NO_TREE = { rows: [], forest: [], index: new Map() };
-/** A note the reader's window asks the panel to show in Files (the window can't reach the panel). */
-export const filesAsk = { note: null };
-
 /** Files' slice: the folders opened by hand, and the row the keyboard is on. */
 const filesOf = (panel) => panel.tabs.files;
 
@@ -414,14 +411,15 @@ export function createController({
   }
 
   /**
-   * Shows `note` in Files: that tab, the folders above it open, the keys on its row. The reader's
-   * window can't reach the panel, so it leaves the note in `filesAsk`, and the panel takes it.
+   * Shows a note in Files: that tab, the folders above it open, the keys on its row. The reader's
+   * window can't reach the panel, so it leaves `{ id, n }` in `shared("notes.show")` and the panel
+   * takes each `n` once. Module state is not shared between the copies of the mod.
    * @returns whether the panel had a request.
    */
-  function takeFilesAsk(panel) {
-    const note = filesAsk.note;
-    if (!note) return false;
-    filesAsk.note = null;
+  function takeFilesAsk(panel, ask) {
+    if (!ask || ask.n === panel.askedAt) return false;
+    panel.askedAt = ask.n;
+    const note = { id: ask.id };
     const { shown } = following();
     if (!shown) return false;
     const files = filesOf(panel);

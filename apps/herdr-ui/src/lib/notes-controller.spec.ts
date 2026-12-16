@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { EVERY, createController, filesAsk, createPanel, store } from "../mods/notes/controller.js";
+import { EVERY, createController, createPanel, store } from "../mods/notes/controller.js";
 import { createNotes } from "../mods/notes/work.js";
 
 // The tab's behaviour, as `main.js` runs it: the view holds nothing but the drawing, so what it
@@ -413,12 +413,12 @@ test("folders open and close, and the keyboard walks the tree as it is drawn", a
   expect(t.controller.rows(t.view.panel)).not.toBe(before);
   t.controller.collapseAll(t.view.panel);
   // The reader's "more in Files": that tab, the folders above the note open, the keys on its row.
-  filesAsk.note = { id: "plans:plans/api/a.md" } as never;
-  expect(t.controller.takeFilesAsk(t.view.panel)).toBe(true);
+  const ask = { id: "plans:plans/api/a.md", n: 1 };
+  expect(t.controller.takeFilesAsk(t.view.panel, ask)).toBe(true);
   expect(t.view.panel.tab).toBe("files");
   expect(t.view.panel.tabs.files.opened.sort()).toEqual(["store:plans", "store:plans/api"]);
   expect(t.view.panel.tabs.files.cursor).toBe("store:plans/api/a.md");
-  expect(t.controller.takeFilesAsk(t.view.panel)).toBe(false);
+  expect(t.controller.takeFilesAsk(t.view.panel, ask)).toBe(false);
   t.controller.collapseAll(t.view.panel);
   // A folder that cannot be read has no rows at all, and Enter has nothing to do.
   const nowhere = tab({ host: fake({ tree }), follow: { cwd: "/srv/api", machine: "vps" } });
