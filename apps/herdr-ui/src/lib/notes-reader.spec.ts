@@ -38,10 +38,12 @@ function setup() {
   let failing = false;
   const calls = { read: 0, look: 0 };
   const pending: Promise<void>[] = [];
+  const rawDisk: Record<string, string | undefined> = {};
   const t = {
     shown: listing("repo-a", note(1)) as Shown,
     holder: { reader: null as null | { note: Note; body?: Body; path: string; version: number } },
     disk,
+    rawDisk,
     calls,
     fail: (on: boolean) => (failing = on),
     tick: (ms: number) => (now += ms),
@@ -63,7 +65,8 @@ function setup() {
       calls.look++;
       if (failing) return undefined;
       const text = disk[n.file];
-      return text === undefined ? ("gone" as const) : { text };
+      if (text === undefined) return "gone" as const;
+      return rawDisk[n.file] === undefined ? { text } : { text, raw: rawDisk[n.file] };
     },
   };
   const reader = createReader({
@@ -166,6 +169,16 @@ test("a window going drops only its own note, not the one that replaced it", asy
   expect(t.holder.reader).toBe(second);
   reader.drop(t.holder, second);
   expect(t.holder.reader).toBeNull();
+});
+
+test("a look takes a new raw text when only a change the cleaning hides differs", async () => {
+  const { t, reader } = await opened();
+  t.rawDisk["/store/reports/alpha.md"] = "# Alpha\r\n";
+  t.shown = listing("repo-b", note(5, "other.md"));
+  t.tick(LOOK);
+  reader.watch(t.spawn, t.holder);
+  await t.flush();
+  expect(t.holder.reader?.body).toEqual({ text: "# Alpha\n", raw: "# Alpha\r\n" });
 });
 
 test("a look at a file tells gone from can't-tell", async () => {

@@ -29,6 +29,7 @@ import {
   targetsOfFixes,
   undoDismiss,
 } from "../mods/notes/lists/fixes.act.js";
+import { undoWords } from "../mods/notes/lists/acts.js";
 import { guardedWrite } from "../mods/notes/write.js";
 import { readBody } from "@agents/notes/gather.ts";
 
@@ -448,6 +449,40 @@ test("Undo leaves a file that changed after Dismiss wrote it", async () => {
   expect(back.text).toContain("changed");
   expect(d.files[fileOf("a.md")]).toContain("an agent's line");
   leave();
+});
+
+test("Undo drops an entry that can never be put back, and the older batch is reachable", async () => {
+  leave();
+  const a = serialize(fix({ id: "a" }));
+  const b = serialize(fix({ id: "b" }));
+  const d = disk({ [fileOf("a.md")]: a, [fileOf("b.md")]: b });
+  await dismissFixes(d, { shelf: SHELF }, [{ note: noteOf("a.md"), text: a }]);
+  await dismissFixes(d, { shelf: SHELF }, [{ note: noteOf("b.md"), text: b }]);
+  d.files[fileOf("b.md")] += "\nan agent's line\n";
+  const back = await undoDismiss(d, { shelf: SHELF });
+  expect(back).toMatchObject({ warn: true });
+  expect(back.text).toContain("not put back");
+  expect(hiddenIn(SHELF).has("docfix/b.md")).toBe(false);
+  expect(batchesIn(SHELF)).toHaveLength(1);
+  expect((await undoDismiss(d, { shelf: SHELF })).text).toBe("Restored 1 fix.");
+  expect(d.files[fileOf("a.md")]).toBe(a);
+  leave();
+});
+
+test("the reader's Undo names how many come back", () => {
+  const e = (name: string) => ({
+    note: { path: `docfix/${name}`, name },
+    original: "",
+    written: "",
+  });
+  expect(undoWords([e("a.md")], "fix")).toEqual({
+    label: "Undo",
+    tooltip: "Puts a.md back as it was",
+  });
+  const two = undoWords([e("a.md"), e("b.md")], "fix");
+  expect(two.label).toBe("Undo (2)");
+  expect(two.tooltip).toContain("all 2 fixes");
+  expect(two.tooltip).toContain("a.md, b.md");
 });
 
 test("a file changed after it was read is not overwritten, and the person is told", async () => {

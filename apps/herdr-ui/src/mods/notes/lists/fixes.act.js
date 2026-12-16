@@ -7,47 +7,29 @@
 // the same batches, and a note id (a file name, no repository in it) never leaks into another store.
 // Words go to one place, the newest only: `say` (the panel's notice, or the reader's strip).
 import { guardedWrite } from "../write.js";
+import { createBatches, memoryOf, wordsOf } from "./acts.js";
 import { applyOf, dismissedText, targetsOfFixes, visibleRows, without } from "./fixes.pure.js";
 
 /**
- * @typedef {{ text: string, warn: boolean }} Said
- * @typedef {{ note: any, original: string, written: string }} Dismissal
- * @typedef {{ shelf?: string | null, memory?: string | null }} Where the store written to, and its memory folder
+ * @typedef {import("./acts.js").Said} Said
+ * @typedef {import("./acts.js").Written} Dismissal
+ * @typedef {import("./acts.js").Where} Where
  */
 
-/** @type {Map<string, { batches: Dismissal[][], hidden: Set<string> }>} */
-const stores = new Map();
-const NONE = new Set();
+const batches = createBatches("fix");
 
 /** The ids dismissed from here in the store `shelf`. */
-export const hiddenIn = (shelf) => stores.get(shelf ?? "")?.hidden ?? NONE;
+export const hiddenIn = batches.hiddenIn;
 
 /** How many dismissals the store `shelf` can take back, the latest last. */
-export const batchesIn = (shelf) => stores.get(shelf ?? "")?.batches ?? [];
+export const batchesIn = batches.batchesIn;
 
 /** The tab is left: every Undo goes, and so do the marks and what was said. */
 export function leave({ slice, say }) {
-  stores.clear();
+  batches.clear();
   slice.chosen = {};
   say(null);
 }
-
-const plural = (n) => `${n} fix${n === 1 ? "" : "es"}`;
-
-/**
- * What a batch did, in words; `warn` when any part of it didn't happen.
- * @returns {Said}
- */
-function wordsOf(verb, done, failed) {
-  const head = done ? `${verb} ${plural(done)}.` : "";
-  const text = [head, ...failed].filter(Boolean).join(" ");
-  return { text, warn: failed.length > 0 };
-}
-
-const memoryOf = (note, where) => ({
-  memory: note.type === "memory",
-  memoryDir: where.memory ?? null,
-});
 
 /**
  * Dismisses each of `items` (`{ note, text }`, the text as it was read: the file's own, not the
@@ -77,14 +59,12 @@ export async function dismissFixes(host, where, items, clock = () => Date.now())
     if (r.ok) done.push({ note, original: text, written });
     else failed.push(r.text);
   }
-  if (done.length) {
-    const key = where.shelf ?? "";
-    const kept = stores.get(key) ?? { batches: [], hidden: new Set() };
-    kept.batches.push(done);
-    for (const d of done) kept.hidden.add(d.note.id);
-    stores.set(key, kept);
-  }
-  return { ...wordsOf("Dismissed", done.length, failed), done: done.map((d) => d.note.id) };
+  batches.record(
+    where.shelf,
+    done,
+    done.map((d) => d.note.id),
+  );
+  return { ...wordsOf("fix", "Dismissed", done.length, failed), done: done.map((d) => d.note.id) };
 }
 
 /**
@@ -93,34 +73,7 @@ export async function dismissFixes(host, where, items, clock = () => Date.now())
  * @param {Where} where
  * @returns {Promise<Said>}
  */
-export async function undoDismiss(host, where) {
-  const key = where.shelf ?? "";
-  const kept = stores.get(key);
-  const batch = kept?.batches.at(-1);
-  if (!kept || !batch) return { text: "Nothing to undo.", warn: false };
-  const done = [];
-  const failed = [];
-  for (const entry of batch) {
-    const { note, original, written } = entry;
-    const r = await guardedWrite(host, {
-      shelf: where.shelf ?? undefined,
-      path: note.path,
-      file: note.file,
-      expected: written,
-      text: original,
-      ...memoryOf(note, where),
-    });
-    if (r.ok) {
-      done.push(entry);
-      kept.hidden.delete(note.id);
-    } else failed.push(r.text);
-  }
-  const left = batch.filter((e) => !done.includes(e));
-  if (left.length) kept.batches[kept.batches.length - 1] = left;
-  else kept.batches.pop();
-  if (!kept.batches.length) stores.delete(key);
-  return wordsOf("Restored", done.length, failed);
-}
+export const undoDismiss = (host, where) => batches.undo(host, where);
 
 /**
  * Dismisses `rows` from `ctx`, then says what happened and takes the marks of what was written

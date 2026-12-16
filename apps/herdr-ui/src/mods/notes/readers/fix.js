@@ -6,6 +6,7 @@ import { settings } from "herdr";
 import { herdrHost } from "../host.js";
 import { pasteActions, say } from "../paste.js";
 import { applyPaste, batchesIn, dismissFixes, undoDismiss } from "../lists/fixes.act.js";
+import { undoWords } from "../lists/acts.js";
 import { fixView } from "../lists/fixes.pure.js";
 import * as markdown from "./markdown.js";
 import { perText } from "./outline.pure.js";
@@ -57,15 +58,11 @@ export function actions(view, t, reading) {
         }),
     });
   }
-  if (
-    batchesIn(where.shelf)
-      .at(-1)
-      ?.some((d) => d.note.id === reading.note.id)
-  ) {
+  const latest = batchesIn(where.shelf).at(-1);
+  if (latest?.some((d) => d.note.id === reading.note.id)) {
     out.push({
       id: "notes-fix-undo",
-      label: "Undo",
-      tooltip: "Puts the fix back as it was",
+      ...undoWords(latest, "fix"),
       run: (cx) =>
         view.spawnFor(cx)(async () => {
           say(view, await undoDismiss(herdrHost(), where));

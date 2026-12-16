@@ -113,7 +113,8 @@ export function createReader({
         const seen = await notes().look(record.note);
         if (holder.reader !== record) return;
         if (seen === "gone") holder.reader = null;
-        else if (seen && seen.text !== record.body?.text) set(record, seen);
+        else if (seen && (seen.text !== record.body?.text || seen.raw !== record.body?.raw))
+          set(record, seen);
       } finally {
         record.busy = false;
       }
