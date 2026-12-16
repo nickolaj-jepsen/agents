@@ -89,6 +89,26 @@ export function noteText(file, where) {
   return reference && `${reference} `;
 }
 
+/** How long a line that says what was done ("Pasted into …") stays. */
+export const SAID_FOR = 6000;
+
+/**
+ * Takes `said` off `view`'s line after `ms`, if it is still the one there: a later word is kept.
+ * `after` is `cx.timer.after` (a mod has no `setTimeout`), `notify(cx)` draws again.
+ * @param {{ saying?: { said: unknown }, panel?: { said: unknown } }} view
+ * @param {unknown} said
+ * @param {(ms: number, run: (cx: any) => void) => unknown} after
+ * @param {(cx: any) => void} notify
+ */
+export function fadeSaid(view, said, after, notify, ms = SAID_FOR) {
+  after(ms, (cx) => {
+    const place = view.saying ?? view.panel;
+    if (place?.said !== said) return;
+    place.said = null;
+    notify(cx);
+  });
+}
+
 /**
  * What a reader's paste button asks for, for a note with `file` or none: a note that has no file
  * says so, and is not blamed on its name. Null is a name that can't be pasted, `{ problem }` a reason.

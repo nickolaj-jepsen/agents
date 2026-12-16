@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   answerText,
+  fadeSaid,
+  SAID_FOR,
   noteAsk,
   noteText,
   pasteFor,
@@ -47,6 +49,28 @@ test("a note without a file says that, and a name that can't be pasted says that
   expect(noteAsk("", where)).toEqual({ problem: expect.stringMatching(/no file/) });
   expect(noteAsk("/data/store/repo/a\nb.md", where)).toBeNull();
   expect(noteAsk("/data/store/repo/a.md", where)).toBe("/data/store/repo/a.md ");
+});
+
+test("a line that says what was pasted goes by itself, and a later line is kept", () => {
+  const timers: { ms: number; run: (cx: string) => void }[] = [];
+  const after = (ms: number, run: (cx: string) => void) => timers.push({ ms, run });
+  const drawn: string[] = [];
+  const view = { saying: { said: null as null | { text: string } } };
+  const first = { text: "Pasted into claude." };
+  view.saying.said = first;
+  fadeSaid(view, first, after, (cx) => drawn.push(cx));
+  expect(timers[0]!.ms).toBe(SAID_FOR);
+  timers[0]!.run("a");
+  expect(view.saying.said).toBeNull();
+  expect(drawn).toEqual(["a"]);
+
+  const second = { text: "Pasted into claude." };
+  view.saying.said = second;
+  fadeSaid(view, second, after, (cx) => drawn.push(cx));
+  view.saying.said = { text: "Another program took the clipboard." };
+  timers[1]!.run("b");
+  expect(view.saying.said?.text).toMatch(/clipboard/);
+  expect(drawn).toEqual(["a"]);
 });
 
 test("a path is one word: bare when plain, quoted with spaces or quotes", () => {

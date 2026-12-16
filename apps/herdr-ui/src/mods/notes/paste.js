@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { Popover, v_flex } from "gpui-base";
 import { focused, panes, run, spaces } from "herdr";
-import { pasteFor, rememberFocus, targetsOf } from "./paste.pure.js";
+import { fadeSaid, pasteFor, rememberFocus, targetsOf } from "./paste.pure.js";
 import { ICON } from "./ui.js";
 
 /**
@@ -104,7 +104,12 @@ export function pasteFrom(view, cx, target, text) {
   }
   cx.spawn(async (cx) => {
     const done = await pasteInto(target, body, cx);
-    if (done.text) say(view, { text: done.text, warn: !done.ok });
+    if (done.text) {
+      const said = { text: done.text, warn: !done.ok };
+      say(view, said);
+      // A pasted line goes by itself; a warning stays until something else is said.
+      if (done.ok) fadeSaid(view, said, cx.timer.after.bind(cx.timer), (cx) => cx.notify());
+    }
     cx.notify();
   });
 }
