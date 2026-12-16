@@ -317,6 +317,9 @@ importers:
       '@nickolaj-jepsen/answer':
         specifier: workspace:*
         version: link:../../plugins/answer
+      '@nickolaj-jepsen/auto-name':
+        specifier: workspace:*
+        version: link:../../plugins/auto-name
       '@nickolaj-jepsen/bg':
         specifier: workspace:*
         version: link:../../plugins/bg
@@ -865,6 +868,9 @@ importers:
       '@agents/host':
         specifier: workspace:*
         version: link:../../packages/runtime/host
+      '@agents/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@earendil-works/pi-ai':
         specifier: 'catalog:'
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.23.0)(zod@4.6.7)

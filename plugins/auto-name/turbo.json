@@ -6,6 +6,9 @@
     },
     "test": {
       "command": ["./node_modules/.bin/vitest", "run"]
+    },
+    "media": {
+      "command": ["sh", "../../tools/drive/record.sh", "terminal"]
     }
   }
 }

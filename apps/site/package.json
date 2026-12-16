@@ -25,6 +25,7 @@
     "@agents/kit-prose": "workspace:*",
     "@agents/kit-sheet": "workspace:*",
     "@nickolaj-jepsen/answer": "workspace:*",
+    "@nickolaj-jepsen/auto-name": "workspace:*",
     "@nickolaj-jepsen/bg": "workspace:*",
     "@nickolaj-jepsen/chrome": "workspace:*",
     "@nickolaj-jepsen/claude-compat": "workspace:*",

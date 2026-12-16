@@ -28,7 +28,8 @@
     // The loaders also read the skills, the docs and the discovery index, which are no package, and the
     // READMEs, which a package's `topo` leaves out (they change no build, test or recording). The
     // recorded media are not an input (they are generated, and turbo hashes inputs before the
-    // recordings run): the build is keyed on the recordings' own hashes, through `media`.
+    // recordings run): the build is keyed on the recordings' own hashes, through `media`. herdr-bridge's
+    // pictures are committed, not recorded, so they are one.
     "build": {
       "command": ["./node_modules/.bin/astro", "build"],
       "dependsOn": ["^topo", "^build", "media"],
@@ -43,6 +44,7 @@
         "$TURBO_ROOT$/tools/build/frontmatter.ts",
         "$TURBO_ROOT$/plugins/*/README.md",
         "$TURBO_ROOT$/plugins/*/CHANGELOG.md",
+        "$TURBO_ROOT$/plugins/herdr-bridge/media/**",
         "$TURBO_ROOT$/packages/ui/README.md",
         "$TURBO_ROOT$/skills/**",
         "$TURBO_ROOT$/bundles/**",

@@ -35,11 +35,18 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
     claude: { rect: R(686, 30, 546, 286) },
     pi: { still: "pi.png", rect: R(664, 16, 560, 250) },
   },
+  // pi's session picker, with the name as its only row, over the footer that shows it too.
+  "auto-name": { pi: { rect: R(6, 500, 620, 240) } },
   exa: { pi: { rect: R(16, 84, 620, 280) } },
   // The line is as wide as the terminal too: the narrow stills hold it whole, under a reply.
   footer: {
     claude: { still: "narrow.png", rect: R(16, 128, 640, 280) },
     pi: { still: "pi-narrow.png", rect: R(16, 4, 640, 280) },
+  },
+  // Herdr's window from its top left: the sidebar, and the popup over it.
+  "herdr-bridge": {
+    claude: { rect: R(0, 50, 660, 410) },
+    pi: { rect: R(0, 50, 480, 270) },
   },
   // The demo's poster is the session before the read; the still has the thumbnail under its group.
   // pi's poster is the reply with its two linked pictures: the reply and the first of them.
@@ -53,7 +60,10 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
     claude: { still: "list.png", rect: R(692, 36, 528, 236) },
     pi: { rect: R(668, 16, 560, 250) },
   },
-  open: { claude: { still: "git.png", rect: R(724, 16, 508, 190) } },
+  open: {
+    claude: { still: "git.png", rect: R(724, 16, 508, 190) },
+    pi: { rect: R(256, 464, 720, 160) },
+  },
   // pi's draft is a sheet in the middle of the screen: its title, its fields and the first lines.
   "linear-issue": { claude: { rect: R(724, 30, 508) }, pi: { rect: R(270, 56, 660, 290) } },
   // The demo's poster is the tool call alone; the still has the dialog on its review tab.

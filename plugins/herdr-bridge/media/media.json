@@ -1,0 +1,19 @@
+{
+  "videos": [],
+  "stills": [
+    {
+      "png": "plugins/herdr-bridge/media/answer.png",
+      "caption": "Claude Code's question in Herdr's sidebar: Answer opens it, and a letter or a click picks an option without opening the terminal.",
+      "harness": "claude",
+      "width": 690,
+      "height": 470
+    },
+    {
+      "png": "plugins/herdr-bridge/media/subagents.png",
+      "caption": "The count on an agent's row opens its subagents: what each is doing, and its state.",
+      "harness": "pi",
+      "width": 690,
+      "height": 470
+    }
+  ]
+}

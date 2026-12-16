@@ -17,6 +17,8 @@ apps/site/.astro/
 /apps/*/media/
 /packages/ui/components/*/media/
 /packages/ui/catalog/media/
+# Taken by hand, so committed: the recorders run where there is no Herdr (its scripts/pictures.sh).
+!/plugins/herdr-bridge/media/
 
 # Turborepo
 .turbo
