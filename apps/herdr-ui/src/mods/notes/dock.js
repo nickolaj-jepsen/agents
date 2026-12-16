@@ -14,7 +14,7 @@ import { outlineOf, scrollToSection } from "./readers/contents.js";
 import { readerOf } from "./readers/index.js";
 import { appSize, node, panelNow, placeWindow } from "./where.js";
 import { noticeFocus } from "./paste.js";
-import { ICON } from "./ui.js";
+import { DOCK_RADIUS, ICON } from "./ui.js";
 
 const WATCH = 250;
 
@@ -186,38 +186,55 @@ export const readerDock = {
     const record = view.record;
     if (!record || floating.reader !== record || place.mode !== "docked")
       return v_flex().size_full().bg(t.background);
-    return drawReader(
-      view,
-      t,
-      {
-        note: record.note,
-        body: record.body,
-        path: record.path,
-        groups: record.groups,
-        where: { root: record.root, shelf: record.shelf, memory: record.memory },
-      },
-      {
-        mode: "docked",
-        width: view.width,
-        actions: [
-          {
-            id: "notes-reader-float",
-            label: "Float",
-            icon: ICON("square"),
-            tooltip: "Over the terminal",
-            run: (cx) => floatReader(view, cx),
-          },
-          {
-            id: "notes-dock-close",
-            label: "Close",
-            icon: ICON("x"),
-            run: () => closeDock(view),
-          },
-        ],
-      },
-    ).on_size_change((size) => {
-      view.width = Math.round(size.width);
-    });
+    // The card of `design/reader-docked.png`: rounded, with a line round it, lifted off the canvas
+    // the block sits on. The floating window has Herdr's own frame, which a dock block lacks.
+    return v_flex()
+      .size_full()
+      .bg(t.canvas)
+      .child(
+        v_flex()
+          .flex_1()
+          .min_h(0)
+          .rounded(DOCK_RADIUS)
+          .overflow_hidden()
+          .border_1()
+          .border_color(t.selected)
+          .child(
+            drawReader(
+              view,
+              t,
+              {
+                note: record.note,
+                body: record.body,
+                path: record.path,
+                groups: record.groups,
+                where: { root: record.root, shelf: record.shelf, memory: record.memory },
+              },
+              {
+                mode: "docked",
+                width: view.width,
+                actions: [
+                  {
+                    id: "notes-reader-float",
+                    label: "Float",
+                    icon: ICON("square"),
+                    tooltip: "Over the terminal",
+                    run: (cx) => floatReader(view, cx),
+                  },
+                  {
+                    id: "notes-dock-close",
+                    label: "Close",
+                    icon: ICON("x"),
+                    run: () => closeDock(view),
+                  },
+                ],
+              },
+            ),
+          ),
+      )
+      .on_size_change((size) => {
+        view.width = Math.round(size.width);
+      });
   },
 
   close() {},

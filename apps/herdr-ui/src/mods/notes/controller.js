@@ -33,6 +33,7 @@ export const store = {
   shelf: /** @type {string | null} */ (null), // the store's folder the last load found
   open: false, // whether the tab was shown a moment ago
   error: null,
+  errorKey: null, // the folder `error` is about
   rev: null, // what the header was told last
 };
 
@@ -140,6 +141,7 @@ export function createController({
         // A failure of a folder the tab has left is not the one being shown's to report.
         if (key !== followKey(followed())) return;
         store.error = message(e);
+        store.errorKey = key;
         store.at = clock();
       } finally {
         if (store.loading === key) store.loading = null;
@@ -152,6 +154,10 @@ export function createController({
       }
     });
   }
+
+  /** Why the followed folder's last read failed, or null: another folder's reason is not its. */
+  const error = () =>
+    store.error && store.errorKey === followKey(followed()) ? store.error : null;
 
   /** One look at what is followed: noticed a switch, a store to watch, or a load gone stale. */
   function tick(spawn) {
@@ -557,6 +563,7 @@ export function createController({
     hand,
     publish,
     following,
+    error,
     watch,
     catalogue,
     entry,

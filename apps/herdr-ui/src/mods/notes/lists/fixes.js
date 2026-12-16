@@ -20,7 +20,7 @@ import {
 import { CLAIM_LINES, DETAIL_SIZE } from "../ui.js";
 import { cutOf } from "./fit.pure.js";
 import { age } from "@agents/notes/shelf.ts";
-import { barButton, detailText, rowFrame, scrollArea, selectMark } from "./parts.js";
+import { barButton, detailText, rowFrame, scrollArea, selectMark, withoutStore } from "./parts.js";
 
 const slice = (view) => view.panel.tabs.fixes;
 
@@ -74,8 +74,8 @@ function applyRowsFrom(view, cx, rows) {
 
 /** The body of the tab while Fixes is shown. */
 export function draw(view, t, { shown }) {
-  if (!shown) return view.hint(t, "Reading this repository's store…");
-  if (shown.unsupported) return view.notice(t, shown.unsupported);
+  const without = withoutStore(view, t, shown);
+  if (without) return without;
   const rows = rowsOf(view, shown);
   if (!rows) return view.hint(t, "Reading this repository's store…");
   const marked = chosenOf(rows, slice(view).chosen);

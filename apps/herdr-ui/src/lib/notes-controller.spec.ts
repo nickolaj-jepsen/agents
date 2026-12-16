@@ -600,3 +600,23 @@ test("a store asked for again while it is listed is listed once more after", asy
   await settle();
   expect(calls).toBe(2);
 });
+
+test("a folder's failed read is not reported for the folder read next", async () => {
+  const t = tab({ open: true });
+  const notes = t.view.notes as unknown as { load: (...args: unknown[]) => Promise<unknown> };
+  const real = notes.load.bind(notes);
+  let broken = true;
+  notes.load = async (...args) => {
+    if (broken) throw new Error("denied");
+    return real(...args);
+  };
+  await look(t);
+  expect(t.controller.error()).toBe("denied");
+  broken = false;
+  // B is being read: A's reason is not B's.
+  t.view.follow = { cwd: "/srv/api", machine: "vps" };
+  t.controller.tick(t.spawn);
+  expect(t.controller.error()).toBeNull();
+  await settle();
+  expect(t.controller.error()).toBeNull();
+});

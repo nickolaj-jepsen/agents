@@ -14,7 +14,7 @@ import {
   REPORT_SUMMARY,
   REPORT_TITLE_SIZE,
 } from "../ui.js";
-import { ageText, detailText, rowFrame, scrollArea, virtualArea } from "./parts.js";
+import { ageText, detailText, rowFrame, scrollArea, virtualArea, withoutStore } from "./parts.js";
 
 /** The panel's width a row is sized for before the view knows its own. */
 const WIDTH = 368;
@@ -33,8 +33,8 @@ const rowsOf = (view, shown) => {
 
 /** The body of the tab while Reports is shown. */
 export function draw(view, t, { shown }) {
-  if (!shown) return view.hint(t, "Reading this repository's store…");
-  if (shown.unsupported) return view.notice(t, shown.unsupported);
+  const without = withoutStore(view, t, shown);
+  if (without) return without;
   const slice = view.panel.tabs.reports;
   const rows = rowsOf(view, shown);
   if (!rows) return view.hint(t, "Reading this repository's store…");

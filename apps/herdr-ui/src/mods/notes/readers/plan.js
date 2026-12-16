@@ -35,29 +35,31 @@ export function answerSlot(view, t, question) {
   const { target, reason } = targets();
   const where = { root: view.record?.root, shelf: view.record?.shelf };
   const disabled = !target || pasting.busy;
-  return div()
-    .id(`notes-plan-answer-${question.id}`)
-    .flex_none()
-    .h(24)
-    .px(10)
-    .flex()
-    .items_center()
-    .rounded(6)
-    .text_size(12)
-    .border_1()
-    .border_color(t.border)
-    .text_color(disabled ? t.dim : t.foreground)
-    .tooltip(target ? `Paste it into ${target.label}, with room for your reply` : reason)
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .when(!disabled, (el) =>
-      el
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) =>
-          pasteFrom(view, cx, target, (to) => answerText(question, { ...where, cwd: to.cwd })),
-        ),
-    )
-    .child("Answer");
+  return (
+    div()
+      .id(`notes-plan-answer-${question.id}`)
+      .flex_none()
+      .h(24)
+      .px(10)
+      .flex()
+      .items_center()
+      .rounded(6)
+      .text_size(12)
+      // The picture's grey fill: the selected row's, brighter under the pointer.
+      .bg(t.selected)
+      .text_color(disabled ? t.dim : t.foreground)
+      .tooltip(target ? `Paste it into ${target.label}, with room for your reply` : reason)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .when(!disabled, (el) =>
+        el
+          .cursor_pointer()
+          .hover((s) => s.bg(t.selection ?? t.selected))
+          .on_click((_e, cx) =>
+            pasteFrom(view, cx, target, (to) => answerText(question, { ...where, cwd: to.cwd })),
+          ),
+      )
+      .child("Answer")
+  );
 }
 
 /** The reader's body: the status page for a plan's PROGRESS.md, Markdown for the rest. */

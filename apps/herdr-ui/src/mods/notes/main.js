@@ -27,9 +27,10 @@ import {
   checking,
   run,
 } from "herdr";
+import { readableOf } from "./colors.pure.js";
 import { createNotes, followKey, followOf } from "./work.js";
 import { createController, createPanel, store } from "./controller.js";
-import { createReader, place, restoreState, snapshotState } from "./reader-state.js";
+import { createReader, floating, place, restoreState, snapshotState } from "./reader-state.js";
 import { headingOf, searchState } from "./present.js";
 import { herdrHost, shellEnv } from "./host.js";
 import { badgeOf, listShown, shownTabs, tabOf } from "./tabs.js";
@@ -39,6 +40,8 @@ import { LISTS } from "./lists/index.js";
 import { revealIn } from "./lists/parts.js";
 import { openFloating, readerWindow } from "./window.js";
 import { openDocked, readerDock } from "./dock.js";
+import { closeReader, takeReader, takeTab } from "./keys.js";
+import { held } from "./keys.pure.js";
 import { noticeFocus } from "./paste.js";
 import { createHeal } from "./heal.pure.js";
 import { readerOf } from "./readers/index.js";
@@ -50,10 +53,8 @@ import {
   SEARCH_ROW,
   SEARCH_TOP,
   TAB_BAR,
-  TAB_GAP,
-  TAB_INSET,
-  TAB_PAD,
   TAB_TOP,
+  tabBar,
   AREA_PAD,
   ROW_PAD,
   tabWidth,
@@ -224,6 +225,11 @@ export default class Notes extends View {
     return controller();
   }
 
+  /** Why the last read of the store failed, or null: lists say it instead of "Reading…". */
+  storeError() {
+    return controller().error();
+  }
+
   /** The floating reader's steps, for the window and the dock. */
   reader() {
     return reader();
@@ -242,7 +248,9 @@ export default class Notes extends View {
     const terminal = focused()?.terminal;
     // The mode used last; a dock that can't open here and now gives the window.
     marks.file = null; // words an earlier search marked are not this note's
-    if (place.mode !== "docked" || !openDocked(this, note, cx)) openFloating(this, note, cx);
+    const docked = place.mode === "docked" && openDocked(this, note, cx);
+    if (!docked) openFloating(this, note, cx);
+    floating.drawn = docked ? "docked" : "floating";
     if (keys === "list") this.takeKeys();
     else if (terminal) run("pane.focus", { terminal });
   }
@@ -251,7 +259,7 @@ export default class Notes extends View {
     if (this.feed) return div();
     this.heal.begin(Date.now());
     this.rowsHeal.drop();
-    const t = theme();
+    const t = readableOf(theme());
     shared("notes"); // redraw with the feed
     // And when the reader asks for a note in Files; a timer's read of it was not seen to change.
     if (this.panel && !this.copy) this.takeShow();
@@ -311,6 +319,9 @@ export default class Notes extends View {
       ? searchList.draw(this, t, { shown, search })
       : LISTS[tab].draw(this, t, { shown, search });
     const said = this.panel.said;
+    // The link's word about a store that works (tracked, foreign, in the way): Files draws it itself.
+    const otherNotice =
+      !searching && tab !== "files" && shown?.place !== "none" ? (shown?.notice ?? null) : null;
     return (
       v_flex()
         .id("notes-root")
@@ -331,8 +342,11 @@ export default class Notes extends View {
         .child(this.header(t, shown, search))
         .child(this.searchRow(t, search))
         .child(this.tabBar(t, shown))
-        .when(Boolean(store.error), (el) =>
-          el.child(this.strip(t, `Couldn't read this repository's notes: ${store.error}`, true)),
+        .when(Boolean(otherNotice), (el) => el.child(this.strip(t, otherNotice)))
+        .when(Boolean(controller().error()), (el) =>
+          el.child(
+            this.strip(t, `Couldn't read this repository's notes: ${controller().error()}`, true),
+          ),
         )
         .child(body)
         .when(Boolean(said), (el) => el.child(this.strip(t, said.text, said.warn)))
@@ -364,9 +378,16 @@ export default class Notes extends View {
       cx.notify();
       return;
     }
+    // ctrl, alt and the platform key are Herdr's: ctrl-shift-1 selects a space, ctrl-tab the next one.
+    if (held(e.modifiers)) return;
     if (key === "/") {
       this.input.focus();
       cx.stop_propagation();
+      return;
+    }
+    if (takeTab(this, e) || takeReader(this, e)) {
+      cx.stop_propagation();
+      cx.notify();
       return;
     }
     const back = key === "escape" || key === "left" || key === "backspace";
@@ -383,6 +404,12 @@ export default class Notes extends View {
         panel.query = "";
         panel.hits = null;
         panel.asked = null;
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+      // Nothing was left to go back from: Escape closes the reader that is open.
+      if (key === "escape" && closeReader(this)) {
         cx.stop_propagation();
         cx.notify();
         return;
@@ -556,30 +583,33 @@ export default class Notes extends View {
       // `plansKept` is shared by the list and the tab's number, so both name the plans alike.
       entry: ctl.entry,
     };
+    const panelWidth = this.panelWidth ?? 368;
+    const badges = shownTabs().map((tab) => ({ label: tab.label, badge: badgeOf(tab, cx) }));
+    const bar = tabBar(panelWidth, badges);
     return h_flex()
       .id("notes-tabs")
       .flex_none()
       .h(TAB_BAR)
-      .mx(TAB_INSET)
+      .mx(bar.inset)
       .mt(TAB_TOP)
-      .px(TAB_PAD)
-      .gap(TAB_GAP)
+      .px(bar.pad)
+      .gap(bar.gap)
       .items_center()
       .rounded(8)
       .bg(t.background)
       .children(
-        shownTabs().map((tab) => {
-          const badge = badgeOf(tab, cx);
+        shownTabs().map((tab, i) => {
+          const badge = badges[i].badge;
           return h_flex()
             .id(`notes-tab-${tab.id}`)
             .h(24)
-            .w(tabWidth(tab.label, badge))
+            .w(tabWidth(tab.label, badge, panelWidth, badges))
             .flex_none()
-            .gap(4)
+            .gap(bar.boxed ? 4 : 2)
             .justify_center()
             .items_center()
             .rounded(6)
-            .text_size(12)
+            .text_size(bar.text)
             .when(tab.id === active, (el) => el.bg(t.selected).text_color(t.foreground))
             .when(tab.id !== active, (el) => el.text_color(t.muted))
             .cursor_pointer()
@@ -599,10 +629,8 @@ export default class Notes extends View {
               el.child(
                 div()
                   .flex_none()
-                  .px(5)
-                  .rounded(4)
-                  .bg(t.border)
-                  .text_size(11)
+                  .when(bar.boxed, (d) => d.px(5).rounded(4).bg(t.border))
+                  .text_size(bar.boxed ? 11 : 10)
                   .text_color(t.muted)
                   .child(String(badge)),
               ),

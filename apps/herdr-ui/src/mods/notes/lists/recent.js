@@ -26,6 +26,7 @@ import {
   scrollArea,
   titleText,
   virtualArea,
+  withoutStore,
 } from "./parts.js";
 
 const slice = (view) => view.panel.tabs.recent;
@@ -52,8 +53,8 @@ const groupsOf = (view, shown) => {
 
 /** The body of the tab while Recent is shown. */
 export function draw(view, t, { shown }) {
-  if (!shown) return view.hint(t, "Reading this repository's store…");
-  if (shown.unsupported) return view.notice(t, shown.unsupported);
+  const without = withoutStore(view, t, shown);
+  if (without) return without;
   const groups = groupsOf(view, shown);
   if (!groups) return view.hint(t, "Reading this repository's store…");
   const type = slice(view).type;

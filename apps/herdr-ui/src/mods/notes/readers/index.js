@@ -24,4 +24,8 @@ export function readerOf(note) {
 
 /** What the header calls a note: its kind's name, whether or not its view is built. */
 export const labelOf = (note) =>
-  note?.type === "finding" ? "Findings" : (READERS[note?.type]?.label ?? markdown.label);
+  note?.type === "finding"
+    ? "Findings"
+    : note?.type === "memory"
+      ? "Memory, read-only"
+      : (READERS[note?.type]?.label ?? markdown.label);

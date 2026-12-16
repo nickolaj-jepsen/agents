@@ -248,3 +248,29 @@ export function barButton(t, a) {
     )
     .child(a.label);
 }
+
+/**
+ * What stands in for a list when there is no store to list: a read that is going or failed, a
+ * folder on another machine, a folder in no repository, or none followed. Null when there is one.
+ */
+export function withoutStore(view, t, shown) {
+  // One place for all of them, where the empty states of the lists sit.
+  const say = (el) => scrollArea(view, "notes-none", [el]);
+  if (!shown)
+    return say(
+      view.hint(
+        t,
+        view.storeError()
+          ? "The store couldn't be read: the reason is above."
+          : "Reading this repository's store…",
+      ),
+    );
+  if (shown.unsupported) return say(view.notice(t, shown.unsupported));
+  if (shown.place === "outside")
+    return say(view.hint(t, "This folder is in no git repository, so it has no store."));
+  // A store that failed to set up, is a file or is held has no notes to list, and says why.
+  if (shown.place === "none" && shown.notice) return say(view.notice(t, shown.notice));
+  if (!shown.cwd && !shown.notice)
+    return say(view.hint(t, "Follow a folder in a git repository to see its notes."));
+  return null;
+}

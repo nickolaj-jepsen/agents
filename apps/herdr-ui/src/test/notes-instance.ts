@@ -31,9 +31,7 @@ import {
   REPORT_ROW,
   SEARCH_MID,
   TAB_BAR,
-  TAB_GAP,
-  TAB_INSET,
-  TAB_PAD,
+  tabBar,
   tabWidth,
 } from "../mods/notes/ui.js";
 import { shownTabs } from "../mods/notes/tabs.js";
@@ -175,14 +173,15 @@ export async function startNotes({
     return last;
   }
 
-  const panelLeft = size.width - EDGE - PANEL;
+  // The panel's width: 368 as the layout has it, or what `panel(px)` made it.
+  let panelPx = PANEL;
   let looks = 0;
   /** The panel's list, as bright pixels: the same for the same rows drawn. */
   const list = () =>
     readShot(guarded(must("shot", `list-${++looks}`).trim())).ink({
-      x: panelLeft + 4,
+      x: size.width - EDGE - panelPx + 4,
       y: LIST_TOP,
-      width: PANEL - 8,
+      width: panelPx - 8,
       height: 240,
     });
   const box = readerBox(size);
@@ -290,11 +289,12 @@ export async function startNotes({
       stoppedTasks,
       /** The middle of the tab bar's tab `id`; `badges` are what tabs show after their labels now. */
       tab(id: string, badges: Record<string, null | "dot" | number> = {}): Point {
-        let x = panelLeft + TAB_INSET + TAB_PAD;
+        const bar = tabBar(panelPx);
+        let x = size.width - EDGE - panelPx + bar.inset + bar.pad;
         for (const tab of shownTabs()) {
-          const width = tabWidth(tab.label, badges[tab.id] ?? null);
+          const width = tabWidth(tab.label, badges[tab.id] ?? null, panelPx);
           if (tab.id === id) return { x: x + width / 2, y: LIST_TOP - LIST_PAD - TAB_BAR / 2 };
-          x += width + TAB_GAP;
+          x += width + bar.gap;
         }
         throw new Error(`no tab ${id} is shown`);
       },
@@ -324,12 +324,20 @@ export async function startNotes({
         return (await this.still(list, before, ms)) !== null;
       },
       /** A point in the search field, `dx` into it. */
-      search: (dx = 60): Point => ({ x: panelLeft + 10 + dx, y: PANEL_TOP + SEARCH_MID }),
+      search: (dx = 60): Point => ({
+        x: size.width - EDGE - panelPx + 10 + dx,
+        y: PANEL_TOP + SEARCH_MID,
+      }),
       /** The middle of row `index` of a list of rows `height` high (a report's, by default). */
       row: (index: number, height = REPORT_ROW): Point => ({
-        x: panelLeft + 10 + 80,
+        x: size.width - EDGE - panelPx + 10 + 80,
         y: LIST_TOP + index * height + height / 2,
       }),
+      /** Makes the panel `px` wide (the layout's own resize), and the presses follow. */
+      panel(px: number) {
+        must("app", "do", "layout.resize", JSON.stringify({ id: "panel", px }));
+        panelPx = px;
+      },
       /** Changes the output's size, as the person shrinking the app's window would; presses follow. */
       resize(to: { width: number; height: number }) {
         must("run", "swaymsg", "output", "HEADLESS-1", "mode", `${to.width}x${to.height}`);

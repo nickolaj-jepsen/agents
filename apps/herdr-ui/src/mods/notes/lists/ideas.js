@@ -55,6 +55,7 @@ import {
   selectMark,
   titleText,
   virtualArea,
+  withoutStore,
 } from "./parts.js";
 
 const slice = (view) => view.panel.tabs.ideas;
@@ -137,8 +138,8 @@ function undo(view, cx) {
 
 /** The body of the tab while Ideas is shown. */
 export function draw(view, t, { shown }) {
-  if (!shown) return view.hint(t, "Reading this repository's store…");
-  if (shown.unsupported) return view.notice(t, shown.unsupported);
+  const without = withoutStore(view, t, shown);
+  if (without) return without;
   const list = listOf(view, shown);
   if (!list) return view.hint(t, "Reading this repository's store…");
   holding(view, list);

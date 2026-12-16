@@ -22,6 +22,8 @@ export const floating = {
   id: null,
   placed: null,
   panel: null,
+  /** The mode the note is drawn in: `place.mode` is the one asked for, which a dock that can't open leaves unmet. */
+  drawn: /** @type {"floating" | "docked" | null} */ (null),
 };
 
 /**
@@ -56,6 +58,7 @@ export function restoreState(value) {
 /** Moves the reader to `mode` and keeps it. */
 export const setMode = (mode) => {
   place.mode = mode;
+  floating.drawn = mode;
   place.save?.();
 };
 

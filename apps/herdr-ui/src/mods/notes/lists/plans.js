@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { FOLDED, plansKept, stepPlans } from "./plans.pure.js";
-import { ageText, detailText, rowFrame, scrollArea, titleText } from "./parts.js";
+import { ageText, detailText, rowFrame, scrollArea, titleText, withoutStore } from "./parts.js";
 import {
   BIG_GAP,
   DETAIL_SIZE,
@@ -32,8 +32,8 @@ function toggle(view, id) {
 
 /** The body of the tab while Plans is shown. */
 export function draw(view, t, { shown }) {
-  if (!shown) return view.hint(t, "Reading this repository's store…");
-  if (shown.unsupported) return view.notice(t, shown.unsupported);
+  const without = withoutStore(view, t, shown);
+  if (without) return without;
   const groups = groupsOf(view, shown);
   if (!groups) return view.hint(t, "Reading this repository's store…");
   if (!groups.length)

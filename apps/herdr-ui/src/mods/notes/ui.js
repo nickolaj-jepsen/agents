@@ -31,18 +31,58 @@ export const TAB_PAD = 3;
 export const TAB_GAP = 2;
 
 /**
+ * Without the tabs' badges to measure, the tab bar is set compact below this panel width. With
+ * them (`tabBar`'s `items`), it is set compact when the boxed set does not fit.
+ */
+export const NARROW = 330;
+/** A tab of the boxed set: its label and badge, side padding included. */
+const boxedWidth = (label, badge) =>
+  10 +
+  Math.ceil(label.length * 6.5) +
+  (badge === null ? 0 : badge === "dot" ? 10 : 6 + String(badge).length * 7);
+/**
+ * The tab bar's measures at a panel width: its inset, its padding, the gap between tabs, a tab's
+ * side padding, the label's size and a badge's box. Compact when the boxed set of `items`
+ * (`{ label, badge }` for each tab) does not fit the panel: the six labels and their badges take
+ * 262 px at 280 px with two-digit numbers, where the boxed set needs 343.
+ * @param {number} [panel]
+ * @param {{ label: string, badge: null | "dot" | number }[]} [items]
+ */
+export const tabBar = (panel = 368, items) => {
+  const fits = items
+    ? items.reduce((sum, item) => sum + boxedWidth(item.label, item.badge), 0) +
+        TAB_GAP * (items.length - 1) +
+        2 * TAB_PAD <=
+      panel - 2 * TAB_INSET
+    : panel >= NARROW;
+  return fits
+    ? { inset: TAB_INSET, pad: TAB_PAD, gap: TAB_GAP, side: 5, text: 12, boxed: true }
+    : { inset: 4, pad: 2, gap: 0, side: 2, text: 11, boxed: false };
+};
+
+/**
  * A tab's width, fixed so that it can be pressed by number: its label, and its badge (a dot, a
  * number, or nothing) after it.
  * @param {string} label
  * @param {null | "dot" | number} [badge]
+ * @param {number} [panel] the panel's width
+ * @param {{ label: string, badge: null | "dot" | number }[]} [items] every tab, for `tabBar`
  */
-export const tabWidth = (label, badge = null) =>
-  10 +
-  Math.ceil(label.length * 6.5) +
-  (badge === null ? 0 : badge === "dot" ? 10 : 6 + String(badge).length * 7);
+export const tabWidth = (label, badge = null, panel = 368, items) => {
+  const bar = tabBar(panel, items);
+  if (!bar.boxed)
+    return (
+      2 * bar.side +
+      Math.ceil(label.length * 6) +
+      (badge === null ? 0 : badge === "dot" ? 8 : 4 + String(badge).length * 6)
+    );
+  return boxedWidth(label, badge);
+};
 
 /** The floating reader's window name; its size and place come from `readerBox` (readers/contents.pure.js). */
 export const READER = { key: "notes-reader" };
+/** The docked reader's card: its corner. */
+export const DOCK_RADIUS = 10;
 /** The reader's header, and the inset of its body under it. */
 export const READER_HEAD = 40;
 export const READER_PAD = { x: 20, y: 12 };

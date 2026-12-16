@@ -522,6 +522,11 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
     const memory = await memoryOf(environment, ensured.root ?? follow.cwd);
     const { groups, sources } = typed(await loadGroups(host, ensured, memory));
     const shelf = await shelfOf(host, ensured);
+    // A store that is linked but can't be entered lists as empty: that is a failure, not "No notes yet".
+    if (placeOf(ensured) === "store" && !shelf)
+      throw new Error(
+        "The store behind .agents/store can't be opened: it is not a folder this user can enter.",
+      );
     // What an agent wrote since the repository was first seen — read again now, because the tab may
     // have been opened while the store was read, which settles what is news. Memory is Claude's own
     // and is no news of the store.

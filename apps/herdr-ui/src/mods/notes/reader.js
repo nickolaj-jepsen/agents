@@ -48,7 +48,8 @@ function button(t, action) {
       .text_color(primary ? t.background : action.disabled ? t.dim : t.muted)
       .when(primary, (el) => el.bg(t.foreground).font_medium())
       .when(Boolean(action.primary && action.disabled), (el) =>
-        el.border_1().border_color(t.border),
+        // The theme's `border` can be its canvas, which draws no line: `selected` is the faintest that does.
+        el.border_1().border_color(t.selected),
       )
       .when(Boolean(action.tooltip), (el) => el.tooltip(action.tooltip))
       .when(!action.disabled, (el) =>

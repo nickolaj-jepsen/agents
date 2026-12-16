@@ -6,8 +6,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { age } from "@agents/notes/shelf.ts";
 import { pathOf } from "../work.js";
 import { SECTIONS, rowIdOf, titleAfter } from "../tree.js";
-import { groupHead, virtualArea } from "./parts.js";
-import { DIR, GAP, GROUP_HEAD, ICON, INDENT, MARK, OWN, ROW } from "../ui.js";
+import { groupHead, virtualArea, withoutStore } from "./parts.js";
+import { DIR, GAP, GROUP_HEAD, ICON, INDENT, MARK, OWN, ROW, ROW_PAD } from "../ui.js";
 
 /** The body of the tab while Files is shown. */
 export function draw(view, t, { shown }) {
@@ -88,35 +88,33 @@ export function key(view, key, cx) {
 // ---- drawing: the tree ----
 
 function listView(view, t, snapshot) {
+  const without = withoutStore(view, t, snapshot);
+  if (without) return without;
   const rows = [];
   const tree = view.ctl().rows(view.panel);
-  if (!snapshot) rows.push(view.hint(t, "Reading this repository's store…"));
-  else if (snapshot.unsupported) rows.push(view.notice(t, snapshot.unsupported));
-  else {
-    if (snapshot.notice) rows.push(view.notice(t, snapshot.notice));
-    rows.push(...empty(view, t, snapshot));
-    let section = null;
-    // Every folder open is 800 rows: only those in view are built, when nothing above them varies.
-    if (!rows.length) {
-      const files = view.panel.tabs.files;
-      const area = virtualArea(view, "notes-list", itemsOf(view, t, tree, snapshot.groups), {
-        pad: { x: 10, top: 6, bottom: 6 },
-      }).pt(6);
-      if (files.scrollTo) {
-        view.reveal(files.scrollTo);
-        files.scrollTo = null;
-      }
-      return area;
+  if (snapshot.notice) rows.push(view.notice(t, snapshot.notice));
+  rows.push(...empty(view, t, snapshot));
+  let section = null;
+  // Every folder open is 800 rows: only those in view are built, when nothing above them varies.
+  if (!rows.length) {
+    const files = view.panel.tabs.files;
+    const area = virtualArea(view, "notes-list", itemsOf(view, t, tree, snapshot.groups), {
+      pad: { x: 10, top: 6, bottom: 6 },
+    }).pt(6);
+    if (files.scrollTo) {
+      view.reveal(files.scrollTo);
+      files.scrollTo = null;
     }
-    for (const row of tree) {
-      if (row.section !== section) {
-        section = row.section;
-        const part = SECTIONS.find((candidate) => candidate.id === section);
-        rows.push(groupHead(t, part.label, section === "memory" ? "Read-only" : undefined));
-      }
-      view.rowAt.set(row.id, rows.length);
-      rows.push(treeRow(view, t, row, snapshot.groups));
+    return area;
+  }
+  for (const row of tree) {
+    if (row.section !== section) {
+      section = row.section;
+      const part = SECTIONS.find((candidate) => candidate.id === section);
+      rows.push(groupHead(t, part.label, section === "memory" ? "Read-only" : undefined));
     }
+    view.rowAt.set(row.id, rows.length);
+    rows.push(treeRow(view, t, row, snapshot.groups));
   }
   return (
     v_flex()
@@ -178,8 +176,6 @@ function itemsOf(view, t, tree, groups) {
 /** What stands in for rows when the store has none: why, and where notes would be written. */
 function empty(view, t, snapshot) {
   const empty = !snapshot.groups.length;
-  if (snapshot.place === "outside")
-    return [view.hint(t, "This folder is in no git repository, so it has no store.")];
   if (empty && snapshot.place === "store")
     return [
       v_flex()
@@ -195,9 +191,6 @@ function empty(view, t, snapshot) {
             .child("What an agent writes under .agents/store shows up here."),
         ),
     ];
-  // No folder at all (a window with no space yet): nothing to say about a store.
-  if (empty && !snapshot.cwd && !snapshot.notice)
-    return [view.hint(t, "Follow a folder in a git repository to see its notes.")];
   return [];
 }
 
@@ -249,6 +242,7 @@ function treeRow(view, t, row, groups, virtual = false) {
       .id(`notes-${row.id}`)
       .flex_none()
       .h(DIR)
+      .pr(ROW_PAD)
       .items_center()
       .rounded(6)
       .cursor_pointer()
@@ -301,6 +295,7 @@ function treeRow(view, t, row, groups, virtual = false) {
     .id(`notes-${row.id}`)
     .flex_none()
     .h(ROW)
+    .pr(ROW_PAD)
     .rounded(6)
     .cursor_pointer()
     .when(cursor, (el) => el.bg(t.selected))
