@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { nearby, sectionIndex, siblingsOf } from "./contents.pure.js";
 import { outlineOf } from "./outline.pure.js";
-import { PANEL_WIDTH } from "./contents.pure.js";
+import { LISTED_HEADINGS, PANEL_WIDTH } from "./contents.pure.js";
 
 export const shown = true;
 
@@ -128,8 +128,9 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
   const headings = headed && text ? outlineOf(text, kind.arrange).headings : [];
   if (headings.length) {
     rows.push(heading(t, "On this page"));
-    const top = Math.min(...headings.map((h) => h.level));
-    for (const h of headings)
+    const top = headings.reduce((low, h) => Math.min(low, h.level), 6);
+    // A page of thousands of headings lists the first of them: every entry is an element drawn.
+    for (const h of headings.slice(0, LISTED_HEADINGS))
       rows.push(
         entry(t, {
           id: `notes-contents-h-${h.id}`,
@@ -142,6 +143,15 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
         }),
       );
   }
+  if (headings.length > LISTED_HEADINGS)
+    rows.push(
+      div()
+        .px(8)
+        .py(4)
+        .text_size(12)
+        .text_color(t.dim)
+        .child(`${headings.length - LISTED_HEADINGS} more headings are not listed.`),
+    );
   if (!rows.length)
     rows.push(div().px(8).py(8).text_size(12).text_color(t.dim).child("Nothing to list."));
   return v_flex()

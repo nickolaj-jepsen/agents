@@ -9,6 +9,7 @@ import {
 import {
   contentsPlace,
   headingsOf,
+  MAX_HEADINGS,
   mustRefit,
   nearby,
   nameOf,
@@ -18,6 +19,7 @@ import {
   siblingsOf,
   windowKey,
 } from "../mods/notes/readers/contents.pure.js";
+import { outlineOf } from "../mods/notes/readers/outline.pure.js";
 import { contents, toggleContents } from "../mods/notes/reader-state.js";
 
 // The reader's contents panel and its window, without Herdr: what the headings of a note are, the
@@ -347,4 +349,40 @@ describe.skipIf(!canStart)(named("the reader's contents panel"), () => {
     expect(reached).toBe(true);
     expect(h.status().errors).toEqual([]);
   }, 90_000);
+});
+
+describe("a note built to be slow", () => {
+  // Each was seconds before: a heading's words are cut first, and nothing scans a line twice.
+  const took = (text: string) => {
+    const from = performance.now();
+    const out = outlineOf(text);
+    return { ms: performance.now() - from, out };
+  };
+  test.each([
+    ["a heading of 64 KB of opening brackets", `# ${"[".repeat(64_000)}\n`],
+    ["a heading of 64 KB of angle brackets", `# ${"<".repeat(64_000)}\n`],
+    ["a heading of 64 KB of blanks", `# a${" ".repeat(64_000)}x\n`],
+    ["a note of nothing but headings", "# h\n".repeat(65_000)],
+  ])("%s is outlined at once", (_name, text) => {
+    const { ms, out } = took(text);
+    expect(ms).toBeLessThan(400);
+    expect(out.sections.map((s) => s.text).join("")).toBe(text);
+  });
+
+  test("a heading's words are cut at 200 characters and the headings at a number", () => {
+    expect(headingsOf(`# ${"w".repeat(5000)}\n`)[0]?.text).toHaveLength(200);
+    const many = headingsOf("## x\n".repeat(MAX_HEADINGS + 50));
+    expect(many).toHaveLength(MAX_HEADINGS);
+  });
+
+  test("a closing run of # and the level are read as before", () => {
+    const found = headingsOf("# a #\n## b ##  \n####### no\n#no\n   ### c\n#\n# ###\n");
+    expect(found.map((h) => [h.level, h.text])).toEqual([
+      [1, "a"],
+      [2, "b"],
+      [3, "c"],
+      [1, ""],
+      [1, "###"],
+    ]);
+  });
 });

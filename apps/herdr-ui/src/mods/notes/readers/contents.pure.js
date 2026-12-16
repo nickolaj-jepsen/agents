@@ -10,11 +10,46 @@ import { LOOSE } from "@agents/notes/shelf.ts";
 import { planOfPath } from "../lists/plans.pure.js";
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+const isBlank = (c) => c === " " || c === "\t";
+
+/**
+ * The ATX heading a line is, as `[level, words]`, or null: up to three spaces, one to six `#`,
+ * a blank or the end, the words without a closing run of `#`. By scanning: a regex for this is
+ * quadratic on a line of many blanks.
+ */
+function atxOf(line) {
+  let at = 0;
+  while (at < 3 && line[at] === " ") at++;
+  const from = at;
+  while (line[at] === "#") at++;
+  const level = at - from;
+  if (level < 1 || level > 6 || (at < line.length && !isBlank(line[at]))) return null;
+  let start = at;
+  let end = line.length;
+  while (start < end && isBlank(line[start])) start++;
+  while (end > start && isBlank(line[end - 1])) end--;
+  let hashes = end;
+  while (hashes > start && line[hashes - 1] === "#") hashes--;
+  if (hashes < end && hashes > start && isBlank(line[hashes - 1])) {
+    end = hashes - 1;
+    while (end > start && isBlank(line[end - 1])) end--;
+  }
+  return [level, line.slice(start, end)];
+}
+
+/** A heading's words are cut here before anything is worked out of them: the regexes below are quadratic. */
+const HEADING_CHARS = 200;
+/** A note's headings are taken up to this many. */
+export const MAX_HEADINGS = 5000;
+/** The contents panel lists this many of them. */
+export const LISTED_HEADINGS = 300;
 
 /** A heading's words as they read: the Markdown inside it shown as plain text. */
 export function plainOf(source) {
-  return source
+  const cut = source.slice(0, HEADING_CHARS);
+  // Plain words are most headings: only the blanks need tidying.
+  if (!/[[<`*_\\!~]/.test(cut)) return cut.replace(/\s+/g, " ").trim();
+  return cut
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
@@ -29,11 +64,13 @@ export function plainOf(source) {
 }
 
 const slug = (text) =>
-  text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-    .trim()
-    .replace(/\s+/g, "-");
+  /^[a-z0-9_ -]*$/i.test(text)
+    ? text.toLowerCase().trim().replace(/\s+/g, "-")
+    : text
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+        .trim()
+        .replace(/\s+/g, "-");
 
 /** Where a leading `---` block ends (its closing line's end), or 0 when the text has none. */
 function frontMatterEnd(text) {
@@ -58,8 +95,9 @@ export function proseLines(text) {
   while (at < text.length) {
     let end = text.indexOf("\n", at);
     if (end < 0) end = text.length;
-    const line = text.slice(at, end).replace(/\r$/, "");
-    const open = FENCE.exec(line);
+    const line = text.charCodeAt(end - 1) === 13 ? text.slice(at, end - 1) : text.slice(at, end);
+    // Most lines have no fence character: skip the pattern for them.
+    const open = line.includes("`") || line.includes("~") ? FENCE.exec(line) : null;
     if (fence) {
       // A fence closes on the same character, at least as long, with nothing after it.
       if (open && open[1][0] === fence.char && open[1].length >= fence.size && !open[2].trim())
@@ -86,15 +124,17 @@ export function headingsOf(text) {
   const out = [];
   const used = new Map();
   for (const { offset, line } of proseLines(text)) {
-    const heading = ATX.exec(line);
+    // Past this a note is not a document with sections: the rest is the last section's words.
+    if (out.length >= MAX_HEADINGS) break;
+    const heading = atxOf(line);
     if (!heading) continue;
-    const words = plainOf(heading[2] ?? "");
+    const words = plainOf(heading[1]);
     const base = slug(words) || "section";
     const seen = used.get(base) ?? 0;
     used.set(base, seen + 1);
     out.push({
       id: seen ? `${base}-${seen}` : base,
-      level: heading[1].length,
+      level: heading[0],
       text: words,
       offset,
     });
@@ -110,10 +150,11 @@ export function headingsOf(text) {
 export function sectionsOf(text, headings = headingsOf(text)) {
   const starts = headings.map((heading) => heading.offset);
   const cuts = starts[0] === 0 ? starts : [0, ...starts];
+  const byOffset = new Map(headings.map((heading) => [heading.offset, heading]));
   const out = [];
   cuts.forEach((from, i) => {
     const to = cuts[i + 1] ?? text.length;
-    const heading = headings.find((candidate) => candidate.offset === from);
+    const heading = byOffset.get(from);
     const body = text.slice(from, to);
     if (heading || body.trim()) out.push({ id: heading?.id ?? null, offset: from, text: body });
   });

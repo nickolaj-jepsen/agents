@@ -52,6 +52,6 @@ export function withDefinitions(sections, definitions) {
     const missing = [...used].filter((key) => all.has(key) && !own.has(key));
     if (!missing.length) return section;
     const added = missing.map((key) => all.get(key)).join("\n");
-    return { ...section, text: `${section.text.replace(/\s*$/, "")}\n\n${added}\n` };
+    return { ...section, text: `${section.text.trimEnd()}\n\n${added}\n` };
   });
 }
