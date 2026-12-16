@@ -40,6 +40,9 @@ import { revealIn } from "./lists/parts.js";
 import { openFloating, readerWindow } from "./window.js";
 import { openDocked, readerDock } from "./dock.js";
 import { noticeFocus } from "./paste.js";
+import { readerOf } from "./readers/index.js";
+import { outlineOf } from "./readers/outline.pure.js";
+import { siblingsOf } from "./readers/contents.pure.js";
 import {
   HEADER,
   ICON,
@@ -127,6 +130,14 @@ const reader = () =>
     notes: state,
     following: () => controller().following(),
     clock: () => Date.now(),
+    // A 40 KB report's outline, worked out in its first draw, took half of what Herdr allows one.
+    // and the contents panel of a folder of 700 notes sorted them in it.
+    prepare: (record, text) => {
+      if (text === undefined) return void siblingsOf(record.groups, record.note);
+      const kind = readerOf(record.note);
+      if (kind.prepare) kind.prepare(text);
+      else outlineOf(text, kind.arrange);
+    },
   });
 
 export default class Notes extends View {

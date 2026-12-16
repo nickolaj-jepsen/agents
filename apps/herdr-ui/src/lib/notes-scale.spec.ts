@@ -150,10 +150,13 @@ function scaleStore() {
   for (let i = 0; i < 10; i++) notes[`findings/finding-${i}.md`] = idea(100 + i).slice(0, 3000);
   for (let i = 0; Object.keys(notes).length < 800; i++)
     notes[`journal/${2026 - (i % 3)}/day-${i}.md`] = `# Day ${i}\n\n${words(150, i)}\n`;
+  // A folder of 700 notes side by side, written last: Recent's first row, whose reader lists them all.
+  for (let i = 0; i < 700; i++)
+    notes[`days/day-${String(i).padStart(3, "0")}.md`] = `# Day ${i}\n\n${words(20, i)}\n`;
   return notes;
 }
 
-describe.skipIf(!canStart)(named("the Notes tab on a store of 800 notes"), () => {
+describe.skipIf(!canStart)(named("the Notes tab on a store of 1,500 notes"), () => {
   let h: NotesInstance;
   /** What the tabs show after their labels, which moves the tabs to their right. */
   const badges = { plans: WAITING, fixes: FIXES - DISMISSED };
@@ -189,6 +192,7 @@ describe.skipIf(!canStart)(named("the Notes tab on a store of 800 notes"), () =>
     ["report", "reports", 1],
     ["idea", "ideas", 1],
     ["fix", "fixes", 1],
+    ["folder", "recent", 1],
   ] as const)(
     "a %s opens in the reader",
     async (kind, tab, steps) => {

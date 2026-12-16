@@ -174,11 +174,28 @@ const rank = (note) => {
  * @returns {{ note: any, label: string, current: boolean }[]}
  */
 export function siblingsOf(groups, note) {
-  // Asked at every draw of the reader, and of every set by Recent: once per snapshot and note.
+  // Asked at every draw of the reader: each group's sets are worked out once per snapshot, and a
+  // note's list once per snapshot and note.
   let known = siblingsKept.get(groups);
-  if (!known) siblingsKept.set(groups, (known = new Map()));
-  if (!known.has(note.id)) known.set(note.id, siblingsNow(groups, note));
-  return known.get(note.id);
+  if (!known) siblingsKept.set(groups, (known = { sets: new Map(), notes: new Map() }));
+  let found = known.notes.get(note.id);
+  if (!found) {
+    const group = groups.find((candidate) => candidate.notes.some((other) => other.id === note.id));
+    const bundle = group ? bundleOf(group, note) : null;
+    const set = group && bundle ? setsOf(known.sets, group).get(bundle.key) : null;
+    found = set
+      ? set.map((other) => {
+          const inner = other.name.slice(bundle.prefix.length).replace(/\.md$/i, "");
+          return {
+            note: other,
+            label: other.title ?? (inner.includes("/") ? inner : stem(other.name)),
+            current: other.id === note.id,
+          };
+        })
+      : [];
+    known.notes.set(note.id, found);
+  }
+  return found;
 }
 const siblingsKept = new WeakMap();
 
@@ -190,21 +207,21 @@ export const inOrder = (notes) =>
     .sort((a, b) => a.rank - b.rank || a.depth - b.depth || a.note.name.localeCompare(b.note.name))
     .map((ranked) => ranked.note);
 
-function siblingsNow(groups, note) {
-  const group = groups.find((candidate) => candidate.notes.some((other) => other.id === note.id));
-  const bundle = group ? bundleOf(group, note) : null;
-  if (!group || !bundle) return [];
+/** A group's sets, by key, each in the panel's order: worked out once per group of a snapshot. */
+function setsOf(kept, group) {
+  let sets = kept.get(group);
+  if (sets) return sets;
+  sets = new Map();
   const direct = hasDirect(group);
-  return inOrder(
-    group.notes.filter((other) => bundleOf(group, other, direct)?.key === bundle.key),
-  ).map((other) => {
-    const inner = other.name.slice(bundle.prefix.length).replace(/\.md$/i, "");
-    return {
-      note: other,
-      label: other.title ?? (inner.includes("/") ? inner : stem(other.name)),
-      current: other.id === note.id,
-    };
-  });
+  for (const other of group.notes) {
+    const key = bundleOf(group, other, direct)?.key;
+    if (key === undefined) continue;
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(other);
+  }
+  for (const [key, notes] of sets) sets.set(key, inOrder(notes));
+  kept.set(group, sets);
+  return sets;
 }
 
 // ---- the contents panel's place ----

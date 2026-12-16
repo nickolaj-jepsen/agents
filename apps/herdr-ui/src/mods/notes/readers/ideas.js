@@ -18,6 +18,13 @@ export const label = "Ideas";
 /** One child per section, so the contents panel lists the headings and jumps to them. */
 export const headed = true;
 
+/** What `draw` works out of a text, worked out before it is drawn. */
+export function prepare(raw) {
+  const text = perText(raw, "ideas.clean", clean);
+  perText(text, "ideas.items", (safe) => itemsOf(safe).items);
+  outlineOf(text);
+}
+
 /** The reader's body. */
 export function draw(view, t, reading) {
   // The outline's offsets are in the cleaned text, whose line ends are `\n`: the items' must be too.

@@ -69,10 +69,18 @@ export const toggleContents = (mode) => {
  * @param notes The steps over the notes plugin's lib (`createNotes` in work.js): `read`, `look`.
  * @param following The followed folder and the list shown for it (the controller's `following`).
  * @param clock The time in ms.
+ * @param prepare Works out what a draw of `record` will need, outside the draw: with no text when
+ *   it opens or its list changes, then with its text in the task that read it.
  */
-export function createReader({ notes, following, clock = () => Date.now() }) {
+export function createReader({
+  notes,
+  following,
+  clock = () => Date.now(),
+  prepare = (_record, _text = undefined) => {},
+}) {
   /** Records a new body; `version` is what a window compares to know it has to redraw. */
   const set = (record, body) => {
+    if (body && "text" in body) prepare(record, body.text);
     record.body = body;
     record.version++;
   };
@@ -134,6 +142,7 @@ export function createReader({ notes, following, clock = () => Date.now() }) {
       retryAt: 0,
     };
     holder.reader = record;
+    prepare(record);
     if (note.kind !== "html") fetch(spawn, holder, record, note);
     return record;
   }
@@ -147,6 +156,7 @@ export function createReader({ notes, following, clock = () => Date.now() }) {
     const { shown } = following();
     if (shown?.repo && shown.repo === record.repo) {
       record.groups = shown.groups;
+      prepare(record);
       const note = shown.groups
         .flatMap((group) => group.notes)
         .find((candidate) => candidate.id === record.note.id);
