@@ -1,9 +1,9 @@
 // What the Recent list holds and how its keys walk it, without drawing: every note of the store and
 // the harness's memory by date, grouped Since yesterday, Earlier in <month>, then by month, and a
 // type filter, which is how a note that fits no other tab is found. A spec imports it as is.
-import { TYPES, typeLabel } from "@agents/notes/catalog.ts";
+import { TYPES, topicOf, typeLabel } from "@agents/notes/catalog.ts";
 import { bundleOf, hasDirect, inOrder } from "../readers/contents.pure.js";
-import { sourcesOf } from "../readers/source.pure.js";
+import { sourcesByTopic } from "../readers/source.pure.js";
 import { decisionOf, itemsOf } from "./ideas.pure.js";
 import { isProgress, mainOf, planOfPath, planTitle, readable } from "./plans.pure.js";
 
@@ -141,10 +141,13 @@ function bundlesOf(snapshot) {
   let out = groups.flatMap((group) => groupBundles(groups, group));
   // A report takes the sources filed under its topic, which are no row of their own.
   const taken = new Set();
+  const byTopic = sourcesByTopic(groups);
   out = out.map((row) => {
     const note = row.notes[0];
     if (row.kind !== "note" || note.type !== "report") return row;
-    const sources = sourcesOf(groups, note).filter((source) => !taken.has(source.id));
+    const sources = (byTopic.get(topicOf(note.path ?? note.name)) ?? []).filter(
+      (source) => !taken.has(source.id),
+    );
     for (const source of sources) taken.add(source.id);
     return sources.length
       ? {

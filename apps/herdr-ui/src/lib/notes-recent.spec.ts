@@ -722,3 +722,35 @@ test("a feed that closes lets the next feed watch the same store again", async (
   pending.length = 0;
   expect(asked).toBe(2);
 });
+
+test("the sources of every report are found in one pass over the notes, not one scan a report", () => {
+  let looks = 0;
+  const note = (path: string, type: string) => ({
+    id: `g:${path}`,
+    name: path.split("/").slice(1).join("/"),
+    path,
+    file: `/s/${path}`,
+    at: Date.now(),
+    get type() {
+      looks++;
+      return type;
+    },
+  });
+  const reports = [];
+  const sources = [];
+  for (let i = 0; i < 100; i++) {
+    reports.push(note(`reports/topic-${i}.md`, "report"));
+    for (let k = 0; k < 3; k++) sources.push(note(`research_notes/topic-${i}/s${k}.md`, "source"));
+  }
+  const groups = [
+    { label: "reports", notes: reports },
+    { label: "research_notes", notes: sources },
+  ];
+  const rows = recentOf({ groups } as never, (() => ({})) as never, {
+    now: Date.now() + 1000,
+  }).flatMap((g) => g.rows);
+  expect(rows.filter((r) => r.kind === "report")).toHaveLength(100);
+  expect(rows.find((r) => r.kind === "report")?.notes).toHaveLength(4);
+  // 400 notes: a scan for each of the 100 reports would read `type` 40,000 times.
+  expect(looks).toBeLessThan(400 * 12);
+});

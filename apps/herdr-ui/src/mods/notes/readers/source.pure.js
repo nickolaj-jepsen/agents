@@ -19,6 +19,26 @@ export function sourcesOf(groups, report) {
 }
 
 /**
+ * Every report topic's sources, from one pass over the notes: `sourcesOf` for all the reports of a
+ * snapshot, not one scan of every note for each.
+ * @param {any[]} groups
+ * @returns {Map<string | undefined, any[]>} topic -> its sources, in name order
+ */
+export function sourcesByTopic(groups) {
+  const out = new Map();
+  for (const note of allNotes(groups)) {
+    if (note.type !== "source") continue;
+    const topic = sourceTopicOf(note.path ?? "");
+    const list = out.get(topic);
+    if (list) list.push(note);
+    else out.set(topic, [note]);
+  }
+  for (const list of out.values())
+    list.sort((a, b) => (a.path ?? a.name).localeCompare(b.path ?? b.name));
+  return out;
+}
+
+/**
  * The report a source belongs to, if the store holds it.
  * @param {any[]} groups
  * @param {any} source
