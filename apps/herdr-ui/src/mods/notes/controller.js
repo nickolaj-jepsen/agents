@@ -27,6 +27,7 @@ export const store = {
   again: null, // the folder asked for again while it was being loaded: loaded once more after
   feeding: false,
   watched: null, // the store's folder, while it is watched
+  loop: null, // the one loop that watches it: `{ dir, live, call }`
   refused: null, // the store's folder Herdr would not watch: read every `POLL`, asked again after `WATCH_AGAIN`
   refusedAt: 0, // when it said so
   list: firstTab(), // the list the panel shows: Recent's dot clears only while it is the one
@@ -189,18 +190,24 @@ export function createController({
     const dir = store.shelf;
     if (!dir) {
       store.watched = null;
+      stopWatch();
       return;
     }
     if (store.watched === dir) return;
+    // One loop at a time: the one for a store the tab left ends, and its pending watch is let go.
+    stopWatch();
+    store.watched = null;
     if (store.refused === dir && clock() - store.refusedAt < WATCH_AGAIN) return;
     store.watched = dir;
     // Asked, and not refused yet: read at the usual pace until Herdr says no.
     if (store.refused === dir) store.refused = null;
+    const loop = { dir, live: true, call: null };
+    store.loop = loop;
     spawn(async (cx) => {
       try {
         let first = true;
-        while (store.watched === dir) {
-          const change = watchFolder(dir);
+        while (loop.live) {
+          const change = (loop.call = watchFolder(dir));
           // What was written between the last listing and the watch's start is listed now.
           if (first) {
             first = false;
@@ -208,18 +215,37 @@ export function createController({
             changed?.(cx);
           }
           await change;
-          if (store.watched !== dir) return;
+          if (!loop.live) return;
           store.at = 0;
           changed?.(cx);
         }
       } catch {
-        if (store.watched === dir) {
+        if (loop.live && store.watched === dir) {
           store.watched = null;
           store.refused = dir;
           store.refusedAt = clock();
         }
+      } finally {
+        loop.live = false;
+        if (store.loop === loop) store.loop = null;
       }
     });
+  }
+
+  /** The feed copy went (a layout change): its tasks end with it, and the next feed starts from nothing. */
+  function closeFeed() {
+    stopWatch();
+    store.watched = null;
+    store.feeding = false;
+  }
+
+  /** Ends the watch loop, if there is one, and lets go of the folder Herdr is watching for it. */
+  function stopWatch() {
+    const loop = store.loop;
+    store.loop = null;
+    if (!loop) return;
+    loop.live = false;
+    loop.call?.cancel?.();
   }
 
   /**
@@ -565,6 +591,7 @@ export function createController({
     following,
     error,
     watch,
+    closeFeed,
     catalogue,
     entry,
     textOf,

@@ -237,6 +237,7 @@ export default class Notes extends View {
 
   /** Herdr's hook, when this copy goes. */
   async close() {
+    if (this.feed === true) controller().closeFeed();
     this.copy?.close?.(this);
   }
 

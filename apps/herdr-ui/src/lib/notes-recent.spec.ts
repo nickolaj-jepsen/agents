@@ -111,6 +111,7 @@ beforeEach(() => {
     loading: null,
     feeding: false,
     watched: null,
+    loop: null,
     refused: null,
     refusedAt: 0,
     shelf: null,
@@ -644,4 +645,80 @@ test("the tab bar fits its six tabs with Recent's dot and a number on Plans and 
     2 * TAB_PAD;
   expect(tabs.map((tab) => tab.id)).toContain("files");
   expect(used).toBeLessThanOrEqual(368 - 2 * TAB_INSET);
+});
+
+test("going back and forth between stores keeps one watch loop, and a left store's watch is let go", async () => {
+  const t = tab(fake({ [ROOT]: [file("a.md", now - 5000)] }, {}));
+  const calls: { dir: string; cancelled: boolean; fired: boolean; fire: () => void }[] = [];
+  const watchFolder = (dir: string) => {
+    let resolve = () => {};
+    const fire = () => {
+      entry.fired = true;
+      resolve();
+    };
+    const call = Object.assign(new Promise<string[]>((done) => (resolve = () => done([]))), {
+      cancel: () => (entry.cancelled = true),
+    });
+    const entry = { dir, cancelled: false, fired: false, fire };
+    calls.push(entry);
+    return call;
+  };
+  let changes = 0;
+  const changed = () => void (changes += 1);
+  const follow = async (dir: string) => {
+    store.shelf = dir;
+    t.controller.watch(spawn, watchFolder, changed);
+    // A loop waits for its change for good: it is not something to settle.
+    pending.length = 0;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  for (const dir of ["/a", "/b", "/a", "/b", "/a"]) await follow(dir);
+  expect(calls.filter((call) => !call.cancelled && !call.fired).map((call) => call.dir)).toEqual([
+    "/a",
+  ]);
+  changes = 0;
+  calls.at(-1)?.fire();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  // One change in /a: one look, and one watch armed in its place.
+  expect(changes).toBe(1);
+  expect(calls.filter((call) => !call.cancelled && !call.fired)).toHaveLength(1);
+  // No store: nothing is watched.
+  await follow("");
+  expect(calls.filter((call) => !call.cancelled && !call.fired)).toHaveLength(0);
+});
+
+test("a store Herdr won't watch ends the watch of the store before it", async () => {
+  const t = tab(fake({ [ROOT]: [file("a.md", now - 5000)] }, {}));
+  const live = new Set<string>();
+  const watchFolder = (dir: string) => {
+    if (dir === "/b") return Promise.reject(new Error("refused"));
+    live.add(dir);
+    return Object.assign(new Promise<string[]>(() => {}), { cancel: () => live.delete(dir) });
+  };
+  // B is refused, then A is watched, then B again before its refusal has run out.
+  for (const dir of ["/b", "/a", "/b"]) {
+    store.shelf = dir;
+    t.controller.watch(spawn, watchFolder);
+    pending.length = 0;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  expect([...live]).toEqual([]);
+});
+
+test("a feed that closes lets the next feed watch the same store again", async () => {
+  const t = tab(fake({ [ROOT]: [file("a.md", now - 5000)] }, {}));
+  let asked = 0;
+  const watchFolder = () => {
+    asked += 1;
+    return new Promise<string[]>(() => {});
+  };
+  store.shelf = "/a";
+  store.feeding = true;
+  t.controller.watch(spawn, watchFolder);
+  pending.length = 0;
+  t.controller.closeFeed();
+  expect(store.feeding).toBe(false);
+  t.controller.watch(spawn, watchFolder);
+  pending.length = 0;
+  expect(asked).toBe(2);
 });
