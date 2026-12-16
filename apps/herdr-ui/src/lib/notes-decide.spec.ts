@@ -258,6 +258,51 @@ test("a decided item moves to Decided at once, and the counts follow", async () 
   expect([back.undecided, back.decided]).toEqual([2, 0]);
 });
 
+test("a second pick stands while the catalogue has only read the first, and a third goes on from it", async () => {
+  const files = { [key("a.md")]: BASIC };
+  const d = disk(files);
+  await decideRows(d, where, [rowOf(files, 1)], "pick", () => AT);
+  const first = files[key("a.md")] as string;
+  await decideRows(d, where, [rowOf({ [key("a.md")]: BASIC }, 2)], "pick", () => AT);
+  const second = files[key("a.md")] as string;
+  // The catalogue read the file between the two: the first pick's text, at the first pick's time.
+  const between = { ...note("a.md"), at: 2 };
+  expect(overOf(SHELF, between, first)?.text).toBe(second);
+  const { rows } = ideasOf(
+    { shelf: SHELF, groups: [{ notes: [between] }] } as never,
+    () => first,
+    () => ({ title: "File" }),
+    "decided",
+    undefined,
+    (n: { path: string }, c: string | undefined) => overOf(SHELF, n, c),
+  );
+  expect(rows).toHaveLength(2);
+  const said = await decideRows(d, where, [rows[0] as never], "reject", () => AT);
+  expect(said.warn).toBeFalsy();
+  expect(said.text).toBe("Rejected 1 item.");
+});
+
+test("a file that returns to its old bytes at a new time is what it says, not what was written", async () => {
+  const files = { [key("a.md")]: BASIC };
+  const d = disk(files);
+  await decideRows(d, where, [rowOf(files, 1)], "pick", () => AT);
+  // Another hand puts the old bytes back; the catalogue reads them at a new time.
+  files[key("a.md")] = BASIC;
+  const later = { ...note("a.md"), at: 2 };
+  expect(overOf(SHELF, later, BASIC)).toBeUndefined();
+  const rows = ideasOf(
+    { shelf: SHELF, groups: [{ notes: [later] }] } as never,
+    () => BASIC,
+    () => ({ title: "File" }),
+    "open",
+    undefined,
+    (n: { path: string }, c: string | undefined) => overOf(SHELF, n, c),
+  );
+  expect([rows.undecided, rows.decided]).toEqual([2, 0]);
+  const said = await decideRows(d, where, [rows.rows[1] as never], "pick", () => AT);
+  expect(said.text).toBe("Picked 1 item.");
+});
+
 test("an item whose status says something is asked about, by name and with the status shortened", () => {
   const files = {
     [key("a.md")]: "### 1. T\n\n- Status: built, uncommitted\n\n### 2. U\n\n- Size: S\n",

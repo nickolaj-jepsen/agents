@@ -15,9 +15,11 @@ const batches = createBatches("item");
 export const batchesIn = batches.batchesIn;
 
 /**
- * What was written to a file and the catalogue has not read yet: `seen` the texts the catalogue may
- * still hold (the drawn text is `now` while it holds one of them), `now` the file as last written.
- * @type {Map<string, Map<string, { seen: Set<string>, now: string, read: { items: any[], text: string } | null }>>}
+ * What was written to a file and the catalogue has not read yet: `now` the file as last written, and
+ * `seen` the texts the catalogue may still hold, each with the note's time it was read at (undefined
+ * until the catalogue has read it). The drawn text is `now` while the catalogue holds one of them at
+ * its time: the same text at another time is the file put back by someone else.
+ * @type {Map<string, Map<string, { seen: Map<string, number | undefined>, now: string, read: { items: any[], text: string } | null }>>}
  */
 const overlays = new Map();
 let version = 0;
@@ -31,15 +33,20 @@ const overlayOf = (shelf) => {
   return /** @type {Map<string, any>} */ (overlays.get(key));
 };
 
-function remember(shelf, path, before, after) {
+function remember(shelf, path, before, after, at) {
   const map = overlayOf(shelf);
-  const kept = map.get(path) ?? { seen: new Set(), now: before, read: null };
-  kept.seen.add(before).add(after);
+  const kept = map.get(path) ?? { seen: new Map([[before, at]]), now: before, read: null };
+  if (!kept.seen.has(before)) kept.seen.set(before, undefined);
+  kept.seen.set(after, undefined);
   kept.now = after;
   kept.read = null;
   map.set(path, kept);
   version++;
 }
+
+/** Whether `text`, at `note`'s time, is one from before the last write. */
+const standsIn = (kept, note, text) =>
+  kept.seen.has(text) && (kept.seen.get(text) ?? note.at) === note.at;
 
 /**
  * The file's items as the last write left them, while the catalogue's text is one this module has
@@ -50,10 +57,12 @@ export function overOf(shelf, note, cached) {
   const map = overlays.get(shelf ?? "");
   const kept = map?.get(note.path);
   if (!map || !kept) return undefined;
-  if (cached === undefined || cached === kept.now || !kept.seen.has(cached)) {
+  if (cached === undefined || cached === kept.now || !standsIn(kept, note, cached)) {
     map.delete(note.path);
     return undefined;
   }
+  // Learned here only: a row's own text may be what was written, at the time of the one before.
+  kept.seen.set(cached, note.at);
   kept.read ??= { items: itemsOf(kept.now).items, text: kept.now };
   return kept.read;
 }
@@ -61,7 +70,7 @@ export function overOf(shelf, note, cached) {
 /** The text the person's view of `note` stands on now: what was last written there, else `text`. */
 const currentOf = (shelf, note, text) => {
   const kept = overlays.get(shelf ?? "")?.get(note.path);
-  return kept?.seen.has(text) ? kept.now : text;
+  return kept && standsIn(kept, note, text) ? kept.now : text;
 };
 
 /** Forgets what was written and not yet read back (a spec starts from nothing). */
@@ -248,7 +257,7 @@ export async function decideRows(host, where, rows, verb, clock = () => Date.now
       failed.push(r.text);
       continue;
     }
-    remember(where.shelf, note.path, base, text);
+    remember(where.shelf, note.path, base, text, note.at);
     written.push({ note, original: now, written: text, count: rowsDone.length });
     done.push(...rowsDone.map((row) => row.id));
   }
@@ -260,7 +269,7 @@ export async function decideRows(host, where, rows, verb, clock = () => Date.now
 /** Takes back the store's latest batch; the list shows what the files say again at once. */
 export function undoDecided(host, where) {
   return batches.undo(host, where, (entry) => {
-    remember(where.shelf, entry.note.path, entry.written, entry.original);
+    remember(where.shelf, entry.note.path, entry.written, entry.original, undefined);
   });
 }
 
