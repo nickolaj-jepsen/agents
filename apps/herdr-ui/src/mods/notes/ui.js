@@ -83,6 +83,8 @@ export const REPORT_TITLE_SIZE = 15;
 /** A row's frame: its side padding, the gap between its parts and its corner. */
 export const ROW_PAD = 10;
 export const ROW_GAP = 10;
+/** The selection mark at a row's left. */
+export const MARK_SIZE = 16;
 export const ROW_RADIUS = 8;
 /** A group's heading: the space above it and the space below it, and the gap to its line. */
 export const HEAD_TOP = 16;

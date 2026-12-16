@@ -18,6 +18,7 @@ import {
   undoDecided,
 } from "../mods/notes/lists/ideas.act.js";
 import { undoWords } from "../mods/notes/lists/acts.js";
+import { GROUP_HEAD, IDEA_ROW_PLAIN } from "../mods/notes/ui.js";
 import {
   chosenIdeas,
   cursorAfter,
@@ -481,6 +482,24 @@ describe.skipIf(!canStart)(named("Pick, Reject and Undo in a real Herdr"), () =>
       true,
     );
     expect(h.status().errors).toEqual([]);
+  }, 60_000);
+
+  test("a press on a row's mark chooses it and opens nothing", async () => {
+    h.click(h.tab("ideas"));
+    await pause(500);
+    // The marks of the two rows, each row under its file's heading, below the tabs and the switch.
+    const { x } = h.search(18);
+    const first = h.tab("ideas").y + 100;
+    for (const y of [first, first + IDEA_ROW_PLAIN + GROUP_HEAD]) h.click({ x, y });
+    await h.still(h.list);
+    keep(h.shot("ideas-marks"), "ideas-marks");
+    h.key("p");
+    expect(await h.until(() => picked().length === 2, 8000), "both chosen were picked").toBe(true);
+    await pause(500);
+    h.key("u");
+    expect(await h.until(() => read("a.md") === A && read("b.md") === B, 8000), "undone").toBe(
+      true,
+    );
   }, 60_000);
 
   test("the reader has Pick and Reject at each item", async () => {

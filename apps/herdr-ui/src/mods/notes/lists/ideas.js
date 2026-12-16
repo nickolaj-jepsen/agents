@@ -23,6 +23,7 @@ import {
   without,
 } from "./ideas.act.js";
 import { undoWords } from "./acts.js";
+import { toggled } from "./fixes.pure.js";
 import { herdrHost } from "../host.js";
 import { say } from "../paste.js";
 import { CHIP, DETAIL_SIZE, GROUP_HEAD, IDEA_ROW, IDEA_ROW_PLAIN } from "../ui.js";
@@ -131,6 +132,15 @@ export function draw(view, t, { shown }) {
       size: heightOf(row),
       build: () =>
         line(view, t, row, slice(view).cursor === row.id, Boolean(slice(view).chosen[row.id])),
+      mark:
+        row.state === "item"
+          ? (cx) => {
+              slice(view).cursor = row.id;
+              toggle(view, row.id);
+              view.takeKeys();
+              cx.notify();
+            }
+          : undefined,
       press: (cx) => {
         slice(view).cursor = row.id;
         view.float(row.note, cx);
@@ -279,6 +289,12 @@ export function back(view) {
   return true;
 }
 
+/** Chooses the row, or lets it go: space, or a press on its mark. */
+function toggle(view, id) {
+  slice(view).chosen = toggled(slice(view).chosen, id);
+  asked.now = null;
+}
+
 /** The keys, while the list has them: a step through the rows, and Enter to read the file of one. */
 export function key(view, key, cx) {
   const list = listOf(view, view.ctl().following().shown);
@@ -291,13 +307,7 @@ export function key(view, key, cx) {
     view.reveal(step.cursor);
   }
   if (step.open) view.float(step.open, cx, { keys: "list" });
-  if (step.toggle) {
-    const chosen = { ...slice(view).chosen };
-    if (chosen[step.toggle]) delete chosen[step.toggle];
-    else chosen[step.toggle] = true;
-    slice(view).chosen = chosen;
-    asked.now = null;
-  }
+  if (step.toggle) toggle(view, step.toggle);
   if (step.act === "undo") undo(view, cx);
   else if (step.act === "yes") confirm(view, cx);
   else if (step.act) decide(view, cx, step.act);
@@ -345,7 +355,7 @@ function switcher(view, t, list) {
     );
 }
 
-/** What goes at a row's left: the selection mark of an item, shown only (space chooses; a handler on it inside a `virtualArea` row draws nothing); a plain file has none. */
+/** What goes at a row's left: the selection mark of an item, drawn only (a press on it is the item's `mark`); a plain file has none. */
 const lead = (t, row, chosen) =>
   row.state === "item" ? [selectMark(t, { id: `notes-idea-mark-${row.id}`, on: chosen })] : [];
 

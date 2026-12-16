@@ -3,6 +3,7 @@
 // adds its own children to a frame.
 import { div } from "gpui-kit";
 import { h_flex, Scrollbar, v_flex, v_virtual_list } from "gpui-base";
+import { settings } from "herdr";
 import { age } from "@agents/notes/shelf.ts";
 import {
   AREA_PAD,
@@ -11,6 +12,7 @@ import {
   HEAD_GAP,
   HEAD_SIZE,
   HEAD_TOP,
+  MARK_SIZE,
   ROW_GAP,
   ROW_PAD,
   ROW_RADIUS,
@@ -124,11 +126,11 @@ export function scrollArea(view, id, entries, { pad = AREA_PAD } = {}) {
 
 /**
  * A long list's scroll area, drawing only the items near the view. `items` are `{ key, size,
- * build(), press?(cx) }`: `size` is the item's height, and `build` is called only for an item in
- * range, so it makes no `on_click`; the item's `press` is run for a click on it. `view.rowAt` gets
+ * build(), press?(cx), mark?(cx) }`: `size` is the item's height, and `build` is called only for an item in
+ * range, so it makes no `on_click`; the item's `mark` is run for a click on its mark, `press` for any other. `view.rowAt` gets
  * the place of every item with an `id`, and `view.reveal(id)` scrolls to it, to the middle when it is out of view.
  * @param {{ rowAt: Map<string, number>, vscroll: any, revealing: any }} view
- * @param {{ id?: string, key: string, size: number, build: () => unknown, press?: (cx: any) => void }[]} items
+ * @param {{ id?: string, key: string, size: number, build: () => unknown, press?: (cx: any) => void, mark?: (cx: any) => void }[]} items
  */
 export function virtualArea(view, id, items, { pad = AREA_PAD } = {}) {
   const tops = [];
@@ -140,8 +142,15 @@ export function virtualArea(view, id, items, { pad = AREA_PAD } = {}) {
   });
   view.revealing = { handle: view.vscroll, sizes: items.map((item) => item.size), tops };
   const byKey = new Map(items.map((item) => [item.key, item]));
+  // A row of a virtual list takes no handlers, only the list's own click, which doesn't say where:
+  // the box notes the press, and one left of the row's text is the mark's.
+  const markEnd = pad.x + ROW_PAD + MARK_SIZE + ROW_GAP / 2;
+  let onMark = false;
   return v_flex()
     .id(`${id}-box`)
+    .on_mouse_down("left", (e) => {
+      onMark = (e.local_position?.x ?? Infinity) / (settings().zoom || 1) < markEnd;
+    })
     .relative()
     .flex_1()
     .min_h(0)
@@ -156,7 +165,11 @@ export function virtualArea(view, id, items, { pad = AREA_PAD } = {}) {
         (range) => items.slice(range.start, range.end).map((item) => item.build()),
       )
         .track_scroll(view.vscroll)
-        .on_item_click((key, cx) => byKey.get(key)?.press?.(cx)),
+        .on_item_click((key, cx) => {
+          const item = byKey.get(key);
+          if (onMark && item?.mark) item.mark(cx);
+          else item?.press?.(cx);
+        }),
     )
     .child(Scrollbar.vertical(id).absolute().inset_0());
 }
@@ -182,7 +195,7 @@ export function selectMark(t, { id, on, press }) {
   return div()
     .id(id)
     .flex_none()
-    .size(16)
+    .size(MARK_SIZE)
     .flex()
     .items_center()
     .justify_center()
@@ -192,7 +205,7 @@ export function selectMark(t, { id, on, press }) {
     .when(on, (e) => e.bg(t.foreground))
     .tooltip(on ? "Chosen" : "Choose")
     .when(Boolean(press), (e) =>
-      // A handler on a mark inside a `virtualArea` row draws nothing (Herdr 0.1.21): leave `press` out there.
+      // Inside a `virtualArea` a handler here blanks the list: leave `press` out, give the item `mark`.
       e
         .cursor_pointer()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
