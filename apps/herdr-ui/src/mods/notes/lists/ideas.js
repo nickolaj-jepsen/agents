@@ -2,33 +2,118 @@
 // the parenthesis); each numbered item is a row with its size at the right and, when it records a
 // status, the words as written. Two views: items with no decision, and decided ones. A file without
 // numbered items (or not read yet) is one plain row, opened as Markdown. The list reads nothing
-// itself: `view.ctl().textOf` is the catalogue's cache. Nothing here writes to a note.
+// itself: `view.ctl().textOf` is the catalogue's cache. Pick and Reject write one `Status:` line of
+// an item (`ideas.act.js`, through the guarded write); space chooses, p picks, r rejects, u undoes.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ideasOf, stepIdeas } from "./ideas.pure.js";
+import { chosenIdeas, ideasOf, stepIdeas, targetsOfIdeas } from "./ideas.pure.js";
+import {
+  asked,
+  batchesIn,
+  decideRows,
+  leaveBatches,
+  overOf,
+  replacing,
+  running,
+  undoDecided,
+  versionOf,
+  without,
+} from "./ideas.act.js";
+import { undoWords } from "./acts.js";
+import { herdrHost } from "../host.js";
+import { say } from "../paste.js";
 import { CHIP, DETAIL_SIZE, GROUP_HEAD, IDEA_ROW, IDEA_ROW_PLAIN } from "../ui.js";
 import {
   ageText,
+  barButton,
   detailText,
   groupHead,
   rowFrame,
   scrollArea,
+  selectMark,
   titleText,
   virtualArea,
 } from "./parts.js";
 
 const slice = (view) => view.panel.tabs.ideas;
 
+const whereOf = (view) => {
+  const shown = view.ctl().following().shown;
+  return { shelf: shown?.shelf, memory: shown?.memory ?? null };
+};
+
 const listOf = (view, shown) =>
-  view.ctl().memo("ideas", [`${shown.key}:${slice(view).show}`, shown], () =>
+  view.ctl().memo("ideas", [`${shown.key}:${slice(view).show}`, shown, versionOf()], () =>
     ideasOf(
       shown,
       (note) => view.ctl().textOf(note),
       (note) => view.ctl().entry(note),
       slice(view).show,
       view.ctl().derive,
+      (note, cached) => overOf(shown.shelf, note, cached),
     ),
   );
+
+/** The tab is left: the marks, the question, the Undo and what was said are gone. */
+export function leave(view) {
+  slice(view).chosen = {};
+  asked.now = null;
+  leaveBatches();
+  say(view, null);
+}
+
+const targetsOf = (view) => {
+  const list = listOf(view, view.ctl().following().shown);
+  return targetsOfIdeas(list.rows, slice(view).chosen, slice(view).cursor);
+};
+
+/** Pick or Reject for the rows chosen, or the one under the cursor; a status that says something is asked about first. */
+function decide(view, cx, verb, rows = targetsOf(view)) {
+  if (!rows.length || running.now) return;
+  const ask = asked.now?.verb === verb && rows.every((r) => asked.now?.ids.includes(r.id));
+  const question = ask ? null : replacing(rows, verb);
+  if (question) {
+    asked.now = { verb, ids: rows.map((r) => r.id), text: question.text };
+    say(view, null);
+    cx.notify();
+    return;
+  }
+  asked.now = null;
+  running.now = true;
+  view.spawnFor(cx)(async () => {
+    try {
+      const said = await decideRows(herdrHost(), whereOf(view), rows, verb);
+      slice(view).chosen = without(slice(view).chosen, said.done);
+      say(view, { text: said.text, warn: said.warn });
+    } finally {
+      running.now = false;
+    }
+  });
+}
+
+/** Yes to the question: the same rows, if the list still draws them. */
+function confirm(view, cx) {
+  const ask = asked.now;
+  if (!ask) return;
+  const rows = listOf(view, view.ctl().following().shown).rows.filter((r) =>
+    ask.ids.includes(r.id),
+  );
+  decide(view, cx, ask.verb, rows);
+}
+
+function undo(view, cx) {
+  const where = whereOf(view);
+  if (!batchesIn(where.shelf).length || running.now) return;
+  asked.now = null;
+  running.now = true;
+  view.spawnFor(cx)(async () => {
+    try {
+      say(view, await undoDecided(herdrHost(), where));
+    } finally {
+      running.now = false;
+    }
+  });
+}
 
 /** The body of the tab while Ideas is shown. */
 export function draw(view, t, { shown }) {
@@ -51,7 +136,8 @@ export function draw(view, t, { shown }) {
       id: row.id,
       key: row.id,
       size: heightOf(row),
-      build: () => line(view, t, row, slice(view).cursor === row.id),
+      build: () =>
+        line(view, t, row, slice(view).cursor === row.id, Boolean(slice(view).chosen[row.id])),
       press: (cx) => {
         slice(view).cursor = row.id;
         view.float(row.note, cx);
@@ -73,7 +159,113 @@ export function draw(view, t, { shown }) {
     .flex_1()
     .min_h(0)
     .child(switcher(view, t, list))
-    .child(body);
+    .child(body)
+    .when(
+      batchesIn(shown.shelf).length > 0 ||
+        chosenIdeas(list.rows, slice(view).chosen).length > 0 ||
+        Boolean(asked.now),
+      (el) => el.child(bar(view, t, list, shown)),
+    );
+}
+
+/** The bar: how many are chosen or the question, Pick, Reject, Clear, and Undo while there is one. */
+function bar(view, t, list, shown) {
+  const marked = chosenIdeas(list.rows, slice(view).chosen);
+  const latest = batchesIn(shown.shelf).at(-1);
+  const ask = asked.now;
+  const target = targetsOf(view);
+  return h_flex()
+    .id("notes-ideas-bar")
+    .flex_none()
+    .gap(6)
+    .px(10)
+    .py(6)
+    .items_center()
+    .border_t(1)
+    .border_color(t.border)
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .truncate()
+        .text_size(DETAIL_SIZE)
+        .text_color(ask ? t.foreground : t.muted)
+        .child(ask ? ask.text : marked.length ? `${marked.length} chosen` : ""),
+    )
+    .when(Boolean(ask), (el) =>
+      el
+        .child(
+          barButton(t, {
+            id: "notes-ideas-replace",
+            label: "Replace",
+            tooltip: "Writes the new status over what the item says",
+            run: (cx) => confirm(view, cx),
+          }),
+        )
+        .child(
+          barButton(t, {
+            id: "notes-ideas-keep",
+            label: "Keep",
+            run: (cx) => {
+              asked.now = null;
+              cx.notify();
+            },
+          }),
+        ),
+    )
+    .when(!ask, (el) =>
+      el
+        .child(
+          barButton(t, {
+            id: "notes-ideas-pick",
+            label: "Pick",
+            disabled: !target.length,
+            tooltip: "Writes Status: picked and today's date in the item",
+            run: (cx) => decide(view, cx, "pick"),
+          }),
+        )
+        .child(
+          barButton(t, {
+            id: "notes-ideas-reject",
+            label: "Reject",
+            disabled: !target.length,
+            tooltip: "Writes Status: rejected and today's date in the item",
+            run: (cx) => decide(view, cx, "reject"),
+          }),
+        )
+        .when(marked.length > 0, (e) =>
+          e.child(
+            barButton(t, {
+              id: "notes-ideas-clear",
+              label: "Clear",
+              run: (cx) => {
+                slice(view).chosen = {};
+                cx.notify();
+              },
+            }),
+          ),
+        )
+        .when(Boolean(latest), (e) =>
+          e.child(
+            barButton(t, {
+              id: "notes-ideas-undo",
+              ...undoWords(latest, "item"),
+              run: (cx) => undo(view, cx),
+            }),
+          ),
+        ),
+    );
+}
+
+/** Escape, left and backspace drop the question, then the choice. */
+export function back(view) {
+  if (asked.now) {
+    asked.now = null;
+    return true;
+  }
+  if (!Object.keys(slice(view).chosen).length) return false;
+  slice(view).chosen = {};
+  return true;
 }
 
 /** The keys, while the list has them: a step through the rows, and Enter to read the file of one. */
@@ -84,9 +276,20 @@ export function key(view, key, cx) {
   if (!step) return false;
   if (step.cursor) {
     slice(view).cursor = step.cursor;
+    asked.now = null;
     view.reveal(step.cursor);
   }
   if (step.open) view.float(step.open, cx, { keys: "list" });
+  if (step.toggle) {
+    const chosen = { ...slice(view).chosen };
+    if (chosen[step.toggle]) delete chosen[step.toggle];
+    else chosen[step.toggle] = true;
+    slice(view).chosen = chosen;
+    asked.now = null;
+  }
+  if (step.act === "undo") undo(view, cx);
+  else if (step.act === "yes") confirm(view, cx);
+  else if (step.act) decide(view, cx, step.act);
   return true;
 }
 
@@ -121,6 +324,8 @@ function switcher(view, t, list) {
           .on_click((_e, cx) => {
             slice(view).show = chip.show;
             slice(view).cursor = null;
+            slice(view).chosen = {};
+            asked.now = null;
             view.takeKeys();
             cx.notify();
           })
@@ -129,18 +334,16 @@ function switcher(view, t, list) {
     );
 }
 
-/**
- * What goes at a row's left: nothing yet. Item 11 puts a selection mark here, so the row's body
- * stays in its own column and this is the one place that changes.
- */
-const lead = () => [];
+/** What goes at a row's left: the selection mark of an item, shown only (space chooses; a handler on it inside a `virtualArea` row draws nothing); a plain file has none. */
+const lead = (t, row, chosen) =>
+  row.state === "item" ? [selectMark(t, { id: `notes-idea-mark-${row.id}`, on: chosen })] : [];
 
 /** A row's height: two lines with a status word or while unread, else one. */
 const heightOf = (row) =>
   (row.state === "item" && row.word) || row.state === "unread" ? IDEA_ROW : IDEA_ROW_PLAIN;
 
 /** An item's row, or a plain file's. */
-function line(view, t, row, selected) {
+function line(view, t, row, selected, chosen) {
   const item = row.state === "item";
   const frame = rowFrame(t, {
     id: `notes-idea-${row.id}`,
@@ -156,7 +359,7 @@ function line(view, t, row, selected) {
     .when(item && Boolean(row.word), (el) => el.child(detailText(t, row.word)))
     .when(row.state === "unread", (el) => el.child(detailText(t, "Reading…")));
   return frame
-    .children(lead(row))
+    .children(lead(t, row, chosen))
     .child(body)
     .when(item && row.size !== undefined, (el) =>
       el.child(

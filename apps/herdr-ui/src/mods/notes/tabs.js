@@ -35,7 +35,12 @@ export const TABS = [
   },
   { id: "reports", label: "Reports", shown: true, slice: () => ({ cursor: null }) },
   // No number: a count of undecided ideas would be a count of what the files do not say.
-  { id: "ideas", label: "Ideas", shown: true, slice: () => ({ cursor: null, show: "open" }) },
+  {
+    id: "ideas",
+    label: "Ideas",
+    shown: true,
+    slice: () => ({ cursor: null, show: "open", chosen: {} }),
+  },
   {
     id: "fixes",
     label: "Fixes",

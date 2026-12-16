@@ -46,6 +46,7 @@ vi.mock("gpui-kit", () => {
   });
   return { div: () => el };
 });
+vi.mock("herdr", () => ({ settings: () => ({ zoom: 1 }) }));
 vi.mock("gpui-base", () => ({
   h_flex: () => ({}),
   v_flex: () => ({}),

@@ -5,6 +5,18 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { clean } from "@agents/notes/clean.ts";
+import { herdrHost } from "../host.js";
+import { say } from "../paste.js";
+import { undoWords } from "../lists/acts.js";
+import {
+  asked,
+  batchesIn,
+  decideRows,
+  replacing,
+  running,
+  undoDecided,
+} from "../lists/ideas.act.js";
+import { barButton } from "../lists/parts.js";
 import { decisionOf, itemsOf, restOf, sizeOf } from "../lists/ideas.pure.js";
 import { outlineOf } from "./contents.js";
 import * as markdown from "./markdown.js";
@@ -25,6 +37,99 @@ export function prepare(raw) {
   outlineOf(text);
 }
 
+const whereOf = (reading) => ({
+  shelf: reading.where?.shelf,
+  memory: reading.where?.memory ?? null,
+});
+
+/** The items of the file's own text, which a write is made against (the drawn text is cleaned). */
+const rawItems = (reading) =>
+  reading.body && "raw" in reading.body && typeof reading.body.raw === "string"
+    ? {
+        raw: reading.body.raw,
+        items: perText(reading.body.raw, "ideas.raw", (r) => itemsOf(r).items),
+      }
+    : null;
+
+/** Undo, while the store's latest decision touched this file. */
+export function actions(view, t, reading) {
+  const latest = batchesIn(reading.where?.shelf).at(-1);
+  if (!latest?.some((d) => d.note.id === reading.note.id)) return [];
+  return [
+    {
+      id: "notes-idea-undo",
+      ...undoWords(latest, "item"),
+      run: (cx) => undoFrom(view, cx, reading),
+    },
+  ];
+}
+
+function undoFrom(view, cx, reading) {
+  if (running.now) return;
+  asked.now = null;
+  running.now = true;
+  view.spawnFor(cx)(async () => {
+    try {
+      say(view, await undoDecided(herdrHost(), whereOf(reading)));
+    } finally {
+      running.now = false;
+    }
+  });
+}
+
+/** Pick or Reject one item, asking first when its status says something. */
+function decideItem(view, cx, reading, row, verb, confirmed) {
+  if (running.now) return;
+  const question = confirmed ? null : replacing([row], verb);
+  if (question) {
+    asked.now = { verb, ids: [row.id], text: question.text };
+    cx.notify();
+    return;
+  }
+  asked.now = null;
+  running.now = true;
+  view.spawnFor(cx)(async () => {
+    try {
+      const said = await decideRows(herdrHost(), whereOf(reading), [row], verb);
+      say(view, { text: said.text, warn: said.warn });
+    } finally {
+      running.now = false;
+    }
+  });
+}
+
+/** Pick and Reject at one item, or its question. */
+function decisionBar(view, t, reading, row) {
+  const ask = asked.now?.ids.includes(row.id) ? asked.now : null;
+  const button = (id, label, run) =>
+    barButton(t, { id: `notes-idea-${id}-${row.number}`, label, run });
+  return h_flex()
+    .id(`notes-idea-decide-${row.number}`)
+    .gap(6)
+    .mt(6)
+    .items_center()
+    .when(Boolean(ask), (el) =>
+      el
+        .child(div().text_size(12).text_color(t.foreground).child(ask?.text))
+        .child(
+          button("replace", "Replace", (cx) => decideItem(view, cx, reading, row, ask.verb, true)),
+        )
+        .child(
+          button("keep", "Keep", (cx) => {
+            asked.now = null;
+            cx.notify();
+          }),
+        ),
+    )
+    .when(!ask, (el) =>
+      el
+        .child(button("pick", "Pick", (cx) => decideItem(view, cx, reading, row, "pick", false)))
+        .child(
+          button("reject", "Reject", (cx) => decideItem(view, cx, reading, row, "reject", false)),
+        ),
+    );
+}
+
 /** The reader's body. */
 export function draw(view, t, reading) {
   // The outline's offsets are in the cleaned text, whose line ends are `\n`: the items' must be too.
@@ -35,6 +140,20 @@ export function draw(view, t, reading) {
   const items = text ? perText(text, "ideas.items", (safe) => itemsOf(safe).items) : [];
   if (!text || !items.length) return markdown.draw(view, t, reading);
   const byOffset = new Map(items.map((item) => [item.from, item]));
+  const own = rawItems(reading);
+  const rowOf = (item) => {
+    const raw = own?.items[items.indexOf(item)];
+    if (!own || !raw || raw.number !== item.number || reading.note.type === "memory") return null;
+    return {
+      id: `${reading.note.id}#${raw.number}`,
+      note: reading.note,
+      number: raw.number,
+      title: raw.title,
+      item: raw,
+      text: own.raw,
+      word: raw.status === null ? null : decisionOf(raw.status).word,
+    };
+  };
   const { sections } = outlineOf(text);
   return sections.map((section, i) => {
     const item = byOffset.get(section.offset);
@@ -45,6 +164,7 @@ export function draw(view, t, reading) {
       .max_w(760)
       .when(i > 0, (el) => el.mt(14))
       .child(head(t, item))
+      .when(Boolean(rowOf(item)), (el) => el.child(decisionBar(view, t, reading, rowOf(item))))
       .children(item.fields.map((field, n) => fieldLine(t, field, n)))
       .when(Boolean(rest), (el) => el.child(markdown.sectionView(t, rest, `${i}-rest`)));
   });

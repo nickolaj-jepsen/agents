@@ -18,7 +18,7 @@ import {
   undoDismiss,
 } from "./fixes.act.js";
 import { CLAIM_LINES, DETAIL_SIZE } from "../ui.js";
-import { ageText, detailText, rowFrame, scrollArea, selectMark } from "./parts.js";
+import { ageText, barButton, detailText, rowFrame, scrollArea, selectMark } from "./parts.js";
 
 const slice = (view) => view.panel.tabs.fixes;
 
@@ -102,7 +102,7 @@ function undoBar(view, t, shown) {
     .py(6)
     .items_center()
     .child(
-      button(t, {
+      barButton(t, {
         id: "notes-fixes-undo",
         label: n > 1 ? `Undo (${n})` : "Undo",
         tooltip: "Puts the latest dismissal back as it was",
@@ -137,10 +137,10 @@ function bar(view, t, rows, marked) {
         .text_color(t.muted)
         .child(`${marked.length} chosen`),
     )
-    .child(button(t, apply.main))
+    .child(barButton(t, apply.main))
     .when(Boolean(apply.menu), (el) => el.child(apply.menu.element))
     .child(
-      button(t, {
+      barButton(t, {
         id: "notes-fixes-dismiss",
         label: "Dismiss",
         tooltip: "Marks the chosen fixes dismissed; Undo puts them back",
@@ -148,7 +148,7 @@ function bar(view, t, rows, marked) {
       }),
     )
     .child(
-      button(t, {
+      barButton(t, {
         id: "notes-fixes-clear",
         label: "Clear",
         run: (cx) => {
@@ -157,30 +157,6 @@ function bar(view, t, rows, marked) {
         },
       }),
     );
-}
-
-function button(t, a) {
-  const off = Boolean(a.disabled);
-  return div()
-    .id(a.id)
-    .flex_none()
-    .h(24)
-    .px(10)
-    .flex()
-    .items_center()
-    .rounded(6)
-    .text_size(12)
-    .border_1()
-    .border_color(t.border)
-    .text_color(off ? t.dim : t.foreground)
-    .when(Boolean(a.tooltip), (el) => el.tooltip(a.tooltip))
-    .when(!off, (el) =>
-      el
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => a.run(cx)),
-    )
-    .child(a.label);
 }
 
 /** The keys, while the list has them: a step, Enter to read one, space to choose, a, d and u. */

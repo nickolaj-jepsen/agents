@@ -11,9 +11,9 @@ import { createBatches, memoryOf, wordsOf } from "./acts.js";
 import { applyOf, dismissedText, targetsOfFixes, visibleRows, without } from "./fixes.pure.js";
 
 /**
- * @typedef {import("./acts.js").Said} Said
- * @typedef {import("./acts.js").Written} Dismissal
- * @typedef {import("./acts.js").Where} Where
+ * @typedef {{ text: string, warn: boolean }} Said
+ * @typedef {{ note: any, original: string, written: string }} Dismissal
+ * @typedef {{ shelf?: string | null, memory?: string | null }} Where
  */
 
 const batches = createBatches("fix");

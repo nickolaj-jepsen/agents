@@ -30,7 +30,7 @@ const JOIN = new RegExp(`[ \\t]+·[ \\t]+(?=(?:\\*\\*)?(?:${NAME})(?::\\*\\*|\\*
 
 /**
  * @typedef {{ from: number, to: number, own: boolean }} StatusSpan A `Status:` piece of the text; `own`: it is a whole line of its own (bullet included), else a piece of a line of fields.
- * @typedef {{ status: StatusSpan | null, insertAt: number, lead: string, bullet: string, eol: string }} Place
+ * @typedef {{ status: StatusSpan | null, insertAt: number, lead: string, bullet: string, prefix: string, eol: string }} Place
  * @typedef {{ number: number, title: string, size: string | null, status: string | null,
  *   fields: { name: string, value: string }[], from: number, to: number,
  *   bytes: { from: number, to: number }, lines: { from: number, to: number }[], edit: Place }} Item
@@ -103,6 +103,7 @@ function readItem(text, from, to, number, title, eol) {
   let status = null;
   let span = null;
   let bullet = null;
+  let prefix = null;
   let fence = null;
   const head = text.indexOf("\n", from);
   let at = head < 0 || head >= to ? to : head + 1;
@@ -124,6 +125,7 @@ function readItem(text, from, to, number, title, eol) {
       if (field) {
         lines.push({ from: at, to: full });
         if (bullet === null) bullet = /[-*]\s+$/.test(field[1]) ? "- " : "";
+        prefix ??= field[1];
         const pieces = piecesOf(line.slice(field[1].length));
         for (const piece of pieces) {
           const m = PIECE.exec(piece.text);
@@ -158,6 +160,7 @@ function readItem(text, from, to, number, title, eol) {
       insertAt: lastEnd,
       lead: text[lastEnd - 1] === "\n" ? "" : eol,
       bullet: bullet ?? "",
+      prefix: prefix ?? "",
       eol,
     },
   };
@@ -235,8 +238,16 @@ export const headOf = (title) => clean(title.replace(/\s*\([^()]*\)\s*$/, "")) |
  * @param {(note: any) => { title: string }} entryOf the catalogue's entry
  * @param {"open" | "decided"} [view]
  * @param {<T>(note: any, name: string, fn: (text: string) => T) => T | undefined} [derive] the catalogue's `derive`: what is worked out of a text, kept
+ * @param {(note: any, cached: string | undefined) => { items: Item[], text: string } | undefined} [over] what a write made, until the catalogue has read it: the file's items now, and the text they are of
  */
-export function ideasOf(snapshot, textOf, entryOf, view = "open", derive = undefined) {
+export function ideasOf(
+  snapshot,
+  textOf,
+  entryOf,
+  view = "open",
+  derive = undefined,
+  over = undefined,
+) {
   const of = deriving(textOf, derive);
   const notes = (snapshot?.groups ?? [])
     .filter((group) => !group.isMemory)
@@ -248,9 +259,11 @@ export function ideasOf(snapshot, textOf, entryOf, view = "open", derive = undef
   const groups = [];
   const rows = [];
   for (const note of notes) {
-    const found = of(note, "ideas.items", (text) => itemsOf(text).items);
-    const text = found === undefined ? undefined : true;
-    const items = found ?? [];
+    const written = over?.(note, textOf(note));
+    const found =
+      written ?? of(note, "ideas.read", (text) => ({ items: itemsOf(text).items, text }));
+    const text = found === undefined ? undefined : found.text;
+    const items = found?.items ?? [];
     const title = headOf(entryOf(note).title ?? stem(note));
     if (!items.length) {
       const row = {
@@ -276,6 +289,8 @@ export function ideasOf(snapshot, textOf, entryOf, view = "open", derive = undef
         word,
         decided: isDecided,
         state: "item",
+        item,
+        text,
       };
     });
     for (const row of mine) {
@@ -292,8 +307,9 @@ export function ideasOf(snapshot, textOf, entryOf, view = "open", derive = undef
 }
 
 /**
- * A key in the list: the row the cursor moves to, and the file Enter opens.
- * @returns {{ cursor?: string, open?: object } | null} null when the key is not the list's.
+ * A key in the list: the row the cursor moves to, the file Enter opens, a mark toggled (space), or
+ * what p, r, u and y ask for (Pick, Reject, Undo, and yes to a replacement).
+ * @returns {{ cursor?: string, open?: object, toggle?: string, act?: "pick" | "reject" | "undo" | "yes" } | null} null when the key is not the list's.
  */
 export function stepIdeas(rows, cursor, key) {
   const at = rows.findIndex((row) => row.id === cursor);
@@ -303,5 +319,61 @@ export function stepIdeas(rows, cursor, key) {
     return { cursor: rows[Math.min(rows.length - 1, Math.max(0, at < 0 ? 0 : at + step))].id };
   }
   if (key === "enter" && at >= 0) return { open: rows[at].note };
+  if ((key === "space" || key === " ") && at >= 0 && rows[at].state === "item")
+    return { toggle: rows[at].id };
+  if (key === "p") return { act: "pick" };
+  if (key === "r") return { act: "reject" };
+  if (key === "u") return { act: "undo" };
+  if (key === "y") return { act: "yes" };
   return null;
+}
+
+/** The item rows among `rows` that have a mark. */
+export const chosenIdeas = (rows, chosen) =>
+  rows.filter((row) => row.state === "item" && chosen[row.id]);
+
+/** What Pick and Reject act on: the chosen item rows, or the item row under the cursor. */
+export function targetsOfIdeas(rows, chosen, cursor) {
+  const marked = chosenIdeas(rows, chosen);
+  if (marked.length) return marked;
+  const under = rows.find((row) => row.id === cursor);
+  return under?.state === "item" ? [under] : [];
+}
+
+/** `2026-12-16`, in the clock's local time. */
+export function dateOf(ms) {
+  const d = new Date(ms);
+  const two = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+/** The words a decision records: `picked 2026-12-16`. */
+export const wordsOfDecision = (verb, ms) =>
+  `${verb === "pick" ? "picked" : "rejected"} ${dateOf(ms)}`;
+
+/**
+ * The change that gives `item` of `text` the status `words`, in the form the file uses: the
+ * status line replaced where it is (its bullet, bold and indent kept), else a new line after the
+ * item's last line of text, with the item's own indent and bullet and the file's line end. A file
+ * without a last line end stays without one. Offsets are string offsets, as `itemsOf` gives them.
+ * @returns {{ from: number, to: number, text: string } | null}
+ */
+export function statusEdit(text, item, words) {
+  const e = item.edit;
+  if (e.status) {
+    const old = text.slice(e.status.from, e.status.to);
+    const m = /^(\s*(?:[-*]\s+)?(?:\*\*)?Status(?::\*\*|\*\*:|:))/.exec(old);
+    if (!m) return null;
+    return { from: e.status.from, to: e.status.to, text: `${m[1]} ${words}` };
+  }
+  const line = `${e.prefix}Status: ${words}`;
+  return { from: e.insertAt, to: e.insertAt, text: e.lead ? e.lead + line : line + e.eol };
+}
+
+/** `text` with `edits` (from the same text, not overlapping) applied. */
+export function applyEdits(text, edits) {
+  let out = text;
+  for (const e of [...edits].sort((a, b) => b.from - a.from))
+    out = out.slice(0, e.from) + e.text + out.slice(e.to);
+  return out;
 }

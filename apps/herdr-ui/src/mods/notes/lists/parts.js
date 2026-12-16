@@ -175,8 +175,8 @@ export function revealIn({ handle, sizes, tops }, index) {
 
 /**
  * A row's selection mark, a small box at the row's left: filled with a tick when `on`. A press on it
- * toggles through `press` and does not reach the row.
- * @param {{ id: string, on: boolean, press: (e: unknown, cx: any) => void }} o
+ * toggles through `press` and does not reach the row; without `press` it is only drawn.
+ * @param {{ id: string, on: boolean, press?: (e: unknown, cx: any) => void }} o
  */
 export function selectMark(t, { id, on, press }) {
   return div()
@@ -191,11 +191,40 @@ export function selectMark(t, { id, on, press }) {
     .border_color(on ? t.foreground : t.dim)
     .when(on, (e) => e.bg(t.foreground))
     .tooltip(on ? "Chosen" : "Choose")
-    .cursor_pointer()
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((e, cx) => {
-      cx.stop_propagation();
-      press(e, cx);
-    })
+    .when(Boolean(press), (e) =>
+      // A handler on a mark inside a `virtualArea` row draws nothing (Herdr 0.1.21): leave `press` out there.
+      e
+        .cursor_pointer()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((ev, cx) => {
+          cx.stop_propagation();
+          press(ev, cx);
+        }),
+    )
     .child(on ? div().text_size(11).text_color(t.background).child("✓") : div());
+}
+
+/** A bordered text button of a list's bar: `{ id, label, tooltip?, disabled?, run(cx) }`. */
+export function barButton(t, a) {
+  const off = Boolean(a.disabled);
+  return div()
+    .id(a.id)
+    .flex_none()
+    .h(24)
+    .px(10)
+    .flex()
+    .items_center()
+    .rounded(6)
+    .text_size(12)
+    .border_1()
+    .border_color(t.border)
+    .text_color(off ? t.dim : t.foreground)
+    .when(Boolean(a.tooltip), (el) => el.tooltip(a.tooltip))
+    .when(!off, (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => a.run(cx)),
+    )
+    .child(a.label);
 }
