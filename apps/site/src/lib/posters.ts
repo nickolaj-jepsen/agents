@@ -47,6 +47,12 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
     claude: { still: "read.png", rect: R(16, 146, 620, 276) },
     pi: { rect: R(16, 64, 620, 262) },
   },
+  // The demo's poster is the reader over the whole terminal; the still has the list in its pane, the
+  // rows down to the third folder. pi's is the sidebar on a note, from its own left rule.
+  notes: {
+    claude: { still: "list.png", rect: R(692, 36, 528, 236) },
+    pi: { rect: R(668, 16, 560, 250) },
+  },
   open: { claude: { still: "git.png", rect: R(724, 16, 508, 190) } },
   // pi's draft is a sheet in the middle of the screen: its title, its fields and the first lines.
   "linear-issue": { claude: { rect: R(724, 30, 508) }, pi: { rect: R(270, 56, 660, 290) } },

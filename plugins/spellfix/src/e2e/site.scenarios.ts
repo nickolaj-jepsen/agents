@@ -4,15 +4,31 @@ import { poster, site, slow } from "@agents/testkit/site.ts";
 
 const DRAFT = "Can you teh quick brwon fox jump form the fence and fix the recieve handler";
 
+/** An earlier exchange, so the screen is a conversation and not an empty page. */
+const EARLIER: Turn = {
+  text: "The retry logic is in `src/sync.ts`, in `backoff()`: it doubles the delay after each `429` and gives up after five tries.",
+};
 /**
  * Haiku's one answer for the draft whatever request it comes with: hunspell flags `teh`, `brwon`
- * and `recieve`; `form` for `from` only the model catches.
+ * and `recieve`; `form` for `from` only the model catches. Claude Code's half asks for JSON, pi's
+ * for lines.
  */
 const turns: Turn[] = [
-  // An earlier exchange, so the screen is a conversation and not an empty page.
+  EARLIER,
   {
-    text: "The retry logic is in `src/sync.ts`, in `backoff()`: it doubles the delay after each `429` and gives up after five tries.",
+    match: "You check spelling",
+    text: JSON.stringify({
+      words: [
+        { text: "teh", verdict: "fix", fix: "the" },
+        { text: "brwon", verdict: "fix", fix: "brown" },
+        { text: "recieve", verdict: "fix", fix: "receive" },
+      ],
+      extras: [{ word: "form", nth: 1, fix: "from" }],
+    }),
   },
+];
+const piTurns: Turn[] = [
+  EARLIER,
   {
     match: "You check spelling",
     text: [
@@ -37,7 +53,7 @@ const EXCHANGE: Step[] = [
 const piStart = {
   hermetic: true,
   plugins: ["spellfix"],
-  turns,
+  turns: piTurns,
   env: {
     PI_SPELLFIX_MODEL: "fixture/replay",
     PI_SPELLFIX_DICTS: "en_US",
