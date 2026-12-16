@@ -22,6 +22,15 @@ export function readerOf(note) {
   return view?.shown ? view : markdown;
 }
 
+/**
+ * How the note's sections are arranged (`outlineOf`'s second argument): its kind's, which a kind
+ * may choose per note (`arrangeFor`, a plan's PROGRESS.md); undefined for as written.
+ */
+export function arrangeOf(note) {
+  const view = readerOf(note);
+  return view.arrangeFor ? view.arrangeFor(note) : view.arrange;
+}
+
 /** What the header calls a note: its kind's name, whether or not its view is built. */
 export const labelOf = (note) =>
   note?.type === "finding"

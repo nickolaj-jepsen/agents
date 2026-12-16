@@ -125,7 +125,8 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
   }
   const text = body && "text" in body ? body.text : "";
   const headed = typeof kind.headed === "function" ? kind.headed(reading) : kind.headed;
-  const headings = headed && text ? outlineOf(text, kind.arrange).headings : [];
+  const arrange = kind.arrangeFor ? kind.arrangeFor(note) : kind.arrange;
+  const headings = headed && text ? outlineOf(text, arrange).headings : [];
   if (headings.length) {
     rows.push(heading(t, "On this page"));
     const top = headings.reduce((low, h) => Math.min(low, h.level), 6);
@@ -137,7 +138,7 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
           label: h.text || "(untitled)",
           indent: h.level - top,
           run: (cx) => {
-            jump(view, text, h.id, cx, kind.arrange);
+            jump(view, text, h.id, cx, arrange);
             pick(cx);
           },
         }),

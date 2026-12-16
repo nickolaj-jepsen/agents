@@ -90,8 +90,11 @@ const plainCell = (cell) =>
   clean(cell ?? "")
     .replace(/[*_`]/g, "")
     .trim();
-/** An ID a title cell starts with: a letter or two and a number ("A3 "), or a number and a dot ("3. "). */
-const LEADING_ID = /^([A-Za-z]{1,2}\d+[A-Za-z]?|\d+)[.):]?(?:\s+|$)/;
+/**
+ * An ID a title cell starts with: a letter or two and a number ("A3 "), or a number with a dot or a
+ * bracket ("3. ") or alone in its cell; "3 retries" is a title.
+ */
+const LEADING_ID = /^(?:([A-Za-z]{1,2}\d+[A-Za-z]?)[.):]?(?:\s+|$)|(\d+)(?:[.):]\s+|[.):]?$))/;
 
 /**
  * The steps of the Items table in a PROGRESS.md: the status column is the one headed `Status`,
@@ -134,7 +137,7 @@ export function stepsOf(text) {
     // The title's cell may start with the ID ("A3 Fix leak", "3. Fix leak").
     const lead = lone ? LEADING_ID.exec(plainCell(cells[0])) : null;
     steps.push({
-      id: lone ? (lead?.[1] ?? "") : own,
+      id: lone ? (lead?.[1] ?? lead?.[2] ?? "") : own,
       status: status || "no status",
       word,
       done: FINISHED.includes(word),
@@ -167,13 +170,16 @@ export function titlesOf(text) {
 
 /**
  * An answer was recorded: `Answer:` (with a date) followed by words, or "answered" said of the
- * question itself: at the start of the text after the ID, of a sentence or of a bracket, never
- * after another word ("Not answered yet", "how should answered tickets be closed?").
+ * question itself, which is where a clause starts: after the ID, after punctuation, or at the start
+ * of a line in bold or with a capital. "Not answered yet" and "how should answered tickets be
+ * closed?" say nothing of the kind, however the line is wrapped.
  */
 const ANSWER_WORDS = /\banswer(?:\s+\d{4}-\d{2}-\d{2})?\s*:\s*(?!none\b|pending\b|not yet\b)\S/i;
 const ANSWERED_AT =
-  /^[\s:,.\-–—*_([]*(?:\d{4}-\d{2}-\d{2}[\s:,.)\]*_-]*)?answered\b|(?:[.!?]["'”)*_\]]*[ \t]+|\n\s*|[([]\s*)[*_]*answered\b/i;
-const answeredIn = (raw) => ANSWER_WORDS.test(raw) || ANSWERED_AT.test(raw.replace(ID, ""));
+  /(?:^|[.!?:;,()[\]–—]|\s-\s)["'”)*_\] \t]*(?:\d{4}-\d{2}-\d{2}[\s:,.)\]*_-]*)?answered\b/i;
+const ANSWERED_LINE = /\n\s*(?:[*_]*Answered|[*_]+answered)\b/;
+const answeredIn = (raw) =>
+  ANSWER_WORDS.test(raw) || ANSWERED_AT.test(raw.replace(ID, "")) || ANSWERED_LINE.test(raw);
 const ID = /^(?:\*\*)?(?:\d{4}-\d{2}-\d{2}\s+)?(?:\*\*)?(Q\d+)\b/;
 
 /**
@@ -181,11 +187,27 @@ const ID = /^(?:\*\*)?(?:\d{4}-\d{2}-\d{2}\s+)?(?:\*\*)?(Q\d+)\b/;
  * @typedef {{ questions: Question[], open: number, notes: number, older: string[] }} Owner
  */
 
+const BULLET = /^(?:[-*+]|\d+[.)])\s+(.*)$/;
+
+/**
+ * `lines` without the bullets `ownerOf` reads: of `## For the owner` those with an ID, of
+ * `## Blocked on you` all. What is left is drawn nowhere else.
+ */
+export function withoutBullets(lines, every = false) {
+  let within = false;
+  return lines.filter((line) => {
+    const bullet = BULLET.exec(line);
+    if (bullet) within = every || ID.test(bullet[1]);
+    else if (line.trim() && !/^\s/.test(line)) within = false;
+    return !within;
+  });
+}
+
 /** A section's bullets, each with the lines indented beneath it. */
 function bulletsOf(lines) {
   const out = [];
   for (const line of lines) {
-    const bullet = /^(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    const bullet = BULLET.exec(line);
     if (bullet) out.push([bullet[1]]);
     else if (out.length && /^\s+\S/.test(line)) out.at(-1).push(line.trim());
     else if (out.length && !line.trim()) out.at(-1).push("");

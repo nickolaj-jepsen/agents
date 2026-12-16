@@ -37,17 +37,7 @@ export function drawText(view, t, { body, note }, { arrange, accent } = {}) {
   if ("problem" in body) return view.notice(t, body.problem, true);
   if (!body.text.trim()) return view.hint(t, "This note is empty.");
   const { sections, headings } = outlineOf(body.text, arrange);
-  const needle = marks.file === note.file ? marks.needle : "";
-  if (needle && !marks.scrolled) {
-    // The section that holds the words is brought to the top once the body is drawn.
-    const at = sections.findIndex((section) => section.text.toLowerCase().includes(needle));
-    marks.scrolled = true;
-    if (at >= 0 && view.async)
-      view.async.spawn(async (cx) => {
-        await cx.sleep(80);
-        scrollToSection(view, sections.length, at, cx);
-      });
-  }
+  const needle = needleFor(view, note, sections);
   return sections.map((section, i) =>
     sectionView(
       t,
@@ -57,6 +47,25 @@ export function drawText(view, t, { body, note }, { arrange, accent } = {}) {
       needle,
     ),
   );
+}
+
+/**
+ * The words a search opened `note` on, or "": the section of `sections` that holds them is brought
+ * to the top once, after the body is drawn. A reader that draws part of a note itself calls this
+ * with the sections it lays out one view each, and hands the needle to `sectionView`.
+ */
+export function needleFor(view, note, sections) {
+  const needle = marks.file === note.file ? marks.needle : "";
+  if (needle && !marks.scrolled) {
+    const at = sections.findIndex((section) => section.text.toLowerCase().includes(needle));
+    marks.scrolled = true;
+    if (at >= 0 && view.async)
+      view.async.spawn(async (cx) => {
+        await cx.sleep(80);
+        scrollToSection(view, sections.length, at, cx);
+      });
+  }
+  return needle;
 }
 
 /**

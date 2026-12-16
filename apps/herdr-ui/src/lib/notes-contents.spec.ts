@@ -20,6 +20,7 @@ import {
   siblingsOf,
   windowKey,
 } from "../mods/notes/readers/contents.pure.js";
+import { progressArrange } from "../mods/notes/readers/plan.pure.js";
 import { openable } from "../mods/notes/readers/links.pure.js";
 import { outlineOf } from "../mods/notes/readers/outline.pure.js";
 import { contents, toggleContents } from "../mods/notes/reader-state.js";
@@ -435,5 +436,92 @@ describe("front matter", () => {
   test("a note that is only front matter, or has a heading straight after it, is cut the same", () => {
     expect(sectionsOf("---\na: b\n---\n").map((s) => s.id)).toEqual([null]);
     expect(sectionsOf("---\na: b\n---\n# T\n").map((s) => s.id)).toEqual([null, "t"]);
+  });
+});
+
+describe("a PROGRESS.md's own words", () => {
+  const progress = [
+    "---",
+    "kind: log",
+    "---",
+    "",
+    "# Progress: harbour",
+    "",
+    "Opening words of the file.",
+    "",
+    "## Items",
+    "",
+    "| ID | Status |",
+    "| --- | --- |",
+    "| 1 | done |",
+    "",
+    "### A note under the table",
+    "",
+    "Shown with the table.",
+    "",
+    "## For the owner",
+    "",
+    "- Q1 May it go?",
+    "  Its mooring is loose.",
+    "- The harbour master is away until Friday.",
+    "",
+    "## Rulings",
+    "",
+    "The pier stays.",
+    "",
+    "## Surprises",
+    "",
+    "## Log",
+    "",
+    "Found a leak.",
+    "",
+  ].join("\n");
+
+  test("follow the status page, without the sections the page shows", () => {
+    const { sections, headings } = outlineOf(progress, progressArrange);
+    expect(sections[0]).toMatchObject({ page: true, text: "" });
+    expect(sections.slice(1).map((s) => s.id)).toEqual([
+      null,
+      "progress-harbour",
+      "a-note-under-the-table",
+      "for-the-owner",
+      "rulings",
+      "log",
+    ]);
+    expect(headings.map((h) => h.text)).toEqual([
+      "Progress: harbour",
+      "A note under the table",
+      "For the owner",
+      "Rulings",
+      "Log",
+    ]);
+    const words = sections.map((s) => s.text).join("");
+    expect(words).toContain("The pier stays.");
+    expect(words).toContain("Found a leak.");
+    expect(words).not.toContain("May it go?");
+    expect(words).not.toContain("| 1 | done |");
+    // What the page has no place for is in the words that follow it.
+    expect(words).toContain("Shown with the table.");
+    expect(words).toContain("The harbour master is away until Friday.");
+    expect(words).not.toContain("Its mooring is loose.");
+  });
+
+  test("a section the page can't read stays as it is written", () => {
+    const { sections } = outlineOf(
+      "# Progress: pier\n\n## Items\n\nTwo planks left, no table yet.\n\n## For the owner\n\nNothing is open.\n",
+      progressArrange,
+    );
+    const words = sections.map((s) => s.text).join("");
+    expect(words).toContain("Two planks left, no table yet.");
+    expect(words).toContain("Nothing is open.");
+  });
+
+  test("a 60 KB file is arranged in a few milliseconds", () => {
+    const big = `${progress}${"## Day\n\nA line of the log, said slowly.\n\n".repeat(1500)}`;
+    expect(big.length).toBeGreaterThan(60_000);
+    const from = performance.now();
+    const { sections } = outlineOf(big, progressArrange);
+    expect(performance.now() - from).toBeLessThan(100);
+    expect(sections.length).toBeGreaterThan(1500);
   });
 });

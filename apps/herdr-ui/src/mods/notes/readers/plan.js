@@ -7,17 +7,22 @@ import { h_flex, v_flex } from "gpui-base";
 import { clean } from "@agents/notes/clean.ts";
 import { GROUPS, isProgress, planFor } from "../lists/plans.pure.js";
 import * as markdown from "./markdown.js";
+import { needleFor } from "./markdown.js";
 import { isBusy, pasteFrom, targets } from "../paste.js";
 import { answerText } from "../paste.pure.js";
-import { perText } from "./outline.pure.js";
+import { outlineOf, perText } from "./outline.pure.js";
+import { progressArrange } from "./plan.pure.js";
 
 export const shown = true;
 
 /** What the reader's header calls this kind of note. */
 export const label = "Plan";
 
-/** Only the notes drawn as Markdown have headings to jump to; the status page has sections of its own. */
-export const headed = (reading) => !isProgress(reading.note);
+/** The headings of the file's own words are listed and jumped to; the status page is the first section. */
+export const headed = true;
+
+/** A PROGRESS.md is the status page and then its own sections; any other file of a plan is as written. */
+export const arrangeFor = (note) => (isProgress(note) ? progressArrange : undefined);
 
 const caption = (t, text) =>
   div().text_size(11).font_semibold().text_color(t.dim).mt(16).mb(4).child(text);
@@ -78,61 +83,66 @@ export function draw(view, t, reading) {
   const stage = GROUPS.find((g) => g.id === plan.group)?.label ?? "";
   const open = plan.steps.filter((s) => !s.done);
   const others = plan.notes.filter((n) => n.id !== plan.progress?.id);
-  return [
-    v_flex()
-      .id("notes-plan")
-      .max_w(760)
-      .child(div().text_size(18).font_semibold().text_color(t.foreground).child(plan.title))
-      .child(
-        div()
-          .text_size(12)
-          .text_color(plan.group === "waiting" ? t.accent : t.muted)
-          .mt(2)
-          .child(stage),
-      )
-      .when(plan.total > 0, (el) =>
-        el.child(
-          h_flex()
-            .gap(10)
-            .items_center()
-            .mt(10)
-            .child(
-              div()
-                .flex_1()
-                .h(6)
-                .rounded(3)
-                .bg(t.border)
-                .child(div().h(6).rounded(3).w(`${pct}%`).bg(t.muted)),
-            )
-            .child(
-              div()
-                .flex_none()
-                .text_size(12)
-                .text_color(t.muted)
-                .child(`${plan.done} of ${plan.total}`),
-            ),
-        ),
-      )
-      .when(plan.total === 0, (el) =>
-        el.child(line(t, "This plan has no Items table, so there is no progress to show.", t.dim)),
-      )
-      .when(plan.owner.questions.length > 0, (el) =>
-        el
-          .child(caption(t, "FOR THE OWNER"))
-          .children(plan.owner.questions.map((q) => question(view, t, q))),
-      )
-      .when(plan.owner.older.length > 0, (el) =>
-        el
-          .child(caption(t, "OWNER NOTES"))
-          .children(plan.owner.older.map((text) => line(t, text, t.muted).mb(6))),
-      )
-      .when(open.length > 0, (el) =>
-        el.child(caption(t, "OPEN STEPS")).children(open.map((step) => stepRow(t, step))),
-      )
-      .when(others.length > 0, (el) =>
-        el.child(caption(t, "NOTES")).children(others.map((note) => noteRow(view, t, note, plan))),
+  const page = v_flex()
+    .id("notes-plan")
+    .max_w(760)
+    .child(div().text_size(18).font_semibold().text_color(t.foreground).child(plan.title))
+    .child(
+      div()
+        .text_size(12)
+        .text_color(plan.group === "waiting" ? t.accent : t.muted)
+        .mt(2)
+        .child(stage),
+    )
+    .when(plan.total > 0, (el) =>
+      el.child(
+        h_flex()
+          .gap(10)
+          .items_center()
+          .mt(10)
+          .child(
+            div()
+              .flex_1()
+              .h(6)
+              .rounded(3)
+              .bg(t.border)
+              .child(div().h(6).rounded(3).w(`${pct}%`).bg(t.muted)),
+          )
+          .child(
+            div()
+              .flex_none()
+              .text_size(12)
+              .text_color(t.muted)
+              .child(`${plan.done} of ${plan.total}`),
+          ),
       ),
-  ];
+    )
+    .when(plan.total === 0, (el) =>
+      el.child(line(t, "This plan has no Items table, so there is no progress to show.", t.dim)),
+    )
+    .when(plan.owner.questions.length > 0, (el) =>
+      el
+        .child(caption(t, "FOR THE OWNER"))
+        .children(plan.owner.questions.map((q) => question(view, t, q))),
+    )
+    .when(plan.owner.older.length > 0, (el) =>
+      el
+        .child(caption(t, "OWNER NOTES"))
+        .children(plan.owner.older.map((text) => line(t, text, t.muted).mb(6))),
+    )
+    .when(open.length > 0, (el) =>
+      el.child(caption(t, "OPEN STEPS")).children(open.map((step) => stepRow(t, step))),
+    )
+    .when(others.length > 0, (el) =>
+      el.child(caption(t, "NOTES")).children(others.map((note) => noteRow(view, t, note, plan))),
+    );
+  if (text === undefined) return [page];
+  // The rest of the file follows the page, section by section, as Markdown.
+  const { sections } = outlineOf(text, progressArrange);
+  const needle = needleFor(view, reading.note, sections);
+  return sections.map((section, i) =>
+    section.page ? page : markdown.sectionView(t, section.text, i, undefined, needle),
+  );
 }
 
 function question(view, t, q) {

@@ -184,11 +184,13 @@ test("a first column headed Item or Step is the title, with an ID only where it 
       "| Fix leak | parked |",
       "| A3 Fix leak | done |",
       "| 3. Paint | todo |",
+      "| 3 retries of fetch | todo |",
     ]),
   ).toEqual([
     ["", "Fix leak", "parked"],
     ["A3", "Fix leak", "done"],
     ["3", "Paint", "todo"],
+    ["", "3 retries of fetch", "todo"],
   ]);
   expect(read("| Step | Status | Notes |", ["| Fix leak | parked | x |"])).toEqual([
     ["", "Fix leak", "parked"],
@@ -245,6 +247,13 @@ test("a question that merely mentions answering is not answered, one that says s
           "- Q7 (answered 2026-12-10: left)",
           "- Q6 Keep it? **Answered**, yes.",
           "- Q5 Which one? Answer: right.",
+          "- Q4 (disk): answered by events for now.",
+          "- Q3 (from the plan; **answered 2026-12-01 01:19: yes**, it runs): is it usable?",
+          "- Q2 (open question from the plan), answered by item 1: yes.",
+          "- Q1 When a customer writes back, how should",
+          "  answered tickets be closed?",
+          "- Q11 Left or right?",
+          "  **Answered 2026-12-11:** left.",
           "",
         ].join("\n"),
       ),
@@ -259,6 +268,11 @@ test("a question that merely mentions answering is not answered, one that says s
     ["Q7", "answered"],
     ["Q6", "answered"],
     ["Q5", "answered"],
+    ["Q4", "answered"],
+    ["Q3", "answered"],
+    ["Q2", "answered"],
+    ["Q1", "unknown"],
+    ["Q11", "answered"],
   ]);
 });
 

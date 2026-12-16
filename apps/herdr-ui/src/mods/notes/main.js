@@ -44,7 +44,7 @@ import { closeReader, takeReader, takeTab } from "./keys.js";
 import { held } from "./keys.pure.js";
 import { noticeFocus } from "./paste.js";
 import { createHeal } from "./heal.pure.js";
-import { readerOf } from "./readers/index.js";
+import { arrangeOf, readerOf } from "./readers/index.js";
 import { outlineOf } from "./readers/outline.pure.js";
 import { siblingsOf } from "./readers/contents.pure.js";
 import {
@@ -140,7 +140,7 @@ const reader = () =>
       if (text === undefined) return void siblingsOf(record.groups, record.note);
       const kind = readerOf(record.note);
       if (kind.prepare) kind.prepare(text, raw);
-      else outlineOf(text, kind.arrange);
+      else outlineOf(text, arrangeOf(record.note));
     },
   });
 
