@@ -174,6 +174,15 @@ const STAGES = {
   research: "research notes only",
 };
 
+/** A file of findings or ideas by its name alone: "Findings: harbour" is "harbour". */
+export const unlabelled = (title) => title.replace(/^(?:findings?|ideas?):\s+(?=\S)/i, "");
+
+/** An entry with a file of findings or ideas titled by its name alone. */
+const named = (entry) =>
+  entry.type === "idea" || entry.type === "finding"
+    ? { ...entry, title: unlabelled(entry.title) }
+    : entry;
+
 /** A file's numbered items, worked out once by the catalogue (Ideas and the reader share the name). */
 export const itemsKept = (derive, note) =>
   derive(note, "ideas.items", (text) => itemsOf(text).items);
@@ -245,7 +254,7 @@ export function recentOf(snapshot, entryOf, o = {}) {
     const uniform = row.notes.every((note) => note.type === row.notes[0].type);
     const entry =
       row.kind === "note"
-        ? /** @type {NonNullable<typeof said>} */ (said)
+        ? named(/** @type {NonNullable<typeof said>} */ (said))
         : {
             type: row.kind === "folder" ? (uniform ? row.notes[0].type : "note") : row.kind,
             title:

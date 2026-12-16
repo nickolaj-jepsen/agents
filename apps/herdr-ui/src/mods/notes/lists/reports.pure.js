@@ -13,7 +13,7 @@ import {
 } from "../ui.js";
 
 /** The width a report's text has in a panel `width` wide: the list's inset and the row's padding. */
-export const textWidth = (width) => width - 2 * 10 - 2 * 8 - 2 * REPORT_PAD;
+export const textWidth = (width) => width - 2 * 10 - 2 * 8;
 
 /**
  * The notes the Reports list holds: every Markdown note the catalogue calls a report (`reports/`,

@@ -596,6 +596,35 @@ test("a file of findings says how many it holds and how many are undecided", () 
   expect(row("finding", []).detail).toBe("Finding");
 });
 
+test("a file of findings or ideas is named without its label", () => {
+  const row = (path: string) => rowsOfPaths([path])[0];
+  expect(row("findings/harbour.md").entry.title).toBe("harbour.md");
+  const labelled = recentOf(
+    {
+      groups: [
+        {
+          label: "findings",
+          artefacts: 0,
+          notes: [
+            {
+              id: "a",
+              name: "a.md",
+              file: "/s/a",
+              path: "findings/a.md",
+              at: 1,
+              kind: "markdown",
+              type: "finding",
+            },
+          ],
+        },
+      ],
+    },
+    (() => ({ type: "finding", title: "Findings: harbour (round 2)", pending: false })) as never,
+    { now: 100 },
+  ).flatMap((g: any) => g.rows);
+  expect(labelled[0].entry.title).toBe("harbour (round 2)");
+});
+
 test("the type filter fits on one line at the default panel width", () => {
   // The types a store has, short of the memory's, which a repository seldom shows here.
   const all = FILTERS.filter((f) => f.type !== "memory").map((f) => ({ ...f }));

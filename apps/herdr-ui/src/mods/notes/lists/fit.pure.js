@@ -3,8 +3,8 @@
 // each time: a title near the edge of a line gets the second line it may not need (a gap under it)
 // and never fewer than it takes (an overlap).
 
-/** What a character takes, in ems, on average in the UI font: measured at 0.48 to 0.5, 0.52 kept. */
-export const EM = 0.52;
+/** What a character takes, in ems, on average in the UI font: measured at 0.48; 0.5 kept. */
+export const EM = 0.5;
 /** Characters a wrapped line loses at its end to the word that did not fit. */
 const WRAP = 3;
 
