@@ -5,6 +5,7 @@ import { outlineOf } from "./outline.pure.js";
 import { scrollToSection } from "./contents.js";
 import { marks } from "../reader-state.js";
 import { rangesOf } from "../lists/search.pure.js";
+import { openable } from "./links.pure.js";
 
 export const shown = true;
 
@@ -61,7 +62,12 @@ export function drawText(view, t, { body, note }, { arrange, accent } = {}) {
  * keeps these ids. `bar` is the colour of a line at its left, for a section that stands out.
  */
 export function sectionView(t, text, i, bar = undefined, needle = "") {
-  const md = TextView.markdown(`notes-window-md-${i}`, text);
+  // Raw HTML shows as the text it is, and only web and mail links are followed (`links.pure.js`).
+  const md = TextView.markdown(`notes-window-md-${i}`, text)
+    .raw_html(false)
+    .on_link_click((url, cx) => {
+      if (openable(url)) cx.open_url(url.trim());
+    });
   // The words a search opened the note on, painted behind them (offsets are in this section's source).
   for (const range of rangesOf(text, needle))
     md.highlight_range(range.start, range.end, `${t.foreground}40`);

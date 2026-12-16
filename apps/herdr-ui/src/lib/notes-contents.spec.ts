@@ -19,6 +19,7 @@ import {
   siblingsOf,
   windowKey,
 } from "../mods/notes/readers/contents.pure.js";
+import { openable } from "../mods/notes/readers/links.pure.js";
 import { outlineOf } from "../mods/notes/readers/outline.pure.js";
 import { contents, toggleContents } from "../mods/notes/reader-state.js";
 
@@ -385,4 +386,24 @@ describe("a note built to be slow", () => {
       [1, "###"],
     ]);
   });
+});
+
+test("a click in a note follows web and mail links only", () => {
+  for (const url of [
+    "https://example.org/a",
+    "HTTP://example.org",
+    "mailto:a@b.dk",
+    " https://x.dk",
+  ])
+    expect(openable(url)).toBe(true);
+  for (const url of [
+    "file:///home/u/x.desktop",
+    "vscode://x",
+    "smb://h/s",
+    "javascript:alert(1)",
+    "#heading",
+    "../b.md",
+    "",
+  ])
+    expect(openable(url)).toBe(false);
 });
