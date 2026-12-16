@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import {
   chmodSync,
   mkdirSync,
@@ -181,6 +182,26 @@ test.skipIf(process.getuid?.() === 0)(
     await expect(host.list(join(scratch, "shut"))).rejects.toThrow("Couldn't list");
   },
 );
+
+test("a file that goes while its folder is listed doesn't fail the listing", async () => {
+  const host = await hostWith();
+  const folder = join(scratch, "busy");
+  mkdirSync(folder);
+  for (let i = 0; i < 400; i++) writeFileSync(join(folder, `${i}.md`), "x");
+  // As an agent writes: a file beside the note, then renamed over it, over and over.
+  const writer = spawn("sh", [
+    "-c",
+    'while [ -d "$1" ]; do for i in 1 2 3 4 5 6 7 8; do echo x > "$1/t$i"; done; rm -f "$1"/t*; done',
+    "sh",
+    folder,
+  ]);
+  try {
+    for (let i = 0; i < 150; i++)
+      expect((await host.list(folder)).length).toBeGreaterThanOrEqual(400);
+  } finally {
+    writer.kill();
+  }
+}, 30_000);
 
 test("the environment is Herdr's, by the four names the plugin keeps its files by", async () => {
   const host = await hostWith({ XDG_DATA_HOME: "/data", CLAUDE_CONFIG_DIR: "/claude" });

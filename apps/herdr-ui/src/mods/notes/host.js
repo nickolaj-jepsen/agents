@@ -7,9 +7,10 @@ import { parseListing } from "./listing.js";
 // One line per entry: its kind, the second it was written, and its name. GNU find does it in one
 // process; a BSD find has no -printf, so the loop asks stat. A name holding a newline is not listed
 // (the store's own script keeps such names; this list is for people).
+// A file that goes while find runs is no failure: agents write beside a note and rename.
 const LIST = `d=$1; tab=$(printf '\\t')
 if find "$d" -maxdepth 0 -printf '' >/dev/null 2>&1; then
-  find "$d" -mindepth 1 -maxdepth 1 -printf '%y\\t%T@\\t%f\\n' 2>/dev/null
+  find "$d" -ignore_readdir_race -mindepth 1 -maxdepth 1 -printf '%y\\t%T@\\t%f\\n' 2>/dev/null
 else
   for p in "$d"/* "$d"/.[!.]* "$d"/..?*; do
     [ -e "$p" ] || [ -L "$p" ] || continue

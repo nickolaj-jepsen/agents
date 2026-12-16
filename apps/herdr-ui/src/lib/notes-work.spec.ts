@@ -579,3 +579,36 @@ test("a note too large to read says so instead of being read", async () => {
   host.read = async () => "hello";
   expect(await tab.read(note)).toEqual({ text: "hello", raw: "hello" });
 });
+
+test("a folder that can't be listed fails the load when notes of it were shown, and counts as empty when none were", async () => {
+  const tree: Tree = {
+    [STORE]: [file("a.md", 1), dir("plans")],
+    [`${STORE}/plans`]: [file("b.md", 1)],
+  };
+  const host = fake({ tree, real: { [`${REPO}/.agents/store`]: STORE } });
+  const refused = new Set<string>();
+  const list = host.list;
+  host.list = async (folder) => {
+    if (refused.has(folder)) throw new Error(`Couldn't list ${folder}.`);
+    return list(folder);
+  };
+  const tab = notes(host, () => 10);
+  const follow = { cwd: REPO, machine: null };
+  const names = (shown: unknown) =>
+    (shown as Snapshot).groups.flatMap((group) => group.notes.map((note) => note.name));
+  expect(names(await load(tab, follow))).toHaveLength(2);
+
+  refused.add(STORE);
+  await expect(load(tab, follow)).rejects.toThrow(`Couldn't list ${STORE}.`);
+  expect(names(tab.snapshot())).toHaveLength(2);
+
+  refused.clear();
+  refused.add(`${STORE}/plans`);
+  await expect(load(tab, follow)).rejects.toThrow(`Couldn't list ${STORE}/plans.`);
+  expect(names(tab.snapshot())).toHaveLength(2);
+
+  // Never seen with notes: a folder this user can't enter doesn't hold up the rest of the store.
+  const fresh = notes(host, () => 10);
+  expect(names(await load(fresh, follow))).toHaveLength(1);
+  expect(names(await load(fresh, follow))).toHaveLength(1);
+});

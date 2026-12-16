@@ -520,8 +520,19 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
       fresh,
     });
     const memory = await memoryOf(environment, ensured.root ?? follow.cwd);
-    const { groups, sources } = typed(await loadGroups(host, ensured, memory));
+    // The walk counts a folder it can't list as empty. For the store's own folder, or one whose
+    // notes are shown, that would drop them without a word: kept here, it fails the load instead.
+    const failed = new Map();
+    const list = (folder) =>
+      host.list(folder).catch((e) => {
+        failed.set(folder, e);
+        throw e;
+      });
+    const { groups, sources } = typed(await loadGroups({ ...host, list }, ensured, memory));
     const shelf = await shelfOf(host, ensured);
+    const had = snapshot?.key === key ? snapshot.groups.flatMap((group) => group.notes) : [];
+    for (const [folder, e] of failed)
+      if (folder === shelf || had.some((note) => note.file.startsWith(`${folder}/`))) throw e;
     // A store that is linked but can't be entered lists as empty: that is a failure, not "No notes yet".
     if (placeOf(ensured) === "store" && !shelf)
       throw new Error(
