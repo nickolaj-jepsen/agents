@@ -278,10 +278,10 @@ describe.skipIf(!canStart)(named("the reader's contents panel"), () => {
 
   test("pressing a note in Files opens it in the reader", async () => {
     expect(await h.showTab("files")).toBe(true);
-    // The newest folder first: reports, then plans. Down to plans and Enter, then x, then its
-    // first note, which opens. The keys walk the tree as it is drawn: each step waits for the
-    // folder it opened.
-    for (const downs of [2, 1]) {
+    // The newest folder first: reports, then plans, which only leads to x and is one row with it.
+    // Down to it and Enter, then its first note, which opens. The keys walk the tree as it is
+    // drawn: each step waits for the folder it opened.
+    for (const downs of [2]) {
       const drawn = h.list();
       for (let i = 0; i < downs; i++) h.key("-k", "Down");
       h.key("-k", "Return");
