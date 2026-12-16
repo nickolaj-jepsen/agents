@@ -164,6 +164,7 @@ beforeEach(() => {
     key: null,
     at: 0,
     loading: null,
+    again: null,
     feeding: false,
     watched: null,
     shelf: null,
@@ -558,4 +559,25 @@ test("a worktree of the same repository shares its count and its settling", asyn
   await settle();
   await look(t, { cwd: REPO, machine: null });
   expect(snapshot(t).badge).toBe(0);
+});
+
+test("a store asked for again while it is listed is listed once more after", async () => {
+  const t = tab({ open: true });
+  const notes = t.view.notes as unknown as { load: (...args: unknown[]) => Promise<unknown> };
+  const real = notes.load.bind(notes);
+  let calls = 0;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  notes.load = async (...args) => {
+    calls += 1;
+    if (calls === 1) await gate;
+    return real(...args);
+  };
+  t.controller.load(t.spawn);
+  // The watch saw a note written while the first listing runs: that listing may not have it.
+  t.controller.load(t.spawn);
+  expect(calls).toBe(1);
+  release();
+  await settle();
+  expect(calls).toBe(2);
 });

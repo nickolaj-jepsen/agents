@@ -278,9 +278,9 @@ test("a store Herdr refuses to watch is asked again on a timer", async () => {
   t.controller.tick(spawn);
   await settle();
   expect(store.shelf).toBeTruthy();
-  const loadedAt = store.at;
 
-  // Watched: no load before the 30-second look.
+  // Watched: listed once more as the watch starts (a note written before it began would be
+  // missed), then no load before the 30-second look.
   let watches = 0;
   const watching = () => {
     watches += 1;
@@ -288,6 +288,11 @@ test("a store Herdr refuses to watch is asked again on a timer", async () => {
   };
   t.controller.watch(spawn, watching);
   pending.length = 0;
+  expect(store.at).toBe(0);
+  t.controller.tick(spawn);
+  await settle();
+  const loadedAt = store.at;
+  expect(loadedAt).toBe(now);
   now += POLL + 1000;
   t.controller.tick(spawn);
   await settle();

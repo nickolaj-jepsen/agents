@@ -24,12 +24,13 @@ export const store = {
   key: null, // the folder the snapshot belongs to
   at: 0, // when it was loaded
   loading: null, // the folder being loaded, while one is
+  again: null, // the folder asked for again while it was being loaded: loaded once more after
   feeding: false,
   watched: null, // the store's folder, while it is watched
   refused: null, // the store's folder Herdr would not watch: read every `POLL`, asked again after `WATCH_AGAIN`
   refusedAt: 0, // when it said so
   list: firstTab(), // the list the panel shows: Recent's dot clears only while it is the one
-  shelf: null, // the store's folder the last load found
+  shelf: /** @type {string | null} */ (null), // the store's folder the last load found
   open: false, // whether the tab was shown a moment ago
   error: null,
   rev: null, // what the header was told last
@@ -115,7 +116,11 @@ export function createController({
   function load(spawn, fresh = false) {
     const follow = followed();
     const key = followKey(follow);
-    if (store.loading === key) return;
+    // A note written while the store is listed may be missing from what that listing returns.
+    if (store.loading === key) {
+      store.again = key;
+      return;
+    }
     store.loading = key;
     spawn(async () => {
       try {
@@ -135,6 +140,10 @@ export function createController({
         if (store.loading === key) store.loading = null;
         publish(key);
         loaded(spawn);
+        if (store.again === key) {
+          store.again = null;
+          load(spawn);
+        }
       }
     });
   }
@@ -178,8 +187,16 @@ export function createController({
     if (store.refused === dir) store.refused = null;
     spawn(async (cx) => {
       try {
+        let first = true;
         while (store.watched === dir) {
-          await watchFolder(dir);
+          const change = watchFolder(dir);
+          // What was written between the last listing and the watch's start is listed now.
+          if (first) {
+            first = false;
+            store.at = 0;
+            changed?.(cx);
+          }
+          await change;
           if (store.watched !== dir) return;
           store.at = 0;
           changed?.(cx);
