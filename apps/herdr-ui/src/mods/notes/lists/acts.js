@@ -5,7 +5,7 @@ import { guardedWrite } from "../write.js";
 
 /**
  * @typedef {{ text: string, warn: boolean }} Said
- * @typedef {{ note: any, original: string, written: string }} Written one file the batch changed
+ * @typedef {{ note: any, original: string, written: string, count?: number }} Written one file the batch changed, `count` the items (default one) it holds
  * @typedef {{ shelf?: string | null, memory?: string | null }} Where the store written to, and its memory folder
  */
 
@@ -17,14 +17,18 @@ export const memoryOf = (note, where) => ({
   memoryDir: where.memory ?? null,
 });
 
+/** `noun` for one, its plural for any other number. */
+export const plural = (noun, n) => (n === 1 ? noun : noun.endsWith("x") ? `${noun}es` : `${noun}s`);
+
+/** How many items or fixes a batch holds: an entry is a file with `count` of them. */
+export const countOf = (batch) => batch.reduce((n, e) => n + (e.count ?? 1), 0);
+
 /**
  * What a batch did, in words; `warn` when any part of it didn't happen.
  * @returns {Said}
  */
 export function wordsOf(noun, verb, done, failed) {
-  const head = done
-    ? `${verb} ${done} ${done === 1 ? noun : noun.endsWith("x") ? `${noun}es` : `${noun}s`}.`
-    : "";
+  const head = done ? `${verb} ${done} ${plural(noun, done)}.` : "";
   return { text: [head, ...failed].filter(Boolean).join(" "), warn: failed.length > 0 };
 }
 
@@ -33,13 +37,13 @@ export function wordsOf(noun, verb, done, failed) {
  * @param {Written[]} batch
  */
 export function undoWords(batch, noun) {
-  const n = batch.length;
+  const n = countOf(batch);
   const names = batch.map((e) => (e.note.path ?? e.note.name).split("/").pop()).join(", ");
   return {
     label: n > 1 ? `Undo (${n})` : "Undo",
     tooltip:
       n > 1
-        ? `Puts all ${n} ${n === 1 ? noun : noun + "es"} of the latest batch back as they were: ${names}`
+        ? `Puts all ${n} ${plural(noun, n)} of the latest batch back as they were: ${names}`
         : `Puts ${names} back as it was`,
   };
 }
@@ -105,7 +109,7 @@ export function createBatches(noun) {
       if (left.length) kept.batches[kept.batches.length - 1] = left;
       else kept.batches.pop();
       if (!kept.batches.length) stores.delete(key);
-      return wordsOf(noun, "Restored", done.length, failed);
+      return wordsOf(noun, "Restored", countOf(done), failed);
     },
   };
 }

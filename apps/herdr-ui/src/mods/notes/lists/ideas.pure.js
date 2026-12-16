@@ -27,10 +27,10 @@ const FIELD = new RegExp(
 );
 /**
  * @typedef {{ from: number, to: number, own: boolean }} StatusSpan A `Status:` piece of the text; `own`: it is a whole line of its own (bullet included), else a piece of a line of fields.
- * @typedef {{ status: StatusSpan | null, insertAt: number, lead: string, bullet: string, prefix: string, eol: string }} Place
+ * @typedef {{ status: StatusSpan | null, insertAt: number, lead: string, bullet: string, blank: boolean, prefix: string, eol: string }} Place
  * @typedef {{ number: number, title: string, size: string | null, status: string | null,
  *   fields: { name: string, value: string }[], from: number, to: number,
- *   lines: { from: number, to: number }[], edit: Place }} Item
+ *   unclosed: boolean, lines: { from: number, to: number }[], edit: Place }} Item
  */
 
 /** The file's line end: the first one it has, else `\n`. */
@@ -104,6 +104,7 @@ function readItem(text, from, to, number, title, eol) {
   let bullet = null;
   let prefix = null;
   let fence = null;
+  let kind = "heading";
   const head = text.indexOf("\n", from);
   let at = head < 0 || head >= to ? to : head + 1;
   let lastEnd = at;
@@ -114,6 +115,7 @@ function readItem(text, from, to, number, title, eol) {
     const line = text.slice(at, end).replace(/\r$/, "");
     if (line.trim()) lastEnd = full;
     const open = FENCE.exec(line);
+    if (line.trim()) kind = fence || open ? "fence" : "prose";
     if (fence) {
       if (open && open[1][0] === fence.char && open[1].length >= fence.size && !open[2].trim())
         fence = null;
@@ -122,6 +124,7 @@ function readItem(text, from, to, number, title, eol) {
     } else {
       const field = FIELD.exec(line);
       if (field) {
+        kind = "field";
         lines.push({ from: at, to: full });
         if (bullet === null) bullet = /[-*]\s+$/.test(field[1]) ? "- " : "";
         prefix ??= field[1];
@@ -152,12 +155,15 @@ function readItem(text, from, to, number, title, eol) {
     fields: fields.map((f) => ({ name: f.name, value: clean(f.value) })),
     from,
     to,
+    unclosed: fence !== null,
     lines,
     edit: {
       status: span,
       insertAt: lastEnd,
       lead: text[lastEnd - 1] === "\n" ? "" : eol,
       bullet: bullet ?? "",
+      // A new line without a bullet after a quote or prose would join that paragraph.
+      blank: !bullet && kind === "prose",
       prefix: prefix ?? "",
       eol,
     },
@@ -223,7 +229,7 @@ const stem = (note) =>
 export const headOf = (title) => clean(title.replace(/\s*\([^()]*\)\s*$/, "")) || clean(title);
 
 /**
- * @typedef {{ id: string, note: any, number?: number, title: string, size?: string, word?: string | null, decided: boolean, state: "item" | "plain" | "unread" }} IdeaRow
+ * @typedef {{ id: string, note: any, index?: number, number?: number, title: string, size?: string, word?: string | null, decided: boolean, state: "item" | "plain" | "unread" }} IdeaRow
  */
 
 /**
@@ -276,11 +282,12 @@ export function ideasOf(
       if (view === "open") rows.push(row);
       continue;
     }
-    const mine = items.map((item) => {
+    const mine = items.map((item, index) => {
       const { decided: isDecided, word } = decisionOf(item.status);
       return {
-        id: `${note.id}#${item.number}`,
+        id: `${note.id}#${index}`,
         note,
+        index,
         number: item.number,
         title: item.title,
         size: item.size === null ? undefined : sizeOf(item.size),
@@ -365,7 +372,12 @@ export function statusEdit(text, item, words) {
     return { from: e.status.from, to: e.status.to, text: `${m[1]} ${words}` };
   }
   const line = `${e.prefix}Status: ${words}`;
-  return { from: e.insertAt, to: e.insertAt, text: e.lead ? e.lead + line : line + e.eol };
+  const gap = e.blank ? e.eol : "";
+  return {
+    from: e.insertAt,
+    to: e.insertAt,
+    text: e.lead ? e.lead + gap + line : gap + line + e.eol,
+  };
 }
 
 /** `text` with `edits` (from the same text, not overlapping) applied. */
@@ -374,4 +386,43 @@ export function applyEdits(text, edits) {
   for (const e of [...edits].sort((a, b) => b.from - a.from))
     out = out.slice(0, e.from) + e.text + out.slice(e.to);
   return out;
+}
+
+/**
+ * Why `after` (the text with the edits applied) is not the file it should be, or null when it is:
+ * the item at each edited place must have the new status and every other item must be as it was.
+ * @param {Item[]} before the items of the text the edits were made against
+ * @param {string} after
+ * @param {Map<number, string>} edited place in the file -> the status it must have now
+ * @returns {null | { index: number, why: "unclosed" | "status" | "others" }}
+ */
+export function unreadable(before, after, edited) {
+  const now = itemsOf(after).items;
+  if (now.length !== before.length) return { index: [...edited.keys()][0], why: "others" };
+  for (const [index, words] of edited) {
+    if (now[index].status !== words) {
+      return { index, why: before[index].unclosed ? "unclosed" : "status" };
+    }
+  }
+  const same = (a, b) =>
+    a.number === b.number &&
+    a.title === b.title &&
+    a.size === b.size &&
+    a.status === b.status &&
+    JSON.stringify(a.fields) === JSON.stringify(b.fields);
+  const other = before.findIndex((item, i) => !edited.has(i) && !same(item, now[i]));
+  return other < 0 ? null : { index: other, why: "others" };
+}
+
+/**
+ * Where the cursor goes after a decision: where it was if its row is still drawn, else the row
+ * that took its place in `after`, else the last one.
+ * @param {{ id: string }[]} before
+ * @param {{ id: string }[]} after
+ * @param {string | null} cursor
+ */
+export function cursorAfter(before, after, cursor) {
+  if (cursor === null || after.some((row) => row.id === cursor)) return cursor;
+  const at = before.findIndex((row) => row.id === cursor);
+  return after[Math.min(after.length - 1, Math.max(0, at))]?.id ?? null;
 }

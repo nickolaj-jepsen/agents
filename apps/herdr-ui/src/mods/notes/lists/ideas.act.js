@@ -5,7 +5,7 @@
 // decision in the file starts from what was written and the list moves the item at once.
 import { guardedWrite } from "../write.js";
 import { createBatches, memoryOf, wordsOf } from "./acts.js";
-import { applyEdits, itemsOf, statusEdit, wordsOfDecision } from "./ideas.pure.js";
+import { applyEdits, itemsOf, statusEdit, unreadable, wordsOfDecision } from "./ideas.pure.js";
 import { without } from "./fixes.pure.js";
 
 /** @typedef {{ text: string, warn: boolean }} Said */
@@ -73,19 +73,106 @@ export const forgetWrites = () => {
 /** The tab is left: every Undo goes. What was written stays drawn until the catalogue has it. */
 export const leaveBatches = () => batches.clear();
 
+const shorten = (text, n) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text);
+
 /**
- * What a row's status says now, for the question before it is replaced; null when it says nothing.
- * @param {{ word?: string | null }[]} rows
+ * What the rows' statuses say, for the question before they are replaced; null when none says
+ * anything. One row is named and its status quoted (about 60 characters); several say how many.
+ * @param {{ word?: string | null, number?: number, title?: string }[]} rows
  */
 export function replacing(rows, verb) {
-  const says = rows.filter((row) => row.word).map((row) => row.word);
+  const says = rows.filter((row) => row.word);
   if (!says.length) return null;
-  const first = says[0];
+  const [first] = says;
   const text =
-    says.length === 1
-      ? `Says: ${first}. Replace it?`
-      : `${says.length} of these already say something, the first "${first}". Replace them?`;
+    rows.length === 1
+      ? `Item ${first.number}, "${shorten(first.title ?? "", 40)}", already says "${shorten(first.word ?? "", 60)}". Replace it?`
+      : `${says.length} of these ${rows.length} items already have a status. Replace ${says.length === 1 && rows.length === 1 ? "it" : "them"}?`;
   return { verb, text };
+}
+
+/**
+ * The question before a status that says something is replaced, or null. It belongs to `from` (the
+ * list or the reader that raised it), to the store `shelf` and to the texts its rows had.
+ */
+export const asked = {
+  now: /** @type {null | { verb: "pick" | "reject", from: "list" | "reader", shelf: string | null, rows: { id: string, text: string }[] }} */ (
+    null
+  ),
+};
+
+/** One write at a time: a second press while one runs does nothing. */
+export const running = { now: false };
+
+/** Runs `fn` unless a write is running; undefined then. A throw frees the guard. */
+export async function exclusive(fn) {
+  if (running.now) return undefined;
+  running.now = true;
+  try {
+    return await fn();
+  } finally {
+    running.now = false;
+  }
+}
+
+/**
+ * The question as it stands against the rows drawn now: the rows it still names, the words for
+ * them, and `stale` when a row's text changed or a row went since it was asked. Null when it is
+ * gone: asked elsewhere, in another store, no row left, or nothing left that says anything.
+ * @param {"list" | "reader"} from
+ */
+export function liveAsk(from, shelf, rows) {
+  const ask = asked.now;
+  if (!ask || ask.from !== from || ask.shelf !== (shelf ?? null)) return null;
+  const now = ask.rows.flatMap((r) => rows.filter((row) => row.id === r.id));
+  const question = now.length ? replacing(now, ask.verb) : null;
+  if (!question) return null;
+  const stale = now.length !== ask.rows.length || ask.rows.some((r, i) => r.text !== now[i].text);
+  return { verb: ask.verb, rows: now, text: question.text, stale };
+}
+
+/**
+ * Pick or Reject on `rows`: "ask" when one has a status that says something (the question is set,
+ * replacing any other; asking again never confirms), else "write".
+ * @param {"list" | "reader"} from
+ */
+export function choose(from, shelf, rows, verb) {
+  const question = replacing(rows, verb);
+  if (!question) {
+    asked.now = null;
+    return "write";
+  }
+  asked.now = {
+    verb,
+    from,
+    shelf: shelf ?? null,
+    rows: rows.map((r) => ({ id: r.id, text: r.text })),
+  };
+  return "ask";
+}
+
+/**
+ * Yes to the question, against the rows drawn now: `{ verb, rows }` to write, `{ again: true }`
+ * when what the rows say changed (the question now holds what is there), or null when it is gone.
+ * @param {"list" | "reader"} from
+ */
+export function confirmAsk(from, shelf, rows) {
+  const live = liveAsk(from, shelf, rows);
+  if (!live) {
+    asked.now = null;
+    return null;
+  }
+  if (live.stale) {
+    asked.now = {
+      verb: live.verb,
+      from,
+      shelf: shelf ?? null,
+      rows: live.rows.map((r) => ({ id: r.id, text: r.text })),
+    };
+    return { again: true };
+  }
+  asked.now = null;
+  return { verb: live.verb, rows: live.rows };
 }
 
 /**
@@ -94,7 +181,7 @@ export function replacing(rows, verb) {
  * the file changed since it was read the guard refuses, and nothing looks the item up again in
  * newer text, except what this module wrote itself.
  * @param {Where} where
- * @param {{ id: string, note: any, number: number, title: string, item: any, text: string }[]} rows
+ * @param {{ id: string, index: number, note: any, number: number, title: string, item: any, text: string }[]} rows
  * @returns {Promise<Said & { done: string[] }>} `done`: the row ids written.
  */
 export async function decideRows(host, where, rows, verb, clock = () => Date.now()) {
@@ -112,20 +199,39 @@ export async function decideRows(host, where, rows, verb, clock = () => Date.now
     const { note } = list[0];
     const base = list[0].text;
     const now = currentOf(where.shelf, note, base);
-    const found = now === base ? null : itemsOf(now).items;
+    const before = itemsOf(now).items;
     const edits = [];
+    const edited = new Map();
+    const rowsDone = [];
     for (const row of list) {
-      // After this module's own earlier write the item is found again by number and title: the
-      // only change made to the file is that status line.
-      const item = found
-        ? found.find((i) => i.number === row.number && i.title === row.title)
-        : row.item;
-      const edit = item && statusEdit(now, item, words);
-      if (edit) edits.push(edit);
-      else failed.push(`Item ${row.number} of ${note.name} is not in the file as it was shown.`);
+      // The item is the one at the row's place; after this module's own earlier write only status
+      // lines changed, so the place is still right, and anyone else's change is refused below.
+      const item = before[row.index];
+      const edit =
+        item &&
+        item.number === row.number &&
+        item.title === row.title &&
+        statusEdit(now, item, words);
+      if (!edit || edited.has(row.index)) {
+        failed.push(`Item ${row.number} of ${note.name} is not in the file as it was shown.`);
+        continue;
+      }
+      edits.push(edit);
+      edited.set(row.index, words);
+      rowsDone.push(row);
     }
     if (!edits.length) continue;
     const text = applyEdits(now, edits);
+    const bad = unreadable(before, text, edited);
+    if (bad) {
+      const n = before[bad.index].number;
+      failed.push(
+        bad.why === "unclosed"
+          ? `Item ${n} of ${note.name} ends in a code block that is never closed, so a status there would not count. Nothing was written.`
+          : `Item ${n} of ${note.name} would not read back with its new status, or another item would change. Nothing was written.`,
+      );
+      continue;
+    }
     const r = await guardedWrite(host, {
       shelf: where.shelf ?? undefined,
       path: note.path,
@@ -139,8 +245,8 @@ export async function decideRows(host, where, rows, verb, clock = () => Date.now
       continue;
     }
     remember(where.shelf, note.path, base, text);
-    written.push({ note, original: now, written: text });
-    done.push(...list.map((row) => row.id));
+    written.push({ note, original: now, written: text, count: rowsDone.length });
+    done.push(...rowsDone.map((row) => row.id));
   }
   batches.record(where.shelf, written);
   const said = wordsOf("item", verb === "pick" ? "Picked" : "Rejected", done.length, failed);
@@ -153,13 +259,5 @@ export function undoDecided(host, where) {
     remember(where.shelf, entry.note.path, entry.written, entry.original);
   });
 }
-
-/** The question before a status that says something is replaced: `{ verb, ids, text }`, or null. */
-export const asked = {
-  now: /** @type {null | { verb: "pick" | "reject", ids: string[], text: string }} */ (null),
-};
-
-/** One write at a time: a second press while one runs does nothing. */
-export const running = { now: false };
 
 export { without };

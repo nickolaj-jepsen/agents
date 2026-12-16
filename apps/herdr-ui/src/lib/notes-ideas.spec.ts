@@ -190,9 +190,9 @@ test("the list groups by file, one row per item, and splits No decision from Dec
   expect(list.groups.map((g: { note: { id: string } }) => g.note.id)).toEqual(["b", "a", "c"]);
   expect(list.groups[1]?.title).toBe("Ideas: widgets");
   const open = ideasOf(snapshot, (n: { id: string }) => texts[n.id], title, "open");
-  expect(open.rows.map((r: { id: string }) => r.id)).toEqual(["b#1", "a#3", "c"]);
+  expect(open.rows.map((r: { id: string }) => r.id)).toEqual(["b#0", "a#2", "c"]);
   const decided = ideasOf(snapshot, (n: { id: string }) => texts[n.id], title, "decided");
-  expect(decided.rows.map((r: { id: string }) => r.id)).toEqual(["a#1", "a#2", "a#4"]);
+  expect(decided.rows.map((r: { id: string }) => r.id)).toEqual(["a#0", "a#1", "a#3"]);
   expect(list.undecided).toBe(3);
   expect(list.decided).toBe(3);
 });

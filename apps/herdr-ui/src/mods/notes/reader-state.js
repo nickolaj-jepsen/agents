@@ -76,11 +76,11 @@ export function createReader({
   notes,
   following,
   clock = () => Date.now(),
-  prepare = (_record, _text = undefined) => {},
+  prepare = (_record, _text = undefined, _raw = undefined) => {},
 }) {
   /** Records a new body; `version` is what a window compares to know it has to redraw. */
   const set = (record, body) => {
-    if (body && "text" in body) prepare(record, body.text);
+    if (body && "text" in body) prepare(record, body.text, "raw" in body ? body.raw : undefined);
     record.body = body;
     record.version++;
   };

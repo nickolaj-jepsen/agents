@@ -5,15 +5,22 @@ import { canStart, named, startNotes, type NotesInstance } from "../test/notes-i
 import {
   asked,
   batchesIn,
+  choose,
+  confirmAsk,
   decideRows,
+  exclusive,
   forgetWrites,
   leaveBatches,
+  liveAsk,
   overOf,
   replacing,
+  running,
   undoDecided,
 } from "../mods/notes/lists/ideas.act.js";
+import { undoWords } from "../mods/notes/lists/acts.js";
 import {
   chosenIdeas,
+  cursorAfter,
   dateOf,
   itemsOf,
   ideasOf,
@@ -82,9 +89,8 @@ function rowsOf(files: Files, view: "open" | "decided" = "open", cached = files)
 const key = (name: string) => `${ROOT}/ideas/${name}`;
 const rowOf = (files: Files, n: number, name = "a.md"): any =>
   [...rowsOf(files).rows, ...rowsOf(files, "decided").rows].find(
-    (r: { id: string }) => r.id === `ideas:ideas/${name}#${n}`,
+    (r: { number: number; note: { name: string } }) => r.number === n && r.note.name === name,
   );
-
 beforeEach(() => {
   leaveBatches();
   forgetWrites();
@@ -147,15 +153,11 @@ test("a status in a code fence or a quote is not one; the line is added", async 
   expect(rowsOf({ [key("a.md")]: "```\n### 1. Not\n```\n" }).rows[0].state).toBe("plain");
 });
 
-test("an empty item, and two items with the same title", async () => {
+test("an empty item", async () => {
   const empty = await pick("### 1. Empty\n### 2. Next\n\n- Size: S\n", 1);
   expect(empty.text).toBe(`### 1. Empty\nStatus: picked ${DAY}\n### 2. Next\n\n- Size: S\n`);
   const bare = await pick("### 1. Last", 1);
   expect(bare.text).toBe(`### 1. Last\nStatus: picked ${DAY}`);
-  const twins = "### 1. Same\n\n- Size: S\n\n### 2. Same\n\n- Size: L\n";
-  const r = await pick(twins, 2, "reject");
-  expect(r.text).toBe(`${twins}- Status: rejected ${DAY}\n`.replace("\n\n### 2", "\n\n### 2"));
-  expect(r.text.startsWith("### 1. Same\n\n- Size: S\n\n### 2. Same")).toBe(true);
 });
 
 test("text beyond ASCII before the item: offsets are string offsets and the bytes stay", async () => {
@@ -252,30 +254,69 @@ test("a decided item moves to Decided at once, and the counts follow", async () 
   expect([back.undecided, back.decided]).toEqual([2, 0]);
 });
 
-test("an item whose status says something is asked about before it is replaced", () => {
+test("an item whose status says something is asked about, by name and with the status shortened", () => {
   const files = {
     [key("a.md")]: "### 1. T\n\n- Status: built, uncommitted\n\n### 2. U\n\n- Size: S\n",
   };
   const rows = [...rowsOf(files, "decided").rows, ...rowsOf(files).rows];
   expect(rows[0].word).toBe("built, uncommitted");
-  expect(replacing([rows[0]], "pick")?.text).toBe("Says: built, uncommitted. Replace it?");
+  expect(replacing([rows[0]], "pick")?.text).toBe(
+    'Item 1, "T", already says "built, uncommitted". Replace it?',
+  );
   expect(replacing([rows[1]], "pick")).toBeNull();
-  expect(replacing(rows, "pick")?.text).toContain("Says: built");
+  expect(replacing(rows, "pick")?.text).toBe(
+    "1 of these 2 items already have a status. Replace them?",
+  );
+  const long = { ...rows[0], word: `built ${"x".repeat(200)}` };
+  expect(replacing([long], "pick")?.text.length).toBeLessThan(110);
 });
 
-test("keys: space chooses, p picks, r rejects, u undoes; a plain file has no mark", () => {
-  const rows = [
-    { id: "a#1", state: "item", note: {} },
-    { id: "b", state: "plain", note: {} },
-  ];
-  expect(stepIdeas(rows, "a#1", "space")).toEqual({ toggle: "a#1" });
-  expect(stepIdeas(rows, "b", "space")).toBeNull();
-  expect(stepIdeas(rows, "a#1", "p")).toEqual({ act: "pick" });
-  expect(stepIdeas(rows, "a#1", "r")).toEqual({ act: "reject" });
-  expect(stepIdeas(rows, "a#1", "u")).toEqual({ act: "undo" });
-  expect(targetsOfIdeas(rows, {}, "a#1").map((r: { id: string }) => r.id)).toEqual(["a#1"]);
-  expect(targetsOfIdeas(rows, {}, "b")).toEqual([]);
-  expect(chosenIdeas(rows, { b: true })).toEqual([]);
+test("two items with the same number and title are two rows, and each press writes its own", async () => {
+  const twins = "### 1. Same\n\n- Size: S\n\n## S2\n\n### 1. Same\n\n- Size: L\n";
+  const files = { [key("a.md")]: twins };
+  const d = disk(files);
+  const rows = rowsOf(files).rows;
+  expect(new Set(rows.map((r: { id: string }) => r.id)).size).toBe(2);
+  await decideRows(d, where, [rows[1]], "pick", () => AT);
+  await decideRows(d, where, [rows[0]], "reject", () => AT);
+  await decideRows(d, where, [rows[1]], "reject", () => AT);
+  expect(files[key("a.md")]).toBe(
+    `### 1. Same\n\n- Size: S\n- Status: rejected ${DAY}\n\n## S2\n\n### 1. Same\n\n- Size: L\n- Status: rejected ${DAY}\n`,
+  );
+});
+
+test("an item that ends in a code block never closed is refused, and the file stays", async () => {
+  const text = "### 1. T\n\n- Size: S\n\n```\ncode\n";
+  const r = await pick(text, 1);
+  expect(r.text).toBe(text);
+  expect(r.said.warn).toBe(true);
+  expect(r.said.text).toContain("never closed");
+  expect(r.said.text).not.toContain("Picked");
+  expect(batchesIn(SHELF)).toEqual([]);
+});
+
+test("a new line after a quote or prose gets a blank line before it; after a bullet it does not", async () => {
+  expect((await pick("### 1. T\n\nSome prose.\n", 1)).text).toBe(
+    `### 1. T\n\nSome prose.\n\nStatus: picked ${DAY}\n`,
+  );
+  expect((await pick("### 1. T\n\n> a quote\n", 1)).text).toBe(
+    `### 1. T\n\n> a quote\n\nStatus: picked ${DAY}\n`,
+  );
+  expect((await pick("### 1. T\r\n\r\nprose", 1)).text).toBe(
+    `### 1. T\r\n\r\nprose\r\n\r\nStatus: picked ${DAY}`,
+  );
+  expect((await pick("### 1. T\n\n- Why: a\n> a quote\n", 1)).text).toBe(
+    `### 1. T\n\n- Why: a\n> a quote\n- Status: picked ${DAY}\n`,
+  );
+});
+
+test("done holds only the rows that were written", async () => {
+  const files = { [key("a.md")]: BASIC };
+  const rows = rowsOf(files).rows;
+  const gone = { ...rows[1], title: "Not in the file" };
+  const said = await decideRows(disk(files), where, [rows[0], gone], "pick", () => AT);
+  expect(said.done).toEqual([rows[0].id]);
+  expect(said.text).toContain("not in the file as it was shown");
 });
 
 test("itemsOf stays fast on a planted text of the largest size", () => {
@@ -291,6 +332,100 @@ test("itemsOf stays fast on a planted text of the largest size", () => {
   const item = itemsOf("### 1. T\n\n- Size:  S  ·  Why: w · not a name\n").items[0]!;
   expect(item.fields).toEqual([{ name: "Why", value: "w · not a name" }]);
   expect(item.size).toBe("S");
+});
+
+test("Undo counts items, not files, and the nouns agree", async () => {
+  const files = { [key("a.md")]: BASIC };
+  const d = disk(files);
+  const rows = rowsOf(files).rows;
+  expect((await decideRows(d, where, rows, "pick", () => AT)).text).toBe("Picked 2 items.");
+  const latest = batchesIn(SHELF).at(-1)!;
+  expect(undoWords(latest, "item")).toEqual({
+    label: "Undo (2)",
+    tooltip: "Puts all 2 items of the latest batch back as they were: a.md",
+  });
+  expect(undoWords([{ ...latest[0]!, count: 1 }], "item").label).toBe("Undo");
+  expect((await undoDecided(d, where)).text).toBe("Restored 2 items.");
+  expect(files[key("a.md")]).toBe(BASIC);
+});
+
+describe("the question before a status is replaced", () => {
+  const files = { [key("a.md")]: "### 1. T\n\n- Status: built\n\n### 2. U\n\n- Status: open\n" };
+  const rows = () => rowsOf(files, "decided").rows.concat(rowsOf(files).rows);
+
+  test("p or r again does not confirm; only a confirm does, on rows that are as they were", () => {
+    const [one] = rows();
+    expect(choose("list", SHELF, [one], "pick")).toBe("ask");
+    expect(choose("list", SHELF, [one], "pick")).toBe("ask");
+    expect(choose("list", SHELF, [one], "reject")).toBe("ask");
+    expect(confirmAsk("list", SHELF, [one])).toMatchObject({ verb: "reject", rows: [one] });
+    expect(choose("list", SHELF, [rowsOf(files).rows[0]], "pick")).toBe("ask");
+    expect(choose("list", SHELF, [{ ...one, word: null }], "pick")).toBe("write");
+  });
+
+  test("it is gone when the store changes, and belongs to the list or the reader that raised it", () => {
+    const [one] = rows();
+    choose("list", SHELF, [one], "pick");
+    expect(liveAsk("reader", SHELF, [one])).toBeNull();
+    expect(liveAsk("list", SHELF, [one])?.text).toContain("Replace it?");
+    expect(liveAsk("list", `${SHELF}-other`, [one])).toBeNull();
+    expect(confirmAsk("list", `${SHELF}-other`, [one])).toBeNull();
+    expect(asked.now).toBeNull();
+  });
+
+  test("a row whose text changed is asked again with what is there now; none left drops it", () => {
+    const [one, two] = rows();
+    choose("list", SHELF, [one], "pick");
+    const changed = { ...one, word: "picked 2026-12-01", text: `${one.text}\n` };
+    expect(liveAsk("list", SHELF, [changed])?.stale).toBe(true);
+    expect(confirmAsk("list", SHELF, [changed])).toEqual({ again: true });
+    expect(liveAsk("list", SHELF, [changed])?.stale).toBe(false);
+    expect(liveAsk("list", SHELF, [changed])?.text).toContain("picked 2026-12-01");
+    expect(confirmAsk("list", SHELF, [changed])).toMatchObject({ verb: "pick" });
+    choose("list", SHELF, [one, two], "pick");
+    expect(liveAsk("list", SHELF, [two])).toMatchObject({ stale: true, rows: [two] });
+    expect(liveAsk("list", SHELF, [{ ...two, id: "other" }])).toBeNull();
+    choose("list", SHELF, [one], "pick");
+    expect(confirmAsk("list", SHELF, [{ ...one, word: null, text: "new" }])).toBeNull();
+    expect(asked.now).toBeNull();
+  });
+});
+
+test("one write at a time: a second press while one runs does nothing, and a throw frees it", async () => {
+  let release = () => {};
+  const first = exclusive(() => new Promise<string>((done) => (release = () => done("one"))));
+  expect(running.now).toBe(true);
+  expect(await exclusive(async () => "two")).toBeUndefined();
+  release();
+  expect(await first).toBe("one");
+  await expect(exclusive(async () => Promise.reject(new Error("x")))).rejects.toThrow("x");
+  expect(running.now).toBe(false);
+});
+
+test("the cursor goes to the row that takes the place of one that left, or the last", () => {
+  const ids = (...n: string[]) => n.map((id) => ({ id }));
+  const before = ids("a", "b", "c");
+  expect(cursorAfter(before, ids("a", "c"), "b")).toBe("c");
+  expect(cursorAfter(before, ids("a", "b"), "c")).toBe("b");
+  expect(cursorAfter(before, ids("a", "b", "c"), "b")).toBe("b");
+  expect(cursorAfter(before, [], "b")).toBeNull();
+  expect(cursorAfter(before, ids("a"), null)).toBeNull();
+});
+
+test("keys: space chooses, p picks, r rejects, u undoes; a plain file has no mark", () => {
+  const rows = [
+    { id: "a#1", state: "item", note: {} },
+    { id: "b", state: "plain", note: {} },
+  ];
+  expect(stepIdeas(rows, "a#1", "space")).toEqual({ toggle: "a#1" });
+  expect(stepIdeas(rows, "b", "space")).toBeNull();
+  expect(stepIdeas(rows, "a#1", "p")).toEqual({ act: "pick" });
+  expect(stepIdeas(rows, "a#1", "r")).toEqual({ act: "reject" });
+  expect(stepIdeas(rows, "a#1", "u")).toEqual({ act: "undo" });
+  expect(stepIdeas(rows, "a#1", "y")).toEqual({ act: "yes" });
+  expect(targetsOfIdeas(rows, {}, "a#1").map((r: { id: string }) => r.id)).toEqual(["a#1"]);
+  expect(targetsOfIdeas(rows, {}, "b")).toEqual([]);
+  expect(chosenIdeas(rows, { b: true })).toEqual([]);
 });
 
 describe.skipIf(!canStart)(named("Pick, Reject and Undo in a real Herdr"), () => {
@@ -328,6 +463,9 @@ describe.skipIf(!canStart)(named("Pick, Reject and Undo in a real Herdr"), () =>
   test("two rows chosen, Reject writes both, and Undo takes both back", async () => {
     h.click(h.tab("ideas"));
     await pause(500);
+    // The first test's pick moved the cursor to the row that took its place: back to the top.
+    h.key("k");
+    await pause(200);
     h.key("-k", "space");
     await pause(200);
     h.key("j");

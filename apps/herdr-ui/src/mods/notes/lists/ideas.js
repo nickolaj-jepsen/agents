@@ -6,14 +6,17 @@
 // an item (`ideas.act.js`, through the guarded write); space chooses, p picks, r rejects, u undoes.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { chosenIdeas, ideasOf, stepIdeas, targetsOfIdeas } from "./ideas.pure.js";
+import { chosenIdeas, cursorAfter, ideasOf, stepIdeas, targetsOfIdeas } from "./ideas.pure.js";
 import {
   asked,
   batchesIn,
+  choose,
+  confirmAsk,
   decideRows,
+  exclusive,
   leaveBatches,
+  liveAsk,
   overOf,
-  replacing,
   running,
   undoDecided,
   versionOf,
@@ -67,52 +70,42 @@ const targetsOf = (view) => {
   return targetsOfIdeas(list.rows, slice(view).chosen, slice(view).cursor);
 };
 
+const shelfOf = (view) => whereOf(view).shelf ?? null;
+
 /** Pick or Reject for the rows chosen, or the one under the cursor; a status that says something is asked about first. */
-function decide(view, cx, verb, rows = targetsOf(view)) {
+function decide(view, cx, verb, rows = targetsOf(view), confirmed = false) {
   if (!rows.length || running.now) return;
-  const ask = asked.now?.verb === verb && rows.every((r) => asked.now?.ids.includes(r.id));
-  const question = ask ? null : replacing(rows, verb);
-  if (question) {
-    asked.now = { verb, ids: rows.map((r) => r.id), text: question.text };
+  if (!confirmed && choose("list", shelfOf(view), rows, verb) === "ask") {
     say(view, null);
     cx.notify();
     return;
   }
-  asked.now = null;
-  running.now = true;
-  view.spawnFor(cx)(async () => {
-    try {
+  const before = listOf(view, view.ctl().following().shown).rows;
+  view.spawnFor(cx)(() =>
+    exclusive(async () => {
       const said = await decideRows(herdrHost(), whereOf(view), rows, verb);
       slice(view).chosen = without(slice(view).chosen, said.done);
+      const after = listOf(view, view.ctl().following().shown).rows;
+      slice(view).cursor = cursorAfter(before, after, slice(view).cursor);
       say(view, { text: said.text, warn: said.warn });
-    } finally {
-      running.now = false;
-    }
-  });
+    }),
+  );
 }
 
-/** Yes to the question: the same rows, if the list still draws them. */
+/** Yes to the question: the rows it names, if the list still draws them as they were. */
 function confirm(view, cx) {
-  const ask = asked.now;
-  if (!ask) return;
-  const rows = listOf(view, view.ctl().following().shown).rows.filter((r) =>
-    ask.ids.includes(r.id),
-  );
-  decide(view, cx, ask.verb, rows);
+  const rows = listOf(view, view.ctl().following().shown).rows;
+  const yes = confirmAsk("list", shelfOf(view), rows);
+  if (!yes) return void cx.notify();
+  if (yes.again) return void cx.notify();
+  decide(view, cx, yes.verb, yes.rows, true);
 }
 
 function undo(view, cx) {
   const where = whereOf(view);
   if (!batchesIn(where.shelf).length || running.now) return;
   asked.now = null;
-  running.now = true;
-  view.spawnFor(cx)(async () => {
-    try {
-      say(view, await undoDecided(herdrHost(), where));
-    } finally {
-      running.now = false;
-    }
-  });
+  view.spawnFor(cx)(() => exclusive(async () => say(view, await undoDecided(herdrHost(), where))));
 }
 
 /** The body of the tab while Ideas is shown. */
@@ -163,7 +156,7 @@ export function draw(view, t, { shown }) {
     .when(
       batchesIn(shown.shelf).length > 0 ||
         chosenIdeas(list.rows, slice(view).chosen).length > 0 ||
-        Boolean(asked.now),
+        Boolean(liveAsk("list", shelfOf(view), list.rows)),
       (el) => el.child(bar(view, t, list, shown)),
     );
 }
@@ -172,25 +165,43 @@ export function draw(view, t, { shown }) {
 function bar(view, t, list, shown) {
   const marked = chosenIdeas(list.rows, slice(view).chosen);
   const latest = batchesIn(shown.shelf).at(-1);
-  const ask = asked.now;
+  const ask = liveAsk("list", shelfOf(view), list.rows);
   const target = targetsOf(view);
-  return h_flex()
+  // The question has a line of its own, so "Replace it?" is whole at the panel's narrowest.
+  return v_flex()
     .id("notes-ideas-bar")
     .flex_none()
     .gap(6)
     .px(10)
     .py(6)
-    .items_center()
     .border_t(1)
     .border_color(t.border)
-    .child(
-      div()
-        .flex_1()
-        .min_w(0)
-        .truncate()
-        .text_size(DETAIL_SIZE)
-        .text_color(ask ? t.foreground : t.muted)
-        .child(ask ? ask.text : marked.length ? `${marked.length} chosen` : ""),
+    .when(Boolean(ask), (el) =>
+      el.child(
+        div()
+          .whitespace_normal()
+          .text_size(DETAIL_SIZE)
+          .text_color(t.foreground)
+          .child(ask?.text ?? ""),
+      ),
+    )
+    .child(buttons(view, t, { list, shown, marked, latest, ask, target }));
+}
+
+function buttons(view, t, { marked, latest, ask, target }) {
+  return h_flex()
+    .gap(6)
+    .items_center()
+    .when(!ask, (el) =>
+      el.child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .text_size(DETAIL_SIZE)
+          .text_color(t.muted)
+          .child(marked.length ? `${marked.length} chosen` : ""),
+      ),
     )
     .when(Boolean(ask), (el) =>
       el

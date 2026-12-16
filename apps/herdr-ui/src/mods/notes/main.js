@@ -132,10 +132,10 @@ const reader = () =>
     clock: () => Date.now(),
     // A 40 KB report's outline, worked out in its first draw, took half of what Herdr allows one.
     // and the contents panel of a folder of 700 notes sorted them in it.
-    prepare: (record, text) => {
+    prepare: (record, text, raw) => {
       if (text === undefined) return void siblingsOf(record.groups, record.note);
       const kind = readerOf(record.note);
-      if (kind.prepare) kind.prepare(text);
+      if (kind.prepare) kind.prepare(text, raw);
       else outlineOf(text, kind.arrange);
     },
   });

@@ -11,8 +11,11 @@ import { undoWords } from "../lists/acts.js";
 import {
   asked,
   batchesIn,
+  choose,
+  confirmAsk,
   decideRows,
-  replacing,
+  exclusive,
+  liveAsk,
   running,
   undoDecided,
 } from "../lists/ideas.act.js";
@@ -31,8 +34,10 @@ export const label = "Ideas";
 export const headed = true;
 
 /** What `draw` works out of a text, worked out before it is drawn. */
-export function prepare(raw) {
-  const text = perText(raw, "ideas.clean", clean);
+export function prepare(drawn, raw) {
+  // The file's own text, which a write is made against, is worked out here too.
+  if (typeof raw === "string") perText(raw, "ideas.raw", (r) => itemsOf(r).items);
+  const text = perText(drawn, "ideas.clean", clean);
   perText(text, "ideas.items", (safe) => itemsOf(safe).items);
   outlineOf(text);
 }
@@ -67,65 +72,70 @@ export function actions(view, t, reading) {
 function undoFrom(view, cx, reading) {
   if (running.now) return;
   asked.now = null;
-  running.now = true;
-  view.spawnFor(cx)(async () => {
-    try {
-      say(view, await undoDecided(herdrHost(), whereOf(reading)));
-    } finally {
-      running.now = false;
-    }
-  });
+  view.spawnFor(cx)(() =>
+    exclusive(async () => say(view, await undoDecided(herdrHost(), whereOf(reading)))),
+  );
 }
 
-/** Pick or Reject one item, asking first when its status says something. */
+/** Pick or Reject one item, asking first when its status says something; Replace is `confirmed`. */
 function decideItem(view, cx, reading, row, verb, confirmed) {
   if (running.now) return;
-  const question = confirmed ? null : replacing([row], verb);
-  if (question) {
-    asked.now = { verb, ids: [row.id], text: question.text };
-    cx.notify();
-    return;
+  let rows = [row];
+  if (confirmed) {
+    const yes = confirmAsk("reader", whereOf(reading).shelf ?? null, rows);
+    if (!yes || yes.again) return void cx.notify();
+    rows = yes.rows;
+  } else if (choose("reader", whereOf(reading).shelf ?? null, rows, verb) === "ask") {
+    return void cx.notify();
   }
-  asked.now = null;
-  running.now = true;
-  view.spawnFor(cx)(async () => {
-    try {
-      const said = await decideRows(herdrHost(), whereOf(reading), [row], verb);
+  view.spawnFor(cx)(() =>
+    exclusive(async () => {
+      const said = await decideRows(herdrHost(), whereOf(reading), rows, verb);
       say(view, { text: said.text, warn: said.warn });
-    } finally {
-      running.now = false;
-    }
-  });
+    }),
+  );
 }
 
-/** Pick and Reject at one item, or its question. */
+/** Pick and Reject at one item, or its question, which has a line of its own. */
 function decisionBar(view, t, reading, row) {
-  const ask = asked.now?.ids.includes(row.id) ? asked.now : null;
+  const ask = liveAsk("reader", whereOf(reading).shelf ?? null, [row]);
   const button = (id, label, run) =>
-    barButton(t, { id: `notes-idea-${id}-${row.number}`, label, run });
-  return h_flex()
-    .id(`notes-idea-decide-${row.number}`)
+    barButton(t, { id: `notes-idea-${id}-${row.index}`, label, run });
+  return v_flex()
+    .id(`notes-idea-decide-${row.index}`)
     .gap(6)
     .mt(6)
-    .items_center()
     .when(Boolean(ask), (el) =>
-      el
-        .child(div().text_size(12).text_color(t.foreground).child(ask?.text))
-        .child(
-          button("replace", "Replace", (cx) => decideItem(view, cx, reading, row, ask.verb, true)),
-        )
-        .child(
-          button("keep", "Keep", (cx) => {
-            asked.now = null;
-            cx.notify();
-          }),
-        ),
+      el.child(div().whitespace_normal().text_size(12).text_color(t.foreground).child(ask?.text)),
     )
-    .when(!ask, (el) =>
-      el
-        .child(button("pick", "Pick", (cx) => decideItem(view, cx, reading, row, "pick", false)))
-        .child(
-          button("reject", "Reject", (cx) => decideItem(view, cx, reading, row, "reject", false)),
+    .child(
+      h_flex()
+        .gap(6)
+        .items_center()
+        .when(Boolean(ask), (el) =>
+          el
+            .child(
+              button("replace", "Replace", (cx) =>
+                decideItem(view, cx, reading, row, ask?.verb ?? "pick", true),
+              ),
+            )
+            .child(
+              button("keep", "Keep", (cx) => {
+                asked.now = null;
+                cx.notify();
+              }),
+            ),
+        )
+        .when(!ask, (el) =>
+          el
+            .child(
+              button("pick", "Pick", (cx) => decideItem(view, cx, reading, row, "pick", false)),
+            )
+            .child(
+              button("reject", "Reject", (cx) =>
+                decideItem(view, cx, reading, row, "reject", false),
+              ),
+            ),
         ),
     );
 }
@@ -144,9 +154,11 @@ export function draw(view, t, reading) {
   const rowOf = (item) => {
     const raw = own?.items[items.indexOf(item)];
     if (!own || !raw || raw.number !== item.number || reading.note.type === "memory") return null;
+    const index = items.indexOf(item);
     return {
-      id: `${reading.note.id}#${raw.number}`,
+      id: `${reading.note.id}#${index}`,
       note: reading.note,
+      index,
       number: raw.number,
       title: raw.title,
       item: raw,
