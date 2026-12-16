@@ -214,6 +214,9 @@ test("two of one program in a space are told apart", () => {
     focused: { terminal: "t1" },
   });
   expect(found.target?.label).toBe("claude, nixos (tab 1)");
+  // Without the folder, for a header with no room: the program, and what tells two apart.
+  expect(found.target?.short).toBe("claude (tab 1)");
+  expect(found.others[0]?.short).toBe("claude (review)");
   expect(found.others[0]?.label).toBe("claude, nixos (review)");
 });
 

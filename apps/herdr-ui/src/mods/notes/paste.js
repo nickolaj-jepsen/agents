@@ -125,14 +125,15 @@ export function pasteFrom(view, cx, target, text) {
 /**
  * The paste button and its menu, as reader header actions (`{ id, label, … }`, see reader.js) and
  * `menu`, `{ element }` with the other terminals, or null when there are none. `text(target)` is what is pasted there, asked
- * on the press. `verb` names the action ("Paste", "Answer", "Apply").
+ * on the press. `short` names the terminal by its program only. `verb` names the action ("Paste", "Answer", "Apply").
  * @returns {{ main: object, menu: object | null }}
  */
-export function pasteActions(view, t, { id, verb = "Paste", text, tooltip }) {
+export function pasteActions(view, t, { id, verb = "Paste", text, tooltip, short = false }) {
   const { target, others, reason } = targets();
   const main = {
     id,
-    label: target ? `${verb} into ${target.label}` : `${verb} into…`,
+    // `short`: the terminal's program, without the folder, where the header has no room for both.
+    label: target ? `${verb} into ${short ? target.short : target.label}` : `${verb} into…`,
     icon: ICON("terminal"),
     primary: true,
     disabled: !target || isBusy(),

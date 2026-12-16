@@ -83,6 +83,8 @@ export const tabWidth = (label, badge = null, panel = 368, items) => {
 export const READER = { key: "notes-reader" };
 /** The docked reader's card: its corner. */
 export const DOCK_RADIUS = 10;
+/** The reader's width below which its header has icons for Edit, Float and Close: title and labels need this much. */
+export const LABELS_NEED = 560;
 /** The reader's header, and the inset of its body under it. */
 export const READER_HEAD = 40;
 export const READER_PAD = { x: 20, y: 12 };

@@ -13,7 +13,7 @@ import {
   startNotes,
   type NotesInstance,
 } from "../test/notes-instance.ts";
-import { READER_HEAD, READER_PAD } from "../mods/notes/ui.js";
+import { LABELS_NEED, READER_HEAD, READER_PAD } from "../mods/notes/ui.js";
 import { readerBox } from "../mods/notes/readers/contents.pure.js";
 import { readFileSync } from "node:fs";
 import {
@@ -324,7 +324,9 @@ describe.skipIf(!canStart)(named("the docked reader"), () => {
       return marks;
     };
     expect(noticeAt()).not.toContain("1");
-    h.click({ x: o.x + o.width - 109, y: o.y + 1 + READER_HEAD / 2 });
+    // An icon where the window is too narrow for its words.
+    const dock = o.width < LABELS_NEED ? 57 : 109;
+    h.click({ x: o.x + o.width - dock, y: o.y + 1 + READER_HEAD / 2 });
     expect(await h.until(() => noticeAt().includes("1"), 10_000)).toBe(true);
     expect(overlays()).toEqual(["notes"]);
     expect(h.shared()["notes.reader"]?.mode).toBe("floating");

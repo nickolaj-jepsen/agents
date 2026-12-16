@@ -10,7 +10,7 @@ import { labelOf, readerOf } from "./readers/index.js";
 import * as contents from "./readers/contents.js";
 import { PANEL_WIDTH, contentsPlace } from "./readers/contents.pure.js";
 import { contents as open, toggleContents } from "./reader-state.js";
-import { ICON, READER_HEAD, READER_PAD } from "./ui.js";
+import { ICON, LABELS_NEED, READER_HEAD, READER_PAD } from "./ui.js";
 import { pasteActions } from "./paste.js";
 import { noteAsk } from "./paste.pure.js";
 
@@ -106,8 +106,16 @@ export function drawReader(
   const name = titleOf(view, reading);
   const own = kind.actions?.(view, t, reading) ?? [];
   // The note's reference, worked out for the terminal it goes to on the press, never on a draw.
+  // Where title and labels don't both fit, the note's title comes first: Edit, Float and Close
+  // are icons with their names as tooltips, and the paste button names the program only.
+  const narrow = width < LABELS_NEED;
+  const iconOnly = (a) =>
+    narrow && a.icon && !a.primary
+      ? { ...a, label: "", tooltip: a.tooltip ? `${a.label}: ${a.tooltip}` : a.label }
+      : a;
   const paste = pasteActions(view, t, {
     id: "notes-reader-paste",
+    short: narrow,
     text: (target) => noteAsk(note.file, { ...reading.where, cwd: target.cwd }),
     tooltip: "Pastes the note's path into the prompt, without pressing Enter",
   });
@@ -164,7 +172,12 @@ export function drawReader(
           div().flex_1().min_w(0).truncate().text_size(14).font_medium().tooltip(path).child(name),
         )
         .children(
-          [paste.main, paste.menu, ...own, ...handActions(view, note), ...actions]
+          [
+            paste.main,
+            paste.menu,
+            ...own,
+            ...[...handActions(view, note), ...actions].map(iconOnly),
+          ]
             .filter(Boolean)
             .map((a) => button(t, a)),
         ),

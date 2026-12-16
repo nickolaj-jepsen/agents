@@ -132,16 +132,17 @@ export function answerText(question, where) {
 }
 
 /**
- * @typedef {{ terminal: string, label: string, space: string, agent: boolean, cwd: string | null }} Target
+ * @typedef {{ terminal: string, label: string, short: string, space: string, agent: boolean, cwd: string | null }} Target
  * @typedef {{ target: Target | null, others: Target[], reason: string | null }} Targets
  */
 
 /** What a terminal is called on the button: its program and its space ("claude, nixos"). */
-const nameOf = (pane, space) => {
+const whoOf = (pane) => {
   const program = pane.program ?? {};
   const who = (program.agent ? program.key || program.name : program.name) || "terminal";
-  return `${String(who).toLowerCase()}, ${space.name}`;
+  return String(who).toLowerCase();
 };
+const nameOf = (pane, space) => `${whoOf(pane)}, ${space.name}`;
 
 /**
  * Which terminal a paste goes to, and the others it could go to. The one chosen while it is there;
@@ -163,6 +164,7 @@ export function targetsOf({ spaces = [], panes = [], focused = null, chosen = nu
     all.push({
       terminal: pane.terminal,
       label: nameOf(pane, space),
+      short: whoOf(pane),
       space: space.id,
       agent: Boolean(pane.program?.agent),
       cwd: pane.cwd ?? null,
@@ -178,6 +180,7 @@ export function targetsOf({ spaces = [], panes = [], focused = null, chosen = nu
       ? {
           ...t,
           label: `${t.label} (${name || (tab?.named ? tab.name : `tab ${tab?.index ?? "?"}`)})`,
+          short: `${t.short} (${name || (tab?.named ? tab.name : `tab ${tab?.index ?? "?"}`)})`,
         }
       : t,
   );

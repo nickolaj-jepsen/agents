@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  LABELS_NEED,
   LIST_PAD,
   LIST_TOP as LIST,
   READER,
@@ -357,8 +358,9 @@ export async function startNotes({
           left,
           width,
           toggle: { x: left + 22, y: head },
-          float: { x: right - 109, y: head },
-          close: { x: right - 40, y: head },
+          // Icons where the labels don't fit beside the title.
+          float: { x: right - (width < LABELS_NEED ? 57 : 109), y: head },
+          close: { x: right - (width < LABELS_NEED ? 22 : 40), y: head },
           /** A point in the body, `dx` from its left edge, `dy` below the header. */
           body: (dx: number, dy: number): Point => ({
             x: left + READER_PAD.x + dx,
