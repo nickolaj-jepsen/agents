@@ -1,6 +1,5 @@
 // Files: the store as a folder tree; a note pressed in it opens in the floating reader, like every
-// list's. The search's answer is drawn here too, as the tree its matches sit in, and the header's
-// Collapse all / Expand all is this list's.
+// list's. The header's Collapse all / Expand all is this list's.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { age } from "@agents/notes/shelf.ts";
@@ -224,8 +223,6 @@ function sizeOf(row) {
 /** A press on a row: a folder opens or closes, a note opens in the reader. */
 function pressRow(view, row, cx) {
   if (row.node.kind !== "dir") return openRow(view, row.node.note, cx);
-  // A search's folders are open for its answer: a click there steps into the folder, as
-  // Enter does, rather than writing a fold the answer would hide.
   view.ctl().clickFolder(view.panel, row.id);
   view.takeKeys();
   view.reveal(view.panel.tabs.files.cursor);

@@ -41,10 +41,8 @@ type Row = {
   depth: number;
   open: boolean;
 };
-const rowsIn = (
-  forest: unknown,
-  options?: { state?: Fold; keep?: (node: { id: string; kind: string }) => boolean },
-) => rowsOf(forest as never, options as never) as Row[];
+const rowsIn = (forest: unknown, options?: { state?: Fold; flat?: boolean }) =>
+  rowsOf(forest as never, options as never) as Row[];
 const toggled = (state: Fold, node: unknown) => toggleFold(state as never, node as never) as Fold;
 
 const none: Fold = { opened: [] };
@@ -177,33 +175,6 @@ test("every folder starts closed, and what is opened is remembered — one call 
   const all = { opened: folderIds(forest) };
   expect(ids(rowsIn(forest, { state: all }))).toContain("store:plans/api/v2/budget.md");
   expect(ids(rowsIn(forest, { state: { opened: [] } }))).toEqual(["store:plans"]);
-});
-
-test("a search keeps the matches and the folders above them, open, without touching a fold", () => {
-  const groups = [group("plans", ["api/v2/budget.md", "api/other.md", "web/index.md", "top.md"])];
-  const forest = forestOf(groups);
-  const keep = new Set([
-    "store:plans",
-    "store:plans/api",
-    "store:plans/api/v2",
-    "store:plans/api/v2/budget.md",
-  ]);
-  const state = { opened: [] };
-  const rows = rowsIn(forest, {
-    state,
-    keep: (node) => keep.has(node.id as string),
-  });
-  expect(ids(rows)).toEqual([
-    "store:plans",
-    "store:plans/api",
-    "store:plans/api/v2",
-    "store:plans/api/v2/budget.md",
-  ]);
-  expect(rows.every((row) => row.node.kind === "file" || row.open)).toBe(true);
-  // The saved folds are exactly as they were: the search expanded nothing of its own.
-  expect(state).toEqual({ opened: [] });
-  // With the search gone, the tree is the tree again — and the closed root is closed.
-  expect(ids(rowsIn(forest, { state }))).toEqual(["store:plans"]);
 });
 
 test("the keyboard steps over folders and files alike, and stays at the ends", () => {

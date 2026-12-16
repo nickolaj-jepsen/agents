@@ -1,6 +1,6 @@
 // The notes of a store as a tree: each group's notes placed under the folders their paths name,
 // what every folder holds counted, folders before files, and the rows a tree puts on screen — the
-// whole tree, a search's matches with the folders above them, and where the keyboard goes.
+// whole tree, and where the keyboard goes.
 // Pure: `main.js` draws these rows, `controller.js` walks them.
 
 /**
@@ -171,24 +171,20 @@ export function folderIds(forest) {
  * The rows a tree puts on screen, top to bottom, each with the folder that holds it: a folder, and
  * then — when it is open — what is in it, its folders before its files.
  * @param state The folders a person opened (`panel.opened`); every folder starts closed.
- * @param keep While searching, what leads to a match: the matches, and the folders above them.
- *   What is kept is drawn open, and keeping it writes nothing to `state`.
  * @returns {{ id: string, node: any, parent: string | null, depth: number, open: boolean, section: string }[]}
  */
-export function rowsOf(forest, { state = { opened: [] }, keep, flat = false } = {}) {
+export function rowsOf(forest, { state = { opened: [] }, flat = false } = {}) {
   const rows = [];
   let section = "folders";
   const walk = (node, parent) => {
-    if (keep && !keep(node)) return;
     // Loose files are no folder: in `flat` rows they stand alone, at the left, with no row above them.
     if (flat && node.loose) {
       for (const child of node.children) {
-        if (keep && !keep(child)) continue;
         rows.push({ id: child.id, node: child, parent: null, depth: 0, open: false, section });
       }
       return;
     }
-    const open = node.kind === "dir" && (keep ? true : isOpen(state, node));
+    const open = node.kind === "dir" && isOpen(state, node);
     rows.push({ id: node.id, node, parent, depth: node.depth, open, section });
     if (open) for (const child of node.children) walk(child, node.id);
   };
