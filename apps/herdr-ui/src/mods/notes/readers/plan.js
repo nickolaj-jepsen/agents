@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { clean } from "@agents/notes/clean.ts";
 import { GROUPS, isProgress, planFor } from "../lists/plans.pure.js";
 import * as markdown from "./markdown.js";
-import { pasteFrom, pasting, targets } from "../paste.js";
+import { isBusy, pasteFrom, targets } from "../paste.js";
 import { answerText } from "../paste.pure.js";
 import { perText } from "./outline.pure.js";
 
@@ -34,7 +34,7 @@ export function answerSlot(view, t, question) {
   if (question.state === "answered") return null;
   const { target, reason } = targets();
   const where = { root: view.record?.root, shelf: view.record?.shelf };
-  const disabled = !target || pasting.busy;
+  const disabled = !target || isBusy();
   return (
     div()
       .id(`notes-plan-answer-${question.id}`)

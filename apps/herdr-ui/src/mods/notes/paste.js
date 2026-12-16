@@ -9,11 +9,16 @@ import { fadeSaid, pasteFor, rememberFocus, targetsOf } from "./paste.pure.js";
 import { ICON } from "./ui.js";
 
 /**
- * One paste at a time, for every copy: `busy` while one runs; `chosen`, the terminal picked from the
+ * One paste at a time, for every copy: `busy`, when the one that runs began (0 for none); `chosen`, the terminal picked from the
  * menu, until it is gone; `last`, the terminal and the agent focused last in each space; `menu`,
  * the id of the control whose menu is open.
  */
-export const pasting = { busy: false, chosen: null, last: {}, menu: null };
+export const pasting = { busy: 0, chosen: null, last: {}, menu: null };
+
+/** How long a paste may hold `busy`: a task Herdr cancelled may never reach its `finally`. */
+const BUSY_FOR = 5000;
+/** Whether a paste is running, one past `BUSY_FOR` having been given up. */
+export const isBusy = () => pasting.busy !== 0 && Date.now() - pasting.busy < BUSY_FOR;
 
 const world = () => ({ spaces: spaces(), panes: panes(), focused: focused() });
 
@@ -45,9 +50,12 @@ const runsAgent = (terminal) => Boolean(paneOf(terminal)?.program?.agent);
  * elsewhere, nothing is pasted.
  */
 export async function pasteInto(target, text, cx) {
-  if (pasting.busy) return { ok: false, text: null };
+  if (isBusy()) return { ok: false, text: null };
   if (!target?.terminal) return { ok: false, text: "There is no terminal to paste into." };
-  pasting.busy = true;
+  // Before the clipboard is touched: a press on a button of a terminal that just closed loses nothing.
+  if (!paneOf(target.terminal))
+    return { ok: false, text: `${target.label} has closed: nothing was pasted.` };
+  const mine = (pasting.busy = Date.now());
   try {
     const agent = runsAgent(target.terminal);
     const clean = pasteFor(text, agent);
@@ -71,7 +79,7 @@ export async function pasteInto(target, text, cx) {
     run("terminal.paste");
     return { ok: true, text: `Pasted into ${target.label}.` };
   } finally {
-    pasting.busy = false;
+    if (pasting.busy === mine) pasting.busy = 0;
   }
 }
 
@@ -87,7 +95,7 @@ export function say(view, said) {
  * be pasted as itself (`referenceOf`), and `{ problem }` is a reason in its own words.
  */
 export function pasteFrom(view, cx, target, text) {
-  if (pasting.busy) return;
+  if (isBusy()) return;
   const body = text({ ...target, cwd: paneOf(target.terminal)?.cwd ?? null });
   if (body && typeof body === "object") {
     say(view, { text: body.problem, warn: true });
@@ -127,7 +135,7 @@ export function pasteActions(view, t, { id, verb = "Paste", text, tooltip }) {
     label: target ? `${verb} into ${target.label}` : `${verb} into…`,
     icon: ICON("terminal"),
     primary: true,
-    disabled: !target || pasting.busy,
+    disabled: !target || isBusy(),
     tooltip: target ? (tooltip ?? "Pastes without pressing Enter") : reason,
     run: (cx) => pasteFrom(view, cx, target, text),
   };
