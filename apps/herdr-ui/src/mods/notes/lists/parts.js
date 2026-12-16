@@ -22,9 +22,9 @@ import {
 /**
  * A group's heading: its name (with a fold mark before it when `fold` is given), a thin line, and
  * its count. `press` makes it a button that folds.
- * @param {{ id?: string, fold?: "open" | "closed", press?: (e: unknown, cx: any) => void }} [o]
+ * @param {{ id?: string, fold?: "open" | "closed", strong?: boolean, press?: (e: unknown, cx: any) => void }} [o] `strong`: a file's name over its items, brighter and larger than a period's
  */
-export function groupHead(t, label, count, { id, fold, press } = {}) {
+export function groupHead(t, label, count, { id, fold, press, strong = false } = {}) {
   const el = h_flex()
     .flex_none()
     .gap(HEAD_GAP)
@@ -32,14 +32,14 @@ export function groupHead(t, label, count, { id, fold, press } = {}) {
     .pt(HEAD_TOP)
     .pb(HEAD_BOTTOM)
     .px(ROW_PAD)
-    .text_size(HEAD_SIZE)
+    .text_size(strong ? TITLE_SIZE : HEAD_SIZE)
     .when(Boolean(id), (e) => e.id(id))
     .when(Boolean(press), (e) => e.cursor_pointer().on_click(press))
     .child(
       div()
         .flex_none()
         .font_semibold()
-        .text_color(t.muted)
+        .text_color(strong ? t.foreground : t.muted)
         .child(fold ? `${fold === "open" ? "▾" : "▸"} ${label}` : label),
     )
     // The theme's `border` is its canvas colour, which draws no line: `selected` is the faintest that does.

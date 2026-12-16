@@ -99,9 +99,15 @@ export const HEAD_GAP = 10;
 export const AREA_PAD = { x: 10, top: 0, bottom: 6 };
 /** The space under a large row in Plans. */
 export const BIG_GAP = 6;
-/** A row in Ideas: an item's title, with and without the status it records under it, and a plain file's. */
-export const IDEA_ROW = 44;
-export const IDEA_ROW_PLAIN = 30;
+/** A row in Ideas: its padding, a title line, the status line under it, and the size column. */
+export const IDEA_PAD = 6;
+export const IDEA_LINE = 18;
+export const IDEA_WORD = 16;
+/** The size's column at a row's right, and the room a plain file takes above it to stand apart. */
+export const IDEA_SIZE = 46;
+export const IDEA_APART = 10;
+/** An item's row of one line and no status: what the specs press by. */
+export const IDEA_ROW_PLAIN = 2 * IDEA_PAD + IDEA_LINE;
 
 /** A search result: title, the matching line, where it is; and without a line, title and where. */
 export const SEARCH_ROW_LINE = 72;

@@ -6,7 +6,14 @@
 // an item (`ideas.act.js`, through the guarded write); space chooses, p picks, r rejects, u undoes.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { chosenIdeas, cursorAfter, ideasOf, stepIdeas, targetsOfIdeas } from "./ideas.pure.js";
+import {
+  chosenIdeas,
+  cursorAfter,
+  ideaLayout,
+  ideasOf,
+  stepIdeas,
+  targetsOfIdeas,
+} from "./ideas.pure.js";
 import {
   asked,
   batchesIn,
@@ -26,7 +33,16 @@ import { undoWords } from "./acts.js";
 import { toggled } from "./fixes.pure.js";
 import { herdrHost } from "../host.js";
 import { say } from "../paste.js";
-import { CHIP, DETAIL_SIZE, GROUP_HEAD, IDEA_ROW, IDEA_ROW_PLAIN } from "../ui.js";
+import {
+  CHIP,
+  DETAIL_SIZE,
+  GROUP_HEAD,
+  IDEA_APART,
+  IDEA_LINE,
+  IDEA_PAD,
+  IDEA_SIZE,
+  TITLE_SIZE,
+} from "../ui.js";
 import {
   ageText,
   barButton,
@@ -116,37 +132,49 @@ export function draw(view, t, { shown }) {
   const list = listOf(view, shown);
   if (!list) return view.hint(t, "Reading this repository's store…");
   // Only the rows in view are built: 12 files of findings are hundreds of rows.
+  const width = view.panelWidth ?? 368;
   const items = list.groups.flatMap((group) => [
     ...(group.items
       ? [
           {
             key: `head:${group.note.id}`,
             size: GROUP_HEAD,
-            build: () => groupHead(t, group.title, group.rows.length).h(GROUP_HEAD),
+            build: () =>
+              groupHead(t, group.title, group.rows.length, { strong: true }).h(GROUP_HEAD),
           },
         ]
       : []),
-    ...group.rows.map((row) => ({
-      id: row.id,
-      key: row.id,
-      size: heightOf(row),
-      build: () =>
-        line(view, t, row, slice(view).cursor === row.id, Boolean(slice(view).chosen[row.id])),
-      mark:
-        row.state === "item"
-          ? (cx) => {
-              slice(view).cursor = row.id;
-              toggle(view, row.id);
-              view.takeKeys();
-              cx.notify();
-            }
-          : undefined,
-      press: (cx) => {
-        slice(view).cursor = row.id;
-        view.float(row.note, cx);
-        cx.notify();
-      },
-    })),
+    ...group.rows.map((row) => {
+      const layout = ideaLayout(row, width);
+      return {
+        id: row.id,
+        key: row.id,
+        size: layout.size,
+        build: () =>
+          line(
+            view,
+            t,
+            row,
+            layout,
+            slice(view).cursor === row.id,
+            Boolean(slice(view).chosen[row.id]),
+          ),
+        mark:
+          row.state === "item"
+            ? (cx) => {
+                slice(view).cursor = row.id;
+                toggle(view, row.id);
+                view.takeKeys();
+                cx.notify();
+              }
+            : undefined,
+        press: (cx) => {
+          slice(view).cursor = row.id;
+          view.float(row.note, cx);
+          cx.notify();
+        },
+      };
+    }),
   ]);
   const body = items.length
     ? virtualArea(view, "notes-ideas", items)
@@ -359,37 +387,54 @@ function switcher(view, t, list) {
 const lead = (t, row, chosen) =>
   row.state === "item" ? [selectMark(t, { id: `notes-idea-mark-${row.id}`, on: chosen })] : [];
 
-/** A row's height: two lines with a status word or while unread, else one. */
-const heightOf = (row) =>
-  (row.state === "item" && row.word) || row.state === "unread" ? IDEA_ROW : IDEA_ROW_PLAIN;
-
-/** An item's row, or a plain file's. */
-function line(view, t, row, selected, chosen) {
+/**
+ * An item's row, or a plain file's. The title has the lines `ideaLayout` counted (a box of that
+ * height, so a title of two lines neither overlaps the next row nor leaves a hole), and a plain
+ * file has a gap above it to stand apart from the group before.
+ */
+function line(view, t, row, layout, selected, chosen) {
   const item = row.state === "item";
+  const height = layout.size - (item ? 0 : IDEA_APART);
   const frame = rowFrame(t, {
     id: `notes-idea-${row.id}`,
     note: row.note,
     selected,
-    height: heightOf(row),
+    height,
   });
   const body = v_flex()
     .flex_1()
     .min_w(0)
     .gap(1)
-    .child(titleText(t, row.title))
+    .child(
+      item
+        ? div()
+            .h(layout.lines * IDEA_LINE)
+            .overflow_hidden()
+            .whitespace_normal()
+            .text_size(TITLE_SIZE)
+            .line_height(`${IDEA_LINE}px`)
+            .font_medium()
+            .text_color(t.foreground)
+            .child(layout.title)
+        : titleText(t, row.title),
+    )
     .when(item && Boolean(row.word), (el) => el.child(detailText(t, row.word)))
     .when(row.state === "unread", (el) => el.child(detailText(t, "Reading…")));
-  return frame
+  const el = frame
     .children(lead(t, row, chosen))
     .child(body)
-    .when(item && row.size !== undefined, (el) =>
-      el.child(
+    .when(item, (e) =>
+      e.child(
         div()
           .flex_none()
+          .w(IDEA_SIZE)
+          .flex()
+          .justify_end()
           .text_size(DETAIL_SIZE)
-          .text_color(/^(Medium|Large)$/.test(row.size) ? t.foreground : t.dim)
-          .child(row.size),
+          .text_color(/^(Medium|Large)$/.test(row.size ?? "") ? t.foreground : t.dim)
+          .child(row.size ?? ""),
       ),
     )
-    .when(!item, (el) => el.child(ageText(t, row.note)));
+    .when(!item, (e) => e.child(ageText(t, row.note)));
+  return item ? el.py(IDEA_PAD) : div().h(layout.size).pt(IDEA_APART).child(el);
 }

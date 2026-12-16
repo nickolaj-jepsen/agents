@@ -6,6 +6,8 @@ import {
   itemsOf,
   remainderOf,
   restOf,
+  headOf,
+  ideaLayout,
   sizeOf,
   stepIdeas,
 } from "../mods/notes/lists/ideas.pure.js";
@@ -188,7 +190,7 @@ test("the list groups by file, one row per item, and splits No decision from Dec
   const list = ideasOf(snapshot, (n: { id: string }) => texts[n.id], title);
   // Newest file first; the unread file is a plain row until it is read.
   expect(list.groups.map((g: { note: { id: string } }) => g.note.id)).toEqual(["b", "a", "c"]);
-  expect(list.groups[1]?.title).toBe("Ideas: widgets");
+  expect(list.groups[1]?.title).toBe("widgets");
   const open = ideasOf(snapshot, (n: { id: string }) => texts[n.id], title, "open");
   expect(open.rows.map((r: { id: string }) => r.id)).toEqual(["b#0", "a#2", "c"]);
   const decided = ideasOf(snapshot, (n: { id: string }) => texts[n.id], title, "decided");
@@ -263,4 +265,40 @@ test("an item's words keep their links and stop at the next item, whatever the l
     return restOf(text, sections, i, item);
   });
   expect(drawn).toEqual(["See [the runs][1].\n\n[1]: https://example.org", "Other words."]);
+});
+
+test("a file's name as its heading drops the label, the parenthesis and nothing else", () => {
+  expect(headOf("Findings: harbour sessions (round 2)")).toBe("harbour sessions");
+  expect(headOf("Ideas: agent instructions")).toBe("agent instructions");
+  expect(headOf("Finding: one")).toBe("one");
+  // A word of the label inside the title stays, and a title that is only the label is kept.
+  expect(headOf("Ideas for the quay")).toBe("Ideas for the quay");
+  expect(headOf("Findings:")).toBe("Findings:");
+});
+
+test("a size that records nothing is left blank, and any other is shown as written", () => {
+  expect(sizeOf("?")).toBeUndefined();
+  expect(sizeOf("-")).toBeUndefined();
+  expect(sizeOf("")).toBeUndefined();
+  expect(sizeOf("L")).toBe("Large");
+  expect(sizeOf("S/M")).toBe("S/M");
+  expect(sizeOf("XL")).toBe("XL");
+});
+
+test("an item's row takes one line or two for its title, so its size is known before it is drawn", () => {
+  const SHORT = "Say why a turn stopped";
+  const LONG = "Landing a branch silently removed features, and the lead's own check missed it";
+  const row = (title: string, word: string | null = null) => ({ state: "item", title, word });
+  const lay = (r: object, width = 368) => ideaLayout(r as never, width);
+  expect(lay(row(SHORT)).lines).toBe(1);
+  expect(lay(row(LONG)).lines).toBe(2);
+  expect(lay(row(LONG.repeat(3))).lines).toBe(2);
+  expect(lay(row(LONG.repeat(3))).title.endsWith("…")).toBe(true);
+  expect(lay(row(LONG)).size).toBeGreaterThan(lay(row(SHORT)).size);
+  // A status word takes a line of its own; a wider panel takes the long title in one line.
+  expect(lay(row(SHORT, "picked 2026-12-01")).size).toBeGreaterThan(lay(row(SHORT)).size);
+  expect(lay(row(LONG), 900).lines).toBe(1);
+  // A file that is one plain row has its own height, with a gap above it.
+  expect(lay({ state: "plain", title: SHORT }).size).toBeGreaterThan(lay(row(SHORT)).size - 1);
+  expect(Number.isInteger(lay(row(LONG)).size)).toBe(true);
 });

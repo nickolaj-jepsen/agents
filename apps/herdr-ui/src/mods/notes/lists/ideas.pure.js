@@ -5,6 +5,8 @@
 import { clean } from "@agents/notes/clean.ts";
 import { headingsOf } from "../readers/contents.pure.js";
 import { deriving } from "./plans.pure.js";
+import { cutOf, linesOf } from "./fit.pure.js";
+import { IDEA_APART, IDEA_LINE, IDEA_PAD, IDEA_SIZE, IDEA_WORD, TITLE_SIZE } from "../ui.js";
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const NUMBERED = /^(\d+)\.\s+(\S.*)$/;
@@ -203,7 +205,9 @@ export function restOf(text, sections, i, item) {
 
 /** The sizes a file writes, as the row names them; any other value is shown as written. */
 export const sizeOf = (size) =>
-  ({ S: "Small", M: "Medium", L: "Large" })[String(size).toUpperCase()] ?? size;
+  ({ S: "Small", M: "Medium", L: "Large" })[String(size).toUpperCase()] ??
+  // "?" and "-" record nothing: the column stays blank.
+  (/[\p{L}\p{N}]/u.test(String(size)) ? size : undefined);
 
 // A status that records a decision starts with one of these words, in the file's own words. What
 // does not (open, a to-do, an investigation, "not built") is not claimed to be one.
@@ -225,8 +229,32 @@ export function decisionOf(status) {
 const stem = (note) =>
   (note.path ?? note.name).split("/").pop()?.replace(/\.md$/i, "") ?? note.name;
 
-/** A file's name as its group heading: its title without the parenthesis at the end. */
-export const headOf = (title) => clean(title.replace(/\s*\([^()]*\)\s*$/, "")) || clean(title);
+/** A file's name as its group heading: its title without the label before it ("Findings:") and the parenthesis at the end. */
+export const headOf = (title) => {
+  const bare = clean(title).replace(/^(?:findings?|ideas?):\s+(?=\S)/i, "");
+  return clean(bare.replace(/\s*\([^()]*\)\s*$/, "")) || bare;
+};
+
+/**
+ * What a row of the list takes in a panel `width` wide, before it is drawn: its title (cut at the
+ * second line), the lines it takes, and the height of the row with the gap above a plain file. A
+ * status word or a read still to come takes a line of its own.
+ * @param {{ state: string, title: string, word?: string | null }} row
+ * @returns {{ title: string, lines: number, size: number }}
+ */
+export function ideaLayout(row, width) {
+  const item = row.state === "item";
+  // The list's inset, the row's padding, the mark and its gap, the size column and its gap.
+  const inside = item ? width - 20 - 20 - 26 - IDEA_SIZE - 10 : width - 20 - 20 - 40;
+  const title = item ? cutOf(row.title, inside, TITLE_SIZE, 2) : row.title;
+  const lines = item ? linesOf(title, inside, TITLE_SIZE, 2) : 1;
+  const extra = (item && row.word) || row.state === "unread" ? IDEA_WORD + 1 : 0;
+  return {
+    title,
+    lines,
+    size: 2 * IDEA_PAD + lines * IDEA_LINE + extra + (item ? 0 : IDEA_APART),
+  };
+}
 
 /**
  * @typedef {{ id: string, note: any, index?: number, number?: number, title: string, size?: string, word?: string | null, decided: boolean, state: "item" | "plain" | "unread" }} IdeaRow

@@ -183,7 +183,7 @@ const named = (entry) =>
     ? { ...entry, title: unlabelled(entry.title) }
     : entry;
 
-/** A file's numbered items, worked out once by the catalogue (Ideas and the reader share the name). */
+/** A file's numbered items, worked out once by the catalogue (Ideas' own name and shape, so the work is done once). */
 export const itemsKept = (derive, note) =>
   derive(note, "ideas.items", (text) => itemsOf(text).items);
 
