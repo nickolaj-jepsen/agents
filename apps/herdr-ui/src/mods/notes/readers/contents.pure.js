@@ -199,6 +199,27 @@ export function siblingsOf(groups, note) {
 }
 const siblingsKept = new WeakMap();
 
+/** The most notes the panel lists of a folder; a folder of one more is listed whole. */
+export const MOST = 40;
+
+/**
+ * At most `MOST` of `siblings` for the panel, those around the open one (the open note at the top
+ * when it is among the first, at the end when among the last), in the order given. `more` is how
+ * many are left out. One note past `MOST` is listed too: its "1 more" row would take the same space.
+ * @template T
+ * @param {(T & { current: boolean })[]} siblings
+ * @returns {{ rows: T[], more: number }}
+ */
+export function nearby(siblings, most = MOST) {
+  if (siblings.length <= most + 1) return { rows: siblings, more: 0 };
+  const at = Math.max(
+    0,
+    siblings.findIndex((s) => s.current),
+  );
+  const start = Math.min(siblings.length - most, Math.max(0, at - Math.floor(most / 2)));
+  return { rows: siblings.slice(start, start + most), more: siblings.length - most };
+}
+
 /** The notes of one set in the panel's order: the handoff and progress first, then by depth and name. */
 export const inOrder = (notes) =>
   notes

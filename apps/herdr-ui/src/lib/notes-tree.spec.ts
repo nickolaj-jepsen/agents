@@ -3,11 +3,11 @@ import {
   folderIds,
   forestOf,
   isOpen,
-  keptIds,
   openByDefault,
   rowIdOf,
   rowsOf,
   stepRow,
+  titleAfter,
   toggleFold,
 } from "../mods/notes/tree.js";
 
@@ -53,8 +53,8 @@ const names = (nodes: { name: string; kind: string }[]) =>
   nodes.map((node) => `${node.kind === "dir" ? "d" : "f"}:${node.name}`);
 
 test("a deep path is a chain of folders, each counting the one note under it", () => {
-  const [plans] = forestOf([group("plans", ["api/v2/design/budget.md"])]);
-  expect(plans.notes).toBe(1);
+  const [plans] = forestOf([group("plans", ["api/v2/design/budget.md", "top.md"])]);
+  expect(plans.notes).toBe(2);
   const api = plans.children[0] as (typeof plans.children)[number];
   expect(api).toMatchObject({
     id: "store:plans/api",
@@ -81,6 +81,7 @@ test("a deep path is a chain of folders, each counting the one note under it", (
   expect(ids(rowsIn([plans], { state: { opened: ["store:plans"] } }))).toEqual([
     "store:plans",
     "store:plans/api",
+    "store:plans/top.md",
   ]);
 });
 
@@ -123,6 +124,36 @@ test("the same file name in two folders is two rows, and a store folder named me
   expect(rowIdOf(groups as never, groups[1]?.notes[0] as never)).toBe("memory/MEMORY.md");
 });
 
+test("a folder that only leads to one folder is one row with it, and opens and closes as one", () => {
+  const groups = [
+    group("workflows", ["age/a.md", "age/b.md"]),
+    group("docs", ["x/y/z/deep.md", "x/y/other.md"]),
+    group("plain", ["one.md", "sub/two.md"]),
+  ];
+  const forest = forestOf(groups);
+  const rows = (opened: string[]) => rowsIn(forest, { state: { opened } });
+  expect(ids(rows([]))).toEqual(["store:workflows/age", "store:docs/x/y", "store:plain"]);
+  const [joined] = forest;
+  expect(joined).toMatchObject({ name: "workflows/age", depth: 0, notes: 2 });
+  expect(ids(rows(["store:workflows/age"])).slice(0, 3)).toEqual([
+    "store:workflows/age",
+    "store:workflows/age/a.md",
+    "store:workflows/age/b.md",
+  ]);
+  expect(rows(["store:workflows/age"])[1]?.parent).toBe("store:workflows/age");
+  expect(rows(["store:workflows/age"])[1]?.depth).toBe(1);
+  // The chain goes down to the first folder that holds more than one thing.
+  expect(ids(rows(["store:docs/x/y"]))).toEqual([
+    "store:workflows/age",
+    "store:docs/x/y",
+    "store:docs/x/y/z",
+    "store:docs/x/y/other.md",
+    "store:plain",
+  ]);
+  // The id of a file is still what `rowIdOf` says.
+  expect(rowIdOf(groups as never, groups[0]?.notes[0] as never)).toBe("store:workflows/age/a.md");
+});
+
 test("every folder starts closed, and what is opened is remembered — one call opens or closes them all", () => {
   const groups = [group("plans", ["api/v2/budget.md", "retry.md"])];
   const forest = forestOf(groups);
@@ -151,9 +182,7 @@ test("every folder starts closed, and what is opened is remembered — one call 
 test("a search keeps the matches and the folders above them, open, without touching a fold", () => {
   const groups = [group("plans", ["api/v2/budget.md", "api/other.md", "web/index.md", "top.md"])];
   const forest = forestOf(groups);
-  const hits = new Set(["plans:api/v2/budget.md"]);
-  const keep = keptIds(groups as never, hits) as Set<string>;
-  expect([...keep].sort()).toEqual([
+  const keep = new Set([
     "store:plans",
     "store:plans/api",
     "store:plans/api/v2",
@@ -196,4 +225,13 @@ test("the keyboard steps over folders and files alike, and stays at the ends", (
   expect(stepRow(rows, "store:plans/web/index.md", 1)).toBe("store:plans");
   expect(stepRow(rows, "store:plans/web/index.md", -1)).toBe("store:plans/retry.md");
   expect(stepRow([], "store:plans", 1)).toBeNull();
+});
+
+test("a note's title follows its file name, unless it only says the name again", () => {
+  expect(titleAfter("deploy.md", "Homelab security deployment")).toBe(
+    "Homelab security deployment",
+  );
+  expect(titleAfter("a/b/triage.md", "Triage")).toBeNull();
+  expect(titleAfter("plan.md", "plan")).toBeNull();
+  expect(titleAfter("plan.md", "")).toBeNull();
 });

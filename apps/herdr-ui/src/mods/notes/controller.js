@@ -4,7 +4,7 @@
 // a search invalidated by a revision, a note read again after it was written.
 import { followKey, pathOf } from "./work.js";
 import { SLICE, needleOf, newJob, scanNote } from "./lists/search.pure.js";
-import { folderIds, forestOf, rowsOf, stepRow, toggleFold } from "./tree.js";
+import { folderIds, forestOf, rowIdOf, rowsOf, stepRow, toggleFold } from "./tree.js";
 import { firstTab, slices } from "./tabs.js";
 
 /** A note as the notes plugin's shelf lists it. */
@@ -47,6 +47,14 @@ export const createPanel = () => ({
   tabs: slices(), // each list's own folds and selection; Files: `opened` folders, `cursor` row
   repo: undefined, // the repository the folds and the selections were arranged in
 });
+
+/** What the tree is worked out from, kept per panel; `forests` per snapshot's groups. */
+const treeKept = new WeakMap();
+const forests = new WeakMap();
+/** @type {{ rows: ReturnType<typeof rowsOf>, forest: ReturnType<typeof forestOf>, index: Map<string, number> }} */
+const NO_TREE = { rows: [], forest: [], index: new Map() };
+/** A note the reader's window asks the panel to show in Files (the window can't reach the panel). */
+export const filesAsk = { note: null };
 
 /** Files' slice: the folders opened by hand, and the row the keyboard is on. */
 const filesOf = (panel) => panel.tabs.files;
@@ -359,25 +367,88 @@ export function createController({
       panel.tabs = slices();
     }
     // A row a fold or a search took away is no place for the keys to stay.
-    if (
-      filesOf(panel).cursor &&
-      shown &&
-      !rows(panel).some((row) => row.id === filesOf(panel).cursor)
-    )
+    if (filesOf(panel).cursor && shown && !rowOf(panel, filesOf(panel).cursor))
       filesOf(panel).cursor = null;
   }
 
-  /** The rows the tree puts on screen: the whole tree as the person arranged it, search or none. */
+  /**
+   * The rows the tree puts on screen: the whole tree as the person arranged it. Worked out again
+   * only when the snapshot or the folders open change, never for the cursor's move or a redraw.
+   */
   function rows(panel) {
+    return tree(panel).rows;
+  }
+
+  function tree(panel) {
     const { shown } = following();
-    if (!shown) return [];
-    return rowsOf(forestOf(shown.groups), { state: filesOf(panel), flat: true });
+    if (!shown) return NO_TREE;
+    const { opened } = filesOf(panel);
+    const kept = treeKept.get(panel);
+    if (
+      kept &&
+      kept.groups === shown.groups &&
+      kept.opened === opened &&
+      kept.count === opened.length
+    )
+      return kept;
+    let forest = forests.get(shown.groups);
+    if (!forest) forests.set(shown.groups, (forest = forestOf(shown.groups)));
+    const list = rowsOf(forest, { state: filesOf(panel), flat: true });
+    const made = {
+      groups: shown.groups,
+      opened,
+      count: opened.length,
+      forest,
+      rows: list,
+      index: new Map(list.map((row, at) => [row.id, at])),
+    };
+    treeKept.set(panel, made);
+    return made;
+  }
+
+  /** The row with this id, from the kept tree. */
+  function rowOf(panel, id) {
+    const { rows: list, index } = tree(panel);
+    const at = index.get(id);
+    return at === undefined ? undefined : list[at];
+  }
+
+  /**
+   * Shows `note` in Files: that tab, the folders above it open, the keys on its row. The reader's
+   * window can't reach the panel, so it leaves the note in `filesAsk`, and the panel takes it.
+   * @returns whether the panel had a request.
+   */
+  function takeFilesAsk(panel) {
+    const note = filesAsk.note;
+    if (!note) return false;
+    filesAsk.note = null;
+    const { shown } = following();
+    if (!shown) return false;
+    const files = filesOf(panel);
+    const listed = shown.groups.flatMap((group) => group.notes).find((n) => n.id === note.id);
+    if (!listed) return false;
+    const id = rowIdOf(shown.groups, listed);
+    const above = [];
+    const climb = (n) => {
+      if (n.kind !== "dir") return false;
+      if (n.children.some((c) => c.id === id || (c.kind === "dir" && climb(c)))) {
+        above.push(n.id);
+        return true;
+      }
+      return false;
+    };
+    for (const top of tree(panel).forest) climb(top);
+    files.opened = [...files.opened.filter((open) => !above.includes(open)), ...above];
+    files.cursor = id;
+    files.scrollTo = id;
+    panel.tab = "files";
+    return true;
   }
 
   /** Opens every folder in the tree, from the roots down; the way back from a deep walk. */
   function expandAll(panel) {
     const { shown } = following();
-    filesOf(panel).opened = shown ? folderIds(forestOf(shown.groups)) : [];
+    filesOf(panel).opened = shown ? folderIds(tree(panel).forest) : [];
   }
 
   /** Closes every folder: the roots and their counts, as a repository is first drawn. */
@@ -387,7 +458,7 @@ export function createController({
 
   /** Opens a folder, or closes it: a click on a folder's row means this, and so does Enter. */
   function toggle(panel, id) {
-    const row = rows(panel).find((candidate) => candidate.id === id);
+    const row = rowOf(panel, id);
     if (!row || row.node.kind !== "dir") return false;
     Object.assign(filesOf(panel), toggleFold(filesOf(panel), row.node));
     return true;
@@ -434,7 +505,7 @@ export function createController({
 
   /** A click on a folder's row: the keys go to it, and it opens or closes. */
   function clickFolder(panel, id) {
-    const row = rows(panel).find((candidate) => candidate.id === id);
+    const row = rowOf(panel, id);
     if (!row || row.node.kind !== "dir") return false;
     filesOf(panel).cursor = row.id;
     return toggle(panel, row.id);
@@ -476,6 +547,7 @@ export function createController({
     find,
     revalidate,
     rows,
+    takeFilesAsk,
     toggle,
     clickFolder,
     expandAll,

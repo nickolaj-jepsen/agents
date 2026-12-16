@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { EVERY, createController, createPanel, store } from "../mods/notes/controller.js";
+import { EVERY, createController, filesAsk, createPanel, store } from "../mods/notes/controller.js";
 import { createNotes } from "../mods/notes/work.js";
 
 // The tab's behaviour, as `main.js` runs it: the view holds nothing but the drawing, so what it
@@ -341,7 +341,7 @@ test("folders open and close, and the keyboard walks the tree as it is drawn", a
   };
   const t = tab({ host: fake({ tree, files }) });
   await look(t);
-  const rows = () => t.controller.rows(t.view.panel).map((row) => row.id);
+  const rows = () => t.controller.rows(t.view.panel).map((row: { id: string }) => row.id);
 
   // The first look is the roots and their counts: nothing has been opened.
   expect(rows()).toEqual(["store:plans", "store:reports"]);
@@ -403,6 +403,23 @@ test("folders open and close, and the keyboard walks the tree as it is drawn", a
   expect(rows()).toContain("store:reports/c.md");
   t.controller.collapseAll(t.view.panel);
   expect(rows()).toEqual(["store:plans", "store:reports"]);
+  // The rows are worked out again for the snapshot or the folders open, not for a move or a draw.
+  const before = t.controller.rows(t.view.panel);
+  expect(t.controller.rows(t.view.panel)).toBe(before);
+  t.view.panel.tabs.files.cursor = "store:plans";
+  t.controller.move(t.view.panel, 1);
+  expect(t.controller.rows(t.view.panel)).toBe(before);
+  t.controller.toggle(t.view.panel, "store:plans");
+  expect(t.controller.rows(t.view.panel)).not.toBe(before);
+  t.controller.collapseAll(t.view.panel);
+  // The reader's "more in Files": that tab, the folders above the note open, the keys on its row.
+  filesAsk.note = { id: "plans:plans/api/a.md" } as never;
+  expect(t.controller.takeFilesAsk(t.view.panel)).toBe(true);
+  expect(t.view.panel.tab).toBe("files");
+  expect(t.view.panel.tabs.files.opened.sort()).toEqual(["store:plans", "store:plans/api"]);
+  expect(t.view.panel.tabs.files.cursor).toBe("store:plans/api/a.md");
+  expect(t.controller.takeFilesAsk(t.view.panel)).toBe(false);
+  t.controller.collapseAll(t.view.panel);
   // A folder that cannot be read has no rows at all, and Enter has nothing to do.
   const nowhere = tab({ host: fake({ tree }), follow: { cwd: "/srv/api", machine: "vps" } });
   await look(nowhere);
@@ -420,17 +437,19 @@ test("a search leaves the tree's folds, selection and rows as they were", async 
   const t = tab({ host: fake({ tree }) });
   await look(t);
   t.controller.revalidate(t.spawn, t.view.panel); // the repository's first look arranges its slices
-  expect(t.controller.rows(t.view.panel).map((row) => row.id)).toEqual(["store:plans"]);
+  expect(t.controller.rows(t.view.panel).map((row: { id: string }) => row.id)).toEqual([
+    "store:plans",
+  ]);
   t.controller.clickFolder(t.view.panel, "store:plans");
   t.view.panel.tabs.files.cursor = "store:plans/api";
-  const rows = t.controller.rows(t.view.panel).map((row) => row.id);
+  const rows = t.controller.rows(t.view.panel).map((row: { id: string }) => row.id);
 
   // A search for the deepest note is drawn by the search list: Files' rows, folds and cursor stay.
   t.view.panel.query = "budget";
   t.controller.find(t.spawn, t.view.panel);
   await settle();
   expect(t.view.panel.hits?.hits.map((hit) => hit.path)).toEqual(["plans/api/v2/budget.md"]);
-  expect(t.controller.rows(t.view.panel).map((row) => row.id)).toEqual(rows);
+  expect(t.controller.rows(t.view.panel).map((row: { id: string }) => row.id)).toEqual(rows);
   t.controller.revalidate(t.spawn, t.view.panel);
   expect(t.view.panel.tabs.files.cursor).toBe("store:plans/api");
   expect(t.view.panel.tabs.files.opened).toEqual(["store:plans"]);
@@ -438,7 +457,7 @@ test("a search leaves the tree's folds, selection and rows as they were", async 
   // With the search gone, the tree is as it was.
   t.view.panel.query = "";
   t.view.panel.hits = null;
-  expect(t.controller.rows(t.view.panel).map((row) => row.id)).toEqual(rows);
+  expect(t.controller.rows(t.view.panel).map((row: { id: string }) => row.id)).toEqual(rows);
   // A click on a folder moves the keys there and folds it; on a file it is no fold.
   expect(t.controller.clickFolder(t.view.panel, "store:plans")).toBe(true);
   expect(t.view.panel.tabs.files.opened).toEqual([]);

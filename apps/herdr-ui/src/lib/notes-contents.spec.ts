@@ -10,6 +10,7 @@ import {
   contentsPlace,
   headingsOf,
   mustRefit,
+  nearby,
   nameOf,
   readerBox,
   sectionIndex,
@@ -79,6 +80,33 @@ test("sections cut the note at its headings and join back into it", () => {
   // Nothing before the first heading, nothing blank drawn for it.
   expect(sectionsOf("\n\n# A\nx\n").map((s) => s.id)).toEqual([null, "a"].slice(1));
   expect(sectionsOf("# A\nx\n")[0]?.offset).toBe(0);
+});
+
+describe("the contents panel lists at most 40 notes of a folder", () => {
+  const list = (n: number, open: number) =>
+    Array.from({ length: n }, (_, i) => ({ label: `n${i}`, current: i === open }));
+  const labels = (r: { rows: { label: string }[] }) => r.rows.map((x) => x.label);
+
+  test("the open note first, in the middle, last", () => {
+    const first = nearby(list(700, 0));
+    expect(first.rows).toHaveLength(40);
+    expect(labels(first)[0]).toBe("n0");
+    expect(first.more).toBe(660);
+    const middle = nearby(list(700, 350));
+    expect(labels(middle)[0]).toBe("n330");
+    expect(labels(middle)).toContain("n350");
+    expect(labels(middle).at(-1)).toBe("n369");
+    const last = nearby(list(700, 699));
+    expect(labels(last)[0]).toBe("n660");
+    expect(labels(last).at(-1)).toBe("n699");
+  });
+
+  test("40 and 41 notes are all listed: a row for one more would take the same space", () => {
+    expect(nearby(list(40, 5))).toMatchObject({ more: 0 });
+    expect(nearby(list(41, 5)).rows).toHaveLength(41);
+    expect(nearby(list(41, 5)).more).toBe(0);
+    expect(nearby(list(42, 5))).toMatchObject({ more: 2 });
+  });
 });
 
 type N = { id: string; name: string; title?: string };

@@ -4,7 +4,8 @@
 // `jump`. Whether it is open is the reader's state per mode (`reader-state.js`).
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { sectionIndex, siblingsOf } from "./contents.pure.js";
+import { nearby, sectionIndex, siblingsOf } from "./contents.pure.js";
+import { filesAsk } from "../controller.js";
 import { outlineOf } from "./outline.pure.js";
 import { PANEL_WIDTH } from "./contents.pure.js";
 
@@ -83,7 +84,8 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
   const siblings = siblingsOf(reading.groups ?? [], note);
   if (siblings.length > 1 && !siblings.every((s) => listed.has(s.note.id))) {
     rows.push(heading(t, "In this folder"));
-    for (const s of siblings)
+    const { rows: listed, more } = nearby(siblings);
+    for (const s of listed)
       rows.push(
         entry(t, {
           id: `notes-contents-note-${s.note.id}`,
@@ -91,6 +93,17 @@ export function draw(view, t, reading, { kind, pick = () => {} }) {
           current: s.current,
           run: (cx) => {
             if (!s.current) view.navigate?.(s.note, cx);
+            pick(cx);
+          },
+        }),
+      );
+    if (more)
+      rows.push(
+        entry(t, {
+          id: "notes-contents-more",
+          label: `${more} more in Files`,
+          run: (cx) => {
+            filesAsk.note = note;
             pick(cx);
           },
         }),

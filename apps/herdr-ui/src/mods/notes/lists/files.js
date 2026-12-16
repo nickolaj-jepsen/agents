@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { age } from "@agents/notes/shelf.ts";
 import { pathOf } from "../work.js";
-import { SECTIONS, rowIdOf } from "../tree.js";
+import { SECTIONS, rowIdOf, titleAfter } from "../tree.js";
 import { groupHead, virtualArea } from "./parts.js";
 import { DIR, GAP, GROUP_HEAD, ICON, INDENT, MARK, OWN, ROW } from "../ui.js";
 
@@ -98,31 +98,15 @@ function listView(view, t, snapshot) {
     let section = null;
     // Every folder open is 800 rows: only those in view are built, when nothing above them varies.
     if (!rows.length) {
-      const items = [];
-      for (const row of tree) {
-        if (row.section !== section) {
-          section = row.section;
-          const part = SECTIONS.find((candidate) => candidate.id === section);
-          const said = section === "memory" ? "Read-only" : undefined;
-          items.push({
-            key: `section:${section}`,
-            size: GROUP_HEAD,
-            build: () => groupHead(t, part.label, said).h(GROUP_HEAD),
-          });
-        }
-        items.push({
-          id: row.id,
-          key: row.id,
-          size: sizeOf(row),
-          build: () => treeRow(view, t, row, snapshot.groups, true),
-          // As a press on the list did before: the keys are the tree's after it.
-          press: (cx) => {
-            pressRow(view, row, cx);
-            view.takeKeys();
-          },
-        });
+      const files = view.panel.tabs.files;
+      const area = virtualArea(view, "notes-list", itemsOf(view, t, tree, snapshot.groups), {
+        pad: { x: 10, top: 6, bottom: 6 },
+      }).pt(6);
+      if (files.scrollTo) {
+        view.reveal(files.scrollTo);
+        files.scrollTo = null;
       }
-      return virtualArea(view, "notes-list", items, { pad: { x: 10, top: 6, bottom: 6 } }).pt(6);
+      return area;
     }
     for (const row of tree) {
       if (row.section !== section) {
@@ -148,6 +132,47 @@ function listView(view, t, snapshot) {
       .on_click(() => view.takeKeys())
       .children(rows)
   );
+}
+
+/**
+ * The virtual list's items for `tree`'s rows, made once for the rows (which are kept until the
+ * snapshot or the folders open change) and not at each draw. What a row reads that varies (the
+ * theme, the cursor) is read when it is built, from `kept.t` and the panel.
+ */
+const itemsKept = new WeakMap();
+function itemsOf(view, t, tree, groups) {
+  let kept = itemsKept.get(tree);
+  if (kept && kept.view === view) {
+    kept.t = t;
+    return kept.items;
+  }
+  kept = { view, t, items: [] };
+  itemsKept.set(tree, kept);
+  let section = null;
+  for (const row of tree) {
+    if (row.section !== section) {
+      section = row.section;
+      const part = SECTIONS.find((candidate) => candidate.id === section);
+      const said = section === "memory" ? "Read-only" : undefined;
+      kept.items.push({
+        key: `section:${section}`,
+        size: GROUP_HEAD,
+        build: () => groupHead(kept.t, part.label, said).h(GROUP_HEAD),
+      });
+    }
+    kept.items.push({
+      id: row.id,
+      key: row.id,
+      size: sizeOf(row),
+      build: () => treeRow(view, kept.t, row, groups, true),
+      // As a press on the list did before: the keys are the tree's after it.
+      press: (cx) => {
+        pressRow(view, row, cx);
+        view.takeKeys();
+      },
+    });
+  }
+  return kept.items;
 }
 
 /** What stands in for rows when the store has none: why, and where notes would be written. */
@@ -269,6 +294,9 @@ function treeRow(view, t, row, groups, virtual = false) {
       );
   }
   const path = pathOf(groups, node.note) ?? node.name;
+  // What the catalogue has read of the note, never a read of its own; file name until then.
+  const found = view.ctl().entry(node.note);
+  const title = found.pending ? null : titleAfter(node.name, found.title);
   return h_flex()
     .id(`notes-${row.id}`)
     .flex_none()
@@ -298,7 +326,19 @@ function treeRow(view, t, row, groups, virtual = false) {
                 .flex_none()
                 .text_color(cursor ? t.muted : t.dim),
             )
-            .child(div().flex_1().min_w(0).truncate().text_size(12.5).child(node.name))
+            .child(
+              div()
+                .when(!title, (el) => el.flex_1())
+                .min_w(0)
+                .truncate()
+                .text_size(12.5)
+                .child(node.name),
+            )
+            .when(title, (el) =>
+              el.child(
+                div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(title),
+              ),
+            )
             .child(
               div()
                 .flex_none()

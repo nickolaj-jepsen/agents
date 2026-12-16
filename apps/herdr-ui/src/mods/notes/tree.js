@@ -82,7 +82,38 @@ function treeOf(group, notes = group.notes, id = rootOf(group), loose = false) {
     });
   }
   counted(root);
-  return root;
+  return leveled(joined(root), 0);
+}
+
+/**
+ * A top folder that only leads to one folder is one row with them (a chain of them too): "workflows/age-native-secrets". The
+ * row keeps the innermost folder's id, which the ids of its files are built from. Loose files and
+ * the memory are left as they are.
+ */
+function joined(node) {
+  if (node.kind !== "dir") return node;
+  let inner = node;
+  let name = node.name;
+  while (
+    !node.loose &&
+    !node.memory &&
+    inner.children.length === 1 &&
+    inner.children[0].kind === "dir"
+  ) {
+    inner = inner.children[0];
+    name += `/${inner.name}`;
+  }
+  const { memory, loose, artefacts } = node;
+  const out = inner === node ? node : { ...inner, name, memory, loose, artefacts };
+  out.children = inner.children;
+  return out;
+}
+
+/** Every node under `node` set to its place: `depth` for it, one more for each level down. */
+function leveled(node, depth) {
+  node.depth = depth;
+  if (node.kind === "dir") for (const child of node.children) leveled(child, depth + 1);
+  return node;
 }
 
 /** Every group as a tree, in the order the shelf lists them: the memory last, read-only. */
@@ -142,6 +173,7 @@ export function folderIds(forest) {
  * @param state The folders a person opened (`panel.opened`); every folder starts closed.
  * @param keep While searching, what leads to a match: the matches, and the folders above them.
  *   What is kept is drawn open, and keeping it writes nothing to `state`.
+ * @returns {{ id: string, node: any, parent: string | null, depth: number, open: boolean, section: string }[]}
  */
 export function rowsOf(forest, { state = { opened: [] }, keep, flat = false } = {}) {
   const rows = [];
@@ -167,34 +199,17 @@ export function rowsOf(forest, { state = { opened: [] }, keep, flat = false } = 
   return rows;
 }
 
-/**
- * What a search keeps as a tree: the files that matched by their id, and every folder above each of
- * them, root included. Nothing here is a fold: it is what the answer looks like, not what is saved.
- */
-export function keptIds(groups, noteIds) {
-  const keep = new Set();
-  for (const group of groups) {
-    for (const note of group.notes) {
-      if (!noteIds.has(note.id)) continue;
-      const root = rootIdOf(group, note);
-      keep.add(root);
-      const parts = note.name.split("/").filter(Boolean);
-      parts.pop();
-      let path = root;
-      for (const part of parts) {
-        path = `${path}/${part}`;
-        keep.add(path);
-      }
-      keep.add(`${root}/${note.name}`);
-    }
-  }
-  return keep;
-}
-
 /** The row the keyboard moves `by` rows to, kept at either end; a row it is not on starts at one. */
 export function stepRow(rows, cursor, by) {
   if (!rows.length) return null;
   const at = rows.findIndex((row) => row.id === cursor);
   if (at < 0) return (by > 0 ? rows[0] : rows[rows.length - 1]).id;
   return rows[Math.min(rows.length - 1, Math.max(0, at + by))].id;
+}
+
+/** The title to show after a file's name: none when it only says the name again. */
+export function titleAfter(name, title) {
+  const plain = (text) => text.toLowerCase().replace(/\.(md|html?)$/, "");
+  if (!title || plain(title) === plain(name.split("/").pop() ?? name)) return null;
+  return title;
 }

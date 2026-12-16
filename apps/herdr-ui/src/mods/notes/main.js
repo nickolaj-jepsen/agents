@@ -391,6 +391,13 @@ export default class Notes extends View {
   /** One look at what is followed: a switch, the tab being opened, or a load gone stale. */
   tick(cx) {
     controller().tick(this.spawnFor(cx));
+    if (this.panel) {
+      const before = this.panel.tab;
+      if (controller().takeFilesAsk(this.panel)) {
+        if (before !== this.panel.tab) LISTS[before]?.leave?.(this);
+        cx.notify();
+      }
+    }
     this.syncWatch(cx);
     noticeFocus();
   }
