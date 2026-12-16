@@ -525,3 +525,10 @@ export function cursorAfter(before, after, cursor) {
   const next = before.slice(at).find((row) => left.has(row.id));
   return next?.id ?? after[after.length - 1]?.id ?? null;
 }
+
+/**
+ * Whether `raw`, an item of the file's own text, is the item `drawn` of the cleaned text: the
+ * number and the words, so that a bar never acts on another item when the two lists differ.
+ */
+export const sameItem = (raw, drawn) =>
+  Boolean(raw) && raw.number === drawn.number && raw.title === drawn.title;

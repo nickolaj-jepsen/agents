@@ -20,7 +20,7 @@ import {
   undoDecided,
 } from "../lists/ideas.act.js";
 import { barButton } from "../lists/parts.js";
-import { decisionOf, itemsOf, keepOf, restOf, sizeOf } from "../lists/ideas.pure.js";
+import { decisionOf, itemsOf, keepOf, restOf, sameItem, sizeOf } from "../lists/ideas.pure.js";
 import { outlineOf } from "./contents.js";
 import * as markdown from "./markdown.js";
 import { perText } from "./outline.pure.js";
@@ -153,7 +153,7 @@ export function draw(view, t, reading) {
   const own = rawItems(reading);
   const rowOf = (item) => {
     const raw = own?.items[items.indexOf(item)];
-    if (!own || !raw || raw.number !== item.number || reading.note.type === "memory") return null;
+    if (!own || !sameItem(raw, item) || reading.note.type === "memory") return null;
     const index = items.indexOf(item);
     return {
       id: `${reading.note.id}#${index}`,

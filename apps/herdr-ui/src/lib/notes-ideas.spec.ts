@@ -9,6 +9,7 @@ import {
   restOf,
   headOf,
   ideaLayout,
+  sameItem,
   sizeOf,
   stepIdeas,
 } from "../mods/notes/lists/ideas.pure.js";
@@ -315,4 +316,17 @@ test("an item's row takes one line or two for its title, so its size is known be
   // A file that is one plain row has its own height, with a gap above it.
   expect(lay({ state: "plain", title: SHORT }).size).toBeGreaterThan(lay(row(SHORT)).size - 1);
   expect(Number.isInteger(lay(row(LONG)).size)).toBe(true);
+});
+
+test("a bar belongs to the drawn item only when the file's own item has its number and title", () => {
+  const raw =
+    "# Ideas\n\nA note.\r### 1. Ghost\n\n- Size: L\n\n### 1. Real\n\n- Size: S\n\n### 2. Other\n";
+  const drawn = itemsOf(clean(raw)).items;
+  const own = itemsOf(raw).items;
+  expect(drawn.map((i: { title: string }) => i.title)).toEqual(["Ghost", "Real", "Other"]);
+  // By index the second raw item is "Real", which sits under the drawn "Ghost": same number.
+  expect(sameItem(own[0], drawn[0])).toBe(false);
+  expect(sameItem(own[0], drawn[1])).toBe(true);
+  expect(sameItem(own[1], drawn[2])).toBe(true);
+  expect(sameItem(undefined, drawn[0])).toBe(false);
 });
