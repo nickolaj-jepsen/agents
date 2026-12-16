@@ -10,7 +10,7 @@ import { labelOf, readerOf } from "./readers/index.js";
 import * as contents from "./readers/contents.js";
 import { PANEL_WIDTH, contentsPlace } from "./readers/contents.pure.js";
 import { contents as open, toggleContents } from "./reader-state.js";
-import { ICON, LABELS_NEED, READER_HEAD, READER_PAD } from "./ui.js";
+import { ICON, LABELS_NEED, READER_HEAD, READER_PAD, contentsHint } from "./ui.js";
 import { pasteActions } from "./paste.js";
 import { noteAsk } from "./paste.pure.js";
 
@@ -130,7 +130,7 @@ export function drawReader(
     id: "notes-contents-toggle",
     label: "",
     icon: ICON("panel-left"),
-    tooltip: open[mode] ? "Hide the contents" : "Show the contents",
+    tooltip: contentsHint(open[mode]),
     run: (cx) => {
       toggleContents(mode);
       cx.notify();

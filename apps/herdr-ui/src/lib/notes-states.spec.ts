@@ -12,10 +12,12 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import {
   canStart,
@@ -38,7 +40,7 @@ import {
 } from "../mods/notes/colors.pure.js";
 import { tabKey } from "../mods/notes/keys.pure.js";
 import { shownTabs } from "../mods/notes/tabs.js";
-import { tabBar, tabWidth } from "../mods/notes/ui.js";
+import { contentsHint, tabBar, tabWidth } from "../mods/notes/ui.js";
 
 const SHOTS = "/tmp/notes-redesign-shots";
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -156,6 +158,13 @@ describe("the tab bar at every width a panel can have", () => {
       }
     });
   }
+});
+
+describe("the reader's contents button", () => {
+  test("its hint names the contents and says what a press does", () => {
+    expect(contentsHint(true)).toBe("Hide the contents");
+    expect(contentsHint(false)).toBe("Show the contents");
+  });
 });
 
 describe("the keys for the tabs", () => {
@@ -318,7 +327,13 @@ describe.skipIf(!canStart)(named("the Notes tab, finished"), () => {
     h = await startNotes({ notes: RICH });
     age();
     await pause(4000);
-    await go(h, "recent");
+    // What each tab draws when a click chooses it: a digit has to land on the same list.
+    const seen: Record<string, string> = {};
+    for (const id of IDS) {
+      await go(h, id);
+      seen[id] = (await h.still(h.list)) as string;
+    }
+    await go(h, "files");
     for (const [digit, id] of [
       ["1", "recent"],
       ["2", "plans"],
@@ -326,8 +341,9 @@ describe.skipIf(!canStart)(named("the Notes tab, finished"), () => {
       ["4", "ideas"],
       ["5", "fixes"],
     ] as [string, string][]) {
+      const was = (await h.still(h.list)) as string;
       h.key("-k", digit);
-      await h.still(h.list);
+      expect(await h.still(h.list, was), `${digit} draws ${id}'s list`).toBe(seen[id]);
       h.key("-k", "j");
       h.key("-k", "j");
       h.key("-k", "j");
@@ -385,7 +401,7 @@ describe.skipIf(!canStart)(named("the Notes tab, finished"), () => {
     expect(h.status().errors).toEqual([]);
   }, 300_000);
 
-  test("the docked reader's contents button has a hint that names the contents", async () => {
+  test("Escape in the list closes a docked reader, and the terminal has its width back", async () => {
     h = await startNotes({ notes: RICH });
     age();
     await pause(4000);
@@ -397,17 +413,54 @@ describe.skipIf(!canStart)(named("the Notes tab, finished"), () => {
     await pause(1500);
     h.click(h.dockButton());
     await pause(2500);
-    const toggle = h.dock().toggle;
-    h.sh("move", String(toggle.x), String(toggle.y));
-    await pause(1800);
-    keep("dock-contents-hint");
-    // Escape in the list closes a docked reader too, and the terminal has its width back.
     await go(h, "plans");
     const region = { x: 740, y: 100, width: 440, height: 200 };
     const docked = readShot(h.shot("dock-esc-before")).ink(region);
     h.key("-k", "Escape");
     await pause(1500);
     expect(readShot(h.shot("dock-esc-after")).ink(region)).not.toBe(docked);
+  }, 300_000);
+
+  test("Escape undoes one thing at a time: the search, then the choice in the list, then the reader", async () => {
+    h = await startNotes({ notes: RICH });
+    age();
+    await pause(4000);
+    await go(h, "fixes", { recent: "dot", plans: 1, fixes: 3 });
+    h.key("-k", "j");
+    h.key("-k", "space");
+    h.key("-k", "Return");
+    expect(await h.until(() => h.status().overlays.length === 1, 10_000)).toBe(true);
+    // A search whose results are drawn, the field no longer typing.
+    h.key("-k", "slash");
+    h.key("secret");
+    await pause(1500);
+    h.key("-k", "Return");
+    await pause(1500);
+    const searching = readShot(h.shot("esc-search")).ink({
+      x: 1218,
+      y: 180,
+      width: 374,
+      height: 300,
+    });
+    // The search is the first thing Escape takes back, as it is the last thing opened over the list.
+    h.key("-k", "Escape");
+    await pause(1500);
+    expect(h.status().overlays.length, "the reader stays while a search is cleared").toBe(1);
+    expect(
+      readShot(h.shot("esc-cleared")).ink({ x: 1218, y: 180, width: 374, height: 300 }),
+    ).not.toBe(searching);
+    // Then the list's own choice.
+    const chosen = readShot(h.shot("esc-chosen")).ink({ x: 1218, y: 180, width: 374, height: 300 });
+    h.key("-k", "Escape");
+    await pause(1500);
+    expect(h.status().overlays.length, "the reader stays while a choice is cleared").toBe(1);
+    expect(
+      readShot(h.shot("esc-unchosen")).ink({ x: 1218, y: 180, width: 374, height: 300 }),
+    ).not.toBe(chosen);
+    // Then the reader.
+    h.key("-k", "Escape");
+    expect(await h.until(() => h.status().overlays.length === 0, 10_000)).toBe(true);
+    expect(h.status().errors).toEqual([]);
   }, 300_000);
 
   test("a row under the pointer is told apart from the canvas in the owner's theme", async () => {
@@ -428,6 +481,45 @@ describe.skipIf(!canStart)(named("the Notes tab, finished"), () => {
         if (theme[key]) expect(theme[key].toLowerCase()).toBe(FIREPROOF[key]!.toLowerCase());
     }
   }, 200_000);
+});
+
+describe.skipIf(!canStart)(named("the Notes tab with a store that fails at its first read"), () => {
+  test("every tab says why, and none says there are no notes yet", async () => {
+    const h = await startNotes({ notes: {} });
+    let repo = "";
+    let shut = "";
+    try {
+      // A checkout whose `.agents` folder can't be entered: the store can't be looked at, and
+      // this is the first read of it.
+      repo = mkdtempSync(join(tmpdir(), "herdr-shut-"));
+      execFileSync("git", ["init", "-q", repo]);
+      shut = join(repo, ".agents");
+      mkdirSync(shut);
+      chmodSync(shut, 0o000);
+      h.sh("app", "do", "space.new", "--folder", repo, "--argv", JSON.stringify(["bash"]));
+      await pause(1500);
+      h.sh("app", "do", "layout.select", JSON.stringify({ stack: "panel-body", child: "notes" }));
+      h.sh("app", "do", "layout.show", JSON.stringify({ id: "panel" }));
+      await pause(8000);
+      const empty = new Set<string>();
+      for (const id of IDS) {
+        expect(await go(h, id)).toBe(true);
+        await pause(600);
+        const png = h.shot(`state-first-failed-${id}`);
+        mkdirSync(SHOTS, { recursive: true });
+        copyFileSync(png, join(SHOTS, `state-first-failed-${id}.png`));
+        expect(readShot(png).ink({ x: 1226, y: 180, width: 360, height: 120 })).toContain("1");
+        empty.add((await h.still(h.list)) as string);
+      }
+      // One sentence in every tab: the same words, where the lists' own empty states differ.
+      expect(empty.size).toBe(1);
+      expect(h.status().errors).toEqual([]);
+    } finally {
+      if (shut) chmodSync(shut, 0o755);
+      h.stop();
+      if (repo) rmSync(repo, { recursive: true, force: true });
+    }
+  }, 300_000);
 });
 
 describe.skipIf(!canStart)(named("the Notes tab with an empty, an unreadable and no store"), () => {
@@ -451,9 +543,18 @@ describe.skipIf(!canStart)(named("the Notes tab with an empty, an unreadable and
           h.sh("app", "do", "layout.show", JSON.stringify({ id: "panel" }));
         }
         await pause(state === "unreadable" ? 36_000 : 4000);
+        // The tab strip after the first read has the counts of the store that was read.
+        const badges = state === "unreadable" ? { recent: "dot" as const, plans: 1, fixes: 3 } : {};
+        const drawn: string[] = [];
         for (const id of IDS) {
-          expect(await go(h, id)).toBe(true);
+          expect(await go(h, id, badges)).toBe(true);
           await pause(600);
+          if (state === "unreadable") {
+            // Each press chose its own tab: no two lists of the full store are the same picture.
+            const list = (await h.still(h.list)) as string;
+            expect(drawn, `${id} is a list of its own`).not.toContain(list);
+            drawn.push(list);
+          }
           const png = h.shot(`state-${state}-${id}`);
           mkdirSync(SHOTS, { recursive: true });
           copyFileSync(png, join(SHOTS, `state-${state}-${id}.png`));
