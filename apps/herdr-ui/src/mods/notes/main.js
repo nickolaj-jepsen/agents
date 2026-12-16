@@ -251,11 +251,15 @@ export default class Notes extends View {
     if (!catalog.owed() || this.settling || !this.async) return;
     this.settling = true;
     this.async.spawn(async (cx) => {
-      // A task runs at once up to its first await: inside the draw that started it, without it.
-      do await cx.sleep(1);
-      while (catalog.work(WORK));
-      this.settling = false;
-      cx.notify();
+      try {
+        // A task runs at once up to its first await: inside the draw that started it, without it.
+        do await cx.sleep(1);
+        while (catalog.work(WORK));
+      } finally {
+        // A step that threw is dropped from the queue (`work`); the rest is worked out next time.
+        this.settling = false;
+        cx.notify();
+      }
     });
   }
 
