@@ -38,7 +38,7 @@ export const TAB_GAP = 2;
  */
 export const tabWidth = (label, badge = null) =>
   10 +
-  label.length * 7 +
+  Math.ceil(label.length * 6.5) +
   (badge === null ? 0 : badge === "dot" ? 10 : 6 + String(badge).length * 7);
 
 /** The floating reader's window name; its size and place come from `readerBox` (readers/contents.pure.js). */
@@ -74,7 +74,7 @@ export const REPORT_LINE = 20;
 export const REPORT_SUMMARY = 34;
 export const REPORT_META = 16;
 export const REPORT_GAP = 3;
-export const REPORT_AFTER = 8;
+export const REPORT_AFTER = 9;
 /** A report's row with a title of one line and no summary: what the specs press by. */
 export const REPORT_ROW = 2 * REPORT_PAD + REPORT_LINE + REPORT_GAP + REPORT_META + REPORT_AFTER;
 /** The lines of a claim a row in Fixes shows, of 17 px each: the rest is cut. */

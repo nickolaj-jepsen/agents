@@ -45,6 +45,11 @@ export function draw(view, t, { shown }) {
       [view.hint(t, "No reports yet. What an agent writes under reports/ shows up here.")],
       { pad: { x: 10, top: 6, bottom: 6 } },
     );
+  // The reading times are worked out here, in the draw, whose budget the catalogue keeps: a row's
+  // own renderer runs after it, with none, and a 40 KB report's words were counted there.
+  const times = new Map(
+    rows.map(({ note }) => [note.id, view.ctl().derive(note, "reports.time", readingTime)]),
+  );
   return virtualArea(
     view,
     "notes-reports",
@@ -52,7 +57,7 @@ export function draw(view, t, { shown }) {
       id: note.id,
       key: note.id,
       size,
-      build: () => line(view, t, note, row, size, slice.cursor === note.id),
+      build: () => line(view, t, note, row, size, times, slice.cursor === note.id),
       press: (cx) => {
         slice.cursor = note.id;
         view.float(note, cx);
@@ -77,9 +82,9 @@ export function key(view, key, cx) {
 }
 
 /** A report: its title in up to two lines, its summary in two, then topic, reading time and age. */
-function line(view, t, note, row, size, selected) {
+function line(view, t, note, row, size, times, selected) {
   const { title, titleLines, lead, topic } = row;
-  const time = view.ctl().derive(note, "reports.time", readingTime);
+  const time = times.get(note.id);
   return div()
     .h(size)
     .child(

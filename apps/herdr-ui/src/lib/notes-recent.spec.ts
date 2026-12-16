@@ -10,7 +10,7 @@ import {
   periodOf,
   recentOf,
 } from "../mods/notes/lists/recent.pure.js";
-import { FILTER_WIDTH } from "../mods/notes/ui.js";
+import { FILTER_WIDTH, TAB_GAP, TAB_INSET, TAB_PAD, tabWidth } from "../mods/notes/ui.js";
 import { reportsOf } from "../mods/notes/lists/reports.pure.js";
 
 // The catalogue as the Notes tab runs it: every note's type and title, read once for each time it
@@ -633,4 +633,15 @@ test("the type filter fits on one line at the default panel width", () => {
   expect(line).toHaveLength(all.length);
   // At the narrowest panel it wraps instead of clipping.
   expect(chipLines(FILTER_WIDTH, all).length).toBeGreaterThan(1);
+});
+
+test("the tab bar fits its six tabs with Recent's dot and a number on Plans and on Fixes at 368 px", () => {
+  const badges: Record<string, null | "dot" | number> = { recent: "dot", plans: 12, fixes: 24 };
+  const tabs = TABS.filter((tab) => tab.shown);
+  const used =
+    tabs.reduce((sum, tab) => sum + tabWidth(tab.label, badges[tab.id] ?? null), 0) +
+    (tabs.length - 1) * TAB_GAP +
+    2 * TAB_PAD;
+  expect(tabs.map((tab) => tab.id)).toContain("files");
+  expect(used).toBeLessThanOrEqual(368 - 2 * TAB_INSET);
 });

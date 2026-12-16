@@ -66,7 +66,8 @@ describe.skipIf(!canStart)(named("the floating reader"), () => {
     // "beta" ends before 50 px of its row; "Beta report" goes on past it.
     const past = () => {
       const at = h.row(2);
-      const box = { x: at.x - 72 + 50, y: at.y - 18, width: 35, height: 18 };
+      // The title is the row's first line: 20 px at 10 px under its top, the row's middle being 34 px down.
+      const box = { x: at.x - 72 + 50, y: at.y - 24, width: 35, height: 20 };
       return readShot(h.shot(`title-${++shots}`)).ink(box);
     };
     h.click(h.tab("reports"));
