@@ -167,12 +167,20 @@ export function draw(view, t, reading) {
     };
   };
   const { sections } = outlineOf(text);
+  // A search's words are marked in the parts drawn as Markdown, and the item that holds them is scrolled to.
+  const needle = markdown.needleFor(view, reading.note, sections);
   return sections.map((section, i) => {
     const item = byOffset.get(section.offset);
     if (!item) {
       // A `####` heading under an item: its field lines are drawn at the item's head, once.
       const within = items.find((it) => section.offset >= it.from && section.offset < it.to);
-      return markdown.sectionView(t, within ? keepOf(text, sections, i, within) : section.text, i);
+      return markdown.sectionView(
+        t,
+        within ? keepOf(text, sections, i, within) : section.text,
+        i,
+        undefined,
+        needle,
+      );
     }
     const rest = restOf(text, sections, i, item);
     return v_flex()
@@ -182,7 +190,9 @@ export function draw(view, t, reading) {
       .child(head(t, item))
       .when(Boolean(rowOf(item)), (el) => el.child(decisionBar(view, t, reading, rowOf(item))))
       .children(item.fields.map((field, n) => fieldLine(t, field, n)))
-      .when(Boolean(rest), (el) => el.child(markdown.sectionView(t, rest, `${i}-rest`)));
+      .when(Boolean(rest), (el) =>
+        el.child(markdown.sectionView(t, rest, `${i}-rest`, undefined, needle)),
+      );
   });
 }
 
