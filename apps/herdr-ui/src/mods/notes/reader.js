@@ -12,7 +12,7 @@ import { PANEL_WIDTH, contentsPlace } from "./readers/contents.pure.js";
 import { contents as open, toggleContents } from "./reader-state.js";
 import { ICON, READER_HEAD, READER_PAD } from "./ui.js";
 import { pasteActions } from "./paste.js";
-import { noteText } from "./paste.pure.js";
+import { noteAsk } from "./paste.pure.js";
 
 const stop = (_e, cx) => cx.stop_propagation();
 
@@ -107,8 +107,7 @@ export function drawReader(
   // The note's reference, worked out for the terminal it goes to on the press, never on a draw.
   const paste = pasteActions(view, t, {
     id: "notes-reader-paste",
-    text: (target) =>
-      note.file ? noteText(note.file, { ...reading.where, cwd: target.cwd }) : null,
+    text: (target) => noteAsk(note.file, { ...reading.where, cwd: target.cwd }),
     tooltip: "Pastes the note's path into the prompt, without pressing Enter",
   });
   const place = contentsPlace(width, open[mode]);

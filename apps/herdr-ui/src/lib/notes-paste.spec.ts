@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   answerText,
+  noteAsk,
   noteText,
   pasteFor,
   pasteable,
@@ -39,6 +40,13 @@ test("outside an agent a paste is one line: a newline there can be Enter", () =>
   const text = "x.md Q1\nShall it?\r\n\trm -rf ~\n\n";
   expect(pasteFor(text, true)).toBe("x.md Q1\nShall it?\n\trm -rf ~\n\n");
   expect(pasteFor(text, false)).toBe("x.md Q1 Shall it? rm -rf ~ ");
+});
+
+test("a note without a file says that, and a name that can't be pasted says that", () => {
+  expect(noteAsk(undefined, where)).toEqual({ problem: expect.stringMatching(/no file/) });
+  expect(noteAsk("", where)).toEqual({ problem: expect.stringMatching(/no file/) });
+  expect(noteAsk("/data/store/repo/a\nb.md", where)).toBeNull();
+  expect(noteAsk("/data/store/repo/a.md", where)).toBe("/data/store/repo/a.md ");
 });
 
 test("a path is one word: bare when plain, quoted with spaces or quotes", () => {

@@ -90,6 +90,16 @@ export function noteText(file, where) {
 }
 
 /**
+ * What a reader's paste button asks for, for a note with `file` or none: a note that has no file
+ * says so, and is not blamed on its name. Null is a name that can't be pasted, `{ problem }` a reason.
+ * @param {string | undefined | null} file
+ */
+export function noteAsk(file, where) {
+  if (!file) return { problem: "This note has no file, so there is nothing to paste." };
+  return noteText(file, where);
+}
+
+/**
  * What Answer pastes for an owner question: the file it is in and its ID, its full text as written
  * on the next lines, then an empty line for the reply.
  * @param {{ file: string, id: string, text: string }} question
