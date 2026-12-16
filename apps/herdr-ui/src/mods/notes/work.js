@@ -578,11 +578,6 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
       const body = await readBody(host, note, { raw: true });
       return "text" in body ? body : undefined;
     },
-    /** A note's text for a search: bounded, and nothing for one too large to read. */
-    text: async (note) => {
-      const text = await host.read(note.file).catch(() => undefined);
-      return text !== undefined && text.length <= MAX_READ_BYTES ? text : undefined;
-    },
     /** Hands a note to an app: your editor for a note, the browser for an HTML one. */
     hand: (note, way) => handNote(host, note, way),
   };

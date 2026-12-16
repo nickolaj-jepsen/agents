@@ -95,5 +95,5 @@ export const IDEA_ROW = 44;
 export const IDEA_ROW_PLAIN = 30;
 
 /** A search result: title, the matching line, where it is; and without a line, title and where. */
-export const SEARCH_ROW_LINE = 64;
-export const SEARCH_ROW_PLAIN = 46;
+export const SEARCH_ROW_LINE = 72;
+export const SEARCH_ROW_PLAIN = 52;

@@ -4,7 +4,7 @@
 // built. The tab underneath keeps its folds, its selection and its scroll position: this list has
 // handles of its own.
 import { div } from "gpui-kit";
-import { h_flex, v_flex, VirtualListScrollHandle } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { groupsOfHits, needleOf, rowsOfGroups, sayOf, stepRow } from "./search.pure.js";
 import { GROUP_HEAD, SEARCH_ROW_LINE, SEARCH_ROW_PLAIN } from "../ui.js";
 import { marks } from "../reader-state.js";
@@ -31,11 +31,7 @@ function marked(t, text, ranges) {
           .flex_none()
           .whitespace_nowrap()
           .when(part.on, (el) =>
-            el
-              .text_color(t.foreground)
-              .font_semibold()
-              .bg(t.accent + "55")
-              .rounded(2),
+            el.text_color(t.foreground).font_semibold().bg(`${t.foreground}33`).rounded(2),
           )
           .child(part.text),
       ),
@@ -86,8 +82,6 @@ export function draw(view, t, { shown, search }) {
       };
     }),
   ]);
-  // A search's own handle: the chosen tab's scroll position is not touched by it.
-  view.searchScroll ??= VirtualListScrollHandle.new();
   const frame = {
     rowAt: view.rowAt,
     vscroll: view.searchScroll,

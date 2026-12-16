@@ -4,15 +4,14 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { age } from "@agents/notes/shelf.ts";
-import { clean } from "@agents/notes/clean.ts";
 import { pathOf } from "../work.js";
 import { SECTIONS, rowIdOf } from "../tree.js";
 import { groupHead, virtualArea } from "./parts.js";
-import { DIR, GAP, GROUP_HEAD, ICON, INDENT, MARK, OWN, ROW, ROW_HIT } from "../ui.js";
+import { DIR, GAP, GROUP_HEAD, ICON, INDENT, MARK, OWN, ROW } from "../ui.js";
 
-/** The body of the tab while Files is shown, or while a search is drawn. */
-export function draw(view, t, { shown, search }) {
-  return listView(view, t, shown, search);
+/** The body of the tab while Files is shown. */
+export function draw(view, t, { shown }) {
+  return listView(view, t, shown);
 }
 
 /**
@@ -88,40 +87,17 @@ export function key(view, key, cx) {
 
 // ---- drawing: the tree ----
 
-function listView(view, t, snapshot, search) {
+function listView(view, t, snapshot) {
   const rows = [];
   const tree = view.ctl().rows(view.panel);
-  const hits =
-    search.state === "found" ? new Map(search.found.hits.map((hit) => [hit.note.id, hit])) : null;
   if (!snapshot) rows.push(view.hint(t, "Reading this repository's store…"));
   else if (snapshot.unsupported) rows.push(view.notice(t, snapshot.unsupported));
-  else if (search.state === "waiting" || search.state === "looking")
-    rows.push(looking(view, t, search));
-  else if (search.state === "none") rows.push(...nothing(view, t, search));
   else {
     if (snapshot.notice) rows.push(view.notice(t, snapshot.notice));
-    if (search.state === "found")
-      rows.push(
-        h_flex()
-          .flex_none()
-          .h(26)
-          .mt(4)
-          .gap(6)
-          .items_center()
-          .child(
-            div()
-              .text_size(11.5)
-              .font_semibold()
-              .text_color(t.muted)
-              .child(
-                search.found.hits.length === 1 ? "1 match" : `${search.found.hits.length} matches`,
-              ),
-          ),
-      );
-    else rows.push(...empty(view, t, snapshot));
+    rows.push(...empty(view, t, snapshot));
     let section = null;
     // Every folder open is 800 rows: only those in view are built, when nothing above them varies.
-    if (!rows.length && !(search.state === "found" && search.found.held)) {
+    if (!rows.length) {
       const items = [];
       for (const row of tree) {
         if (row.section !== section) {
@@ -137,8 +113,8 @@ function listView(view, t, snapshot, search) {
         items.push({
           id: row.id,
           key: row.id,
-          size: sizeOf(row, hits),
-          build: () => treeRow(view, t, row, hits, snapshot.groups, true),
+          size: sizeOf(row),
+          build: () => treeRow(view, t, row, snapshot.groups, true),
           // As a press on the list did before: the keys are the tree's after it.
           press: (cx) => {
             pressRow(view, row, cx);
@@ -155,15 +131,8 @@ function listView(view, t, snapshot, search) {
         rows.push(groupHead(t, part.label, section === "memory" ? "Read-only" : undefined));
       }
       view.rowAt.set(row.id, rows.length);
-      rows.push(treeRow(view, t, row, hits, snapshot.groups));
+      rows.push(treeRow(view, t, row, snapshot.groups));
     }
-    if (search.state === "found" && search.found.held)
-      rows.push(
-        view.hint(
-          t,
-          `Read the text of ${search.found.scanned} notes; any others matched by name only.`,
-        ),
-      );
   }
   return (
     v_flex()
@@ -226,13 +195,12 @@ const guides = (t, depth, height) =>
 
 /**
  * One row of the tree: a folder with what it holds and a chevron, or a note with its kind and
- * age — and, when a search found it, the line that matched under it. A row's depth sets it in
+ * age. A row's depth sets it in
  * under its folder; nothing repeats the path, which the folders above it already say.
  */
 /** A row's height in the tree, its margin with it. */
-function sizeOf(row, hits) {
-  if (row.node.kind === "dir") return DIR;
-  return hits?.get(row.node.note.id)?.snippet ? ROW_HIT : ROW;
+function sizeOf(row) {
+  return row.node.kind === "dir" ? DIR : ROW;
 }
 
 /** A press on a row: a folder opens or closes, a note opens in the reader. */
@@ -247,7 +215,7 @@ function pressRow(view, row, cx) {
 }
 
 /** `virtual`: drawn in a `virtualArea`, whose items are pressed through it (`pressRow`). */
-function treeRow(view, t, row, hits, groups, virtual = false) {
+function treeRow(view, t, row, groups, virtual = false) {
   const node = row.node;
   const root = row.depth === 0;
   const cursor = view.panel.tabs.files.cursor === row.id;
@@ -300,12 +268,11 @@ function treeRow(view, t, row, hits, groups, virtual = false) {
           ),
       );
   }
-  const hit = hits?.get(node.note.id);
   const path = pathOf(groups, node.note) ?? node.name;
   return h_flex()
     .id(`notes-${row.id}`)
     .flex_none()
-    .h(hit?.snippet ? ROW_HIT : ROW)
+    .h(ROW)
     .rounded(6)
     .cursor_pointer()
     .when(cursor, (el) => el.bg(t.selected))
@@ -313,7 +280,7 @@ function treeRow(view, t, row, hits, groups, virtual = false) {
     .tooltip(path)
     .drag_paths([node.note.file])
     .when(!virtual, (el) => el.on_click((_e, cx) => openRow(view, node.note, cx)))
-    .children(guides(t, row.depth, hit?.snippet ? ROW_HIT : ROW))
+    .children(guides(t, row.depth, ROW))
     .child(
       v_flex()
         .flex_1()
@@ -339,52 +306,6 @@ function treeRow(view, t, row, hits, groups, virtual = false) {
                 .text_color(t.dim)
                 .child(age(Date.now() - node.note.at)),
             ),
-        )
-        .when(Boolean(hit?.snippet), (el) =>
-          el.child(
-            div()
-              .pl(MARK + GAP)
-              .truncate()
-              .text_size(10.5)
-              .text_color(t.muted)
-              .child(hit.snippet),
-          ),
         ),
     );
-}
-
-function looking(view, t, search) {
-  return h_flex()
-    .flex_none()
-    .py(10)
-    .gap(GAP)
-    .items_center()
-    .child(svg(ICON("spinner")).size(12).text_color(t.muted).spin(900))
-    .child(div().text_size(11.5).text_color(t.muted).child(`Searching for “${search.query}”`));
-}
-
-/** Nothing in this repository holds the words: say so, and say what the search looked at. */
-function nothing(view, t, search) {
-  return [
-    v_flex()
-      .flex_none()
-      .py(10)
-      .gap(4)
-      .child(
-        div()
-          .text_size(12.5)
-          .whitespace_normal()
-          .child(`No note matches “${clean(search.query)}”`),
-      )
-      .child(
-        div()
-          .text_size(11)
-          .text_color(t.dim)
-          .whitespace_normal()
-          .child("Search looks at the names of these notes and the words in them."),
-      ),
-    ...(search.held
-      ? [view.hint(t, `Read the text of ${search.scanned} notes; any others matched by name only.`)]
-      : []),
-  ];
 }

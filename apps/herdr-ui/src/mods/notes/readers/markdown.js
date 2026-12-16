@@ -64,7 +64,7 @@ export function sectionView(t, text, i, bar = undefined, needle = "") {
   const md = TextView.markdown(`notes-window-md-${i}`, text);
   // The words a search opened the note on, painted behind them (offsets are in this section's source).
   for (const range of rangesOf(text, needle))
-    md.highlight_range(range.start, range.end, t.accent + "66");
+    md.highlight_range(range.start, range.end, `${t.foreground}40`);
   return (
     div()
       .id(`notes-section-${i}`)

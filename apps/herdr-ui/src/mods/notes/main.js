@@ -141,6 +141,7 @@ export default class Notes extends View {
       this.handle = cx.focus_handle();
       this.scroll = ScrollHandle.new();
       this.vscroll = VirtualListScrollHandle.new();
+      this.searchScroll = VirtualListScrollHandle.new(); // a search has a handle of its own: the tab keeps its place
       this.revealing = null; // the virtual list drawn, for `reveal`
       this.cx = cx;
       this.typing = false;

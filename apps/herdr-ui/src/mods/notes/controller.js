@@ -4,8 +4,7 @@
 // a search invalidated by a revision, a note read again after it was written.
 import { followKey, pathOf } from "./work.js";
 import { SLICE, needleOf, newJob, scanNote } from "./lists/search.pure.js";
-import { searchState } from "./present.js";
-import { folderIds, forestOf, keptIds, rowsOf, stepRow, toggleFold } from "./tree.js";
+import { folderIds, forestOf, rowsOf, stepRow, toggleFold } from "./tree.js";
 import { firstTab, slices } from "./tabs.js";
 
 /** A note as the notes plugin's shelf lists it. */
@@ -351,25 +350,12 @@ export function createController({
       filesOf(panel).cursor = null;
   }
 
-  /**
-   * The rows the tree puts on screen: the whole tree as the person arranged it, or — while a search
-   * is drawn — its matches with the folders above them, which open for that answer alone.
-   */
+  /** The rows the tree puts on screen: the whole tree as the person arranged it, search or none. */
   function rows(panel) {
     const { shown } = following();
     if (!shown) return [];
-    const forest = forestOf(shown.groups);
-    const search = searchState(panel, shown);
-    if (search.state !== "found") return rowsOf(forest, { state: filesOf(panel), flat: true });
-    const keep = keptIds(shown.groups, new Set(search.found.hits.map((hit) => hit.note.id)));
-    return rowsOf(forest, { keep: (node) => keep.has(node.id), flat: true });
+    return rowsOf(forestOf(shown.groups), { state: filesOf(panel), flat: true });
   }
-
-  /** Whether the rows on screen are a search's, whose folders are open by the answer. */
-  const searching = (panel) => {
-    const { shown } = following();
-    return Boolean(shown) && searchState(panel, shown).state === "found";
-  };
 
   /** Opens every folder in the tree, from the roots down; the way back from a deep walk. */
   function expandAll(panel) {
@@ -403,7 +389,7 @@ export function createController({
     if (at < 0) return false;
     const row = visible[at];
     if (row.node.kind !== "dir") return false;
-    if (!row.open && !searching(panel)) {
+    if (!row.open) {
       Object.assign(filesOf(panel), toggleFold(filesOf(panel), row.node));
       return true;
     }
@@ -418,7 +404,7 @@ export function createController({
     const at = visible.findIndex((row) => row.id === filesOf(panel).cursor);
     if (at < 0) return false;
     const row = visible[at];
-    if (row.node.kind === "dir" && row.open && !searching(panel)) {
+    if (row.node.kind === "dir" && row.open) {
       Object.assign(filesOf(panel), toggleFold(filesOf(panel), row.node));
       return true;
     }
@@ -429,16 +415,11 @@ export function createController({
     return false;
   }
 
-  /**
-   * A click on a folder's row: opens or closes it — or, while a search is drawn, where the folders
-   * above the matches are open for the answer, steps into it as Enter does there. A click never
-   * writes a fold the answer is overriding: the folds someone made stay theirs until it is cleared.
-   */
+  /** A click on a folder's row: the keys go to it, and it opens or closes. */
   function clickFolder(panel, id) {
     const row = rows(panel).find((candidate) => candidate.id === id);
     if (!row || row.node.kind !== "dir") return false;
     filesOf(panel).cursor = row.id;
-    if (searching(panel)) return right(panel);
     return toggle(panel, row.id);
   }
 

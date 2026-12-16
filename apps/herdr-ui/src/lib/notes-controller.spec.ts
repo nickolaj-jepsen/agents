@@ -409,7 +409,7 @@ test("folders open and close, and the keyboard walks the tree as it is drawn", a
   expect(nowhere.controller.enter(nowhere.view.panel)).toBe(false);
 });
 
-test("a search opens the folders above its matches, and leaves the saved folds alone", async () => {
+test("a search leaves the tree's folds, selection and rows as they were", async () => {
   const tree: Tree = {
     [`${REPO}/.agents/store`]: [dir("plans")],
     [`${REPO}/.agents/store/plans`]: [dir("api"), file("root.md", 950)],
@@ -418,57 +418,30 @@ test("a search opens the folders above its matches, and leaves the saved folds a
   };
   const t = tab({ host: fake({ tree }) });
   await look(t);
-  // The first look: the root, shut. A search must not open anything that is saved.
+  t.controller.revalidate(t.spawn, t.view.panel); // the repository's first look arranges its slices
   expect(t.controller.rows(t.view.panel).map((row) => row.id)).toEqual(["store:plans"]);
-
-  // A search for the deepest note draws it with the folders above it open, though the fold says shut.
-  t.view.panel.query = "budget";
-  t.view.panel.hits = {
-    rev: snapshot(t).rev,
-    key: "/repo",
-    query: "budget",
-    scanned: 1,
-    held: false,
-    hits: [
-      {
-        note: {
-          id: "plans:plans/api/v2/budget.md",
-          name: "api/v2/budget.md",
-          file: "",
-          kind: "markdown",
-          at: 1,
-        },
-        path: "plans/api/v2/budget.md",
-        where: "name",
-      },
-    ],
-  };
-  const ids = t.controller.rows(t.view.panel).map((row) => row.id);
-  expect(ids).toEqual([
-    "store:plans",
-    "store:plans/api",
-    "store:plans/api/v2",
-    "store:plans/api/v2/budget.md",
-  ]);
-  // The answer expanded nothing that is saved: the folds are still as they were.
-  expect(t.view.panel.tabs.files.opened).toEqual([]);
-  // Enter on a search's folder steps into it rather than closing it.
+  t.controller.clickFolder(t.view.panel, "store:plans");
   t.view.panel.tabs.files.cursor = "store:plans/api";
-  t.controller.enter(t.view.panel);
-  expect(t.view.panel.tabs.files.cursor).toBe("store:plans/api/v2");
-  // So does a click: it moves the keys to the folder, then to its first child, and writes no fold.
-  expect(t.controller.clickFolder(t.view.panel, "store:plans")).toBe(true);
+  const rows = t.controller.rows(t.view.panel).map((row) => row.id);
+
+  // A search for the deepest note is drawn by the search list: Files' rows, folds and cursor stay.
+  t.view.panel.query = "budget";
+  t.controller.find(t.spawn, t.view.panel);
+  await settle();
+  expect(t.view.panel.hits?.hits.map((hit) => hit.path)).toEqual(["plans/api/v2/budget.md"]);
+  expect(t.controller.rows(t.view.panel).map((row) => row.id)).toEqual(rows);
+  t.controller.revalidate(t.spawn, t.view.panel);
   expect(t.view.panel.tabs.files.cursor).toBe("store:plans/api");
-  expect(t.view.panel.tabs.files.opened).toEqual([]);
-  // A file's row is not a folder's: a click there is not a fold either way.
-  expect(t.controller.clickFolder(t.view.panel, "store:plans/api/v2/budget.md")).toBe(false);
-  // With the search gone, the manual fold is what is drawn again.
+  expect(t.view.panel.tabs.files.opened).toEqual(["store:plans"]);
+
+  // With the search gone, the tree is as it was.
   t.view.panel.query = "";
   t.view.panel.hits = null;
-  expect(t.controller.rows(t.view.panel).map((row) => row.id)).toEqual(["store:plans"]);
-  // With the search gone, a click on the same folder folds again: the answer had not written it.
+  expect(t.controller.rows(t.view.panel).map((row) => row.id)).toEqual(rows);
+  // A click on a folder moves the keys there and folds it; on a file it is no fold.
   expect(t.controller.clickFolder(t.view.panel, "store:plans")).toBe(true);
-  expect(t.view.panel.tabs.files.opened).toEqual(["store:plans"]);
+  expect(t.view.panel.tabs.files.opened).toEqual([]);
+  expect(t.controller.clickFolder(t.view.panel, "store:plans/api/v2/budget.md")).toBe(false);
 });
 
 test("folds and the keyboard's place are the repository's, and another one starts fresh", async () => {
