@@ -2,6 +2,7 @@
 featured: false
 requires:
   - "Herdr, and its `hc` client on `PATH` (or named by `HERDR_HC`)"
+  - "The mods of [`apps/herdr-ui`](../../apps/herdr-ui/README.md), for the Answer control and the subagent rows"
 order: 14
 ---
 

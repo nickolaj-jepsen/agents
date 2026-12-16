@@ -1,7 +1,7 @@
 {
   "name": "@nickolaj-jepsen/program-resume",
   "version": "0.0.1",
-  "description": "Tells the terminal how to bring a Claude Code session back after a restart (OSC 7577).",
+  "description": "Lets your terminal bring a Claude Code session back after a restart, with the flags it had.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {

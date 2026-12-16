@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Its page lists Herdr's UI mods as a requirement: the Answer control and the subagent rows need them.
+
 ## [0.1.0] - 2026-12-15
 
 - In a Herdr terminal, the question Claude Code or pi is asking you can be answered from Herdr's sidebar.
