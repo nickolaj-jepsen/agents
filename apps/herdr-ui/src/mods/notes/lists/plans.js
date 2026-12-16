@@ -7,12 +7,21 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { FOLDED, plansKept, stepPlans } from "./plans.pure.js";
 import { ageText, detailText, rowFrame, scrollArea, titleText } from "./parts.js";
-import { DETAIL_SIZE, HEAD_BOTTOM, HEAD_GAP, HEAD_SIZE, HEAD_TOP, ROW_PAD } from "../ui.js";
+import {
+  BIG_GAP,
+  DETAIL_SIZE,
+  HEAD_BOTTOM,
+  HEAD_GAP,
+  HEAD_SIZE,
+  HEAD_TOP,
+  ROW_PAD,
+} from "../ui.js";
 
 const slice = (view) => view.panel.tabs.plans;
 
 /** The groups, worked out again only when the store or what the catalogue knows changed. */
-const groupsOf = (view, shown) => plansKept({ ...view.ctl(), shown })?.groups;
+const groupsOf = (view, shown) =>
+  plansKept({ ...view.ctl(), shown, entry: view.ctl().entry })?.groups;
 
 const folded = (view) => slice(view).folded ?? FOLDED;
 
@@ -78,37 +87,40 @@ function open(view, plan, cx) {
 /** A group's heading: its name, a thin line, its count and a fold mark; orange for what needs you. */
 function heading(view, t, group, closed, selected) {
   const needs = group.id === "waiting";
-  return h_flex()
-    .id(`notes-plans-group-${group.id}`)
-    .flex_none()
-    .gap(HEAD_GAP)
-    .items_center()
-    .pt(HEAD_TOP)
-    .pb(HEAD_BOTTOM)
-    .px(ROW_PAD)
-    .text_size(HEAD_SIZE)
-    .cursor_pointer()
-    .on_click((_e, cx) => {
-      slice(view).cursor = `group:${group.id}`;
-      toggle(view, group.id);
-      view.takeKeys();
-      cx.notify();
-    })
-    .child(
-      div()
-        .flex_none()
-        .font_semibold()
-        .text_color(needs ? t.accent : selected ? t.foreground : t.muted)
-        .child(group.label),
-    )
-    .child(div().flex_1().h(1).bg(t.border))
-    .child(div().flex_none().text_color(t.dim).child(String(group.plans.length)))
-    .child(
-      div()
-        .flex_none()
-        .text_color(t.dim)
-        .child(closed ? "›" : "⌄"),
-    );
+  return (
+    h_flex()
+      .id(`notes-plans-group-${group.id}`)
+      .flex_none()
+      .gap(HEAD_GAP)
+      .items_center()
+      .pt(HEAD_TOP)
+      .pb(HEAD_BOTTOM)
+      .px(ROW_PAD)
+      .text_size(HEAD_SIZE)
+      .cursor_pointer()
+      .on_click((_e, cx) => {
+        slice(view).cursor = `group:${group.id}`;
+        toggle(view, group.id);
+        view.takeKeys();
+        cx.notify();
+      })
+      .child(
+        div()
+          .flex_none()
+          .font_semibold()
+          .text_color(needs ? t.accent : selected ? t.foreground : t.muted)
+          .child(group.label),
+      )
+      // The theme's `border` is its canvas colour, which draws no line: `selected` is the faintest that does.
+      .child(div().flex_1().h(1).bg(t.selected))
+      .child(div().flex_none().text_color(t.dim).child(String(group.plans.length)))
+      .child(
+        div()
+          .flex_none()
+          .text_color(t.dim)
+          .child(closed ? "›" : "⌄"),
+      )
+  );
 }
 
 /** A plan with steps: title and age, what it needs, its next step, the bar and "21 of 25". */
@@ -122,11 +134,13 @@ function bigRow(view, t, plan, selected) {
     column: true,
     press: (_e, cx) => open(view, plan, cx),
   })
-    .py(8)
+    .py(10)
+    .gap(3)
+    .mb(BIG_GAP)
     .child(
       h_flex()
         .gap(10)
-        .child(titleText(t, plan.title))
+        .child(titleText(t, plan.title, { semibold: true }))
         .child(ageText(t, { at: plan.at })),
     )
     .when(asks > 0, (el) =>
@@ -145,13 +159,14 @@ function bigRow(view, t, plan, selected) {
       h_flex()
         .gap(10)
         .items_center()
-        .pt(4)
+        .pt(5)
         .child(
           div()
             .flex_1()
             .h(4)
             .rounded(2)
-            .bg(t.border)
+            // The track is lighter than the row, and the canvas on a row that is filled.
+            .bg(selected ? t.canvas : t.selected)
             .child(div().h(4).rounded(2).w(`${pct}%`).bg(t.muted)),
         )
         .child(detailText(t, `${plan.done} of ${plan.total}`).flex_none()),

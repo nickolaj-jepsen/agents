@@ -10,7 +10,7 @@ import { FOLDED, plansKept } from "./lists/plans.pure.js";
 
 /**
  * What a tab shows after its label: a dot, a number, or nothing. `notes` is `shared("notes")`, `textOf` the catalogue's cached text of a note, `derive` and `memo` the catalogue's.
- * @typedef {(cx: { shown: object | null, notes: object | null, textOf?: (note: object) => string | undefined, derive?: <T>(note: any, name: string, fn: (text: string) => T) => T | undefined, memo?: <T>(name: string, deps: unknown[], fn: () => T) => T }) => null | "dot" | number} Badge
+ * @typedef {(cx: { shown: object | null, notes: object | null, textOf?: (note: object) => string | undefined, derive?: <T>(note: any, name: string, fn: (text: string) => T) => T | undefined, memo?: <T>(name: string, deps: unknown[], fn: () => T) => T, entry?: (note: any) => any }) => null | "dot" | number} Badge
  */
 /** @typedef {{ id: string, label: string, shown: boolean, slice: () => Record<string, unknown>, badge?: Badge }} Tab */
 

@@ -4,7 +4,8 @@
 import { TYPES, typeLabel } from "@agents/notes/catalog.ts";
 import { bundleOf, hasDirect, inOrder } from "../readers/contents.pure.js";
 import { sourcesOf } from "../readers/source.pure.js";
-import { isProgress } from "./plans.pure.js";
+import { decisionOf, itemsOf } from "./ideas.pure.js";
+import { isProgress, mainOf, planOfPath, planTitle, readable } from "./plans.pure.js";
 
 /** The filter's choices: every type, in the catalogue's order, after All. */
 export const FILTERS = [{ type: null, label: "All" }, ...TYPES];
@@ -66,12 +67,6 @@ const baseName = (note) => note.name.split("/").pop() ?? note.name;
 const lastPart = (key) => key.split("/").pop() ?? key;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** A folder's name as words: `homelab-security_2026` is "Homelab security 2026". */
-export function readable(name) {
-  const words = name.replace(/[-_]+/g, " ").trim();
-  return words ? words[0].toUpperCase() + words.slice(1) : name;
-}
-
 /**
  * @typedef {{ id: string, kind: "note" | "plan" | "report" | "folder", notes: any[], titled: any,
  *   open: any, at: number, name: string, artefacts: number, sources: number }} Bundle
@@ -104,7 +99,7 @@ function groupBundles(groups, group) {
     const first = ordered[0] ?? notes[0];
     const plan = group.label === "plans";
     const titled = plan
-      ? (ordered.find((n) => /^handoff\.md$/i.test(baseName(n))) ?? first)
+      ? mainOf(ordered.length ? ordered : notes)
       : (ordered.find((n) => /^(index|readme)\.md$/i.test(baseName(n))) ?? null);
     const progress = plan ? ordered.find((n) => isProgress(n)) : undefined;
     const newest = [...notes].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))[0];
@@ -168,11 +163,37 @@ function bundlesOf(snapshot) {
   return out;
 }
 
-/** The detail line: the type, and what the row holds. */
-function detailOf(row, entry) {
+/** What a plan's group says of how far it is, once its steps are read. */
+const STAGES = {
+  waiting: "waiting on you",
+  done: "done",
+  archive: "archived",
+  handoff: "handoff written",
+  requirements: "requirements only",
+  draft: "draft",
+  research: "research notes only",
+};
+
+/** A file's numbered items, worked out once by the catalogue (Ideas and the reader share the name). */
+export const itemsKept = (derive, note) =>
+  derive(note, "ideas.items", (text) => itemsOf(text).items);
+
+/** "6 findings, 4 undecided": what a file of findings or ideas holds, from its items. */
+export function holding(type, items) {
+  if (!items.length) return null;
+  const undecided = items.filter((item) => !decisionOf(item.status).decided).length;
+  return `${plural(items.length, type === "idea" ? "idea" : "finding")}, ${
+    undecided ? `${undecided} undecided` : "all decided"
+  }`;
+}
+
+/** The detail line: the type, and what the row holds: a plan's stage, a file's items. */
+function detailOf(row, entry, plan, items) {
   switch (row.kind) {
     case "plan":
-      return `Plan, ${plural(row.notes.length, "note")}`;
+      return plan
+        ? `Plan, ${plan.group === "unfinished" ? `${plan.done} of ${plan.total}` : (STAGES[plan.group] ?? plural(row.notes.length, "note"))}`
+        : `Plan, ${plural(row.notes.length, "note")}`;
     case "report":
       return `Report, ${plural(row.sources, "source")}`;
     case "folder":
@@ -182,7 +203,11 @@ function detailOf(row, entry) {
             .filter(Boolean)
             .join(", ");
     default:
-      return entry.lead && entry.type === "fix" ? entry.lead : typeLabel(entry.type);
+      return entry.lead && entry.type === "fix"
+        ? entry.lead
+        : ((entry.type === "idea" || entry.type === "finding") && items
+            ? holding(entry.type, items)
+            : null) || typeLabel(entry.type);
   }
 }
 
@@ -194,12 +219,15 @@ function detailOf(row, entry) {
  * sources, a folder of notes, or one note. `note` is what pressing it opens, `id` the cursor's.
  * @param entryOf What the catalogue says of a note now (`notes.entry`): its title, or its file
  *   name while it is unread, so no row waits for a read.
- * @param {{ type?: string | null, now?: number }} [o] The filter: rows that hold a note of this
- *   type, or null for every row; and the time the list is seen at.
+ * @param {{ type?: string | null, now?: number, plans?: Map<string, any> | null,
+ *   itemsOf?: (note: any) => any[] | undefined }} [o] The filter: rows that hold a note of this
+ *   type, or null for every row; the time the list is seen at; the plans by folder (`plansOf`) for
+ *   a plan's stage; and a note's numbered items, for what a file of findings or ideas holds. Both
+ *   are absent until the catalogue has worked them out, and a row then says what it can.
  * @returns {Period[]}
  */
 export function recentOf(snapshot, entryOf, o = {}) {
-  const { type = null, now = Date.now() } = o;
+  const { type = null, now = Date.now(), plans = null, itemsOf = undefined } = o;
   /** @type {Period[]} */
   const groups = [];
   const period = periodsAt(now);
@@ -212,13 +240,20 @@ export function recentOf(snapshot, entryOf, o = {}) {
       groups.push(group);
     }
     const said = row.titled ? entryOf(row.titled) : undefined;
+    const plan =
+      row.kind === "plan" ? plans?.get(planOfPath(row.notes[0].path)?.id ?? "") : undefined;
     const uniform = row.notes.every((note) => note.type === row.notes[0].type);
     const entry =
       row.kind === "note"
         ? /** @type {NonNullable<typeof said>} */ (said)
         : {
             type: row.kind === "folder" ? (uniform ? row.notes[0].type : "note") : row.kind,
-            title: said && !said.pending ? said.title : readable(row.name),
+            title:
+              row.kind === "plan"
+                ? (plan?.title ?? planTitle(said && !said.pending ? said.title : null, row.name))
+                : said && !said.pending
+                  ? said.title
+                  : readable(row.name),
             pending: said?.pending ?? false,
           };
     group.rows.push({
@@ -226,7 +261,14 @@ export function recentOf(snapshot, entryOf, o = {}) {
       note: row.open,
       notes: row.notes,
       kind: row.kind,
-      detail: detailOf(row, entry),
+      detail: detailOf(
+        row,
+        entry,
+        plan,
+        row.kind === "note" && (entry.type === "idea" || entry.type === "finding")
+          ? itemsOf?.(row.notes[0])
+          : undefined,
+      ),
       entry,
     });
   }
@@ -237,9 +279,9 @@ export function recentOf(snapshot, entryOf, o = {}) {
 export const notesOf = (groups) => groups.flatMap((group) => group.rows.map((row) => row));
 
 /** A filter chip's width: its label at 12 px, and its padding. */
-export const chipWidth = (label) => 14 + label.length * 7;
+export const chipWidth = (label) => 8 + Math.ceil(label.length * 6.2);
 /** The gap between chips, across and down. */
-export const CHIP_GAP = 4;
+export const CHIP_GAP = 3;
 
 /** The filter's chips in lines that fit `width`: every type stays reachable in a narrow panel. */
 export function chipLines(width, filters = FILTERS) {

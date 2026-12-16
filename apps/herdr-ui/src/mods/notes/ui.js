@@ -13,8 +13,6 @@ export const INDENT = 12;
 export const DIR = 24;
 export const ROW = 26;
 export const ROW_HIT = 40;
-/** A report's row in the Reports list. */
-export const REPORT_ROW = 44;
 
 /** The panel's rows above a list, top down: heading, search field, tab bar, the list's inset. */
 export const HEADER = 38;
@@ -39,7 +37,7 @@ export const TAB_GAP = 2;
  * @param {null | "dot" | number} [badge]
  */
 export const tabWidth = (label, badge = null) =>
-  16 +
+  10 +
   label.length * 7 +
   (badge === null ? 0 : badge === "dot" ? 10 : 6 + String(badge).length * 7);
 
@@ -70,8 +68,15 @@ export const GROUP_HEAD = 38;
 /** A filter chip, and the width its lines are laid out in: the panel's 280 px minimum, less its inset. */
 export const CHIP = 22;
 export const FILTER_WIDTH = 260;
-/** A report's summary under its title: two lines of 17 px, and the space under them. */
-export const REPORT_LEAD = 38;
+/** A report row: its padding, a title line, the summary's two lines, the facts line, the gap between parts and after the row. */
+export const REPORT_PAD = 10;
+export const REPORT_LINE = 20;
+export const REPORT_SUMMARY = 34;
+export const REPORT_META = 16;
+export const REPORT_GAP = 3;
+export const REPORT_AFTER = 8;
+/** A report's row with a title of one line and no summary: what the specs press by. */
+export const REPORT_ROW = 2 * REPORT_PAD + REPORT_LINE + REPORT_GAP + REPORT_META + REPORT_AFTER;
 /** The lines of a claim a row in Fixes shows, of 17 px each: the rest is cut. */
 export const CLAIM_LINES = 3;
 
@@ -92,6 +97,8 @@ export const HEAD_BOTTOM = 6;
 export const HEAD_GAP = 10;
 /** The scroll area a list sits in: its side and bottom padding. */
 export const AREA_PAD = { x: 10, top: 0, bottom: 6 };
+/** The space under a large row in Plans. */
+export const BIG_GAP = 6;
 /** A row in Ideas: an item's title, with and without the status it records under it, and a plain file's. */
 export const IDEA_ROW = 44;
 export const IDEA_ROW_PLAIN = 30;

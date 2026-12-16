@@ -18,7 +18,9 @@ import {
   undoDismiss,
 } from "./fixes.act.js";
 import { CLAIM_LINES, DETAIL_SIZE } from "../ui.js";
-import { ageText, barButton, detailText, rowFrame, scrollArea, selectMark } from "./parts.js";
+import { cutOf } from "./fit.pure.js";
+import { age } from "@agents/notes/shelf.ts";
+import { barButton, detailText, rowFrame, scrollArea, selectMark } from "./parts.js";
 
 const slice = (view) => view.panel.tabs.fixes;
 
@@ -200,6 +202,14 @@ function detailOf(row) {
   return [row.by && `Found by ${row.by}`, row.repeats].filter(Boolean).join(" · ");
 }
 
+/** The detail line with how long ago the fix was written: "Found by pi, 3d ago". */
+const detailWithAge = (row, note) => {
+  const said = detailOf(row);
+  const since = age(Date.now() - note.at);
+  const ago = since === "now" ? since : `${since} ago`;
+  return said ? `${said}, ${ago}` : ago;
+};
+
 const capital = (word) => (word ? word[0].toUpperCase() + word.slice(1) : word);
 
 function line(view, t, row, selected, chosen) {
@@ -257,11 +267,11 @@ function line(view, t, row, selected, chosen) {
                 div()
                   .flex_none()
                   .text_size(DETAIL_SIZE)
-                  .text_color(open ? t.blocked : t.muted)
+                  // Orange is for what waits on the owner; every fix does, so it says nothing here.
+                  .text_color(t.muted)
                   .child(capital(row.kind)),
               ),
-            )
-            .child(ageText(t, note)),
+            ),
         )
         .when(Boolean(row.claim), (el) =>
           el.child(
@@ -274,9 +284,18 @@ function line(view, t, row, selected, chosen) {
               .text_size(DETAIL_SIZE)
               .line_height("17px")
               .text_color(t.muted)
-              .child(selected || chosen ? (row.full ?? row.claim) : row.claim),
+              .child(
+                selected || chosen
+                  ? (row.full ?? row.claim)
+                  : cutOf(
+                      row.claim,
+                      (view.panelWidth ?? 368) - 20 - 16 - 26,
+                      DETAIL_SIZE,
+                      CLAIM_LINES,
+                    ),
+              ),
           ),
         )
-        .child(detailText(t, detailOf(row))),
+        .child(detailText(t, detailWithAge(row, note))),
     );
 }

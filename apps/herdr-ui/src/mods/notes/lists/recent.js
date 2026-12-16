@@ -11,10 +11,12 @@ import {
   CHIP_GAP,
   FILTERS,
   filtersOf,
+  itemsKept,
   notesOf,
   recentOf,
 } from "./recent.pure.js";
 import { stepReports } from "./reports.pure.js";
+import { plansKept } from "./plans.pure.js";
 import { CHIP, FILTER_WIDTH, GROUP_HEAD, RECENT_ROW, ROW_GAP, TYPE_ICON } from "../ui.js";
 import {
   ageText,
@@ -36,8 +38,15 @@ const groupsOf = (view, shown) => {
   const type = slice(view).type;
   const stamp = Math.floor(Date.now() / 60000);
   const ctl = view.ctl();
-  return ctl.memo("recent", [`${shown.key}:${type}`, shown, stamp], () =>
-    recentOf(shown, ctl.entry, { type }),
+  // The plans' stages and the files' items are the catalogue's too: a row says less until they are
+  // worked out, and the list is made again when they are (`memo` sees what was worked out).
+  const plans = plansKept({ ...ctl, shown, entry: ctl.entry });
+  return ctl.memo("recent", [`${shown.key}:${type}`, shown, stamp, plans], () =>
+    recentOf(shown, ctl.entry, {
+      type,
+      plans: plans ? new Map(plans.plans.map((plan) => [plan.id, plan])) : null,
+      itemsOf: (note) => itemsKept(ctl.derive, note),
+    }),
   );
 };
 
@@ -108,35 +117,36 @@ function filters(view, t) {
     .pt(8)
     .gap(CHIP_GAP)
     .children(
-      chipLines(FILTER_WIDTH, chips(view)).map((chips, i) =>
-        h_flex()
-          .id(`notes-recent-filter-${i}`)
-          .gap(CHIP_GAP)
-          .children(
-            chips.map((filter) =>
-              div()
-                .id(`notes-filter-${filter.type ?? "all"}`)
-                .flex_none()
-                .h(CHIP)
-                .w(chipWidth(filter.label))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(6)
-                .text_size(12)
-                .cursor_pointer()
-                .when(filter.type === chosen, (el) => el.bg(t.selected).text_color(t.foreground))
-                .when(filter.type !== chosen, (el) => el.text_color(t.muted))
-                .hover((s) => s.bg(t.hover).text_color(t.foreground))
-                .on_click((_e, cx) => {
-                  slice(view).type = filter.type;
-                  slice(view).cursor = null;
-                  view.takeKeys();
-                  cx.notify();
-                })
-                .child(filter.label),
+      chipLines(Math.max(FILTER_WIDTH, (view.panelWidth ?? 368) - 20), chips(view)).map(
+        (chips, i) =>
+          h_flex()
+            .id(`notes-recent-filter-${i}`)
+            .gap(CHIP_GAP)
+            .children(
+              chips.map((filter) =>
+                div()
+                  .id(`notes-filter-${filter.type ?? "all"}`)
+                  .flex_none()
+                  .h(CHIP)
+                  .w(chipWidth(filter.label))
+                  .flex()
+                  .items_center()
+                  .justify_center()
+                  .rounded(6)
+                  .text_size(12)
+                  .cursor_pointer()
+                  .when(filter.type === chosen, (el) => el.bg(t.selected).text_color(t.foreground))
+                  .when(filter.type !== chosen, (el) => el.text_color(t.muted))
+                  .hover((s) => s.bg(t.hover).text_color(t.foreground))
+                  .on_click((_e, cx) => {
+                    slice(view).type = filter.type;
+                    slice(view).cursor = null;
+                    view.takeKeys();
+                    cx.notify();
+                  })
+                  .child(filter.label),
+              ),
             ),
-          ),
       ),
     );
 }

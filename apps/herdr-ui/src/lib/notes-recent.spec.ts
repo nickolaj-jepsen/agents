@@ -525,3 +525,83 @@ test("a draw works out a quick pass itself when nothing is kept for what it show
   expect(catalog.memo("list", ["filtered", 2], () => "third")).toBe("second");
   expect(catalog.owed()).toBe(true);
 });
+
+// A row says what it holds: a plan its stage, a file of findings how many and how many are undecided.
+const rowsOfPaths = (paths: string[], o: Record<string, unknown> = {}) => {
+  const notes = paths.map((path, i) => ({
+    id: `n${i}`,
+    name: path.split("/").slice(1).join("/") || path,
+    file: `/s/${path}`,
+    path,
+    at: Date.UTC(2026, 11, 15, 12) - i * 1000,
+    kind: "markdown",
+    type: path.startsWith("plans/")
+      ? "plan"
+      : path.startsWith("findings/")
+        ? "finding"
+        : path.startsWith("ideas/")
+          ? "idea"
+          : "note",
+  }));
+  const entryOf = (n: { path: string; type: string }) => ({
+    type: n.type,
+    title: n.path.includes("HANDOFF")
+      ? "Quay works, stage two: handoff"
+      : (n.path.split("/").pop() ?? ""),
+    pending: false,
+  });
+  const labels = [...new Set(notes.map((n) => n.path.split("/")[0] as string))];
+  const groups = labels.map((label) => ({
+    label,
+    notes: notes.filter((n) => n.path.startsWith(`${label}/`)),
+    artefacts: 0,
+  }));
+  return recentOf({ groups }, entryOf as never, {
+    now: Date.UTC(2026, 11, 15, 13),
+    ...o,
+  }).flatMap((g: any) => g.rows) as any[];
+};
+
+test("a plan's row says its stage and is titled by its handoff", () => {
+  const paths = ["plans/quay/HANDOFF.md", "plans/quay/PROGRESS.md"];
+  const stage = (group: string, extra = {}) =>
+    rowsOfPaths(paths, {
+      plans: new Map([
+        ["plans/quay", { group, done: 14, total: 19, title: "Quay works, stage two", ...extra }],
+      ]),
+    })[0];
+  expect(stage("done").detail).toBe("Plan, done");
+  expect(stage("requirements").detail).toBe("Plan, requirements only");
+  expect(stage("unfinished").detail).toBe("Plan, 14 of 19");
+  expect(stage("waiting").detail).toBe("Plan, waiting on you");
+  expect(stage("done").entry.title).toBe("Quay works, stage two");
+  // Before the plans are worked out the row says what it knows, and the title leaves "handoff" off.
+  const before = rowsOfPaths(paths)[0];
+  expect(before.detail).toBe("Plan, 2 notes");
+  expect(before.entry.title).toBe("Quay works, stage two");
+});
+
+test("a file of findings says how many it holds and how many are undecided", () => {
+  const items = (statuses: (string | null)[]) =>
+    statuses.map((status, i) => ({ number: i + 1, status }));
+  const row = (type: string, statuses: (string | null)[] | undefined) =>
+    rowsOfPaths([`${type === "idea" ? "ideas" : "findings"}/harbour.md`], {
+      itemsOf: statuses ? () => items(statuses) : undefined,
+    })[0];
+  expect(row("finding", [null, null, "picked: yes", null]).detail).toBe("4 findings, 3 undecided");
+  expect(row("idea", ["rejected", null]).detail).toBe("2 ideas, 1 undecided");
+  expect(row("finding", ["done"]).detail).toBe("1 finding, all decided");
+  // Not read yet, or without numbered items: the type, as before.
+  expect(row("finding", undefined).detail).toBe("Finding");
+  expect(row("finding", []).detail).toBe("Finding");
+});
+
+test("the type filter fits on one line at the default panel width", () => {
+  // The types a store has, short of the memory's, which a repository seldom shows here.
+  const all = FILTERS.filter((f) => f.type !== "memory").map((f) => ({ ...f }));
+  const [line, ...more] = chipLines(348, all);
+  expect(more).toEqual([]);
+  expect(line).toHaveLength(all.length);
+  // At the narrowest panel it wraps instead of clipping.
+  expect(chipLines(FILTER_WIDTH, all).length).toBeGreaterThan(1);
+});

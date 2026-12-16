@@ -3,6 +3,7 @@ import {
   GROUPS,
   ownerOf,
   planFor,
+  planTitle,
   plansOf,
   stepPlans as stepPlansRaw,
   stepsOf,
@@ -371,4 +372,51 @@ test("the list's keys walk groups and rows, and folded groups hide theirs", () =
   expect(stepPlans(all.groups, ["done"], "group:done", "enter").fold).toBe("done");
   expect(stepPlans(all.groups, [], "plans/a", "down").cursor).toBe("group:done");
   expect(stepPlans(all.groups, [], "group:done", "down").cursor).toBe("plans/b");
+});
+
+// A plan's title is its main note's heading without the words that only say what file it is.
+test("a plan's title drops the words that only say which file it is, and never ends up empty", () => {
+  const t = (heading: string, slug = "some-plan") => planTitle(heading, slug);
+  expect(t("Harbour lights redesign: handoff")).toBe("Harbour lights redesign");
+  expect(t("Sorting out the quay: improvement plan")).toBe("Sorting out the quay");
+  expect(t("Handoff: Quay works")).toBe("Quay works");
+  expect(t("Quay works (handoff)")).toBe("Quay works");
+  expect(t("Quay works - requirements")).toBe("Quay works");
+  // A word in a sentence stays: nothing sets it apart as a file's name.
+  expect(t("Handoff follow-ups: handoff")).toBe("Handoff follow-ups");
+  expect(t("Handoff follow-ups")).toBe("Handoff follow-ups");
+  expect(t("Plan the harbour for winter")).toBe("Plan the harbour for winter");
+  expect(t("Kit API stage 3: the remaining components, redesigned")).toBe(
+    "Kit API stage 3: the remaining components, redesigned",
+  );
+  // Nothing left, or only a folder's name: the folder's name as words.
+  expect(t("Handoff")).toBe("Some plan");
+  expect(t("Progress: some-plan")).toBe("Some plan");
+  expect(t("", "tide-tables_2026")).toBe("Tide tables 2026");
+  expect(t("Plan: ")).toBe("Some plan");
+});
+
+test("a plan is titled by its handoff's heading, else its folder's name made readable", () => {
+  const files = {
+    "plans/alpha-beta/HANDOFF.md": "# Alpha and beta together: handoff\n",
+    "plans/alpha-beta/PROGRESS.md": progress(table(["| 1 | done | | |"])),
+    "plans/gamma-delta/PROGRESS.md": progress(table(["| 1 | todo | | |"])),
+  };
+  const s = store(files);
+  const entryOf = (n: Note) => ({
+    title: n.path.endsWith("PROGRESS.md")
+      ? "Progress: gamma-delta"
+      : ((files as Record<string, string>)[n.path]?.split("\n")[0]?.replace(/^# /, "") ?? n.path),
+    pending: false,
+  });
+  const all: any = plansOf(s.snapshot, s.text, undefined, entryOf as never);
+  const title = (slug: string) => all.plans.find((p: any) => p.slug === slug).title;
+  expect(title("alpha-beta")).toBe("Alpha and beta together");
+  expect(title("gamma-delta")).toBe("Gamma delta");
+  // While nothing is read, the folder's name.
+  const pending: any = plansOf(s.snapshot, s.text, undefined, ((n: Note) => ({
+    title: n.path,
+    pending: true,
+  })) as never);
+  expect(pending.plans.map((p: any) => p.title).sort()).toEqual(["Alpha beta", "Gamma delta"]);
 });

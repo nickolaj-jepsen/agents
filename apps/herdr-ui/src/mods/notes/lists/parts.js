@@ -155,6 +155,7 @@ export function virtualArea(view, id, items, { pad = AREA_PAD } = {}) {
     .flex_1()
     .min_h(0)
     .px(pad.x)
+    .pt(pad.top)
     .pb(pad.bottom)
     .child(
       v_virtual_list(

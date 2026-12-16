@@ -70,7 +70,7 @@ export function draw(view, t, reading) {
     note.id === reading.note.id && text !== undefined
       ? perText(text, name, fn)
       : view.ctl().derive(note, name, fn);
-  const plan = planFor(reading.groups, reading.note, textOf, derive);
+  const plan = planFor(reading.groups, reading.note, textOf, derive, view.ctl().entry);
   if (!plan) return markdown.draw(view, t, reading);
   const pct = plan.total ? Math.round((plan.done / plan.total) * 100) : 0;
   const stage = GROUPS.find((g) => g.id === plan.group)?.label ?? "";

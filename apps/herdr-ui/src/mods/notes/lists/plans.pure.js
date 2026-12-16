@@ -232,6 +232,42 @@ const withFile = (owner, note) => ({
 /** A note's file name: `note.name` is relative to its group's folder, not the file's own name. */
 const baseName = (note) => note.path.split("/").pop();
 
+/** A folder's name as words: `homelab-security_2026` is "Homelab security 2026". */
+export function readable(name) {
+  const words = clean(name).replace(/[-_]+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : name;
+}
+
+// The words a plan's heading uses only to say which file it is. One sets itself apart from the
+// title (a colon, a dash, a parenthesis); the same word inside a sentence is part of the title.
+const FILE_WORD =
+  "(?:(?:\\w+ )?(?:handoff|plan)|progress|status|requirements|readme|notes|overview)";
+const SAYS_FILE = [
+  new RegExp(`^${FILE_WORD}\\s*[:\\u2013\\u2014-]\\s+`, "i"),
+  new RegExp(`\\s*[:\\u2013\\u2014-]\\s+${FILE_WORD}\\s*$`, "i"),
+  new RegExp(`\\s+\\(${FILE_WORD}\\)\\s*$`, "i"),
+];
+
+/**
+ * A plan's title from its main note's heading: the heading without the words that only say which
+ * file it is ("Harbour works: handoff" is "Harbour works"); else, when nothing is left, no heading
+ * is read yet, or what is left is only the folder's name, the folder's name as words.
+ * @param {string | null | undefined} heading
+ * @param {string} slug the plan's folder, or its file without `.md`
+ */
+export function planTitle(heading, slug) {
+  let title = clean(heading ?? "")
+    .replace(/\s*[:\u2013\u2014-]+\s*$/, "")
+    .trim();
+  for (const says of SAYS_FILE) title = title.replace(says, "").trim();
+  // What is left may be only the folder's name, which `readable` says better.
+  const bare = !title || (/^[\w.-]+$/.test(title) && /[-_]/.test(title));
+  return bare || FILE_WORD_ONLY.test(title) || title.toLowerCase() === slug.toLowerCase()
+    ? readable(slug)
+    : title;
+}
+const FILE_WORD_ONLY = new RegExp(`^${FILE_WORD}$`, "i");
+
 /** The folder a plan note sits in: `{ id, slug, archived, rel }`, or null when it is not in a plan. */
 export function planOfPath(path) {
   const parts = (path ?? "").split("/");
@@ -277,8 +313,22 @@ export const deriving = (textOf, derive) =>
     return text === undefined ? undefined : fn(text);
   });
 
+/** The note a plan is named by: its handoff, else its plan, requirements, readme, progress or first. */
+export function mainOf(root, notes = root) {
+  const named = (re) => root.find((n) => re.test(baseName(n)));
+  return (
+    named(/^handoff\.md$/i) ??
+    named(/^plan\.md$/i) ??
+    named(/^requirements\.md$/i) ??
+    named(/^readme\.md$/i) ??
+    named(/^progress\.md$/i) ??
+    [...root].sort((a, b) => a.path.localeCompare(b.path))[0] ??
+    notes[0]
+  );
+}
+
 /** One plan, from its notes. `derive` works out what it needs of a text, undefined until read. */
-function build(info, notes, derive) {
+function build(info, notes, derive, entryOf) {
   const root = notes.filter((n) => planOfPath(n.path).rel.length <= 1);
   const rootNamed = (re) => root.find((n) => re.test(baseName(n)));
   const progress = rootNamed(/^progress\.md$/i);
@@ -310,10 +360,12 @@ function build(info, notes, derive) {
     rootNamed(/^(plan|requirements)\.md$/i) ??
     [...root].sort((a, b) => a.path.localeCompare(b.path))[0] ??
     notes[0];
+  const main = mainOf(root, notes);
+  const said = entryOf && main ? entryOf(main) : undefined;
   return {
     id: info.id,
     slug: info.slug,
-    title: clean(info.slug),
+    title: planTitle(said && !said.pending ? said.title : null, info.slug),
     group,
     loading: Boolean(progress) && text === undefined,
     done: steps.length - open.length,
@@ -335,7 +387,7 @@ function build(info, notes, derive) {
  * Every plan of a snapshot, in groups; `waiting` is the number the tab shows.
  * @returns {{ plans: Plan[], groups: { id: string, label: string, big?: boolean, plans: Plan[] }[], waiting: number }}
  */
-export function plansOf(snapshot, textOf, derive = undefined) {
+export function plansOf(snapshot, textOf, derive = undefined, entryOf = undefined) {
   const of = deriving(textOf, derive);
   const byPlan = new Map();
   for (const group of snapshot?.groups ?? []) {
@@ -349,7 +401,7 @@ export function plansOf(snapshot, textOf, derive = undefined) {
     }
   }
   const plans = [...byPlan.values()]
-    .map(({ info, notes }) => build(info, notes, of))
+    .map(({ info, notes }) => build(info, notes, of, entryOf))
     .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
   const groups = GROUPS.map((g) => ({ ...g, plans: plans.filter((p) => p.group === g.id) })).filter(
     (g) => g.plans.length,
@@ -362,10 +414,16 @@ export function plansOf(snapshot, textOf, derive = undefined) {
  * `memo` and `derive` are the catalogue's; without them, worked out each time.
  * @returns {ReturnType<typeof plansOf>}
  */
-export const plansKept = ({ shown, textOf, derive = undefined, memo = undefined }) =>
+export const plansKept = ({
+  shown,
+  textOf,
+  derive = undefined,
+  memo = undefined,
+  entry = undefined,
+}) =>
   memo
-    ? memo("plans", [shown?.key, shown], () => plansOf(shown, textOf, derive))
-    : plansOf(shown, textOf, derive);
+    ? memo("plans", [shown?.key, shown], () => plansOf(shown, textOf, derive, entry))
+    : plansOf(shown, textOf, derive, entry);
 
 /** The number the tab shows: plans waiting on the owner, nothing at zero. */
 export function waitingBadge(snapshot, textOf, derive = undefined) {
@@ -377,13 +435,13 @@ export function waitingBadge(snapshot, textOf, derive = undefined) {
  * The plan a note belongs to, for the reader's status page; `groups` are the store's groups.
  * @returns {Plan | null}
  */
-export function planFor(groups, note, textOf, derive = undefined) {
+export function planFor(groups, note, textOf, derive = undefined, entryOf = undefined) {
   const info = planOfPath(note?.path);
   if (!info) return null;
   const notes = (groups ?? [])
     .flatMap((g) => g.notes)
     .filter((n) => n.type === "plan" && planOfPath(n.path)?.id === info.id);
-  return notes.length ? build(info, notes, deriving(textOf, derive)) : null;
+  return notes.length ? build(info, notes, deriving(textOf, derive), entryOf) : null;
 }
 
 /** Whether `note` is the file a plan's steps are read from (the status page replaces it). */

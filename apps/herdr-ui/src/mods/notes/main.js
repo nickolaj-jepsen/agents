@@ -53,6 +53,8 @@ import {
   TAB_INSET,
   TAB_PAD,
   TAB_TOP,
+  AREA_PAD,
+  ROW_PAD,
   tabWidth,
 } from "./ui.js";
 /** How often a copy looks: a space switch, a clear, or a search to ask again is noticed within a second. */
@@ -297,8 +299,11 @@ export default class Notes extends View {
         .id("notes-root")
         .size_full()
         // What the terminal area has left of the window is what is left of the panel's width.
-        .on_size_change((size) => {
+        .on_size_change((size, cx) => {
+          // A list's rows are sized from the width, so a change is drawn at once.
+          const changed = this.panelWidth !== undefined && this.panelWidth !== size.width;
           this.panelWidth = size.width;
+          if (changed) cx.notify();
         })
         .min_h(0)
         .bg(t.canvas)
@@ -310,10 +315,10 @@ export default class Notes extends View {
         .child(this.searchRow(t, search))
         .child(this.tabBar(t, shown))
         .when(Boolean(store.error), (el) =>
-          el.child(this.notice(t, `Couldn't read this repository's notes: ${store.error}`, true)),
+          el.child(this.strip(t, `Couldn't read this repository's notes: ${store.error}`, true)),
         )
         .child(body)
-        .when(Boolean(said), (el) => el.child(this.notice(t, said.text, said.warn)))
+        .when(Boolean(said), (el) => el.child(this.strip(t, said.text, said.warn)))
     );
   }
 
@@ -531,6 +536,8 @@ export default class Notes extends View {
       textOf: ctl.textOf,
       derive: ctl.derive,
       memo: ctl.memo,
+      // `plansKept` is shared by the list and the tab's number, so both name the plans alike.
+      entry: ctl.entry,
     };
     return h_flex()
       .id("notes-tabs")
@@ -638,10 +645,10 @@ export default class Notes extends View {
     return div().py(8).text_size(11.5).text_color(t.dim).whitespace_normal().child(text);
   }
 
-  /** A line at the panel's inset, for what is said beside the list rather than in it. */
+  /** A line under the list, set in as far as the rows' own text is (the list's inset and the row's padding). */
   strip(t, text, warn = false) {
     return div()
-      .px(10)
+      .px(AREA_PAD.x + ROW_PAD)
       .py(2)
       .child(this.notice(t, text, warn));
   }
