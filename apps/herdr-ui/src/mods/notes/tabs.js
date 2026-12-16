@@ -31,7 +31,7 @@ export const TABS = [
     slice: () => ({ cursor: null, folded: [...FOLDED] }),
     // Plans with a parked or blocked step: waiting on the owner. Nothing at zero.
     badge: (cx) =>
-      cx.shown && cx.textOf ? plansKept(/** @type {any} */ (cx)).waiting || null : null,
+      cx.shown && cx.textOf ? plansKept(/** @type {any} */ (cx))?.waiting || null : null,
   },
   { id: "reports", label: "Reports", shown: true, slice: () => ({ cursor: null }) },
   // No number: a count of undecided ideas would be a count of what the files do not say.
@@ -42,14 +42,11 @@ export const TABS = [
     shown: true,
     slice: () => ({ cursor: null, chosen: {} }),
     // The open fixes the list draws, by docfix's own reading of the texts the catalogue has (not
-    // those dismissed from here); nothing at zero.
-    badge: (cx) =>
-      cx.shown && cx.textOf
-        ? openCount(
-            fixesKept(/** @type {any} */ (cx)),
-            hiddenIn(/** @type {any} */ (cx.shown).shelf),
-          )
-        : null,
+    // those dismissed from here); nothing at zero, or while the list is still worked out.
+    badge: (cx) => {
+      const kept = cx.shown && cx.textOf ? fixesKept(/** @type {any} */ (cx)) : null;
+      return kept ? openCount(kept, hiddenIn(/** @type {any} */ (cx.shown).shelf)) : null;
+    },
   },
   { id: "files", label: "Files", shown: true, slice: () => ({ opened: [], cursor: null }) },
 ];

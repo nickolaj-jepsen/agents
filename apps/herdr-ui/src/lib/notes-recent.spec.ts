@@ -489,3 +489,39 @@ test("a note is put under its period in the local time of a fixed zone", () => {
     else process.env.TZ = was;
   }
 });
+
+test("a draw leaves a list's slow first pass to the queue, and keeps what it drew meanwhile", () => {
+  let now = 0;
+  const catalog = createCatalog({ read: async () => "", clock: () => now });
+  let runs = 0;
+  // A pass that takes 30 ms by the catalogue's clock.
+  const slow = (value: string) => () => ((runs += 1), (now += 30), value);
+  catalog.budget(4);
+  expect(catalog.memo("list", ["store"], slow("first"))).toBeUndefined();
+  expect(runs).toBe(0);
+  catalog.budget();
+  expect(catalog.owed()).toBe(true);
+  while (catalog.work(40));
+  expect(runs).toBe(1);
+  // Something else moved: the draw has the kept groups, and the queue works out the next.
+  catalog.budget(4);
+  expect(catalog.memo("list", ["store", 2], slow("second"))).toBe("first");
+  expect(runs).toBe(1);
+  catalog.budget();
+  while (catalog.work(40));
+  expect(catalog.memo("list", ["store", 2], slow("third"))).toBe("second");
+  // Outside a draw (a key) it is worked out at once.
+  expect(catalog.memo("list", ["other"], slow("fourth"))).toBe("fourth");
+});
+
+test("a draw works out a quick pass itself when nothing is kept for what it shows", () => {
+  let now = 0;
+  const catalog = createCatalog({ read: async () => "", clock: () => now });
+  catalog.memo("list", ["store"], () => "first");
+  catalog.budget(4);
+  expect(catalog.memo("list", ["filtered"], () => "second")).toBe("second");
+  expect(catalog.owed()).toBe(false);
+  // Quick for the store it had, but the next may be the whole store: the queue's.
+  expect(catalog.memo("list", ["filtered", 2], () => "third")).toBe("second");
+  expect(catalog.owed()).toBe(true);
+});

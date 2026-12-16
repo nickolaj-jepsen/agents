@@ -12,7 +12,7 @@ import { DETAIL_SIZE, HEAD_BOTTOM, HEAD_GAP, HEAD_SIZE, HEAD_TOP, ROW_PAD } from
 const slice = (view) => view.panel.tabs.plans;
 
 /** The groups, worked out again only when the store or what the catalogue knows changed. */
-const groupsOf = (view, shown) => plansKept({ ...view.ctl(), shown }).groups;
+const groupsOf = (view, shown) => plansKept({ ...view.ctl(), shown })?.groups;
 
 const folded = (view) => slice(view).folded ?? FOLDED;
 
@@ -26,6 +26,7 @@ export function draw(view, t, { shown }) {
   if (!shown) return view.hint(t, "Reading this repository's store…");
   if (shown.unsupported) return view.notice(t, shown.unsupported);
   const groups = groupsOf(view, shown);
+  if (!groups) return view.hint(t, "Reading this repository's store…");
   if (!groups.length)
     return scrollArea(view, "notes-plans", [
       view.hint(t, "No plans yet. What an agent writes under plans/ shows up here."),
@@ -53,7 +54,7 @@ export function draw(view, t, { shown }) {
 /** The keys, while the list has them: a step through headings and plans, Enter to read or fold. */
 export function key(view, key, cx) {
   const step = stepPlans(
-    groupsOf(view, view.ctl().following().shown),
+    groupsOf(view, view.ctl().following().shown) ?? [],
     folded(view),
     slice(view).cursor,
     key,

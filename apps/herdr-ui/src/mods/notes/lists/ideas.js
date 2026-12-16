@@ -6,8 +6,16 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { ideasOf, stepIdeas } from "./ideas.pure.js";
-import { CHIP, DETAIL_SIZE, IDEA_ROW, IDEA_ROW_PLAIN } from "../ui.js";
-import { ageText, detailText, groupHead, rowFrame, scrollArea, titleText } from "./parts.js";
+import { CHIP, DETAIL_SIZE, GROUP_HEAD, IDEA_ROW, IDEA_ROW_PLAIN } from "../ui.js";
+import {
+  ageText,
+  detailText,
+  groupHead,
+  rowFrame,
+  scrollArea,
+  titleText,
+  virtualArea,
+} from "./parts.js";
 
 const slice = (view) => view.panel.tabs.ideas;
 
@@ -27,33 +35,51 @@ export function draw(view, t, { shown }) {
   if (!shown) return view.hint(t, "Reading this repository's store…");
   if (shown.unsupported) return view.notice(t, shown.unsupported);
   const list = listOf(view, shown);
-  const entries = [];
-  for (const group of list.groups) {
-    if (group.items) entries.push(groupHead(t, group.title, group.rows.length));
-    for (const row of group.rows) {
-      entries.push({ id: row.id, el: line(view, t, row, slice(view).cursor === row.id) });
-    }
-  }
-  if (!entries.length) {
-    entries.push(
-      view.hint(
-        t,
-        slice(view).show === "decided"
-          ? "No item records a decision yet."
-          : "Nothing waits for a decision. An agent files ideas and findings under ideas/ and findings/.",
-      ),
-    );
-  }
+  if (!list) return view.hint(t, "Reading this repository's store…");
+  // Only the rows in view are built: 12 files of findings are hundreds of rows.
+  const items = list.groups.flatMap((group) => [
+    ...(group.items
+      ? [
+          {
+            key: `head:${group.note.id}`,
+            size: GROUP_HEAD,
+            build: () => groupHead(t, group.title, group.rows.length).h(GROUP_HEAD),
+          },
+        ]
+      : []),
+    ...group.rows.map((row) => ({
+      id: row.id,
+      key: row.id,
+      size: heightOf(row),
+      build: () => line(view, t, row, slice(view).cursor === row.id),
+      press: (cx) => {
+        slice(view).cursor = row.id;
+        view.float(row.note, cx);
+        cx.notify();
+      },
+    })),
+  ]);
+  const body = items.length
+    ? virtualArea(view, "notes-ideas", items)
+    : scrollArea(view, "notes-ideas", [
+        view.hint(
+          t,
+          slice(view).show === "decided"
+            ? "No item records a decision yet."
+            : "Nothing waits for a decision. An agent files ideas and findings under ideas/ and findings/.",
+        ),
+      ]);
   return v_flex()
     .flex_1()
     .min_h(0)
     .child(switcher(view, t, list))
-    .child(scrollArea(view, "notes-ideas", entries));
+    .child(body);
 }
 
 /** The keys, while the list has them: a step through the rows, and Enter to read the file of one. */
 export function key(view, key, cx) {
   const list = listOf(view, view.ctl().following().shown);
+  if (!list) return false;
   const step = stepIdeas(list.rows, slice(view).cursor, key);
   if (!step) return false;
   if (step.cursor) {
@@ -109,6 +135,10 @@ function switcher(view, t, list) {
  */
 const lead = () => [];
 
+/** A row's height: two lines with a status word or while unread, else one. */
+const heightOf = (row) =>
+  (row.state === "item" && row.word) || row.state === "unread" ? IDEA_ROW : IDEA_ROW_PLAIN;
+
 /** An item's row, or a plain file's. */
 function line(view, t, row, selected) {
   const item = row.state === "item";
@@ -116,12 +146,7 @@ function line(view, t, row, selected) {
     id: `notes-idea-${row.id}`,
     note: row.note,
     selected,
-    height: (item && row.word) || row.state === "unread" ? IDEA_ROW : IDEA_ROW_PLAIN,
-    press: (_e, cx) => {
-      slice(view).cursor = row.id;
-      view.float(row.note, cx);
-      cx.notify();
-    },
+    height: heightOf(row),
   });
   const body = v_flex()
     .flex_1()

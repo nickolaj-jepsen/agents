@@ -46,6 +46,7 @@ export function draw(view, t, { shown }) {
   if (!shown) return view.hint(t, "Reading this repository's store…");
   if (shown.unsupported) return view.notice(t, shown.unsupported);
   const groups = groupsOf(view, shown);
+  if (!groups) return view.hint(t, "Reading this repository's store…");
   const type = slice(view).type;
   const items = groups.flatMap((group) => [
     {
@@ -76,7 +77,7 @@ export function draw(view, t, { shown }) {
 
 /** The keys, while the list has them: a step through the notes, and Enter to read one. */
 export function key(view, key, cx) {
-  const rows = notesOf(groupsOf(view, view.ctl().following().shown));
+  const rows = notesOf(groupsOf(view, view.ctl().following().shown) ?? []);
   const step = stepReports(rows, slice(view).cursor, key);
   if (!step) return false;
   if (step.cursor) {

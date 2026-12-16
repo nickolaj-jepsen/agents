@@ -46,7 +46,7 @@ const groupsOf = (view, shown, job) =>
 export const rowsOf = (view) => {
   const { shown } = view.ctl().following();
   const job = view.panel.hits;
-  return shown && job ? rowsOfGroups(groupsOf(view, shown, job)) : [];
+  return shown && job ? rowsOfGroups(groupsOf(view, shown, job) ?? []) : [];
 };
 
 /** The body while a search is drawn. */
@@ -63,6 +63,7 @@ export function draw(view, t, { shown, search }) {
   }
   if (!job || !shown) return view.hint(t, `Searching for “${search.query}”…`);
   const groups = groupsOf(view, shown, job);
+  if (!groups) return view.hint(t, `Searching for “${search.query}”…`);
   const ctl = view.ctl();
   const cursor = view.panel.cursor;
   const items = groups.flatMap((group) => [

@@ -28,8 +28,10 @@ const whereOf = (view) => {
 };
 
 /** The rows the list shows: dismissed here already are gone before the store says so. */
-const rowsOf = (view, shown) =>
-  visibleRows(fixesKept({ ...view.ctl(), shown }).rows, hiddenIn(shown?.shelf));
+const rowsOf = (view, shown) => {
+  const kept = fixesKept({ ...view.ctl(), shown });
+  return kept && visibleRows(kept.rows, hiddenIn(shown?.shelf));
+};
 
 /** The tab is left: the marks, the Undo and what was said are gone. */
 export const leave = (view) => forget({ slice: slice(view), say: (said) => say(view, said) });
@@ -73,6 +75,7 @@ export function draw(view, t, { shown }) {
   if (!shown) return view.hint(t, "Reading this repository's store…");
   if (shown.unsupported) return view.notice(t, shown.unsupported);
   const rows = rowsOf(view, shown);
+  if (!rows) return view.hint(t, "Reading this repository's store…");
   const marked = chosenOf(rows, slice(view).chosen);
   const entries = rows.length
     ? rows.map((row) => ({
@@ -182,7 +185,7 @@ function button(t, a) {
 
 /** The keys, while the list has them: a step, Enter to read one, space to choose, a, d and u. */
 export function key(view, key, cx) {
-  const rows = rowsOf(view, view.ctl().following().shown);
+  const rows = rowsOf(view, view.ctl().following().shown) ?? [];
   const step = stepFixes(rows, slice(view).cursor, key);
   if (!step) return false;
   if (step.cursor) {

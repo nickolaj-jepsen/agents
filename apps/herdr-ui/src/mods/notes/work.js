@@ -87,6 +87,8 @@ export function typed(groups) {
 
 /** How long a read may hold one of the catalogue's slots before the next one takes it. */
 export const READ_TIMEOUT = 10000;
+/** A list's groups that took less than this (ms) last time are worked out in the draw itself. */
+export const QUICK = 2;
 /** How long a note that could not be read is left alone; it doubles with each failure, up to ten times. */
 export const RETRY = 30000;
 
@@ -302,26 +304,32 @@ export function createCatalog({
      * list's groups, once per revision of the store and of what the catalogue knows. The first dep
      * names what is shown (the store's folder, the filter): past the draw's `budget`, a value for
      * the same is drawn as it was and worked out again by `work`, so 800 answers are not 800 passes.
+     * A draw never works out a successor to what it has kept for the same: `work` does. With
+     * nothing kept, it works it out only when it took under `QUICK` ms last time; else undefined.
      * @template T
      * @param {string} name
      * @param {unknown[]} deps
      * @param {() => T} fn
-     * @returns {T}
+     * @returns {T | undefined}
      */
     memo(name, deps, fn) {
       const kept = memos.get(name);
       const same = kept?.deps.length === deps.length && kept.deps.every((d, i) => d === deps[i]);
       if (same && kept.version === version) return kept.value;
       const make = () => {
+        const start = clock();
         const value = fn();
-        memos.set(name, { deps, version, value });
+        memos.set(name, { deps, version, value, took: clock() - start });
         return value;
       };
-      if (kept?.deps[0] === deps[0] && clock() > deadline) {
-        owed.set(`\0memo\0${name}`, make);
-        return kept.value;
-      }
-      return make();
+      if (deadline === Infinity) return make();
+      // In a draw: what is kept for the same is drawn while the queue works out what follows it
+      // (the store it was quick for may have grown since); with nothing kept, a pass that was
+      // quick last time is run now, else the list says it is reading.
+      const shown = kept?.deps[0] === deps[0];
+      if (!shown && kept && kept.took < QUICK && clock() <= deadline) return make();
+      owed.set(`\0memo\0${name}`, make);
+      return shown ? kept.value : undefined;
     },
     /** Lets `derive` work for `ms` from now (a draw's share), or without end with no argument. */
     budget(ms = Infinity) {
