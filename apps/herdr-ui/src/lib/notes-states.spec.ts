@@ -103,9 +103,20 @@ describe("the colours a row's text sits on", () => {
       const t = readable(theme);
       const canvas = parse(t.canvas!).slice(0, 3) as [number, number, number];
       expect(contrast(over(t.hover!, t.canvas!), canvas)).toBeGreaterThanOrEqual(HOVER_CONTRAST);
+      expect(contrast(over(t.selected!, t.canvas!), canvas)).toBeGreaterThanOrEqual(HOVER_CONTRAST);
       expect(over(t.hover!, t.canvas!).join()).not.toBe(over(t.selected!, t.canvas!).join());
     });
   }
+  test("what the themes give is not enough: text under 4.5:1 on a row in graphite and in fireproof", () => {
+    for (const theme of [GRAPHITE, FIREPROOF]) {
+      const low = INKS.filter((ink) =>
+        fills(theme).some(
+          (fill) => contrast(parse(theme[ink]!).slice(0, 3) as never, fill) < TEXT_CONTRAST,
+        ),
+      );
+      expect(low).toContain("dim");
+    }
+  });
   test("fireproof's own hover is its canvas, which is what readable() repairs", () => {
     expect(FIREPROOF.hover).toBe(FIREPROOF.canvas);
     expect(readable(FIREPROOF).hover).not.toBe(FIREPROOF.canvas);
@@ -236,6 +247,19 @@ describe.skipIf(!canStart)(named("the Notes tab, finished"), () => {
     keep("reader-plan-docked");
     h.click(h.dock().close);
     await pause(1000);
+    // At the least width the reader's box and the dock are worked out from a narrower panel.
+    h.panel(280);
+    await pause(1200);
+    await go(h, "reports", badges);
+    h.key("-k", "j");
+    h.key("-k", "Return");
+    // The mode used last is the dock's: it opens docked, and Float makes it a window.
+    await pause(2500);
+    keep("reader-report-docked-280");
+    h.click(h.dock(520, 280).float);
+    expect(await h.until(() => h.status().overlays.length === 1, 10_000)).toBe(true);
+    await pause(1500);
+    keep("reader-report-floating-280");
     expect(h.status().errors).toEqual([]);
   }, 400_000);
 
@@ -285,6 +309,48 @@ describe.skipIf(!canStart)(named("the Notes tab, finished"), () => {
     expect(h.status().errors).toEqual([]);
   }, 400_000);
 
+  test("every list takes j, k and Enter from the keyboard alone, and Escape closes what Enter opened", async () => {
+    h = await startNotes({ notes: RICH });
+    age();
+    await pause(4000);
+    await go(h, "recent");
+    for (const [digit, id] of [
+      ["1", "recent"],
+      ["2", "plans"],
+      ["3", "reports"],
+      ["4", "ideas"],
+      ["5", "fixes"],
+    ] as [string, string][]) {
+      h.key("-k", digit);
+      await h.still(h.list);
+      h.key("-k", "j");
+      h.key("-k", "j");
+      h.key("-k", "j");
+      h.key("-k", "k");
+      h.key("-k", "Return");
+      expect(
+        await h.until(() => h.status().overlays.length === 1, 10_000),
+        `${id} opens a reader`,
+      ).toBe(true);
+      await pause(800);
+      h.key("-k", "Escape");
+      expect(
+        await h.until(() => h.status().overlays.length === 0, 10_000),
+        `${id}: Escape closes it`,
+      ).toBe(true);
+    }
+    // Files: l opens the folder the cursor is on, h closes it again.
+    h.key("-k", "6");
+    const shut = (await h.still(h.list)) as string;
+    h.key("-k", "j");
+    h.key("-k", "l");
+    const open = (await h.still(h.list, shut)) as string;
+    expect(open).not.toBe(shut);
+    h.key("-k", "h");
+    h.key("-k", "h");
+    expect(await h.status().errors).toEqual([]);
+  }, 400_000);
+
   test("a note over 256 KB, an HTML note and Claude Code's memory open and say what they are", async () => {
     h = await startNotes({ notes: RICH });
     const mem = claudeMemoryDir(join(h.base, "home", ".claude"), h.repo);
@@ -330,6 +396,13 @@ describe.skipIf(!canStart)(named("the Notes tab, finished"), () => {
     h.sh("move", String(toggle.x), String(toggle.y));
     await pause(1800);
     keep("dock-contents-hint");
+    // Escape in the list closes a docked reader too, and the terminal has its width back.
+    await go(h, "plans");
+    const region = { x: 740, y: 100, width: 440, height: 200 };
+    const docked = readShot(h.shot("dock-esc-before")).ink(region);
+    h.key("-k", "Escape");
+    await pause(1500);
+    expect(readShot(h.shot("dock-esc-after")).ink(region)).not.toBe(docked);
   }, 300_000);
 
   test("a row under the pointer is told apart from the canvas in the owner's theme", async () => {
