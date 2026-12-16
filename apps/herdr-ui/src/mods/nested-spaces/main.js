@@ -1580,7 +1580,11 @@ export default class Spaces extends View {
         .when(height !== undefined, (el) => el.h(height))
         .transition("height", { duration: FOLD_MS, easing: "ease-out" })
         .child(
+          // Its own id: without one the kit keeps the last size by place in the list, so a
+          // card that shrinks as a repo above it goes can match the old size of the card that
+          // held its place, report nothing and keep its old height as a gap.
           v_flex()
+            .id(`repo-card-${r.id}`)
             .flex_none()
             .rounded(8)
             .rounded_tl(0)
