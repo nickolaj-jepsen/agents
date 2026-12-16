@@ -399,6 +399,8 @@ describe.skipIf(!canStart)(named("pasting into a terminal"), () => {
     await pause(1500);
     const three = ids().find((id) => id !== one && id !== two);
     if (!three) throw new Error("the agent's terminal never started");
+    // The last round's "Pasted into" line goes by itself, and the buttons move up when it does.
+    await pause(SAID_FOR + 500);
     h.click(answerButtons()[0]!);
     expect(
       await h.until(() => screen(three).includes(answered(0).join("\n")), 5000),

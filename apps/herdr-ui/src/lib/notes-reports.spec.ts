@@ -77,8 +77,8 @@ test("a wide letter takes more than a narrow one, and bold more than regular", (
   expect(linesOf("i".repeat(60), INSIDE, 12, 9)).toBe(1);
   expect(linesOf("W".repeat(60), INSIDE, 12, 9)).toBeGreaterThan(2);
   const line = "m".repeat(20);
-  expect(linesOf(line, 255, 14, 9)).toBe(1);
-  expect(linesOf(line, 255, 14, 9, true)).toBe(2);
+  expect(linesOf(line, 250, 14, 9)).toBe(1);
+  expect(linesOf(line, 250, 14, 9, true)).toBe(2);
 });
 
 test("a report row cuts its summary by lines and its title by the bold font", () => {
