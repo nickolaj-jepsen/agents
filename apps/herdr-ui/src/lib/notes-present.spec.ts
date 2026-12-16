@@ -72,12 +72,12 @@ test("the search area says what it is doing, and never shows another list's answ
   // An answer about another revision of the store is not this list's answer.
   const stale = panel({
     query: "x",
-    hits: { key: "/repo", rev: "r0", hits: [{}, {}], scanned: 2 },
+    hits: { query: "x", key: "/repo", rev: "r0", hits: [{}, {}], scanned: 2 },
   });
   expect(searchState(stale as never, shown as never).state).toBe("looking");
   const none = panel({
     query: "x",
-    hits: { key: "/repo", rev: "r1", hits: [], scanned: 300, held: true },
+    hits: { query: "x", key: "/repo", rev: "r1", hits: [], scanned: 300, held: true },
   });
   expect(searchState(none as never, shown as never)).toEqual({
     state: "none",
@@ -87,7 +87,19 @@ test("the search area says what it is doing, and never shows another list's answ
   });
   const found = panel({
     query: "x",
-    hits: { key: "/repo", rev: "r1", hits: [{}, {}], scanned: 2 },
+    hits: { query: "x", key: "/repo", rev: "r1", hits: [{}, {}], scanned: 2 },
   });
   expect(searchState(found as never, shown as never)).toMatchObject({ state: "found" });
+  // An answer for the words before the last letter is not drawn for the new ones.
+  const older = panel({
+    query: "xy",
+    hits: { query: "x", key: "/repo", rev: "r1", hits: [{}], scanned: 1 },
+  });
+  expect(searchState(older as never, shown as never).state).toBe("looking");
+  // Still reading, with nothing found yet, is looking and not "no note matches".
+  const running = panel({
+    query: "x",
+    hits: { query: "x", key: "/repo", rev: "r1", hits: [], scanned: 1, done: false },
+  });
+  expect(searchState(running as never, shown as never).state).toBe("looking");
 });

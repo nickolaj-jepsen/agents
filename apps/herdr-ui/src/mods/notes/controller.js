@@ -2,7 +2,8 @@
 // again when the store or the folder moves, and what it tells the tab strip. `main.js` holds the
 // view and says where each task runs, so this runs under the specs — a count cleared on opening,
 // a search invalidated by a revision, a note read again after it was written.
-import { followKey, pathOf, searchNotes } from "./work.js";
+import { followKey, pathOf } from "./work.js";
+import { SLICE, needleOf, newJob, scanNote } from "./lists/search.pure.js";
 import { searchState } from "./present.js";
 import { folderIds, forestOf, keptIds, rowsOf, stepRow, toggleFold } from "./tree.js";
 import { firstTab, slices } from "./tabs.js";
@@ -40,6 +41,7 @@ export const createPanel = () => ({
   query: "",
   hits: null, // the answer drawn, and the query, folder and revision of the store it is about
   asked: null, // the ask on its way
+  cursor: null, // the result the keys are on while a search is drawn
   said: null, // { text, warn }: what the last action had to say
   tab: firstTab(), // the list shown
   tabs: slices(), // each list's own folds and selection; Files: `opened` folders, `cursor` row
@@ -236,6 +238,11 @@ export function createController({
     );
   }
 
+  /** A job that was dropped: what it left on the panel is gone with it. */
+  function end(panel, job) {
+    if (panel.hits === job) panel.hits = null;
+  }
+
   /**
    * Searches the followed store. An answer is about one query and one revision of the store: while
    * another one is being typed, or the folder or the store has moved, the answer is dropped rather
@@ -255,15 +262,55 @@ export function createController({
     if (answered(panel, asked)) return;
     if (panel.asked && stillAsked(panel, panel.asked) && panel.asked.rev === asked.rev) return;
     panel.asked = asked;
-    spawn(async () => {
-      const found = await searchNotes({
-        groups: shown.groups,
-        query,
-        read: (note) => notes().text(note),
-      });
-      // Superseded while it ran, or the store or the folder moved: this answer is not asked for.
-      if (panel.asked !== asked || !stillAsked(panel, asked)) return;
-      panel.hits = { ...found, query, key: asked.key, rev: asked.rev };
+    // The job is drawn as it fills; a newer query replaces it and the old one stops at its next slice.
+    const job = newJob(query, key, shown.rev);
+    panel.hits = job;
+    panel.cursor = null;
+    spawn(async (cx) => {
+      const alive = () => panel.hits === job && panel.asked === asked && stillAsked(panel, asked);
+      const catalog = notes().catalog;
+      const needle = needleOf(query);
+      const all = shown.groups.flatMap((group) => group.notes);
+      job.total = all.length;
+      let began = clock();
+      /** Lets Herdr draw, and say whether this job is still the one asked for. */
+      const breathe = async () => {
+        if (clock() - began < SLICE) return true;
+        job.reading = pending.length;
+        cx?.notify?.();
+        await (cx?.sleep ? cx.sleep(1) : Promise.resolve());
+        began = clock();
+        return alive();
+      };
+      const look = (note, status) =>
+        scanNote(job, note, {
+          needle,
+          entry: notes().entry(note),
+          text: status === "read" ? catalog.cached(note) : undefined,
+          status,
+        });
+      const pending = [];
+      // What the catalogue has read is searched as it is; the rest is waited for below.
+      for (const note of all) {
+        const status = catalog.status(note);
+        if (status === "pending") pending.push(note);
+        else look(note, status);
+        if (!(await breathe())) return end(panel, job);
+      }
+      job.reading = pending.length;
+      while (pending.length) {
+        const batch = pending.splice(0, 24);
+        // Only what the catalogue lacks is read, through its own queue.
+        await Promise.all(batch.map((note) => catalog.text(note)));
+        if (!alive()) return end(panel, job);
+        for (const note of batch) look(note, catalog.status(note));
+        job.reading = pending.length;
+        cx?.notify?.();
+        if (!(await breathe())) return end(panel, job);
+      }
+      if (!alive()) return end(panel, job);
+      job.reading = 0;
+      job.done = true;
       panel.asked = null;
     });
   }

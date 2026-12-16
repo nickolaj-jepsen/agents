@@ -93,3 +93,7 @@ export const AREA_PAD = { x: 10, top: 0, bottom: 6 };
 /** A row in Ideas: an item's title, with and without the status it records under it, and a plain file's. */
 export const IDEA_ROW = 44;
 export const IDEA_ROW_PLAIN = 30;
+
+/** A search result: title, the matching line, where it is; and without a line, title and where. */
+export const SEARCH_ROW_LINE = 64;
+export const SEARCH_ROW_PLAIN = 46;

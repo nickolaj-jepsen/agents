@@ -2,7 +2,6 @@
 // follows, the store that folder gets (the plugin's own script, with its safeguards), what the
 // store holds, a search over it, and the session's badge for notes written since the repository
 // was first seen.
-import { clean } from "@agents/notes/clean.ts";
 import {
   createLinks,
   ensureAt,
@@ -20,10 +19,6 @@ import { LOOSE, written } from "@agents/notes/shelf.ts";
 import { describe, fileTitle, sourceTopics, typeOf } from "@agents/notes/catalog.ts";
 import { storeRoot } from "@agents/notes/store.ts";
 
-/** Files whose text a search reads: a store can hold thousands, and each read is a file. */
-export const MAX_SCAN = 300;
-/** Characters of a matching line a result shows. */
-const SNIPPET = 140;
 /** A note's text as the reader shows it, whatever it holds: its path below its group's folder. */
 export const pathOf = (groups, note) => {
   const group = groupsBy(groups).get(note.id);
@@ -150,6 +145,7 @@ export function createCatalog({
         at,
         text: undefined,
         fails,
+        large,
         ...(large ? {} : { retryAt: clock() + RETRY * 2 ** Math.min(fails - 1, 3) }),
       });
     }
@@ -352,6 +348,16 @@ export function createCatalog({
         deadline = was;
       }
     },
+    /**
+     * Where a note's text stands: "read", "pending" (not answered yet), "large" (over
+     * `MAX_READ_BYTES`, never read) or "failed" (it could not be read).
+     */
+    status(note) {
+      const found = known.get(note.file);
+      if (found?.at !== note.at) return "pending";
+      if (found.text !== undefined) return "read";
+      return found.large ? "large" : "failed";
+    },
     /** A note's text as read at its time; nothing while it is not, or when it can't be read. */
     cached: (note) =>
       known.get(note.file)?.at === note.at ? known.get(note.file).text : undefined,
@@ -395,63 +401,6 @@ export function followOf({ spaces = [], panes = [], focused } = {}) {
 /** What the tab follows, as one string a change can be seen in. */
 export const followKey = (follow) =>
   `${follow.machine ? `${follow.machine}:` : ""}${follow.cwd ?? ""}`;
-
-/**
- * The line of `text` around a match at `at`, cut to `SNIPPET` characters with the match in view.
- */
-function snippetOf(text, at, length) {
-  const start = text.lastIndexOf("\n", at) + 1;
-  const end = text.indexOf("\n", at + length);
-  const line = clean(text.slice(start, end < 0 ? undefined : end));
-  const row = line.trim();
-  if (row.length <= SNIPPET) return row;
-  // The match's place in the row as it is drawn: the indent `trim()` took off is not a column.
-  const match = Math.max(0, at - start - (line.length - line.trimStart().length));
-  const from = Math.max(0, match - Math.floor((SNIPPET - length) / 2));
-  return `${from > 0 ? "…" : ""}${row.slice(from, from + SNIPPET)}${
-    from + SNIPPET < row.length ? "…" : ""
-  }`;
-}
-
-/**
- * The notes whose path or text holds `query`, in the order they are listed. A path is matched
- * without reading the note; a note's text is read only until `maxScan` of them have been, and one
- * over `MAX_READ_BYTES` is not read at all (the reader does not read it either).
- * @param read A note's text as a string, or nothing when it cannot be read.
- */
-export async function searchNotes({ groups, query, read, maxScan = MAX_SCAN }) {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return { hits: [], scanned: 0, held: false };
-  const hits = [];
-  let scanned = 0;
-  let held = false;
-  for (const group of groups) {
-    for (const note of group.notes) {
-      const path = group.label === LOOSE ? note.name : `${group.label}/${note.name}`;
-      if (path.toLowerCase().includes(needle)) {
-        hits.push({ note, group, path, where: "name" });
-        continue;
-      }
-      if (scanned >= maxScan) {
-        held = true;
-        continue;
-      }
-      scanned += 1;
-      const text = await read(note).catch(() => undefined);
-      if (!text || text.length > MAX_READ_BYTES) continue;
-      const at = text.toLowerCase().indexOf(needle);
-      if (at >= 0)
-        hits.push({
-          note,
-          group,
-          path,
-          where: "content",
-          snippet: snippetOf(text, at, needle.length),
-        });
-    }
-  }
-  return { hits, scanned, held };
-}
 
 /**
  * The Notes tab's state over a `Host` (see gather.js): one link per folder, one list per load, and

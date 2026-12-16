@@ -33,6 +33,8 @@ import { createReader, place, restoreState, snapshotState } from "./reader-state
 import { headingOf, searchState } from "./present.js";
 import { herdrHost, shellEnv } from "./host.js";
 import { badgeOf, listShown, shownTabs, tabOf } from "./tabs.js";
+import * as searchList from "./lists/search.js";
+import { marks } from "./reader-state.js";
 import { LISTS } from "./lists/index.js";
 import { revealIn } from "./lists/parts.js";
 import { openFloating, readerWindow } from "./window.js";
@@ -143,7 +145,7 @@ export default class Notes extends View {
       this.cx = cx;
       this.typing = false;
       this.rowAt = new Map(); // a note's row in what the list drew, for the keyboard to find it
-      this.input = InputState.new({ placeholder: "Search notes" });
+      this.input = InputState.new({ placeholder: "Search all notes" });
       this.input.on("change", (_e, cx) => {
         this.panel.query = this.input.value();
         this.panel.said = null;
@@ -153,7 +155,7 @@ export default class Notes extends View {
           this.revalidate(cx);
         });
       });
-      this.input.on("submit", (_e, cx) => this.find(cx));
+      this.input.on("submit", (_e, cx) => this.submit(cx));
       this.input.on("focus", (_e, cx) => {
         this.typing = true;
         cx.notify();
@@ -218,6 +220,7 @@ export default class Notes extends View {
   float(note, cx, { keys = "terminal" } = {}) {
     const terminal = focused()?.terminal;
     // The mode used last; a dock that can't open here and now gives the window.
+    marks.file = null; // words an earlier search marked are not this note's
     if (place.mode !== "docked" || !openDocked(this, note, cx)) openFloating(this, note, cx);
     if (keys === "list") this.takeKeys();
     else if (terminal) run("pane.focus", { terminal });
@@ -261,11 +264,14 @@ export default class Notes extends View {
     const search = searchState(this.panel, shown);
     this.rowAt = new Map();
     this.revealing = null;
-    // A search's answer is drawn as Files draws it, whichever list is shown.
     const tab = this.listShown(search);
     // Recent's dot clears only while Recent is what is drawn, not while a search's answer is.
-    store.list = tab;
-    const body = LISTS[tab].draw(this, t, { shown, search });
+    const searching = search.state !== "idle";
+    store.list = searching ? "search" : tab;
+    // A search's answer is drawn over whichever tab is chosen, which keeps its place beneath.
+    const body = searching
+      ? searchList.draw(this, t, { shown, search })
+      : LISTS[tab].draw(this, t, { shown, search });
     const said = this.panel.said;
     return (
       v_flex()
@@ -300,6 +306,12 @@ export default class Notes extends View {
     const panel = this.panel;
     // While the field has the keyboard it keeps it: Escape clears it, then leaves it.
     if (this.typing) {
+      // Arrows walk the results while the field keeps its text.
+      if (["up", "down"].includes(key) && panel.query.trim() && searchList.key(this, key, cx)) {
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
       if (key !== "escape") return;
       if (panel.query) {
         this.input.set_value("");
@@ -320,7 +332,7 @@ export default class Notes extends View {
     const shown = controller().following().shown;
     const tab = this.listShown(searchState(panel, shown));
     if (back) {
-      if (LISTS[tab].back?.(this, cx)) {
+      if (!panel.query.trim() && LISTS[tab].back?.(this, cx)) {
         cx.stop_propagation();
         cx.notify();
         return;
@@ -335,7 +347,8 @@ export default class Notes extends View {
         return;
       }
     }
-    if (LISTS[tab].key(this, key, cx)) {
+    const keys = panel.query.trim() ? searchList.key : LISTS[tab].key;
+    if (keys(this, key, cx)) {
       cx.stop_propagation();
       cx.notify();
     }
@@ -388,6 +401,12 @@ export default class Notes extends View {
   find(cx) {
     controller().find(this.spawnFor(cx), this.panel);
     this.takeKeys();
+  }
+
+  /** Enter in the field: the search is asked for now, and the result the cursor is on, or the first, opens. */
+  submit(cx) {
+    controller().find(this.spawnFor(cx), this.panel);
+    if (!searchList.key(this, "enter", cx)) this.takeKeys();
   }
 
   /** What the tab's own answers are about: asked again when the store or the folder moves. */

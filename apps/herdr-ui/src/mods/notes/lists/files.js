@@ -10,8 +10,6 @@ import { SECTIONS, rowIdOf } from "../tree.js";
 import { groupHead, virtualArea } from "./parts.js";
 import { DIR, GAP, GROUP_HEAD, ICON, INDENT, MARK, OWN, ROW, ROW_HIT } from "../ui.js";
 
-/** A search's answer is drawn here, as the tree its matches sit in. */
-export const answersSearch = true;
 /** The body of the tab while Files is shown, or while a search is drawn. */
 export function draw(view, t, { shown, search }) {
   return listView(view, t, shown, search);

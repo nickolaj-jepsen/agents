@@ -4,7 +4,7 @@
 // and may export:
 //   action(view, t, { shown, search })         the header's control for this list, or null
 //   back(view, cx)                             Esc, left or backspace; true when it was taken
-//   answersSearch = true                       a search's answer is drawn by this list
+
 // Its pure part, for specs without Herdr, sits beside it in `<id>.pure.js`.
 import * as recent from "./recent.js";
 import * as plans from "./plans.js";

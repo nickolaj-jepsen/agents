@@ -2,6 +2,9 @@
 import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
 import { outlineOf } from "./outline.pure.js";
+import { scrollToSection } from "./contents.js";
+import { marks } from "../reader-state.js";
+import { rangesOf } from "../lists/search.pure.js";
 
 export const shown = true;
 
@@ -31,12 +34,24 @@ export function drawText(view, t, { body, note }, { arrange, accent } = {}) {
   if ("problem" in body) return view.notice(t, body.problem, true);
   if (!body.text.trim()) return view.hint(t, "This note is empty.");
   const { sections, headings } = outlineOf(body.text, arrange);
+  const needle = marks.file === note.file ? marks.needle : "";
+  if (needle && !marks.scrolled) {
+    // The section that holds the words is brought to the top once the body is drawn.
+    const at = sections.findIndex((section) => section.text.toLowerCase().includes(needle));
+    marks.scrolled = true;
+    if (at >= 0 && view.async)
+      view.async.spawn(async (cx) => {
+        await cx.sleep(80);
+        scrollToSection(view, sections.length, at, cx);
+      });
+  }
   return sections.map((section, i) =>
     sectionView(
       t,
       section.text,
       i,
       accent?.(headings.find((heading) => heading.id === section.id)),
+      needle,
     ),
   );
 }
@@ -45,7 +60,11 @@ export function drawText(view, t, { body, note }, { arrange, accent } = {}) {
  * One section's view of Markdown, `i`th of the body: a reader that draws part of it differently
  * keeps these ids. `bar` is the colour of a line at its left, for a section that stands out.
  */
-export function sectionView(t, text, i, bar = undefined) {
+export function sectionView(t, text, i, bar = undefined, needle = "") {
+  const md = TextView.markdown(`notes-window-md-${i}`, text);
+  // The words a search opened the note on, painted behind them (offsets are in this section's source).
+  for (const range of rangesOf(text, needle))
+    md.highlight_range(range.start, range.end, t.accent + "66");
   return (
     div()
       .id(`notes-section-${i}`)
@@ -53,12 +72,6 @@ export function sectionView(t, text, i, bar = undefined) {
       // The space a heading has above it inside one view is lost between views.
       .when(i > 0, (el) => el.mt(10))
       .when(Boolean(bar), (el) => el.border_l(2).border_color(bar).pl(10))
-      .child(
-        TextView.markdown(`notes-window-md-${i}`, text)
-          .id(`notes-window-md-${i}`)
-          .selectable(true)
-          .text_size(13)
-          .text_color(t.foreground),
-      )
+      .child(md.id(`notes-window-md-${i}`).selectable(true).text_size(13).text_color(t.foreground))
   );
 }

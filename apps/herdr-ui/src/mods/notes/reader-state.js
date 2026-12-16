@@ -168,3 +168,10 @@ export function createReader({ notes, following, clock = () => Date.now() }) {
 
   return { open, watch, drop };
 }
+
+/**
+ * The words a search opened the reader on, for the section view to mark and scroll to: the note
+ * (its file), the lower-case needle, and whether the scroll has been made. Any other way of opening
+ * a note clears it (`view.float`).
+ */
+export const marks = { file: null, needle: "", scrolled: false };

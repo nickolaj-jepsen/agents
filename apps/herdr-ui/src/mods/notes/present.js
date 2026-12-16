@@ -28,9 +28,19 @@ export function searchState(panel, shown) {
   const query = panel.query.trim();
   if (!query) return { state: "idle", query };
   if (!shown) return { state: "waiting", query };
+  // An answer is about one query, one folder and one revision of its store; a search still
+  // running is drawn with what it has found so far.
   const found =
-    panel.hits && panel.hits.key === shown.key && panel.hits.rev === shown.rev ? panel.hits : null;
+    panel.hits &&
+    panel.hits.query === panel.query &&
+    panel.hits.key === shown.key &&
+    panel.hits.rev === shown.rev
+      ? panel.hits
+      : null;
   if (!found) return { state: "looking", query };
-  if (!found.hits.length) return { state: "none", query, held: found.held, scanned: found.scanned };
+  if (!found.hits.length) {
+    if (found.done === false) return { state: "looking", query, found };
+    return { state: "none", query, held: found.held, scanned: found.scanned };
+  }
   return { state: "found", query, found };
 }

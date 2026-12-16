@@ -294,7 +294,9 @@ test("a search is dropped, and asked again, when the store moves under it", asyn
   expect(t.view.panel.hits?.rev).toBe(first);
   expect(snapshot(t).rev).not.toBe(first);
   t.controller.revalidate(t.spawn, t.view.panel);
-  expect(t.view.panel.hits).toBeNull();
+  // What was found for the old revision is gone at once; the new search starts empty.
+  expect(t.view.panel.hits?.rev).toBe(snapshot(t).rev);
+  expect(t.view.panel.hits?.hits).toEqual([]);
   await settle();
   expect(t.view.panel.hits?.rev).toBe(snapshot(t).rev);
   // The note written in the meantime answers to the words, by its name.
