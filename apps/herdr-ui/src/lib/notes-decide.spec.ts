@@ -15,6 +15,7 @@ import {
 import {
   chosenIdeas,
   dateOf,
+  itemsOf,
   ideasOf,
   stepIdeas,
   targetsOfIdeas,
@@ -275,6 +276,21 @@ test("keys: space chooses, p picks, r rejects, u undoes; a plain file has no mar
   expect(targetsOfIdeas(rows, {}, "a#1").map((r: { id: string }) => r.id)).toEqual(["a#1"]);
   expect(targetsOfIdeas(rows, {}, "b")).toEqual([]);
   expect(chosenIdeas(rows, { b: true })).toEqual([]);
+});
+
+test("itemsOf stays fast on a planted text of the largest size", () => {
+  const time = (text: string) => {
+    const t0 = performance.now();
+    itemsOf(text);
+    return performance.now() - t0;
+  };
+  expect(time("### 1. a\n".repeat(25000))).toBeLessThan(300);
+  expect(time(`### 1. T\n\n- Size: S${" ".repeat(60000)}x\n`)).toBeLessThan(300);
+  expect(time(`### 1. T\n\n- Size: S${"\t".repeat(60000)}·x\n`)).toBeLessThan(300);
+  // The pieces of a line of fields are still set apart by the dot before a name.
+  const item = itemsOf("### 1. T\n\n- Size:  S  ·  Why: w · not a name\n").items[0]!;
+  expect(item.fields).toEqual([{ name: "Why", value: "w · not a name" }]);
+  expect(item.size).toBe("S");
 });
 
 describe.skipIf(!canStart)(named("Pick, Reject and Undo in a real Herdr"), () => {

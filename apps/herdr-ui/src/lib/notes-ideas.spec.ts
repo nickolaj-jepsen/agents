@@ -241,11 +241,6 @@ test("what a decision would edit: the status line, or the place for a new one, i
     "Status: mostly declined after grilling",
   );
   expect(inline.edit.status?.own).toBe(false);
-  // Byte ranges, for a file with multi-byte text before the item.
-  const wide = "æø\n### 1. A\n";
-  expect(item(wide, 1).bytes).toEqual({ from: 5, to: 14 });
-  const emoji = "\u{1F600}€\n### 1. A\n";
-  expect(item(emoji, 1).bytes).toEqual({ from: 4 + 3 + 1, to: 4 + 3 + 1 + 9 });
 });
 
 test("the words around an item's fields stay: its heading and field lines are drawn apart, the rest is kept", () => {

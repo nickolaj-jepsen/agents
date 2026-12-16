@@ -25,39 +25,20 @@ const NAME = NAMES.join("|");
 const FIELD = new RegExp(
   `^(\\s*(?:[-*]\\s+)?)(?:\\*\\*)?(${NAME})(?::\\*\\*|\\*\\*:|:)[ \\t]*(.*)$`,
 );
-/** Fields share a line, set apart by ` · `: only before a name does that split. */
-const JOIN = new RegExp(`[ \\t]+·[ \\t]+(?=(?:\\*\\*)?(?:${NAME})(?::\\*\\*|\\*\\*:|:))`);
-
 /**
  * @typedef {{ from: number, to: number, own: boolean }} StatusSpan A `Status:` piece of the text; `own`: it is a whole line of its own (bullet included), else a piece of a line of fields.
  * @typedef {{ status: StatusSpan | null, insertAt: number, lead: string, bullet: string, prefix: string, eol: string }} Place
  * @typedef {{ number: number, title: string, size: string | null, status: string | null,
  *   fields: { name: string, value: string }[], from: number, to: number,
- *   bytes: { from: number, to: number }, lines: { from: number, to: number }[], edit: Place }} Item
+ *   lines: { from: number, to: number }[], edit: Place }} Item
  */
-
-// Herdr's runtime has no TextEncoder: the UTF-8 length is counted by hand.
-function bytesBefore(text, at) {
-  let bytes = 0;
-  for (let i = 0; i < at; i++) {
-    const c = text.charCodeAt(i);
-    if (c < 0x80) bytes += 1;
-    else if (c < 0x800) bytes += 2;
-    else if (c >= 0xd800 && c < 0xdc00) {
-      // A surrogate pair is four bytes: counted on the high half, the low half adds none.
-      bytes += 4;
-    } else if (c >= 0xdc00 && c < 0xe000) bytes += 0;
-    else bytes += 3;
-  }
-  return bytes;
-}
 
 /** The file's line end: the first one it has, else `\n`. */
 const eolOf = (text) => (/\r\n/.test(text.slice(0, text.search(/\n|$/) + 1)) ? "\r\n" : "\n");
 
 /**
  * The numbered items of a note, in order, each with the text range it covers (`from` to `to`, in
- * characters of `text`, and `bytes` in UTF-8): from its heading to the next heading of level three
+ * characters of `text`): from its heading to the next heading of level three
  * or higher, or the end. Headings in code fences and front matter are not items (`headingsOf`).
  * `edit` is where a decision would go: the item's `Status:` piece if it has one, else where a new
  * line is inserted (`insertAt`, after the last line of text of the item, with `lead` written first
@@ -71,24 +52,42 @@ export function itemsOf(text) {
   const headings = headingsOf(text);
   /** @type {Item[]} */
   const items = [];
-  headings.forEach((heading, i) => {
+  // From the end, so the next heading of level three or higher is the one last seen: one pass.
+  let to = text.length;
+  for (let i = headings.length - 1; i >= 0; i--) {
+    const heading = headings[i];
     const numbered = heading.level === 3 ? NUMBERED.exec(heading.text) : null;
-    if (!numbered) return;
-    const next = headings.slice(i + 1).find((h) => h.level <= 3);
-    const to = next ? next.offset : text.length;
-    items.push(readItem(text, heading.offset, to, Number(numbered[1]), numbered[2], eol));
-  });
+    if (numbered)
+      items.push(readItem(text, heading.offset, to, Number(numbered[1]), numbered[2], eol));
+    if (heading.level <= 3) to = heading.offset;
+  }
+  items.reverse();
   return { items, eol };
 }
 
-/** The pieces of a line of fields, each with where it starts in the line. */
+const BLANK = (c) => c === " " || c === "\t";
+const NAME_AHEAD = new RegExp(`(?:\\*\\*)?(?:${NAME})(?::\\*\\*|\\*\\*:|:)`, "y");
+
+/**
+ * The pieces of a line of fields, each with where it starts in the line. Found from each dot, so a
+ * long run of spaces or tabs is walked once (a pattern with `[ \t]+` before the dot is quadratic).
+ */
 function piecesOf(rest) {
   const out = [];
-  const join = new RegExp(JOIN.source, "g");
   let from = 0;
-  for (let m = join.exec(rest); m; m = join.exec(rest)) {
-    out.push({ from, text: rest.slice(from, m.index) });
-    from = m.index + m[0].length;
+  let search = 0;
+  for (let dot = rest.indexOf("·", search); dot >= 0; dot = rest.indexOf("·", search)) {
+    search = dot + 1;
+    let before = dot;
+    while (before > from && BLANK(rest[before - 1])) before--;
+    let after = dot + 1;
+    while (after < rest.length && BLANK(rest[after])) after++;
+    if (before === dot || after === dot + 1) continue;
+    NAME_AHEAD.lastIndex = after;
+    if (!NAME_AHEAD.test(rest)) continue;
+    out.push({ from, text: rest.slice(from, before) });
+    from = after;
+    search = after;
   }
   out.push({ from, text: rest.slice(from) });
   return out;
@@ -153,7 +152,6 @@ function readItem(text, from, to, number, title, eol) {
     fields: fields.map((f) => ({ name: f.name, value: clean(f.value) })),
     from,
     to,
-    bytes: { from: bytesBefore(text, from), to: bytesBefore(text, to) },
     lines,
     edit: {
       status: span,
