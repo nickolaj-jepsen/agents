@@ -77,6 +77,8 @@ export const readerWindow = {
     if (checking()) return;
     cx.timer.every(WATCH, (cx) => {
       const record = view.record;
+      // Even when the first draw was the one stopped: this timer was started in `init`.
+      view.mend(cx, `${record?.note.id}|${record?.version}`);
       if (!record || floating.reader !== record) {
         // Gone or closed: this window goes. Replaced: Herdr closes it for the next one.
         if (!floating.reader) closeWindow(view);

@@ -87,6 +87,7 @@ export function draw(view, t, { shown, search }) {
     rowAt: view.rowAt,
     vscroll: view.searchScroll,
     revealing: null,
+    rowsHeal: view.rowsHeal,
   };
   const area = virtualArea(frame, "notes-search-results", items);
   view.revealing = frame.revealing;

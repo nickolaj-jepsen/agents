@@ -129,7 +129,7 @@ export function scrollArea(view, id, entries, { pad = AREA_PAD } = {}) {
  * build(), press?(cx), mark?(cx) }`: `size` is the item's height, and `build` is called only for an item in
  * range, so it makes no `on_click`; the item's `mark` is run for a click on its mark, `press` for any other. `view.rowAt` gets
  * the place of every item with an `id`, and `view.reveal(id)` scrolls to it, to the middle when it is out of view.
- * @param {{ rowAt: Map<string, number>, vscroll: any, revealing: any }} view
+ * @param {{ rowAt: Map<string, number>, vscroll: any, revealing: any, rowsHeal: any }} view
  * @param {{ id?: string, key: string, size: number, build: () => unknown, press?: (cx: any) => void, mark?: (cx: any) => void }[]} items
  */
 export function virtualArea(view, id, items, { pad = AREA_PAD } = {}) {
@@ -163,7 +163,13 @@ export function virtualArea(view, id, items, { pad = AREA_PAD } = {}) {
         items.length,
         items.map((item) => item.size),
         (i) => items[i].key,
-        (range) => items.slice(range.start, range.end).map((item) => item.build()),
+        (range) => {
+          // Stopped here, the list is blank and no strip says so: the watch asks for a new draw.
+          view.rowsHeal.begin(Date.now());
+          const rows = items.slice(range.start, range.end).map((item) => item.build());
+          view.rowsHeal.end();
+          return rows;
+        },
       )
         .track_scroll(view.vscroll)
         .on_item_click((key, cx) => {

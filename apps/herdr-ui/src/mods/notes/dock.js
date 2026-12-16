@@ -136,6 +136,7 @@ export const readerDock = {
     if (checking()) return;
     cx.timer.every(WATCH, (cx) => {
       const record = floating.reader;
+      view.mend(cx, `${record?.note.id}|${record?.version}|${place.mode}`);
       if (!record || place.mode !== "docked") {
         // Nothing to show, or the reader is floating: a dock a saved click left open closes.
         if (shown()) run("layout.hide", { id: DOCK.id });

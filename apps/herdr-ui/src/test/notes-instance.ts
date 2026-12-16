@@ -258,6 +258,32 @@ export async function startNotes({
       read: (terminal = "t1") => must("run", "hc", "read", terminal),
       /** A PNG of the whole output; its path. Throws when Herdr shows a view it stopped drawing. */
       shot: (name: string) => guarded(must("shot", name).trim()),
+      /**
+       * Makes the draws of one copy of the mod, in this instance's own copy of the build, run
+       * 150 ms of clock time over Herdr's limit from its first draw until `span` ms after it;
+       * Herdr reloads the changed file. A first draw alone would not do: the feed's next
+       * `setShared` draws the panel again, and that draw ends. The guard still stands for every
+       * other shot: read these with `rawShot`. "rows" slows the rows of the panel's virtual lists,
+       * which are drawn after the draw itself ended, and which leave no strip when stopped.
+       */
+      slowFirstDraw(copy: "panel" | "window" | "dock" | "rows", span = 800) {
+        const file = join(base, "home", ".config", "herdr-app", "mods", "notes", "main.js");
+        const marker =
+          copy === "rows" ? "view.rowsHeal.begin(Date.now());" : "this.heal.begin(Date.now());";
+        const holder = copy === "rows" ? "view" : "this";
+        const which = {
+          rows: "true",
+          panel: "!this.copy && !this.feed",
+          window: "this.copy === readerWindow",
+          dock: "this.copy === readerDock",
+        }[copy];
+        const source = readFileSync(file, "utf8");
+        if (!source.includes(marker)) throw new Error("the mod's draw watch is not in the build");
+        const spin =
+          `if (${which}) { ${holder}.slowTill ??= Date.now() + ${span}; ` +
+          `if (Date.now() < ${holder}.slowTill) for (const end = Date.now() + 150; Date.now() < end; ); }`;
+        writeFileSync(file, source.replace(marker, `${marker} ${spin}`));
+      },
       /** The same, without the guard: for a spec that makes Herdr stop a view. */
       rawShot: (name: string) => must("shot", name).trim(),
       /** Herdr's log lines of scripts it stopped. */

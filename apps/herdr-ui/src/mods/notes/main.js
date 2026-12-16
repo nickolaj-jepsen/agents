@@ -40,6 +40,7 @@ import { revealIn } from "./lists/parts.js";
 import { openFloating, readerWindow } from "./window.js";
 import { openDocked, readerDock } from "./dock.js";
 import { noticeFocus } from "./paste.js";
+import { createHeal } from "./heal.pure.js";
 import { readerOf } from "./readers/index.js";
 import { outlineOf } from "./readers/outline.pure.js";
 import { siblingsOf } from "./readers/contents.pure.js";
@@ -145,6 +146,8 @@ const reader = () =>
 export default class Notes extends View {
   init(_props, cx) {
     this.async = cx; // for `settle`, which a draw starts
+    this.heal = createHeal();
+    this.rowsHeal = createHeal(); // a virtual list's rows, see `virtualArea`
     keepPlace();
     this.feed = Boolean(props()?.feed);
     this.copy = Object.entries(COPIES).find(([prop]) => props()?.[prop])?.[1] ?? null;
@@ -188,7 +191,10 @@ export default class Notes extends View {
       this.load(cx, true);
       // The list and the note being read can change under the tab while it is open; the answers it
       // was given belong to one revision of the store, and are asked for again when it moves.
-      cx.timer.every(TICK, (cx) => this.revalidate(cx));
+      cx.timer.every(TICK, (cx) => {
+        this.mend(cx, `${this.panel.tab}|${this.panel.query}|${this.panelWidth}`);
+        this.revalidate(cx);
+      });
       return;
     }
     if (checking()) return; // `herdr-app check` runs init() for real: start nothing
@@ -243,19 +249,30 @@ export default class Notes extends View {
 
   render() {
     if (this.feed) return div();
+    this.heal.begin(Date.now());
+    this.rowsHeal.drop();
     const t = theme();
     shared("notes"); // redraw with the feed
     // And when the reader asks for a note in Files; a timer's read of it was not seen to change.
     if (this.panel && !this.copy) this.takeShow();
     state().catalog.budget(DERIVE);
     try {
-      if (this.copy) return this.copy.render(this, t);
-      return this.draw(t);
+      const out = this.copy ? this.copy.render(this, t) : this.draw(t);
+      // Herdr stops a draw that runs too long where nothing can catch it: a flag left open says so.
+      this.heal.end();
+      return out;
     } finally {
       // Outside a draw (keys, tasks, the dock's watch) the catalogue works out what is asked.
       state().catalog.budget();
       this.settle();
     }
+  }
+
+  /** Asks for a new draw when the last one, or its rows, began and never ended (see `heal.pure.js`). */
+  mend(cx, key) {
+    const now = Date.now();
+    const whole = this.heal.mend(now, key);
+    if (this.rowsHeal.mend(now, key) || whole) cx.notify();
   }
 
   /**
