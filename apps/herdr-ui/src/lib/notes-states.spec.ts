@@ -4,7 +4,7 @@
 // computed for the owner's theme (as copied into the instance) and for Herdr's default one.
 // Writes a screenshot per tab, per reader mode and per state to /tmp/notes-redesign-shots/.
 // Fixtures are invented (`../test/notes-store.ts`).
-import { afterAll, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import {
   chmodSync,
   copyFileSync,
@@ -204,7 +204,12 @@ describe.skipIf(!canStart)(named("the Notes tab, finished"), () => {
     mkdirSync(SHOTS, { recursive: true });
     copyFileSync(h.shot(name), join(SHOTS, `${name}.png`));
   };
-  afterAll(() => h?.stop(), 60_000);
+  // Every test starts an instance of its own, and each holds one of the machine's slots until it is stopped.
+  afterEach(() => {
+    const done = h;
+    h = undefined as unknown as NotesInstance;
+    done?.stop();
+  }, 60_000);
 
   /** Spreads the files' ages over a few months, so that every group in Recent has rows. */
   const age = () => {
