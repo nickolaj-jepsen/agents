@@ -4,7 +4,7 @@ description: "Find what to change in the agent setup from past sessions, this on
 disable-model-invocation: true
 argument-hint: "[target, complaint or session]"
 metadata:
-  version: 0.1.1
+  version: 0.2.0
   uses: [mine, writing-for-agents]
   summary: "Finds what to change in your agent setup from this session or many, and builds your picks."
   category: understand-decide

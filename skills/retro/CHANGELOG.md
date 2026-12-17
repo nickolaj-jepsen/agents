@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 - `/retro <target or complaint>` reads every session that bears on it, through `mine`'s reader, and ends in a list of changes to pick from. This is what `/mine` did before. `/retro` alone still looks at this session.
 - Builds the changes you pick, and keeps a findings note per target that remembers what you rejected.
 - A finding from one session has to cite its turn and a change that would have been in play there and got it right the first time. Anything less is mentioned and gets no change.
