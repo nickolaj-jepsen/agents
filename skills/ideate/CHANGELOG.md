@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Leaves agent transcripts alone. For friction in your own agent tooling it names `/retro <target>`, which reads the sessions.
+
 ## [0.0.2] - 2026-12-01
 
 - Writes to `.agents/store/` in the checkout the session started in, creating it when it is missing, without the `agent-notes` command; from another worktree it uses that folder's absolute path.

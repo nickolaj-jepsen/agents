@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
-- Loads by itself when you ask how your agents have been working across sessions, or to improve a skill or tool from session logs. Typing `/mine` still works.
+- **Breaking:** `/mine` answers the question and stops. The list of changes to pick from, building the picks and the findings note moved to `/retro <target>`.
+- Loads by itself when you ask how your agents have been working across sessions, or before improving a skill or tool from session logs. Typing `/mine` still works.
+- A session that loaded `mine` counts up to that point. It was left out whole before, so ordinary work disappeared from later counts once `mine` loaded by itself.
+- `runs --skill mine` and `runs --skill retro` read those skills' own runs.
+- `work` includes the sessions that ran `mine`, whose typed turns are decisions too.
+- New `skills` command: every skill's runs, typed and model-loaded, its last use, and the installed skills that never ran.
 
 ## [0.0.2] - 2026-12-01
 

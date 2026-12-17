@@ -42,7 +42,7 @@ Read what the ask touches, and sweep the whole repo only when it names no area.
 - Git history: the files that change most for their size, files that change together, recurring `fix:` commits.
 - TODO, FIXME and HACK comments, and open issues when the ask is about them.
 - Peer projects and what the main dependencies shipped recently, unless `--no-web`.
-- For tooling the user runs themselves (CLIs, agent harnesses, skills, editor config): their Claude Code transcripts (`~/.claude/projects/`), pi sessions (`~/.pi/agent/sessions/`) and shell history, read-only, for friction they hit. `/mine` reads transcripts properly when that is the main question.
+- For tooling the user runs themselves (CLIs, agent harnesses, skills, editor config): their shell history, read-only, for friction they hit. Friction that shows in agent sessions is `/retro <target>`'s question: name it as the next step and leave the transcripts to it.
 
 Lenses are prompts for finding ideas. Pick the ones the ask calls for:
 
@@ -61,7 +61,7 @@ Lenses are prompts for finding ideas. Pick the ones the ask calls for:
 
 A narrow ask is read and answered inline. A wide "find me ideas" sweep is where parallel work pays off: a few generators, each on a different lens or on the web, and then a verifier that tries to refute the merged list (is the cited line there and does it say that, does the source exist, does the argument hold, does it clear the bar). Ask each for more than you'll keep, since the first ideas are the obvious ones. Overrule a verifier only with evidence, and say so.
 
-A subagent is a fresh one, not a fork: a fork inherits your framing and tends to agree with it. Its brief carries the grounding you gathered, the ask, the bar and the privacy rules, and names transcripts by session id instead of pasting their text. Without a subagent tool, do the same work inline.
+A subagent is a fresh one, not a fork: a fork inherits your framing and tends to agree with it. Its brief carries the grounding you gathered, the ask, the bar and the privacy rules. Without a subagent tool, do the same work inline.
 
 ## Reply
 
@@ -77,8 +77,8 @@ A ranked-ideas run is worth a file: `ideas/<focus slug>.md` in the project's sto
 
 ## Privacy
 
-Transcripts, pi sessions and shell history are private.
+Shell history is private.
 
-- Their text never goes to disk, the ideas file included: paraphrase the friction. Never quote a secret, and quote a phrase rather than a passage. Work profile material is paraphrased, never quoted.
-- Search queries never carry text from transcripts or shell history.
+- Its text never goes to disk, the ideas file included: paraphrase the friction. Never quote a secret, and quote a phrase rather than a passage. Work profile material is paraphrased, never quoted.
+- Search queries never carry text from shell history.
 - Every subagent brief repeats these rules.
