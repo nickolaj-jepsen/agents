@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-17
+
 - **Breaking:** `/mine` answers the question and stops. The list of changes to pick from, building the picks and the findings note moved to `/retro <target>`.
 - Loads by itself when you ask how your agents have been working across sessions, or before improving a skill or tool from session logs. Typing `/mine` still works.
 - A session that loaded `mine` counts up to that point. It was left out whole before, so ordinary work disappeared from later counts once `mine` loaded by itself.

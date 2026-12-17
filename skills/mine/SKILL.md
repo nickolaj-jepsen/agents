@@ -3,7 +3,7 @@ name: mine
 description: "Find out from past Claude Code and pi sessions how the user's agents have been working: how often, how well, what goes wrong and why. Use when agents keep doing something, when asked how well or how often a skill, plugin, tool or hook works, or before improving one from session logs. It answers and stops. Not for looking up what one session did, or log cleanup."
 argument-hint: "<question, complaint or target>"
 metadata:
-  version: 0.0.2
+  version: 0.0.3
   summary: "Answers a question about how your agents have worked, with counts from past sessions."
   category: utilities
 ---
