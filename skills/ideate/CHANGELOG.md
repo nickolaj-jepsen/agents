@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-17
+
 - Leaves agent transcripts alone. For friction in your own agent tooling it names `/retro <target>`, which reads the sessions.
 
 ## [0.0.2] - 2026-12-01
