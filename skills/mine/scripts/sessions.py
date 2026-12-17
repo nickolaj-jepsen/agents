@@ -6,9 +6,9 @@ transcripts too with --subagents, .zst through the `zstd` CLI), and
 ~/.pi/agent/sessions. `claude -p` sessions, pi subagent sessions and the test sessions
 the e2e harness and the demo recorder drive are skipped,
 sidechains dropped, and a session stored twice (a resume, a fork, a worktree slug)
-counts once. Sessions that ran /mine are never runs, so mining doesn't count itself.
-A session counts only up to its first /retro, which quotes the session's failures and
-builds their fixes, unless the target is retro itself.
+counts once. A session counts in `runs` only up to its first /mine or /retro: what
+follows quotes other sessions' failures and builds their fixes. A --skill matcher that
+names mine or retro lifts that skill's cut, so their own runs can be read.
 
   runs MATCHER... [--since DATE] [--repo DIR] [--json] [--show IDS|all] [--max-lines N]
       A signal header, then one line per run. --show prints the named runs condensed:
@@ -24,6 +24,9 @@ builds their fixes, unless the target is retro itself.
       One whole session condensed; `latest` is the newest one that ran in DIR.
   prompts [--since DATE] [--source S] [--cwd SUBSTR] [--grep REGEX] [--json]
       The first typed prompt of every session.
+  skills [--since DATE] [--source S]
+      Every skill that ran, one line each: runs, how many were typed and how many the
+      model loaded, sessions, last use. Then the installed skills that never ran.
 
 MATCHER is any of --skill NAME, --tool NAME, --cmd PREFIX, --text REGEX, each
 repeatable; a run matches if any does. --skill counts typed and model invocations and
@@ -80,6 +83,13 @@ PI_SUBAGENT = ("You are ", "CONTEXT for")
 DRIVEN = ("/e2e-", "/agent-tools-e2e/", "/claude-mod-dev/")
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "edit", "write"}
 BASH_TOOLS = {"Bash", "bash"}
+# Skills that read sessions and propose from them: their output quotes other sessions.
+MINING = {"mine", "retro"}
+SKILL_DIRS = [
+    f"{HOME}/.claude/skills",
+    f"{HOME}/.claude-work/skills",
+    f"{HOME}/.agents/skills",
+]
 WIDTH = {"prompt": 1500, "say": 1200, "result": 240}
 
 _warned_zstd = False
@@ -614,12 +624,14 @@ def bare(name):
     return name.split(":")[-1]
 
 
-def before_retro(events):
+def before_mining(events, targets=()):
+    """The events before the first mine or retro load, a target's own loads aside."""
+    stop = MINING - {bare(n) for n in targets}
     cut = next(
         (
             i
             for i, e in enumerate(events)
-            if e["kind"] == "skill" and bare(e["name"]) == "retro"
+            if e["kind"] == "skill" and bare(e["name"]) in stop
         ),
         len(events),
     )
@@ -629,12 +641,8 @@ def before_retro(events):
 def find_runs(sessions, matcher, since=None):
     runs = []
     for s in sessions:
-        ev = (
-            s.events if "retro" in map(bare, matcher.skills) else before_retro(s.events)
-        )
+        ev = before_mining(s.events, matcher.skills)
         skills = [i for i, e in enumerate(ev) if e["kind"] == "skill"]
-        if any(bare(ev[i]["name"]) == "mine" for i in skills):
-            continue
         prompts = [i for i, e in enumerate(ev) if e["kind"] == "prompt"]
         # A model re-reading the skill that is already open continues its run.
         starts, open_skill = [], None
@@ -1045,8 +1053,6 @@ def cmd_work(args):
             re.I,
         )
     ):
-        if any(e["kind"] == "skill" and bare(e["name"]) == "mine" for e in s.events):
-            continue
         edited = any(
             e["kind"] == "call"
             and e["name"] in EDIT_TOOLS
@@ -1125,6 +1131,58 @@ def cmd_prompts(args):
     print(f"{len(rows)} sessions", file=sys.stderr)
 
 
+def cmd_skills(args):
+    rows, seen = {}, set()
+    prefilter = re.compile(r'"skill":|<command-name>/|<skill name=|/SKILL\.md')
+    for s in all_sessions(prefilter):
+        if args.source and s.source not in args.source:
+            continue
+        open_skill = None
+        for e in s.events:
+            if e["kind"] != "skill":
+                continue
+            # A model re-reading the skill that is already open continues its run.
+            reread = e["via"] == "model" and e["name"] == open_skill
+            open_skill = e["name"]
+            key = (s.source, e.get("id"), e["name"])
+            if reread or (e.get("id") and key in seen):
+                continue
+            seen.add(key)
+            if args.since and (e["ts"] or "") < args.since:
+                continue
+            row = rows.setdefault(
+                bare(e["name"]), {"typed": 0, "model": 0, "sessions": set(), "last": ""}
+            )
+            row["typed" if e["via"] == "typed" else "model"] += 1
+            row["sessions"].add(s.id)
+            row["last"] = max(row["last"], e["ts"] or "")
+    total = sum(r["typed"] + r["model"] for r in rows.values())
+    print(
+        f"# {len(rows)} skills, {total} runs"
+        + (f" since {args.since}" if args.since else "")
+    )
+    print(
+        f"{'skill':<32} {'runs':>5} {'typed':>6} {'model':>6} {'sessions':>9}  last use"
+    )
+    for name, r in sorted(
+        rows.items(), key=lambda kv: (-(kv[1]["typed"] + kv[1]["model"]), kv[0])
+    ):
+        print(
+            f"{clip(name, 32):<32} {r['typed'] + r['model']:>5} {r['typed']:>6} {r['model']:>6} "
+            f"{len(r['sessions']):>9}  {fmt_ts(r['last'])[:10]}"
+        )
+    installed = {
+        name
+        for d in SKILL_DIRS
+        if os.path.isdir(d)
+        for name in os.listdir(d)
+        if os.path.isfile(os.path.join(d, name, "SKILL.md"))
+    }
+    idle = sorted(installed - set(rows))
+    if idle:
+        print(f"\ninstalled, no runs: {', '.join(idle)}")
+
+
 def main():
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -1170,12 +1228,21 @@ def main():
     q.add_argument("--grep")
     q.add_argument("--json", action="store_true")
     q.add_argument("--width", type=int, default=160)
+    k = sub.add_parser("skills")
+    k.add_argument("--since", help="ISO date; runs that started before it are skipped")
+    k.add_argument(
+        "--source",
+        action="append",
+        choices=["claude", "claude-work", "pi"],
+        help="repeatable; default all",
+    )
     args = p.parse_args()
     {
         "runs": cmd_runs,
         "work": cmd_work,
         "session": cmd_session,
         "prompts": cmd_prompts,
+        "skills": cmd_skills,
     }[args.command](args)
 
 

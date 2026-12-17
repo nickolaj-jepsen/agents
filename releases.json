@@ -145,9 +145,9 @@
   },
   "ideate": {
     "kind": "skill",
-    "version": "0.0.2",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.0.3",
+    "source": "38ce0caa6b1c1d1f102b7abb79b37d7861505ab6",
+    "date": "2026-12-17"
   },
   "image-preview": {
     "kind": "plugin",
@@ -181,15 +181,15 @@
   },
   "meta": {
     "kind": "bundle",
-    "version": "56f8d72487f5",
-    "source": "fb0f7d63fa577cde2ba348572bc23486476137eb",
-    "date": "2026-12-15"
+    "version": "1c87d4a66548",
+    "source": "38ce0caa6b1c1d1f102b7abb79b37d7861505ab6",
+    "date": "2026-12-17"
   },
   "mine": {
     "kind": "skill",
-    "version": "0.0.2",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.0.3",
+    "source": "38ce0caa6b1c1d1f102b7abb79b37d7861505ab6",
+    "date": "2026-12-17"
   },
   "notes": {
     "kind": "plugin",
@@ -259,9 +259,9 @@
   },
   "retro": {
     "kind": "skill",
-    "version": "0.1.1",
-    "source": "fb0f7d63fa577cde2ba348572bc23486476137eb",
-    "date": "2026-12-15"
+    "version": "0.2.0",
+    "source": "38ce0caa6b1c1d1f102b7abb79b37d7861505ab6",
+    "date": "2026-12-17"
   },
   "run-handoff": {
     "kind": "skill",
@@ -295,9 +295,9 @@
   },
   "understand-decide": {
     "kind": "bundle",
-    "version": "160421d72c4c",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "d17106aa7fb0",
+    "source": "38ce0caa6b1c1d1f102b7abb79b37d7861505ab6",
+    "date": "2026-12-17"
   },
   "utilities": {
     "kind": "bundle",

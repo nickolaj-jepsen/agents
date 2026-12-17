@@ -1,20 +1,18 @@
 ---
 name: mine
-description: Answer a question or complaint about how your agents have been working, from your past Claude Code and pi sessions, then improve the skill, tool, CLI, hook, agent instructions or harness behind it.
-disable-model-invocation: true
+description: "Find out from past Claude Code and pi sessions how the user's agents have been working: how often, how well, what goes wrong and why. Use when agents keep doing something, when asked how well or how often a skill, plugin, tool or hook works, or before improving one from session logs. It answers and stops. Not for looking up what one session did, or log cleanup."
 argument-hint: "<question, complaint or target>"
 metadata:
-  version: 0.0.2
-  summary: "Answers a question about how your agents have worked from past sessions, and fixes its cause."
+  version: 0.0.3
+  summary: "Answers a question about how your agents have worked, with counts from past sessions."
   category: utilities
 ---
 
-The user has a hunch or a complaint about how their agents have been working, and the past transcripts hold the evidence: "the hub keeps announcing the wrong state", "why is it lazier in this repo?", "how well do the mod tools work?". Find out whether it's true, what causes it and what to change, then help change it.
+The user has a hunch or a complaint about how their agents have been working, and the past transcripts hold the evidence: "the hub keeps announcing the wrong state", "why is it lazier in this repo?", "how well do the mod tools work?". Find out whether it's true, how often, and what causes it. The reply is the answer: `/retro` is the skill that turns findings into changes to pick from and builds them.
 
 - The arguments are the question, in the user's words. They may name a target, a symptom, a repo or only a feeling. Say in a line what you take the question to be and which evidence you'll read, then go. Don't bend it into the nearest skill or tool when it's about something wider.
-- A bare name ("ideate") means: how has this been going, and what would improve it?
-- With no arguments, ask what to look at.
-- For one session, usually the current one, use `/retro`.
+- A bare name ("ideate") means: how has this been going?
+- With no arguments the question is the one in the conversation. Ask what to look at only when there is none.
 
 ## Evidence
 
@@ -24,10 +22,12 @@ The user has a hunch or a complaint about how their agents have been working, an
 - `work --path SUBSTR [--mention REGEX]`: your typed turns in the recent sessions that edited or discussed something. It shows what was decided and why, and the complaints already made.
 - `prompts [--cwd SUBSTR] [--grep REGEX] [--since DATE]`: the first prompt of every session, for questions about a repo or a kind of work that no matcher covers.
 - `session <id>`: one whole session condensed.
+- `skills [--since DATE]`: every skill's runs, typed and model-loaded, and its last use, then the installed skills that never ran. It is the baseline for "is it this skill?" and the answer to "what do I use?".
 
 Matchers, by what the question is about:
 
 - A skill: `--skill <name>`. A run lasts until another skill is invoked, so it often includes later work, and its error counts are pointers. `via` says whether it was typed or the model reached for it, `body` which copy ran, `ver` which commit's text.
+- Any target: a session counts up to its first `mine` or `retro` load, since what follows quotes other sessions. Work done after one is found with `work`, or with `--skill mine` or `--skill retro`, which read those skills' own runs.
 - A pi extension or tool: one `--tool` per tool name it registers (read its source). The header says how many sessions offered the tool and how many called it. Offered and never called is a description problem.
 - A CLI: `--cmd <binary>`, plus `--tool` for a harness tool that wraps it. `--help` calls and an error followed by a retry point at discoverability.
 - A hook, a setting or a symptom: `--text <regex>` on its distinctive output, such as a block message. A blocked call followed by a rephrased retry of the same intent is probably a false positive, and the same denial repeating suggests a missing allow rule.
@@ -49,28 +49,24 @@ Give each one the question, its run ids, the reader command to run itself and th
 
 A correction is the user redirecting, repeating themselves, rejecting an approach or interrupting. "Yes", "no" and a letter in an interview are answers.
 
-## From evidence to changes
+## Findings
 
 - Count. "7 of 20 runs" with their session ids is a finding, and one run is an anecdote: mention it, don't build on it. Rank by how many runs something hit and what it cost the user in corrections, interrupts and abandoned runs.
 - Look for desire paths as well as failures. A follow-up most runs share is a step the target could offer itself, and a tool-call sequence the agent works out again each time is a script to bundle.
-- Fix it where the cause is: the target's own text or scripts; the harness or an extension, through its extension points instead of patches to its built-ins; the repo; the environment. Carry a personal preference into agent instructions or memory only when the user asks for it to apply beyond the task. A cause shared with other targets is not a fix to this one.
-- Prefer the cheapest change that holds, in roughly this order. Cutting or correcting the text that asked for the behaviour is nearly free. A tool or error message changed so the failure can't happen holds without anyone remembering it. A check or hook comes next, when the rule has no legitimate exceptions. New prose is last: every later session pays for it in context, and it is the first thing ignored. A rule that exists and keeps being broken needs a stronger level, and restating it louder won't help.
-- `work` shows earlier decisions. They are context, and when a change reverses one, say so.
+- Trace each finding to where its cause lives: the target's own text or scripts, the harness or an extension, the repo, or the environment. A cause shared with other targets is a finding about what they share.
+- `work` shows earlier decisions. They are context: say when a finding runs against one.
+- Ask the user only what would change the conclusion, such as a run you can't interpret. Labels and groupings are yours to choose.
 
 ## Reply
 
-Answer the question first, in plain words, including "no, the data doesn't show that" when that's the answer. Then the findings, most consequential first, each with its count, a line of evidence and the change you'd make, and the one you'd start with. Use whatever shape fits the question, and say what you didn't read. When the findings are changes to pick from, end with one line each, `N. <finding> · <k of N> · <build|/grill-me|/brainstorm>`, with the route last: the `answer` plugin turns a reply that ends in such a list into a form to pick from.
+Answer the question first, in plain words, including "no, the data doesn't show that" when that's the answer. Then the findings, most consequential first, each with its count, a line of evidence, its cause and the change it points at. Use whatever shape fits the question, in prose or a plain list, and say what you didn't read.
 
-Ask the user only what would change the conclusion, such as a run you can't interpret. Don't ask them to confirm labels or groupings.
-
-Then do what they say with it: build the picks in this session and run the repo's checks, look into the open ones, or hand a finding to another skill when they name one. Commit by the repo's own rules.
-
-Findings that won't all be handled in this session are worth a note: `findings/<target>.md` in the store of the project the target belongs to (the checkout sees the store as `.agents/store`), never committed, with each finding's evidence, change and status. When that file already exists this is a rerun: read it first, pass `--since <its date>` and update it in place.
+The reply ends with the findings, and what happens next is the user's call. When findings point at changes, close with one line: `/retro <target>` turns them into changes to pick from.
 
 ## Privacy
 
 Transcripts are private.
 
-- Condensed transcript text never goes to disk. A findings note holds counts, session ids and a short quote or paraphrase.
+- Condensed transcript text never goes to disk. A note about findings holds counts, session ids and a short quote or paraphrase.
 - Never quote a secret, and quote a phrase rather than a passage. Runs marked work profile, and memories under `~/.claude-work/`, are paraphrased, never quoted.
 - A subagent's brief repeats these rules and names runs by id instead of pasting transcript text.
