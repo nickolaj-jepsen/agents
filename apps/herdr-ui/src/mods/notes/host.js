@@ -2,7 +2,7 @@
 // mod: `exec` for a command and for a look at a path, `readTextFile` for a note, a listing with each
 // file's time, and the window's platform. Notes are local, so nothing here names a machine.
 import { exec, home, readTextFile, window, writeTextFile } from "herdr";
-import { parseListing } from "./listing.js";
+import { parseListing, parseTree } from "./listing.js";
 
 // One line per entry: its kind, the second it was written, and its name. GNU find does it in one
 // process; a BSD find has no -printf, so the loop asks stat. A name holding a newline is not listed
@@ -19,6 +19,15 @@ else
     printf '%s\\t%s\\t%s\\n' "$k" "$t" "\${p##*/}"
   done
 fi`;
+
+// The whole tree under a folder in one process, as LIST's lines with a path below it for a name:
+// a store of 500 folders was 500 processes, slow enough to be cut off by a view that closed. A
+// folder whose name starts with a dot is listed and not gone into, as the walk does. GNU find only:
+// status 2 elsewhere, and 1 when a folder can't be read; either leaves the walk to LIST.
+const TREE = `d=$1; depth=$2
+find "$d" -maxdepth 0 -printf '' >/dev/null 2>&1 || exit 2
+find "$d" -ignore_readdir_race -mindepth 1 -maxdepth "$depth" \\
+  \\( -type d -name '.*' -printf '%y\\t%T@\\t%P\\n' -prune \\) -o -printf '%y\\t%T@\\t%P\\n' 2>/dev/null`;
 
 // What a path leads to, every link followed: `kind<TAB>bytes<TAB>real path`, the real path empty
 // when the system cannot say. A link that leads nowhere is `other`. Status 3 is nothing there: the
@@ -78,27 +87,42 @@ async function printed(argv) {
 
 const shell = (script, args) => ["sh", "-c", script, "sh", ...args];
 
-let env;
+/** How long the ask for the environment is waited on: past `exec`'s 30 s, it was cancelled. */
+const ENV_GONE = 60000;
+
+/** The ask for the environment: its answer, when it began, and whether it ended. */
+let env = null;
 /**
  * The environment the notes plugin keeps its files by, which a mod can only ask the shell for:
  * where the stores live and Claude Code's configuration, as Herdr's own environment has them.
- * Asked once.
+ * Asked once, unless the ask never ended: Herdr cancels a task with the copy it ran on, and every
+ * load would wait on it.
  */
-export const shellEnv = () =>
-  (env ??= printed(
-    shell(
-      `printf '%s\\n' "\${XDG_CONFIG_HOME-}" "\${XDG_DATA_HOME-}" "\${CLAUDE_CONFIG_DIR-}"`,
-      [],
-    ),
-  ).then((out) => {
-    const [config, data, claude] = (out ?? "").split("\n");
-    return {
-      HOME: home(),
-      XDG_CONFIG_HOME: config || undefined,
-      XDG_DATA_HOME: data || undefined,
-      CLAUDE_CONFIG_DIR: claude || undefined,
-    };
-  }));
+export const shellEnv = () => {
+  if (env && (env.over || Date.now() - env.since < ENV_GONE)) return env.answer;
+  const ask = { since: Date.now(), over: false, answer: undefined };
+  ask.answer = (async () => {
+    try {
+      const out = await printed(
+        shell(
+          `printf '%s\\n' "\${XDG_CONFIG_HOME-}" "\${XDG_DATA_HOME-}" "\${CLAUDE_CONFIG_DIR-}"`,
+          [],
+        ),
+      );
+      const [config, data, claude] = (out ?? "").split("\n");
+      return {
+        HOME: home(),
+        XDG_CONFIG_HOME: config || undefined,
+        XDG_DATA_HOME: data || undefined,
+        CLAUDE_CONFIG_DIR: claude || undefined,
+      };
+    } finally {
+      ask.over = true;
+    }
+  })();
+  env = ask;
+  return ask.answer;
+};
 
 /** The host the notes steps run over: this computer's programs and files. */
 export function herdrHost() {
@@ -109,6 +133,14 @@ export function herdrHost() {
       // A listing that failed or ran out is not an empty folder, which would read as "no notes".
       if (!r || r.exitCode !== 0) throw new Error(`Couldn't list ${dir}.`);
       return parseListing(r.stdout);
+    },
+    /**
+     * Every folder's listing under `dir`, down to `depth` levels below it, in one process: folder
+     * → its entries. Nothing when the tree can't be listed whole, and the walk lists each folder.
+     */
+    async tree(dir, depth) {
+      const r = await run(shell(TREE, [dir, String(depth)]));
+      return r?.exitCode === 0 ? parseTree(r.stdout, dir, depth) : undefined;
     },
     /** What a path leads to; nothing when nothing is there, a rejection when it can't be told. */
     async stat(path, o) {

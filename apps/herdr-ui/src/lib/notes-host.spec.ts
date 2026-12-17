@@ -56,7 +56,8 @@ type Stat = { kind: "file" | "dir" | "other"; size: number; realPath?: string };
 type Host = {
   run(argv: string[], o?: { cwd?: string; timeoutMs?: number }): Promise<unknown>;
   stat(path: string): Promise<Stat | undefined>;
-  list(dir: string): Promise<unknown[]>;
+  list(dir: string): Promise<{ name: string }[]>;
+  tree(dir: string, depth: number): Promise<Map<string, { name: string }[]> | undefined>;
   env(name: string): Promise<string | undefined>;
   read(path: string): Promise<string>;
   platform(): Promise<"linux" | "mac" | undefined>;
@@ -180,6 +181,50 @@ test.skipIf(process.getuid?.() === 0)(
     }
     herdr.env = { ...herdr.env, PATH: join(scratch, "empty") };
     await expect(host.list(join(scratch, "shut"))).rejects.toThrow("Couldn't list");
+  },
+);
+
+test("the tree under a folder lists each folder as listing it alone does, in one process", async () => {
+  const host = await hostWith();
+  const store = join(scratch, "store");
+  mkdirSync(join(store, "plans", "deep", "deeper"), { recursive: true });
+  mkdirSync(join(store, ".git", "objects"), { recursive: true });
+  mkdirSync(join(store, "empty"));
+  writeFileSync(join(store, "loose.md"), "x");
+  writeFileSync(join(store, "plans", "a.md"), "x");
+  writeFileSync(join(store, "plans", "deep", "b.md"), "x");
+  writeFileSync(join(store, "plans", "deep", "deeper", "c.md"), "x");
+  writeFileSync(join(store, ".git", "objects", "o"), "x");
+  symlinkSync(join(store, "plans"), join(store, "link"));
+
+  const tree = await host.tree(store, 3);
+  const byName = (entries: { name: string }[] = []) =>
+    [...entries].sort((a, b) => a.name.localeCompare(b.name));
+  for (const folder of [
+    store,
+    join(store, "plans"),
+    join(store, "plans", "deep"),
+    join(store, "empty"),
+  ])
+    expect(byName(tree?.get(folder))).toEqual(byName(await host.list(folder)));
+  // A folder whose name starts with a dot is listed and not gone into, as the walk passes it by;
+  // one at the depth was not gone into either.
+  expect(tree?.has(join(store, ".git"))).toBe(true);
+  expect(tree?.get(join(store, ".git"))).toEqual([]);
+  expect(tree?.has(join(store, "plans", "deep", "deeper"))).toBe(false);
+});
+
+test.skipIf(process.getuid?.() === 0)(
+  "a tree with a folder that can't be read is no tree, and the walk lists folder by folder",
+  async () => {
+    const host = await hostWith();
+    mkdirSync(join(scratch, "store", "shut"), { recursive: true });
+    chmodSync(join(scratch, "store", "shut"), 0o000);
+    try {
+      expect(await host.tree(join(scratch, "store"), 3)).toBeUndefined();
+    } finally {
+      chmodSync(join(scratch, "store", "shut"), 0o755);
+    }
   },
 );
 

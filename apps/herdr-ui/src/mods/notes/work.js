@@ -18,6 +18,7 @@ import { baseName } from "./present.js";
 import { LOOSE, written } from "@agents/notes/shelf.ts";
 import { describe, fileTitle, sourceTopics, typeOf } from "@agents/notes/catalog.ts";
 import { storeRoot } from "@agents/notes/store.ts";
+import { WALK_LIMITS } from "@agents/notes/walk.ts";
 
 /** A note's text as the reader shows it, whatever it holds: its path below its group's folder. */
 export const pathOf = (groups, note) => {
@@ -520,16 +521,24 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
       fresh,
     });
     const memory = await memoryOf(environment, ensured.root ?? follow.cwd);
+    const shelf = await shelfOf(host, ensured);
+    // The store listed whole in one go where the host can: a folder at a time is a process each.
+    const tree =
+      shelf && host.tree
+        ? await host.tree(shelf, WALK_LIMITS.depth + 1).catch(() => undefined)
+        : undefined;
     // The walk counts a folder it can't list as empty. For the store's own folder, or one whose
     // notes are shown, that would drop them without a word: kept here, it fails the load instead.
     const failed = new Map();
-    const list = (folder) =>
-      host.list(folder).catch((e) => {
+    const list = (folder) => {
+      const listed = tree?.get(folder);
+      if (listed) return Promise.resolve(listed);
+      return host.list(folder).catch((e) => {
         failed.set(folder, e);
         throw e;
       });
+    };
     const { groups, sources } = typed(await loadGroups({ ...host, list }, ensured, memory));
-    const shelf = await shelfOf(host, ensured);
     const had = snapshot?.key === key ? snapshot.groups.flatMap((group) => group.notes) : [];
     for (const [folder, e] of failed)
       if (folder === shelf || had.some((note) => note.file.startsWith(`${folder}/`))) throw e;

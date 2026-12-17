@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { nodeHost } from "@agents/host/node.ts";
 import {
+  ASK_GONE_MS,
   BACKOFF_MS,
   createLinks,
   ensureAt,
@@ -261,6 +262,28 @@ describe("the link's back-off", () => {
     expect(r.runs()).toBe(1);
     expect((await r.links.get("/b")).state).toBe("linked");
     expect(r.runs()).toBe(2);
+  });
+
+  it("stops waiting on an ask that never ended, as one whose task was cancelled", async () => {
+    let now = 1_000_000;
+    let runs = 0;
+    const shared = createLinks();
+    const ensure = async () => {
+      runs++;
+      return runs === 1 ? new Promise<Ensured>(() => {}) : linked;
+    };
+    const get = () => shared.get("/r", { ensure, clock: () => now });
+    void get();
+    await Promise.resolve();
+    // Behind the ask still out: waited on, as two asks together are one run.
+    let answered = false;
+    void get().then(() => (answered = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(answered).toBe(false);
+
+    now += ASK_GONE_MS + 1;
+    expect((await get()).state).toBe("linked");
+    expect(runs).toBe(2);
   });
 
   it("hears busy, and says why, from a store another session holds, inside the run's time", async () => {

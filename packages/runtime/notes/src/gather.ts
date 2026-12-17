@@ -96,27 +96,47 @@ export type Links = {
 
 type Linked = { ensured: Ensured; until: number };
 
+/**
+ * How long an ask that has not ended is waited on. The script stops at `ENSURE_TIMEOUT_MS`, so one
+ * still out past this never will: its task was cancelled (Herdr ends a closed view's tasks).
+ */
+export const ASK_GONE_MS = 2 * ENSURE_TIMEOUT_MS;
+
+/** One ask for a folder's link: its answer, when it began, and whether it ended. */
+type Ask = { linked: Promise<Linked>; since?: number; over: boolean };
+
 /** The links of a session, shared by both harnesses so they back off the same way. */
 export function createLinks(): Links {
-  const entries = new Map<string, Promise<Linked>>();
+  const entries = new Map<string, Ask>();
   return {
     get(cwd, { ensure, clock, fresh = false }) {
       const prior = entries.get(cwd);
+      const ask = { over: false } as Ask;
       // Chained behind the folder's last ask: two asks together are one run.
-      const next = (async (): Promise<Linked> => {
-        const last = await prior?.catch(() => undefined);
-        if (last) {
-          if (isSettled(last.ensured)) return last;
-          if (!fresh && (await clock()) < last.until) return last;
+      ask.linked = (async (): Promise<Linked> => {
+        try {
+          ask.since = await clock();
+          // An ask whose task was cancelled never ends, and would hold every later one with it.
+          const gone =
+            prior?.over === false &&
+            prior.since !== undefined &&
+            ask.since - prior.since > ASK_GONE_MS;
+          const last = gone ? undefined : await prior?.linked.catch(() => undefined);
+          if (last) {
+            if (isSettled(last.ensured)) return last;
+            if (!fresh && (await clock()) < last.until) return last;
+          }
+          const ensured = await ensure(cwd).catch((): Ensured => ({
+            state: "failed",
+            detail: "the script did not run",
+          }));
+          return { ensured, until: isSettled(ensured) ? 0 : (await clock()) + BACKOFF_MS };
+        } finally {
+          ask.over = true;
         }
-        const ensured = await ensure(cwd).catch((): Ensured => ({
-          state: "failed",
-          detail: "the script did not run",
-        }));
-        return { ensured, until: isSettled(ensured) ? 0 : (await clock()) + BACKOFF_MS };
       })();
-      entries.set(cwd, next);
-      return next.then((linked) => linked.ensured);
+      entries.set(cwd, ask);
+      return ask.linked.then((linked) => linked.ensured);
     },
   };
 }

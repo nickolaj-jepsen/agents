@@ -210,7 +210,7 @@ export default class Notes extends View {
 
   /** Runs a task on this copy, and redraws it when the task is done, whatever it did. */
   spawnFor(cx) {
-    return (work) =>
+    const spawn = (work) =>
       cx.spawn(async (cx) => {
         try {
           await work(cx);
@@ -218,6 +218,9 @@ export default class Notes extends View {
           cx.notify();
         }
       });
+    // Whose tasks they are: they end with this copy (`close`).
+    spawn.copy = this;
+    return spawn;
   }
 
   /** The steps, for the list and reader modules. */
@@ -238,6 +241,7 @@ export default class Notes extends View {
   /** Herdr's hook, when this copy goes. */
   async close() {
     if (this.feed === true) controller().closeFeed();
+    controller().abandon(this);
     this.copy?.close?.(this);
   }
 

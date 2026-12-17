@@ -16,6 +16,11 @@ export const EVERY = 30000;
 export const POLL = 5000;
 /** How long a store Herdr refused to watch is left before Herdr is asked again. */
 export const WATCH_AGAIN = 60000;
+/**
+ * How long a load may run before another load of its folder is let start: well past the link
+ * script's 10 s and one listing of a large store.
+ */
+export const GONE = 30000;
 
 const message = (e) => String(e?.message ?? e);
 
@@ -23,7 +28,7 @@ const message = (e) => String(e?.message ?? e);
 export const store = {
   key: null, // the folder the snapshot belongs to
   at: 0, // when it was loaded
-  loading: null, // the folder being loaded, while one is
+  loading: null, // the load under way, while one is: `{ key, at, copy }`, its folder, start and copy
   again: null, // the folder asked for again while it was being loaded: loaded once more after
   feeding: false,
   watched: null, // the store's folder, while it is watched
@@ -124,11 +129,15 @@ export function createController({
     const follow = followed();
     const key = followKey(follow);
     // A note written while the store is listed may be missing from what that listing returns.
-    if (store.loading === key) {
+    if (store.loading?.key === key && clock() - store.loading.at < GONE) {
       store.again = key;
       return;
     }
-    store.loading = key;
+    // A load older than `GONE` is taken to have ended unseen: Herdr cancels a task with the copy it
+    // ran on, and its `finally` never runs. Left standing, it would hold the folder for good.
+    const mine = { key, at: clock(), copy: spawn.copy ?? null };
+    store.loading = mine;
+    store.again = null;
     spawn(async () => {
       try {
         const snapshot = await notes().load(follow, { fresh });
@@ -145,15 +154,25 @@ export function createController({
         store.errorKey = key;
         store.at = clock();
       } finally {
-        if (store.loading === key) store.loading = null;
+        // A load a later one took over from ends quietly: the folder is that one's now.
+        const current = store.loading === mine;
+        if (current) store.loading = null;
         publish(key);
         loaded(spawn);
-        if (store.again === key) {
+        if (current && store.again === key) {
           store.again = null;
           load(spawn);
         }
       }
     });
+  }
+
+  /**
+   * A copy went, and Herdr cancels its tasks: a load running on it will never say it ended, so the
+   * next look starts another rather than waiting `GONE` for it.
+   */
+  function abandon(copy) {
+    if (copy && store.loading?.copy === copy) store.loading = null;
   }
 
   /** Why the followed folder's last read failed, or null: another folder's reason is not its. */
@@ -592,6 +611,7 @@ export function createController({
     error,
     watch,
     closeFeed,
+    abandon,
     catalogue,
     entry,
     textOf,

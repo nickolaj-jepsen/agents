@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { EVERY, createController, createPanel, store } from "../mods/notes/controller.js";
+import { EVERY, GONE, createController, createPanel, store } from "../mods/notes/controller.js";
 import { createNotes } from "../mods/notes/work.js";
 
 // The tab's behaviour, as `main.js` runs it: the view holds nothing but the drawing, so what it
@@ -599,6 +599,50 @@ test("a store asked for again while it is listed is listed once more after", asy
   release();
   await settle();
   expect(calls).toBe(2);
+});
+
+/**
+ * A tab whose first load never ends, as one Herdr cancelled with the copy it ran on: its `finally`
+ * never runs. That task is not kept for `settle`, which would wait on it for good.
+ */
+function cancelledFirst() {
+  const t = tab({ host: fake({ tree: storeTree() }) });
+  const notes = t.view.notes as unknown as { load: (...args: unknown[]) => Promise<unknown> };
+  const real = notes.load.bind(notes);
+  let calls = 0;
+  notes.load = (...args) => {
+    calls += 1;
+    return calls === 1 ? new Promise(() => {}) : real(...args);
+  };
+  const copy = {};
+  const doomed = Object.assign((work: () => Promise<void>) => void work(), { copy });
+  t.controller.load(doomed);
+  return { t, copy, calls: () => calls };
+}
+
+test("a load that never ended holds its folder no longer than GONE", async () => {
+  const { t, calls } = cancelledFirst();
+  await look(t);
+  expect(calls()).toBe(1);
+  expect(snapshot(t)).toBeNull();
+
+  now += GONE;
+  await look(t);
+  expect(calls()).toBe(2);
+  expect(snapshot(t).place).toBe("store");
+  expect(groups(t).length).toBeGreaterThan(0);
+});
+
+test("a load on a copy that closed is let go at once, and the next look reads the store", async () => {
+  const { t, copy, calls } = cancelledFirst();
+  t.controller.abandon({});
+  await look(t);
+  expect(calls()).toBe(1);
+
+  t.controller.abandon(copy);
+  await look(t);
+  expect(calls()).toBe(2);
+  expect(snapshot(t).place).toBe("store");
 });
 
 test("a folder's failed read is not reported for the folder read next", async () => {
