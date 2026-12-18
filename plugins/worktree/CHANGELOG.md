@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.352 or later.
+
 ## [0.4.1] - 2026-12-15
 
 - pi: `enter_worktree` no longer moves into a worktree folder that holds another branch (or a detached HEAD) than the name asked for, as Claude Code already did not; it says which branch the folder holds and to switch it back or pick another name.

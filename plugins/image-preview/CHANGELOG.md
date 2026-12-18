@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.352 or later.
+
 ## [0.4.1] - 2026-12-15
 
 - Rebuilt on the current shared code. Nothing about using it changes.

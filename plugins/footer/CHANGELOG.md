@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.352 or later.
+
 ## [0.0.4] - 2026-12-15
 
 - Claude Code: the branch block shows a rebase, merge, am or cherry-pick in progress, with its step (`rebase 2/5`), as pi's footer does.

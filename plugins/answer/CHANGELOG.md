@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.352 or later.
+
 ## [0.5.0] - 2026-12-15
 
 - Claude Code: filling the reply over a prompt that holds only spaces or blank lines now keeps them under the reply, as in pi, instead of replacing them.

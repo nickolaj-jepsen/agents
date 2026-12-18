@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.352 or later.
+- A session started with `--allow-account-switch`, new in Claude Code 2.1.352, gets its resume command too.
+
 ## [0.0.1] - 2026-12-15
 
 - Claude Code: tells a terminal that resumes programs (OSC 7577: Herdr, Rex) how to bring the session back, as `claude --resume <id>` with the flags it was started with, and takes that back when you quit.

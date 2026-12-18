@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.352 or later.
+
 ## [0.3.1] - 2026-12-15
 
 - Claude Code: a draft that starts with `!` is a shell command and is no longer spellchecked: it shows no count, and ctrl+q says so instead of opening the picker. pi already skipped it.

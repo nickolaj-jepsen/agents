@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.352 or later.
 - Its page lists Herdr's UI mods as a requirement: the Answer control and the subagent rows need them.
 
 ## [0.1.0] - 2026-12-15

@@ -4,7 +4,7 @@
  * (`engines["claude-code"]`, written by `build.ts`). `engine.spec.ts` fails when the pin moves
  * without it.
  */
-export const CLAUDE_CODE = "2.1.337";
+export const CLAUDE_CODE = "2.1.352";
 
 /** The `engines` a mod's `plugin.json` carries: install and update pick the newest tag that fits. */
 export const engines = { "claude-code": `>=${CLAUDE_CODE}` };

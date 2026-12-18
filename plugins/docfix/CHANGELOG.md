@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.352 or later.
+
 ## [0.0.5] - 2026-12-15
 
 - pi: a suggestion another session changed since you read it is no longer overwritten or removed by an older copy; the write is refused and the agent is told to look again.

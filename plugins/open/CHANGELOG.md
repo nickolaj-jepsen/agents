@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.352 or later.
+
 ## [0.0.1] - 2026-12-15
 
 - Claude Code: the menu pane's "keys here" hint is right after it opens on a busy machine, instead of staying wrong until you press a key.

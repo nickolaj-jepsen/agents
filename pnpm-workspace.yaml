@@ -17,10 +17,10 @@ allowBuilds:
 # rerun the whole suite on every Dependabot bump. That is why the root holds turbo alone and the
 # linters live in tools/lint/. The catalog states each shared version once; Dependabot updates it here.
 catalog:
-  "@earendil-works/pi-agent-core": 1.7.0
-  "@earendil-works/pi-ai": 1.7.0
-  "@earendil-works/pi-coding-agent": 1.7.0
-  "@earendil-works/pi-tui": 1.7.0
+  "@earendil-works/pi-agent-core": 1.10.0
+  "@earendil-works/pi-ai": 1.10.0
+  "@earendil-works/pi-coding-agent": 1.10.0
+  "@earendil-works/pi-tui": 1.10.0
   "@microsoft/tui-test": ^0.1.1
   "@types/node": ^26.6.11
   chokidar: 6.0.0
