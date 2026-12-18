@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The offline manuals are Claude Code's mod and plugin docs as of 2.1.352 and pi 1.10.0's extension docs.
+
 ## [0.3.1] - 2026-12-15
 
 - The guides it points to are where they now are: the kit guide at `packages/ui/README.md` and the driver guide at `tools/drive/README.md`.

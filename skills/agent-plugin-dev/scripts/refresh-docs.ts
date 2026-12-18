@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 
-const piTag = process.argv[2] ?? "v1.5.2";
+const piTag = process.argv[2] ?? "v1.10.0";
 if (!/^v\d+\.\d+\.\d+$/.test(piTag) || process.argv.length > 3) {
   throw new Error("Usage: turbo run skills:refresh -- [vMAJOR.MINOR.PATCH]");
 }

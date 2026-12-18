@@ -2,6 +2,14 @@
 
 Source: <https://code.claude.com/docs/en/plugins/create.md>
 
+---
+agent:
+  instructions: Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown.
+  endpoint: https://code.claude.com/docs/.well-known/search?q={query}
+  method: GET
+  documentation: https://developers.cloudflare.com/ai-search/how-to/search-for-agents/
+---
+
 > ## Documentation Index
 > Fetch the complete documentation index at: https://code.claude.com/docs/llms.txt
 > Use this file to discover all available pages before exploring further.
@@ -10,7 +18,7 @@ Source: <https://code.claude.com/docs/en/plugins/create.md>
 
 > Build your first Claude Code plugin from an empty directory, test it without a marketplace, and convert an existing .claude/ setup.
 
-A plugin is a directory of skills, agents, hooks, and MCP servers, plus a `plugin.json` file, called the manifest, that names the plugin. Claude Code loads the directory as one unit, so you can share it with teammates, install it in several projects, or publish it to a marketplace.
+A plugin is a directory of skills, agents, hooks, and MCP servers, plus a `plugin.json` file, called the manifest, that names the plugin. Claude Code loads the directory as one unit, so you can share it with others, install it in several projects, or publish it to a marketplace.
 
 This page is for people writing their own plugins.
 
@@ -29,7 +37,7 @@ Start from the section that matches what you already have:
 
 ## Decide when to use a plugin
 
-Skills, agents, hooks, and MCP servers all work standalone in your project or home directory. Keep that standalone setup while it serves one project or only you. Make a plugin when you want to share the setup with teammates, install it in several projects, or publish versioned releases.
+Skills, agents, hooks, and MCP servers all work standalone in your project or home directory. Keep that standalone setup while it serves one project or only you. Make a plugin when you want to share the setup with others, install it in several projects, or publish versioned releases.
 
 When you move standalone skills, agents, hooks, and MCP config into a plugin, their location and names change:
 
@@ -110,7 +118,7 @@ Check the manifest and the skill's frontmatter before you run anything:
 claude plugin validate ./my-first-plugin
 ```
 
-The command prints the manifest path it checked and `✔ Validation passed`. If it prints `✘ Validation failed` instead, each line above that result line names the field to fix. Look up each message under [`claude plugin validate` reports errors](https://code.claude.com/docs/en/plugins/troubleshooting#claude-plugin-validate-reports-errors).
+The command prints the manifest path it checked and `✔ Validation passed`. If it prints `✘ Validation failed` instead, fix the errors it lists and run it again. For fixes to some messages, see [`claude plugin validate` reports errors](https://code.claude.com/docs/en/plugins/troubleshooting#claude-plugin-validate-reports-errors).
 
 **5. Run Claude Code with the plugin**
 
@@ -282,7 +290,7 @@ The `skills/` directory is inside `.claude-plugin/`, or a `skills` entry in the 
 
 ### The `userConfig` dialog never appears
 
-The dialog for your plugin's [`userConfig`](https://code.claude.com/docs/en/plugins/components#user-configuration) options is part of installing through `/plugin` in a session. Loading with `--plugin-dir` doesn't show it, and neither does `claude plugin install` in the shell. With the plugin loaded, run `/plugin configure <plugin-name>` in the session to open it. See [The `userConfig` dialog never appears](https://code.claude.com/docs/en/plugins/troubleshooting#the-userconfig-dialog-never-appears).
+When you load your plugin with `--plugin-dir` or run `claude plugin install` in the shell, the dialog for its [`userConfig`](https://code.claude.com/docs/en/plugins/components#user-configuration) options doesn't open. With the plugin loaded, run `/plugin configure <plugin-name>` in the session to open the dialog. See [troubleshooting for the `userConfig` dialog](https://code.claude.com/docs/en/plugins/troubleshooting#the-userconfig-dialog-never-appears).
 
 ### Check that the plugin changes Claude's behavior
 
@@ -373,10 +381,15 @@ If something is missing, work through [Test and debug](#test-and-debug).
 
 While the originals are still under `.claude/`, they stay loaded alongside the plugin's copies:
 
-* **Skills and agents**: the two sets don't collide, because the plugin's skills and agents carry the `my-plugin:` prefix. `/deploy` and `/my-plugin:deploy` both work, and Claude sees `reviewer` and `my-plugin:reviewer` as two subagents.
+* **Skills and agents**: the plugin's skills and agents carry the `my-plugin:` prefix. `/deploy` and `/my-plugin:deploy` both work, and Claude sees `reviewer` and `my-plugin:reviewer` as two subagents.
 * **Hooks**: hooks have no prefix, so a hook that is in both your settings file and `hooks/hooks.json` runs twice each time its event fires.
 
-After you've confirmed the plugin works, delete the originals from `.claude/` and remove the `hooks` object from your settings file.
+To remove these duplicates, wait until the plugin loads [without the `--plugin-dir` flag](#load-a-plugin-for-everyone-in-one-repository), then clean up the originals:
+
+* **Keep**: agent files in `.claude/agents/` that set `permissionMode`, `hooks`, `mcpServers`, or `initialPrompt`, because [plugin agents ignore those fields](components.md#frontmatter-fields-in-plugin-agents)
+* **Delete**: the other skill, agent, and command files in `.claude/` that you copied into the plugin, and the `hooks` object in your settings file
+
+Skip the cleanup if you also work where [a repository plugin doesn't load](https://code.claude.com/docs/en/plugins/loading.md#check-why-a-repository-plugin-didnt-load), such as a `claude -p` run in a CI checkout that was never trusted.
 
 ## Next steps
 
