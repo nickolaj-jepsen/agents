@@ -9,15 +9,16 @@ export const CHORD_PREFIX = "ctrl+x";
 
 /**
  * Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
- * 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
- * The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+ * 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself, and 2.1.352 `ctrl+x o` and `ctrl+x y`
+ * too (allow once, always allow): none of them ever reaches a `ui.key` hook. The other letters
+ * probed (`d`, `f`, `g`, `i`, `l`, `n`, `q`, `w`) arrive.
  */
 export const CHORDS = {
   answer: "q",
   docfix: "d",
   linear: "l",
   notes: "n",
-  open: "o",
+  open: "f",
   git: "g",
   images: "i",
 } as const;

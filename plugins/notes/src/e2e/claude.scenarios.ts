@@ -195,7 +195,7 @@ export default scenarios({
         focusOn("hub/PLAN.md"),
         { press: "Enter" },
         // The engine's row over a full pane: the plugin's name and the way out.
-        { wait: /notes Notes .*Esc to close/ },
+        { wait: /notes Notes .*esc to close/i },
         { wait: "Back ↵" },
       ],
     },

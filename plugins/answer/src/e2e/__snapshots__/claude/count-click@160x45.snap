@@ -79,9 +79,9 @@ Q1/12  alt+a for the keys                                                       
 --- legend
 1 bold
 2 fg=#d77757
-3 fg=#999999
+3 fg=#a8a8a8
 4 dim
 5 fg=#4eba65
-6 fg=#373737 bg=#ffffff inverse
-7 fg=#373737 bg=#999999 inverse
+6 fg=#323232 bg=#ffffff inverse
+7 fg=#323232 bg=#a8a8a8 inverse
 8 fg=#d77757 bold

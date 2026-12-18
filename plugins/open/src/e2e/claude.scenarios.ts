@@ -69,7 +69,7 @@ export default scenarios({
       ],
     },
     chord: {
-      about: "ctrl+x g and ctrl+x o at the prompt open the menus /git and /open do",
+      about: "ctrl+x g and ctrl+x f at the prompt open the menus /git and /open do",
       test: "steps",
       setup: checkout,
       start: start("pr"),
@@ -84,7 +84,7 @@ export default scenarios({
         { press: "Escape" },
         { wait: "Open pull request", gone: true },
         { press: "Ctrl+x" },
-        { press: "o" },
+        { press: "f" },
         { wait: "Open folder" },
       ],
     },

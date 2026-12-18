@@ -328,7 +328,7 @@ export const register: Register = (on) => {
     return { text: "Opened the git menu." };
   });
 
-  // `ctrl+x o` and `ctrl+x g` open what `/open` and `/git` do, in the pane. No `component`
+  // `ctrl+x f` and `ctrl+x g` open what `/open` and `/git` do, in the pane. No `component`
   // filter: a filter keeps the chord from arriving at the prompt. The `key` matcher keeps every
   // other key from waiting on these hooks.
   for (const [chord, kind] of [

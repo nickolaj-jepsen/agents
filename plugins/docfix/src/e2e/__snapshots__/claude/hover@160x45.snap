@@ -84,10 +84,10 @@
 1
 --- legend
 1 dim
-2 fg=#999999
+2 fg=#a8a8a8
 3 fg=#d77757 bold
 4 fg=#d77757
 5 inverse
 6 bold inverse
-7 fg=#373737 bg=#ffffff inverse
-8 fg=#373737 bg=#999999 inverse
+7 fg=#323232 bg=#ffffff inverse
+8 fg=#323232 bg=#a8a8a8 inverse

@@ -94,10 +94,10 @@
 1 fg=#d77757
 2 fg=#d77757 bg=#000000
 3 bold
-4 fg=#999999
+4 fg=#a8a8a8
 5 fg=#d77757 bold
 6 fg=#ffc107
 7 fg=#888888
 8 inverse
-9 fg=#999999 bold
+9 fg=#a8a8a8 bold
 a fg=#4eba65
