@@ -29,15 +29,16 @@ in {
     # Every plugin in the index, unreleased ones too: which halves it has (a `claude` field, a `pi`
     # manifest in its package.json), and `subagents`, which loads the pi half in subagents too.
     # Facts alone: what a plugin is built to depends on a system, and is `pluginsFor`'s to say.
-    plugins = lib.mapAttrs' (key: p: let
-      name = id "plugin" key;
-    in
-      lib.nameValuePair name {
-        claude = flag name "claude" p.claude;
-        pi = flag name "pi" p.pi;
-        subagents = flag name "subagents" p.subagents;
-      })
-    products.plugins;
+    plugins =
+      lib.mapAttrs' (key: p: let
+        name = id "plugin" key;
+      in
+        lib.nameValuePair name {
+          claude = flag name "claude" p.claude;
+          pi = flag name "pi" p.pi;
+          subagents = flag name "subagents" p.subagents;
+        })
+      products.plugins;
 
     # The plugins as a harness loads them, for `pkgs`' system and one Claude Code: `pi` is the
     # plugin's build (its `dist/`, the folder pi loads as a package) and `claude` its Claude half,
@@ -92,14 +93,15 @@ in {
 
     # One folder per skill, each with a SKILL.md: a string, `<skillsTree>/<name>`, that sits
     # beside its siblings.
-    skills = lib.mapAttrs' (key: s: let
-      name = id "skill" key;
-    in
-      lib.nameValuePair name (
-        if s.dir == "skills/${name}"
-        then "${skillsTree}/${name}"
-        else throw "products.json: the skill ${name} is in ${builtins.toJSON s.dir}, not skills/${name}"
-      ))
-    products.skills;
+    skills =
+      lib.mapAttrs' (key: s: let
+        name = id "skill" key;
+      in
+        lib.nameValuePair name (
+          if s.dir == "skills/${name}"
+          then "${skillsTree}/${name}"
+          else throw "products.json: the skill ${name} is in ${builtins.toJSON s.dir}, not skills/${name}"
+        ))
+      products.skills;
   };
 }

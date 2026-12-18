@@ -46,17 +46,18 @@
     # The index's plugins, keyed by package name as `workspace` is. Each is in `plugins/<id>`, and
     # its package.json holds the halves (a `claude` field, a `pi` field) and the `private` the
     # index lists.
-    plugins = lib.mapAttrs' (id: facts: let
-      w =
-        byDir.${facts.dir}
+    plugins =
+      lib.mapAttrs' (id: facts: let
+        w =
+          byDir.${facts.dir}
         or (throw "products.json: the plugin ${id} is in ${facts.dir}, which holds no workspace package; run `pnpm turbo run products`");
-    in
-      if facts.dir != "plugins/${id}"
-      then throw "products.json: the plugin ${id} is in ${facts.dir}, not plugins/${id}"
-      else if (w.pkg ? claude) != facts.claude || (w.pkg ? pi) != facts.pi || (w.pkg.private or false) != facts.private
-      then throw "products.json: the plugin ${id} differs from ${facts.dir}/package.json; run `pnpm turbo run products`"
-      else lib.nameValuePair w.pkg.name w)
-    products.plugins;
+      in
+        if facts.dir != "plugins/${id}"
+        then throw "products.json: the plugin ${id} is in ${facts.dir}, not plugins/${id}"
+        else if (w.pkg ? claude) != facts.claude || (w.pkg ? pi) != facts.pi || (w.pkg.private or false) != facts.private
+        then throw "products.json: the plugin ${id} differs from ${facts.dir}/package.json; run `pnpm turbo run products`"
+        else lib.nameValuePair w.pkg.name w)
+      products.plugins;
 
     # The workspace packages a package imports, and what those import in turn, itself included.
     workspaceDeps = pkg:
