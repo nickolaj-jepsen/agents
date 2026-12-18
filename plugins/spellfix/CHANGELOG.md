@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.352 or later.
+- pi 1.8 and later: each spelling check's model call counts in the footer's cost and in `/session`.
 
 ## [0.3.1] - 2026-12-15
 

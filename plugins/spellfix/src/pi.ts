@@ -73,6 +73,8 @@ let lastAdded: string[] = [];
 
 /** The live TUI session; the bridge's hooks act only while there is one. */
 let live: ExtensionContext | undefined;
+/** What records a check's usage in the session, so pi's cost counts it. */
+let usage: Pick<ExtensionAPI, "appendUsage"> | undefined;
 /** The prompt editor a publisher offered, when one did. */
 let bridge: Bridge | undefined;
 /** The prompt editor that reported the latest edit. */
@@ -147,6 +149,7 @@ async function askModel(
     maxTokens: replyBudget(distinct.size),
     timeoutMs: 20_000,
     signal,
+    record: usage && { pi: usage, kind: "spellfix", note: "spelling check" },
   });
   if ("text" in reply) return reply.text;
   // Closing the review aborts the call on purpose; a replaced session has no UI left.
@@ -747,6 +750,7 @@ async function undoLastAdded(ctx: ExtensionContext) {
 }
 
 export default function (pi: ExtensionAPI) {
+  usage = pi;
   // Without a publisher the commands and the review still work on pi's own editor text:
   // the underline and the recheck are the only parts that need the editor's hooks.
   followEditor(pi, (offered) => {

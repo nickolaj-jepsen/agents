@@ -119,7 +119,7 @@ describe("pi passes the signal to its stream", () => {
       sessionManager: { getSessionId: () => "s" },
     };
     const stop = new AbortController();
-    const reply = await piComplete(ctx as never, {
+    const reply = await piComplete({ appendUsage: () => {} }, ctx as never, {
       system: "s",
       prompt: "p",
       maxTokens: 5,

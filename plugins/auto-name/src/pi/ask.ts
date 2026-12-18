@@ -7,7 +7,7 @@
  * gateways that route on it, such as the opencode one, require of any request from a session.
  */
 import type { Api, Model } from "@earendil-works/pi-ai";
-import { oneShot, type Registry } from "@agents/host/pi.ts";
+import { oneShot, type Recorder, type Registry } from "@agents/host/pi.ts";
 import { SYSTEM } from "../lib/title.ts";
 
 /** Leave answer room for models whose output budget also includes mandatory thinking. */
@@ -24,6 +24,8 @@ export type Ask = {
   sessionId: string;
   prompt: string;
   signal: AbortSignal;
+  /** Where the request's usage goes, so pi's cost counts the name. */
+  record?: Recorder;
 };
 
 /** The reply's words, or nothing when the request failed, was aborted or came back empty. Never throws. */
@@ -33,10 +35,12 @@ export async function askTitle({
   sessionId,
   prompt,
   signal,
+  record,
 }: Ask): Promise<string | undefined> {
   const answer = await oneShot(registry, model, {
     system: SYSTEM,
     prompt,
+    record,
     options: {
       maxTokens: MAX_TOKENS,
       reasoning: model.reasoning ? "minimal" : undefined,

@@ -1,5 +1,5 @@
 /** One model call made beside the conversation. */
-import { oneShot } from "@agents/host/pi.ts";
+import { oneShot, type Recorder } from "@agents/host/pi.ts";
 import type { SimpleStreamOptions } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
@@ -15,6 +15,8 @@ export type SideCall = {
   timeoutMs: number;
   reasoning?: SimpleStreamOptions["reasoning"];
   signal?: AbortSignal;
+  /** Where the call's usage goes, so pi's cost counts it. */
+  record?: Recorder;
 };
 
 /** The reply's text blocks joined by newlines, or why there is none; `cost` is what it was billed. */
@@ -23,7 +25,7 @@ export type SideResult = { text: string; cost: number } | { error: string; cost:
 /** Asks the model once; never throws. */
 export const sideCall = async (
   ctx: ExtensionContext,
-  { system, prompt, model = SIDE_MODEL, ...options }: SideCall,
+  { system, prompt, model = SIDE_MODEL, record, ...options }: SideCall,
 ): Promise<SideResult> => {
   const slash = model.indexOf("/");
   const found =
@@ -32,6 +34,7 @@ export const sideCall = async (
   return oneShot(ctx.modelRegistry, found, {
     system,
     prompt,
+    record,
     options: {
       ...options,
       temperature: 0,

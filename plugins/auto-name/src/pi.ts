@@ -128,6 +128,7 @@ export default function autoName(pi: ExtensionAPI) {
         sessionId: id,
         prompt: promptFor(exchange),
         signal: request.signal,
+        record: { pi, kind: "auto-name", note: "session name" },
       });
       if (request.signal.aborted || mine !== generation || id !== sessionId) return;
       // The one attempt is spent whether or not it produced a name.

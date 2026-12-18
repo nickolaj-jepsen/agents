@@ -181,7 +181,7 @@ export default function linearIssue(pi: ExtensionAPI) {
   const hostFor = (ctx: ExtensionContext): Host => ({
     now: () => Date.now(),
     linear: (tool, args) => linear.call(ctx, tool, args),
-    complete: (ask) => piComplete(ctx, ask),
+    complete: (ask) => piComplete(pi, ctx, ask),
     origin: () => origin(ctx),
     last: async () => readLast(),
     async remember(change) {
