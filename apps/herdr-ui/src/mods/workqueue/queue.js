@@ -308,10 +308,12 @@ export function task(card) {
 
 /** The Herdr calls that start an agent for a card, as [method, params] pairs. `at`: the card's
  * open space (its id), if any. `focus: false` leaves the view where it is: no space.select, and
- * the new tab or space is created unfocused. */
-export function agentCalls({ at, folder, name, argv, task: first, focus }) {
+ * the new tab or space is created unfocused. `machine`: where a new space goes, if not here.
+ * @param {{ at: any, folder: any, name: any, argv: any, task: any, focus: any, machine?: string | null }} o */
+export function agentCalls({ at, folder, name, argv, task: first, focus, machine }) {
   const keep = focus ? {} : { focus: false };
-  if (!at) return [["space.new", { folder, argv, task: first, ...keep }]];
+  const there = machine ? { machine } : {};
+  if (!at) return [["space.new", { folder, argv, task: first, ...there, ...keep }]];
   return [
     ...(focus ? [["space.select", { id: at }]] : []),
     ["tab.new", { space: at, folder, name, argv, task: first, ...keep }],

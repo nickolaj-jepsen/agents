@@ -390,9 +390,11 @@ export const repoKeyOf = (ensured, follow) =>
 /**
  * The folder the Notes tab follows: the focused pane's, else the shown space's, and the machine
  * that folder is on. Notes are local, so a space, or a terminal shown outside a tab (`vps/t7`),
- * on another machine is a place they are not.
+ * on another machine is a place they are not. `notesOn` is the machine they are on when it is not
+ * this computer: a folder there is then the local one, and this computer's is not.
+ * @param {{ spaces?: any[], panes?: any[], focused?: any, notesOn?: string | null }} [world]
  */
-export function followOf({ spaces = [], panes = [], focused } = {}) {
+export function followOf({ spaces = [], panes = [], focused, notesOn = null } = {}) {
   const space = spaces.find((s) => s.active) ?? null;
   const pane = focused?.pane ? panes.find((p) => p.pane === focused.pane) : null;
   const folder = pane?.cwd || focused?.cwd || space?.folder || null;
@@ -404,7 +406,9 @@ export function followOf({ spaces = [], panes = [], focused } = {}) {
     address?.includes("/"),
   );
   const outside = away ? away.split("/")[0] : null;
-  return { cwd, machine: outside || space?.machine || null, space: space?.id ?? null };
+  const at = outside || space?.machine || null;
+  const machine = at === notesOn ? null : (at ?? "this computer");
+  return { cwd, machine, space: space?.id ?? null, ...(notesOn ? { notesOn } : {}) };
 }
 
 /** What the tab follows, as one string a change can be seen in. */
@@ -460,15 +464,16 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
   };
 
   const memoryOf = async (environment, root) => {
+    const own = environment.HOME ?? home;
     const configDir =
-      absolute(environment.CLAUDE_CONFIG_DIR) ?? (home ? `${home}/.claude` : undefined);
+      absolute(environment.CLAUDE_CONFIG_DIR) ?? (own ? `${own}/.claude` : undefined);
     if (!configDir || !root) return undefined;
     const setting = await memorySetting([
       `${root}/.claude/settings.local.json`,
       `${root}/.claude/settings.json`,
       `${configDir}/settings.json`,
     ]);
-    return memoryDirOf({ setting, configDir, home, main: root });
+    return memoryDirOf({ setting, configDir, home: own, main: root });
   };
 
   /**
@@ -511,7 +516,9 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
     if (follow.machine)
       return shown({
         ...base,
-        unsupported: `Notes is local only: ${follow.cwd} is on ${follow.machine}.`,
+        unsupported: follow.notesOn
+          ? `Notes are on ${follow.notesOn}: ${follow.cwd} is on ${follow.machine}.`
+          : `Notes is local only: ${follow.cwd} is on ${follow.machine}.`,
       });
     // `$XDG_DATA_HOME/agents/store` or `~/.local/share/agents/store`, as the plugin finds it.
     const environment = await env();

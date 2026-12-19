@@ -5,6 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { Popover, v_flex } from "gpui-base";
 import { focused, panes, run, spaces } from "herdr";
+import { notesMachine } from "./host.js";
 import { fadeSaid, pasteFor, rememberFocus, targetsOf } from "./paste.pure.js";
 import { ICON } from "./ui.js";
 
@@ -30,7 +31,12 @@ export function noticeFocus() {
 /** Where a paste goes now, and the others: `targetsOf` over Herdr's spaces, panes and focus. */
 export function targets() {
   noticeFocus();
-  const found = targetsOf({ ...world(), chosen: pasting.chosen, last: pasting.last });
+  const found = targetsOf({
+    ...world(),
+    chosen: pasting.chosen,
+    last: pasting.last,
+    notesOn: notesMachine(),
+  });
   if (pasting.chosen && found.target?.terminal !== pasting.chosen) pasting.chosen = null;
   return found;
 }

@@ -13,6 +13,7 @@ import {
   props,
   run,
   exec,
+  hc,
   home,
   closeOverlay,
   shared,
@@ -22,8 +23,20 @@ import {
 } from "herdr";
 import { checkoutWords } from "../../shared/machine.js";
 import { loadMachine } from "../../shared/machine-load.js";
+import {
+  addDistro,
+  baseOf,
+  dirOf,
+  isWindowsPath,
+  newDistros,
+  tilde,
+  within,
+} from "../../shared/platform.js";
+import { powershell, windowsHere } from "../../shared/windows.js";
 
 const LIMIT = 40;
+// How long a machine just added may take to connect: a distribution that was off starts first.
+const CONNECT = 30000;
 // Folders worth offering on every host: its home, then the machine's `checkouts`, which are
 // globs under each host's home (`shared/machine.js`). A last glob that matches nothing is no failure.
 const listing = (checkouts) => `printf '%s\\n' "$HOME"
@@ -31,9 +44,12 @@ for d in ${checkoutWords(checkouts)}; do
   [ -d "$d" ] && printf '%s\\n' "\${d%/}"
 done
 exit 0`;
+// The same on Windows itself, which has no sh. The globs have passed `checkoutGlob`.
+const windowsListing = (checkouts) => `$h = [Environment]::GetFolderPath('UserProfile'); $h
+foreach ($g in ${checkouts.map((glob) => `'${glob}'`).join(", ")}) {
+  Get-Item -Path (Join-Path $h $g) -ErrorAction SilentlyContinue | Where-Object PSIsContainer | ForEach-Object FullName
+}`;
 const HEADS = { home: "", recent: "Recent", dir: "Projects", path: "" };
-
-const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 
 // How well `item` matches `f` (lower is better), or null: the name leads, the folder only counts after.
 const rank = (item, f) => score([item.name.toLowerCase(), item.folder.toLowerCase()], f, 1);
@@ -46,6 +62,10 @@ export default class NewSpace extends View {
     this.at = 0;
     this.busy = false;
     this.listed = {}; // host -> { home, dirs } once asked
+    this.hosts = [...(this.p.machines ?? [])];
+    this.distros = []; // WSL distributions that are no machine yet
+    this.adding = null;
+    this.error = null;
     this.input = InputState.new({ placeholder: "Folder or repo…" });
     this.input.on("change", (_e, cx) => {
       this.filter = this.input.value();
@@ -60,6 +80,64 @@ export default class NewSpace extends View {
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
     this.list(null, cx);
+    if (windowsHere()) this.findDistros(cx);
+  }
+
+  findDistros(cx) {
+    cx.spawn(async (cx) => {
+      try {
+        const [listed, ls] = await Promise.all([
+          exec("wsl.exe", ["--list", "--quiet"], { timeout: 10000 }),
+          hc(["machine", "ls", "--json"]),
+        ]);
+        this.machines = JSON.parse(ls.stdout).machines ?? [];
+        if (listed.code === 0) this.distros = newDistros(listed.stdout, this.machines);
+      } catch {} // no WSL here: nothing to offer
+      cx.notify();
+    });
+  }
+
+  // Makes a distribution a machine, and picks it.
+  addDistro(distro, cx) {
+    if (this.adding) return;
+    this.adding = distro;
+    this.error = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(addDistro(distro, this.machines));
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || "hc machine add failed");
+        const { name } = JSON.parse(r.stdout);
+        await this.connected(name, cx);
+        this.distros = this.distros.filter((d) => d !== distro);
+        this.hosts.push(name);
+        this.pick(name, cx);
+      } catch (e) {
+        this.error = `${distro}: ${e.message ?? e}`;
+      }
+      this.adding = null;
+      cx.notify();
+    });
+  }
+
+  // Waits until a machine just added takes commands: its folders are listed once, when picked.
+  async connected(name, cx) {
+    const until = Date.now() + CONNECT;
+    while (Date.now() < until) {
+      const r = await hc(["machine", "ls", "--json"]);
+      const m = (JSON.parse(r.stdout).machines ?? []).find((m) => m.name === name);
+      if (m?.state === "connected") return;
+      await cx.sleep(250);
+    }
+    throw new Error("added, but it hasn't connected yet");
+  }
+
+  pick(host, cx) {
+    this.host = host;
+    this.at = 0;
+    this.list(host, cx);
+    this.input.focus();
+    cx.notify();
   }
 
   list(host, cx) {
@@ -69,9 +147,12 @@ export default class NewSpace extends View {
       const entry = this.listed[host ?? ""];
       try {
         const { checkouts } = await loadMachine();
-        const r = await exec("sh", ["-c", listing(checkouts)], { on: host, timeout: 10000 });
+        const r =
+          !host && windowsHere()
+            ? await powershell(windowsListing(checkouts), { timeout: 10000 })
+            : await exec("sh", ["-c", listing(checkouts)], { on: host, timeout: 10000 });
         if (r.code === 0) {
-          const [h, ...dirs] = r.stdout.split("\n").filter(Boolean);
+          const [h, ...dirs] = r.stdout.split(/\r?\n/).filter(Boolean);
           entry.home = h;
           entry.dirs = dirs;
         }
@@ -99,10 +180,7 @@ export default class NewSpace extends View {
     const open = this.openFolders();
     const recent = (shared("repos.recent") ?? []).filter((r) => (r.machine ?? null) === this.host);
     const isOpen = (folder) =>
-      recent.some((r) => r.folder === folder && r.open) ||
-      open.some((cwd) => cwd === folder || cwd.startsWith(`${folder}/`));
-    const short = (path) =>
-      homeDir && path.startsWith(homeDir) ? `~${path.slice(homeDir.length)}` : path;
+      recent.some((r) => r.folder === folder && r.open) || open.some((cwd) => within(cwd, folder));
     const items = [];
     const taken = new Set();
     items.push({ kind: "home", name: "~", folder: homeDir ?? "", hint: "home" });
@@ -110,16 +188,21 @@ export default class NewSpace extends View {
     for (const r of [...recent].sort((a, b) => b.at - a.at)) {
       if (taken.has(r.folder) || isOpen(r.folder) || r.folder === homeDir) continue;
       taken.add(r.folder);
-      items.push({ kind: "recent", name: base(r.folder), folder: r.folder, hint: ago(now - r.at) });
+      items.push({
+        kind: "recent",
+        name: baseOf(r.folder),
+        folder: r.folder,
+        hint: ago(now - r.at),
+      });
     }
     for (const d of entry.dirs) {
       if (taken.has(d) || isOpen(d)) continue;
       taken.add(d);
       items.push({
         kind: "dir",
-        name: base(d),
+        name: baseOf(d),
         folder: d,
-        hint: short(d.slice(0, d.lastIndexOf("/"))),
+        hint: tilde(dirOf(d), homeDir),
       });
     }
     return items;
@@ -137,7 +220,7 @@ export default class NewSpace extends View {
       .map((m) => m.item);
     // A typed path opens as is.
     const typed = this.filter.trim();
-    if (/^[~/]/.test(typed)) {
+    if (/^[~/]/.test(typed) || (!this.host && windowsHere() && isWindowsPath(typed))) {
       const homeDir = this.listed[this.host ?? ""]?.home ?? (this.host ? null : home());
       const folder = typed.startsWith("~") && homeDir ? homeDir + typed.slice(1) : typed;
       matches.unshift({ kind: "path", name: typed, folder, hint: "open this folder" });
@@ -162,7 +245,7 @@ export default class NewSpace extends View {
     const rows = this.shown();
     const typed = Boolean(this.filter.trim());
     const complete = this.completion();
-    const hosts = [null, ...(this.p.machines ?? [])];
+    const hosts = [null, ...this.hosts];
     const loading = this.listed[this.host ?? ""]?.loading;
     const icon = { home: "monitor", recent: "clock", dir: "folder", path: "folder-plus" };
     const list = [];
@@ -232,6 +315,7 @@ export default class NewSpace extends View {
       .child(
         h_flex()
           .flex_none()
+          .flex_wrap()
           .gap(4)
           .children(
             hosts.map((h) =>
@@ -248,17 +332,42 @@ export default class NewSpace extends View {
                 .when(h !== this.host, (el) =>
                   el.text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.muted)),
                 )
-                .on_click((_e, cx) => {
-                  this.host = h;
-                  this.at = 0;
-                  this.list(h, cx);
-                  this.input.focus();
-                  cx.notify();
-                })
+                .on_click((_e, cx) => this.pick(h, cx))
                 .child(svg(`mods/workspace-chrome/${h ? "server" : "monitor"}.svg`).size(11))
                 .child(h ?? "This computer"),
             ),
+          )
+          .children(
+            this.distros.map((d) =>
+              h_flex()
+                .id(`new-space-distro-${d}`)
+                .h(24)
+                .px(8)
+                .gap(5)
+                .items_center()
+                .rounded(5)
+                .text_size(11.5)
+                .text_color(t.dim)
+                .cursor_pointer()
+                .hover((s) => s.bg(t.hover).text_color(t.muted))
+                .tooltip(`Add the WSL distribution ${d} as a machine`)
+                .on_click((_e, cx) => this.addDistro(d, cx))
+                .child(svg("mods/workspace-chrome/plus.svg").size(11))
+                .child(this.adding === d ? `${d}…` : `${d} (WSL)`),
+            ),
           ),
+      )
+      .when(Boolean(this.error), (el) =>
+        el.child(
+          div()
+            .id("new-space-error")
+            .px(6)
+            .text_size(11)
+            .truncate()
+            .tooltip(this.error)
+            .text_color(t.blocked)
+            .child(this.error),
+        ),
       )
       .child(
         h_flex()

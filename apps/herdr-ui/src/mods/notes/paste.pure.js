@@ -148,19 +148,27 @@ const nameOf = (pane, space) => `${whoOf(pane)}, ${space.name}`;
  * Which terminal a paste goes to, and the others it could go to. The one chosen while it is there;
  * else the agent the person worked in last in the shown space, else the terminal focused (or last
  * focused) there, else its first agent, else its first terminal. Terminals on another machine are
- * left out: they can't read this computer's path.
- * @param {{ spaces: any[], panes: any[], focused: any, chosen?: string | null,
+ * left out: they can't read the path. `notesOn` is the notes' machine, null for this computer.
+ * @param {{ spaces: any[], panes: any[], focused: any, chosen?: string | null, notesOn?: string | null,
  *   last?: { agent?: Record<string, string>, terminal?: Record<string, string> } }} world
  * @returns {Targets}
  */
-export function targetsOf({ spaces = [], panes = [], focused = null, chosen = null, last = {} }) {
+export function targetsOf({
+  spaces = [],
+  panes = [],
+  focused = null,
+  chosen = null,
+  last = {},
+  notesOn = null,
+}) {
+  const elsewhere = (space) => (space.machine ?? null) !== notesOn;
   const shown = spaces.find((s) => s.active) ?? null;
   const spaceOf = new Map();
   for (const space of spaces) for (const tab of space.tabs ?? []) spaceOf.set(tab.id, space);
   const all = [];
   for (const pane of panes) {
     const space = spaceOf.get(pane.tab);
-    if (!pane.terminal || !space || space.machine) continue;
+    if (!pane.terminal || !space || elsewhere(space)) continue;
     all.push({
       terminal: pane.terminal,
       label: nameOf(pane, space),
@@ -198,8 +206,8 @@ export function targetsOf({ spaces = [], panes = [], focused = null, chosen = nu
     null;
   const reason = target
     ? null
-    : shown?.machine
-      ? `The terminals here are on ${shown.machine}, which can't open this computer's notes.`
+    : shown && elsewhere(shown)
+      ? `The terminals here are on ${shown.machine ?? "this computer"}, which can't open ${notesOn ?? "this computer"}'s notes.`
       : "There is no terminal in this space to paste into.";
   return { target, others: targets.filter((t) => t !== target), reason };
 }

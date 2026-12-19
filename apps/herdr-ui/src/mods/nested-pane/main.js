@@ -2,6 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { showJump } from "./jump.js";
 import { panes, props, run, theme, home } from "herdr";
+import { tilde } from "../../shared/platform.js";
 
 function icon(p, size, color) {
   if (!p?.icon) return null;
@@ -11,9 +12,7 @@ function icon(p, size, color) {
 }
 
 function folder(cwd) {
-  if (!cwd) return "";
-  const h = home();
-  return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
+  return cwd ? tilde(cwd, home()) : "";
 }
 
 function programInk(theme, background) {

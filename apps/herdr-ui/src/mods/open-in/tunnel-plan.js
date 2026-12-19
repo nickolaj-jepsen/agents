@@ -5,6 +5,7 @@
 
 import { choices, preferred } from "@agents/launch/apps.ts";
 import { DEFAULTS } from "../../shared/machine.js";
+import { programOf } from "../../shared/platform.js";
 import { hostOf } from "./link-plan.js";
 
 // The whole URL: scheme, one of three loopback names, then an optional port and the rest. Anything
@@ -83,8 +84,9 @@ function forwarded(argv, host, port) {
   const local = portOf(m?.[1]);
   if (local === undefined || portOf(m?.[2]) !== port) return undefined;
   const want = tunnelArgv(local, port, host);
-  const ssh = String(argv[0]).split("/").pop();
-  return ssh === "ssh" && argv.every((arg, i) => i === 0 || arg === want[i]) ? local : undefined;
+  return programOf(argv[0]) === "ssh" && argv.every((arg, i) => i === 0 || arg === want[i])
+    ? local
+    : undefined;
 }
 
 /**
@@ -126,7 +128,7 @@ export function tunnelState(terminals, argv, ignore = new Set()) {
     t.state === "live" &&
     Array.isArray(fg) &&
     fg.length === argv.length &&
-    fg.every((arg, i) => (i === 0 ? String(arg).split("/").pop() === "ssh" : arg === argv[i]));
+    fg.every((arg, i) => (i === 0 ? programOf(arg) === "ssh" : arg === argv[i]));
   return running ? "running" : "ended";
 }
 

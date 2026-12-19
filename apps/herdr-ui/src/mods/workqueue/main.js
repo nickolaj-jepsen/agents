@@ -32,6 +32,8 @@ import { startFeeds } from "./pause.js";
 import { agentCalls, ago, build, needs, parseClones, task } from "./queue.js";
 import { checkoutWords, machineFacts, underHome } from "../../shared/machine.js";
 import { loadMachine } from "../../shared/machine-load.js";
+import { baseOf as base, within } from "../../shared/platform.js";
+import { windowsHere } from "../../shared/windows.js";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
 const OWN = (name) => `mods/workqueue/${name}.svg`;
@@ -71,7 +73,6 @@ done`;
 
 const lastLine = (r, what) => (r.stderr || r.stdout || `${what} failed`).trim().split("\n").pop();
 const message = (e) => String(e?.message ?? e);
-const base = (path) => (path ?? "").replace(/\/+$/, "").split("/").pop();
 
 // Shared by every copy of this source version (a save starts a fresh one).
 const store = {
@@ -83,6 +84,7 @@ const store = {
   busy: {},
   // The machine's file, read again before each load (`shared/machine.js`).
   machine: machineFacts(),
+  homes: {}, // the home folder of each machine the work has been on
   tabs: build(null, null, Date.now()),
   rev: null,
   feeding: false,
@@ -91,19 +93,33 @@ const store = {
 // The machine's file as it is now: a change to it shows at the next load, with no restart.
 const machine = async () => (store.machine = await loadMachine());
 
+// The home folder where the work is: `on` is the file's `homeMachine`, null for this computer.
+async function homeFolder(on) {
+  if (!on) return home();
+  if (!store.homes[on]) {
+    const r = await exec("sh", ["-c", 'printf %s "$HOME"'], { on });
+    if (r.code !== 0 || !r.stdout) throw new Error(lastLine(r, `Asking ${on}`));
+    store.homes[on] = r.stdout;
+  }
+  return store.homes[on];
+}
+
 const LOADERS = {
   async gh() {
-    await machine();
-    const r = await exec("gh", ["api", "graphql", "-f", `query=${GH_QUERY}`], { timeout: 90000 });
+    const { homeMachine: on } = await machine();
+    const r = await exec("gh", ["api", "graphql", "-f", `query=${GH_QUERY}`], {
+      on,
+      timeout: 90000,
+    });
     if (r.code !== 0) throw new Error(lastLine(r, "gh api"));
     const j = JSON.parse(r.stdout);
     if (!j.data) throw new Error(j.errors?.[0]?.message ?? "GitHub returned no data");
     store.gh = j.data;
   },
   async linear() {
-    const { linearKeyFile } = await machine();
-    const file = underHome(linearKeyFile, home());
-    const key = (await readTextFile(file).catch(() => null))?.trim();
+    const { linearKeyFile, homeMachine: on } = await machine();
+    const file = underHome(linearKeyFile, await homeFolder(on));
+    const key = (await readTextFile(file, { on }).catch(() => null))?.trim();
     if (!key) {
       store.linear = null;
       return;
@@ -119,8 +135,14 @@ const LOADERS = {
     store.linear = j.data.viewer.assignedIssues.nodes;
   },
   async clones() {
-    const { checkouts } = await machine();
-    const r = await exec("sh", ["-c", clonesScript(checkouts)], { timeout: 20000 });
+    const { checkouts, homeMachine: on } = await machine();
+    // Windows itself has no sh to look with, and no wt to open a clone's worktrees with.
+    if (!on && windowsHere()) {
+      store.clones = {};
+      return;
+    }
+    await homeFolder(on);
+    const r = await exec("sh", ["-c", clonesScript(checkouts)], { on, timeout: 20000 });
     store.clones = parseClones(r.stdout);
   },
 };
@@ -168,18 +190,16 @@ function refresh(kind) {
 }
 
 // Panes read once per render; the space (and the pane's folder) working on `card`'s
-// branch in one of its repo's checkouts, if one is open on this computer.
+// branch in one of its repo's checkouts, if one is open where the work is.
 function spaceFor(card, ps) {
   if (!card.branch) return null;
   const roots = card.repo ? (store.clones?.[card.repo] ?? []) : null;
-  const trees = `${home()}/worktrees/`;
+  const on = store.machine.homeMachine;
+  const trees = `${on ? store.homes[on] : home()}/worktrees`;
   const under = (cwd) =>
-    !roots ||
-    roots.some(
-      (r) => cwd === r || cwd.startsWith(`${r}/`) || cwd.startsWith(`${trees}${base(r)}/`),
-    );
+    !roots || roots.some((r) => within(cwd, r) || within(cwd, `${trees}/${base(r)}`));
   for (const s of spaces()) {
-    if (s.machine) continue;
+    if ((s.machine ?? null) !== on) continue;
     const ids = new Set(s.tabs.map((c) => c.id));
     const p = ps.find((p) => ids.has(p.tab) && p.branch === card.branch && p.cwd && under(p.cwd));
     if (p) return { space: s, cwd: p.cwd };
@@ -190,7 +210,8 @@ function spaceFor(card, ps) {
 // The worktree for `card` in the clone at `repo`, made or reopened by wt. A PR's head is
 // fetched into a local branch first (forks too); a Linear branch starts off the default.
 async function worktree(card, repo) {
-  const sh = (cmd, args, timeout = 20000) => exec(cmd, args, { cwd: repo, timeout });
+  const on = store.machine.homeMachine;
+  const sh = (cmd, args, timeout = 20000) => exec(cmd, args, { cwd: repo, on, timeout });
   const ok = (r, what) => {
     if (r.code !== 0) throw new Error(lastLine(r, what));
     return r;
@@ -655,15 +676,16 @@ export default class WorkQueue extends View {
     }
     if (!agent) {
       if (at) run("space.select", { id: at.space.id });
-      else run("space.new", { folder });
+      else run("space.new", { folder, machine: store.machine.homeMachine ?? "" });
       return;
     }
     const agents = store.machine.agents;
     const key = agents[props()?.tab] ?? agents.work;
-    const known = await knownAgents().catch(() => []);
+    const known = await knownAgents({ on: store.machine.homeMachine }).catch(() => []);
     const found = known.find((a) => a.key === key);
     const argv = found?.run ?? [key];
     const calls = agentCalls({
+      machine: store.machine.homeMachine,
       at: at?.space.id,
       folder,
       name: found?.name,

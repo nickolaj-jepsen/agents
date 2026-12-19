@@ -6,6 +6,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { score } from "../../shared/score.js";
+import { windowsHere } from "../../shared/windows.js";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { theme, props, run, exec, closeOverlay, checking } from "herdr";
 
@@ -25,6 +26,9 @@ const rank = (item, f) =>
     [item.branch, item.name, item.hint].map((s) => s.toLowerCase()),
     f,
   );
+
+// On Windows itself `wt` is Windows Terminal, which must not be started for this.
+const NO_WT = "Windows has no wt to make worktrees with. Open the repository on a WSL machine.";
 
 export default class OpenFrom extends View {
   init(_props, cx) {
@@ -60,7 +64,8 @@ export default class OpenFrom extends View {
     });
   }
 
-  sh(cmd, args, timeout = 20000) {
+  async sh(cmd, args, timeout = 20000) {
+    if (cmd === "wt" && !this.p.machine && windowsHere()) throw new Error(NO_WT);
     return exec(cmd, args, { cwd: this.p.folder, on: this.p.machine, timeout });
   }
 

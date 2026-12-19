@@ -19,6 +19,7 @@ type Facts = {
   linearKeyFile: string;
   tunnelSpace: string;
   machineColors: Record<string, string>;
+  homeMachine: string | null;
   problems: string[];
 };
 const facts = (value: unknown): Facts =>
@@ -31,6 +32,7 @@ const defaults = {
   linearKeyFile: DEFAULTS.linearKeyFile,
   tunnelSpace: DEFAULTS.tunnelSpace,
   machineColors: {},
+  homeMachine: null,
   problems: [],
 };
 
@@ -52,7 +54,7 @@ describe("the machine's file", () => {
           linearKeyFile: "~/.config/workqueue/key",
         },
         tunnels: { space: "ports" },
-        machines: { colors: { "": "cyan", dev: "#a48e9a" } },
+        machines: { home: "wsl", colors: { "": "cyan", dev: "#a48e9a" } },
       }),
     ).toEqual({
       checkouts: ["nixos", "dev/*", "dev/mono/projects/*"],
@@ -60,6 +62,7 @@ describe("the machine's file", () => {
       agents: { work: "claude-work", personal: "pi" },
       linearKeyFile: "~/.config/workqueue/key",
       tunnelSpace: "ports",
+      homeMachine: "wsl",
       machineColors: { "": FLEXOKI.cyan, dev: "#A48E9A" },
       problems: [],
     });

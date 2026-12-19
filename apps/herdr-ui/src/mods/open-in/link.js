@@ -7,6 +7,8 @@ import { exec, hc, home, notify, readTextFile, run, spaces, terminals, window } 
 import { configPath, DETACH } from "@agents/launch/apps.ts";
 import { loadApps } from "@agents/launch/load.ts";
 import { loadMachine } from "../../shared/machine-load.js";
+import { codeUrl, distroOf } from "../../shared/platform.js";
+import { openUrl, powershell, windowsHere } from "../../shared/windows.js";
 import { hostOf, openArgv, target } from "./link-plan.js";
 import {
   browserArgv,
@@ -52,6 +54,27 @@ async function machineList() {
   }
 }
 
+const named = (machines, name) =>
+  (Array.isArray(machines) ? machines : []).find((m) => m?.name === name);
+
+// Windows: a file on another machine opens in VS Code, which reaches a distribution or an ssh host
+// itself. A file of Windows' own is left to Herdr's opener.
+async function windowsFile(t, name) {
+  if (!t.remote) return "pass";
+  const machines = await machineList();
+  const distro = distroOf(named(machines, name));
+  const host = distro ? undefined : hostOf(machines, name);
+  if (!distro && !host) return "pass";
+  const code = await exec("reg.exe", ["query", "HKCR\\vscode", "/ve"], {
+    timeout: PROBE_MS,
+  }).catch(() => undefined);
+  if (code?.code !== 0) return "pass";
+  const ran = await openUrl(codeUrl({ path: t.file, line: t.line, distro, host })).catch(
+    () => undefined,
+  );
+  return ran?.code === 0 ? "handled" : "pass";
+}
+
 // Whether something on this computer takes connections on a loopback port, on either address
 // family (ssh listens on both); with `wait`, tried for about a second. The port is a number.
 const PROBE = `for _ in 1 2 3 4; do
@@ -61,8 +84,21 @@ const PROBE = `for _ in 1 2 3 4; do
   sleep 0.25
 done
 exit 1`;
+// The same on Windows, which has no bash: its own list of what listens, since a connection to a
+// closed port takes it two seconds to refuse.
+const windowsProbe = (port, tries) => `foreach ($i in 1..${tries}) {
+  if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains ${port}) { exit 0 }
+  if ($i -lt ${tries}) { Start-Sleep -Milliseconds 250 }
+}
+exit 1`;
 // true, false, or undefined when the probe could not run at all.
 const listening = async (port, wait = false) => {
+  if (windowsHere()) {
+    const r = await powershell(windowsProbe(Number(port), wait ? 4 : 1), { timeout: 10000 }).catch(
+      () => undefined,
+    );
+    return r && r.code === 0;
+  }
   const r = await exec("bash", ["-c", PROBE, "bash", String(port), wait ? "wait" : "once"], {
     timeout: PROBE_MS,
   }).catch(() => undefined);
@@ -79,7 +115,7 @@ async function connected(argv, local, ignore) {
     if (verdict === "open") return "up";
     if (verdict === "ended") return "ended";
     // Listening already (the probe returned at once) but not yet known to be this tunnel's ssh.
-    if (up) await exec("sleep", ["0.25"]).catch(() => undefined);
+    if (up && !windowsHere()) await exec("sleep", ["0.25"]).catch(() => undefined);
   }
   return "timeout";
 }
@@ -109,7 +145,10 @@ async function handleUrl(click) {
 }
 
 async function tunnelUrl(click, mine) {
-  const plan = tunnelPlan(click, click.source.machine ? await machineList() : undefined);
+  const machines = click.source.machine ? await machineList() : undefined;
+  // WSL forwards a distribution's ports to Windows: the link is good here as it is.
+  if (windowsHere() && distroOf(named(machines, click.source.machine))) return "pass";
+  const plan = tunnelPlan(click, machines);
   if ("decline" in plan) return "pass";
   const live = liveTunnel(terminals(), plan.host, plan.port);
   let local = live?.local;
@@ -147,6 +186,10 @@ async function tunnelUrl(click, mine) {
   const state = await connected(tunnelArgv(local, plan.port, plan.host), local, ignore);
   if (state === "ended") return gaveUp(plan, "ssh ended; its words are in the tunnel's tab");
   if (state === "timeout") return gaveUp(plan, "ssh is still connecting; see the tunnel's tab");
+  if (windowsHere()) {
+    const ran = await openUrl(throughTunnel(plan.url, local)).catch(() => undefined);
+    return ran?.code === 0 ? "handled" : gaveUp(plan, "The browser did not start");
+  }
   const { config: table, installed } = await loadApps(loader, { probeMs: PROBE_MS });
   const argv = browserArgv(table.apps, installed, throughTunnel(plan.url, local));
   if (!argv) return gaveUp(plan, "No browser in the app table");
@@ -160,6 +203,7 @@ export async function handleLink(click) {
   if (click.link.kind === "url") return handleUrl(click).catch(() => "pass");
   const t = target(click);
   if ("decline" in t) return "pass";
+  if (windowsHere()) return windowsFile(t, click.source.machine);
   // Local only: nothing carrying link text runs on a remote machine, as it cannot be checked that
   // herdr-core keeps the arguments apart there. A remote folder is told by its trailing slash,
   // else it opens in Zed over ssh.

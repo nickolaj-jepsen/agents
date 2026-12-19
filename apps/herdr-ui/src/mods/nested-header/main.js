@@ -303,6 +303,7 @@ export default class Tabs extends View {
       w?.platform === "macos" && !w.fullscreen
         ? Math.max(16, (root.traffic_lights?.[0] ?? 12) + 64)
         : 16;
+    // `buttons`: where the system draws none (Windows, and Linux without decorations).
     return h_flex()
       .size_full()
       .min_w(0)
@@ -424,6 +425,26 @@ export default class Tabs extends View {
         el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")),
       )
       .child(panelButton("workqueue", "Queue", "mods/workqueue/inbox.svg", waiting))
-      .child(panelButton("notes", "Notes", "mods/notes/note.svg", unread, noteTip));
+      .child(panelButton("notes", "Notes", "mods/notes/note.svg", unread, noteTip))
+      .when(Boolean(w?.buttons), (el) =>
+        el
+          .child(
+            button("window-minimize", svg("mods/tabs/win-min.svg").size(16), () =>
+              run("window.minimize"),
+            ),
+          )
+          .child(
+            button(
+              "window-maximize",
+              svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16),
+              () => run("window.maximize"),
+            ),
+          )
+          .child(
+            button("window-close", svg("mods/tabs/win-close.svg").size(16), () =>
+              run("window.close"),
+            ),
+          ),
+      );
   }
 }

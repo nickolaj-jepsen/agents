@@ -1,10 +1,13 @@
 // "Open in" for a checkout card: its PR or branch on GitHub, Sublime Merge, Zed, a new
 // shell tab there, or its path. Remote checkouts open in Zed over ssh; Sublime Merge
-// only reaches this computer's.
+// only reaches this computer's. On Windows VS Code and Explorer take their place: both reach a WSL
+// distribution, and VS Code an ssh host too.
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, props, run, exec, closeOverlay } from "herdr";
+import { theme, props, run, exec, closeOverlay, settings } from "herdr";
+import { baseOf, codeUrl, explorerPath } from "../../shared/platform.js";
+import { explore, openUrl, windowsWindow } from "../../shared/windows.js";
 
 export default class OpenIn extends View {
   init() {
@@ -38,30 +41,31 @@ export default class OpenIn extends View {
       if (r.code !== 0) throw new Error((r.stderr || r.stdout || `${what} failed`).trim());
       return r;
     };
-    const items = [
+    // The distribution the folder is in: the machine's, or the one Herdr runs "this computer" in.
+    const distro = (local ? settings()?.wsl : p.distro) || undefined;
+    const windowsApps = [
       {
-        id: "github",
-        icon: "git-compare",
-        label: "GitHub",
-        hint: p.pr ? `PR #${p.pr.number}` : p.branch ? "branch" : "",
-        enabled: Boolean(p.pr || p.branch),
+        id: "code",
+        icon: "square-pen",
+        label: "VS Code",
+        hint: distro ? "in WSL" : local ? "" : "over ssh",
+        enabled: true,
         go: (cx) =>
-          this.launch("github", cx, async (cx) => {
-            let url = p.pr?.url;
-            if (!url) {
-              const r = ok(
-                await exec("gh", ["browse", "--no-browser", "--branch", p.branch], {
-                  cwd: p.folder,
-                  on: p.machine,
-                  timeout: 15000,
-                }),
-                "gh browse",
-              );
-              url = r.stdout.trim();
-            }
-            cx.open_url(url);
+          this.launch("code", cx, async () => {
+            const host = local || distro ? undefined : p.host;
+            ok(await openUrl(codeUrl({ path: p.folder, distro, host, folder: true })), "VS Code");
           }),
       },
+      {
+        id: "explorer",
+        icon: "folder",
+        label: "Explorer",
+        hint: local || distro ? "" : "this computer only",
+        enabled: Boolean(local || distro),
+        go: (cx) => this.launch("explorer", cx, () => explore(explorerPath(p.folder, distro))),
+      },
+    ];
+    const linuxApps = [
       {
         id: "smerge",
         icon: "git-branch",
@@ -89,6 +93,32 @@ export default class OpenIn extends View {
             ),
           ),
       },
+    ];
+    const items = [
+      {
+        id: "github",
+        icon: "git-compare",
+        label: "GitHub",
+        hint: p.pr ? `PR #${p.pr.number}` : p.branch ? "branch" : "",
+        enabled: Boolean(p.pr || p.branch),
+        go: (cx) =>
+          this.launch("github", cx, async (cx) => {
+            let url = p.pr?.url;
+            if (!url) {
+              const r = ok(
+                await exec("gh", ["browse", "--no-browser", "--branch", p.branch], {
+                  cwd: p.folder,
+                  on: p.machine,
+                  timeout: 15000,
+                }),
+                "gh browse",
+              );
+              url = r.stdout.trim();
+            }
+            cx.open_url(url);
+          }),
+      },
+      ...(windowsWindow() ? windowsApps : linuxApps),
       {
         id: "shell",
         icon: "terminal",
@@ -127,7 +157,7 @@ export default class OpenIn extends View {
           .text_size(10.5)
           .text_color(t.dim)
           .tooltip(p.folder ?? "")
-          .child(`Open ${p.branch ?? p.folder?.split("/").pop() ?? ""} in`),
+          .child(`Open ${p.branch ?? baseOf(p.folder)} in`),
       )
       .children(
         items.map((item) =>

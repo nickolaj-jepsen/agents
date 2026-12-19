@@ -32,7 +32,9 @@ import { createNotes, followKey, followOf } from "./work.js";
 import { createController, createPanel, store } from "./controller.js";
 import { createReader, floating, place, restoreState, snapshotState } from "./reader-state.js";
 import { headingOf, searchState } from "./present.js";
-import { herdrHost, shellEnv } from "./host.js";
+import { windowsHere } from "../../shared/windows.js";
+import { handInWindows } from "./hand.js";
+import { herdrHost, lookForMachine, notesMachine, shellEnv } from "./host.js";
 import { badgeOf, listShown, shownTabs, tabOf } from "./tabs.js";
 import * as searchList from "./lists/search.js";
 import { marks } from "./reader-state.js";
@@ -85,13 +87,17 @@ function keepPlace() {
 
 let notes;
 /** The Notes tab's steps, made once the first copy runs: they ask the host for the home folder. */
-const state = () =>
-  (notes ??= createNotes({
+const state = () => {
+  if (notes) return notes;
+  notes = createNotes({
     host: herdrHost(),
     home: home(),
     env: shellEnv,
     clock: () => Date.now(),
-  }));
+  });
+  if (windowsHere()) notes.hand = handInWindows;
+  return notes;
+};
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -111,7 +117,12 @@ function openTab() {
 }
 
 /** The folder the shown space stands in, and the machine it is on. */
-const followed = () => followOf({ spaces: spaces(), panes: panes(), focused: focused() });
+const followed = () => {
+  const notesOn = notesMachine();
+  const follow = followOf({ spaces: spaces(), panes: panes(), focused: focused(), notesOn });
+  // Windows itself has no shell to read a store with: its folders are somewhere notes are not.
+  return windowsHere() && !notesOn && !follow.machine ? { ...follow, machine: "Windows" } : follow;
+};
 
 let steps;
 /**
@@ -460,6 +471,7 @@ export default class Notes extends View {
 
   /** One look at what is followed: a switch, the tab being opened, or a load gone stale. */
   tick(cx) {
+    lookForMachine((work) => cx.spawn(work));
     controller().tick(this.spawnFor(cx));
     if (this.panel && this.takeShow()) cx.notify();
     this.syncWatch(cx);

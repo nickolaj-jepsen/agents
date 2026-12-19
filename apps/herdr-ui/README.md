@@ -99,7 +99,7 @@ What differs from one person's machine to the next is not in the mods. They read
     "linearKeyFile": "~/.config/workqueue/linear-api-key"
   },
   "tunnels": { "space": "tunnels" },
-  "machines": { "colors": { "": "#CF6A4C", "dev": "purple" } }
+  "machines": { "home": "wsl", "colors": { "": "#CF6A4C", "dev": "purple" } }
 }
 ```
 
@@ -111,10 +111,23 @@ What differs from one person's machine to the next is not in the mods. They read
 | `workqueue.linearKeyFile` | The file holding a Linear personal API key: an absolute path, or one under `~/`.                                                                                                                         | `~/.config/workqueue/linear-api-key`                                                                                                                      |
 | `tunnels.space`           | The named space this computer's ssh tunnels are tabs of.                                                                                                                                                 | `tunnels`                                                                                                                                                 |
 | `machines.colors`         | Each machine's color in the sidebar, by its name in `hc machine ls` and `""` for this computer: a Flexoki accent (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `purple`, `magenta`) or `#rrggbb`. | This computer purple, the others yellow, magenta and blue in the order of their names, skipping any the file gave a machine. Cyan is the worktree's tree. |
+| `machines.home`           | The machine the work is on, by its name in `hc machine ls`: the work queue's `gh`, its clones and Linear key, and the notes are read there. For a window on Windows with the checkouts in WSL.           | This computer.                                                                                                                                            |
 
 The file is optional and so is each key. It is read again before each use (a queue refresh, an opened New space, a clicked link, and every 15 seconds for the sidebar's colors), so an edit needs no restart. A key that is wrong takes its default, and the work queue says which in a dim line at its top. A checkout glob is plain names and `*` only, since it is put in a shell script that also runs on other machines: `~/dev/*` and `dev/*` are the same, and anything with `..`, a space or a shell character is refused.
 
 `src/shared/machine.js` holds the defaults and the reading, and is pure; `machine-load.js` asks Herdr for the file. Home-manager, or the person, writes the file: nothing in this repository does.
+
+## On Windows
+
+"This computer" is Windows itself unless Herdr's `wsl` setting puts it in a distribution. The mods work either way, and best with a distribution as a machine beside Windows: New space offers each one that is no machine yet (`NixOS (WSL)`), and a click adds it with `hc machine add --via 'wsl.exe -d NixOS -e sh -c'`. With `machines.home` naming it, the work queue and the notes are the distribution's.
+
+- The machine's file is the one under the Windows home folder, `%USERPROFILE%\.config\agents\herdr-ui.json`.
+- `wt` on Windows is Windows Terminal, so no mod starts it there: worktrees are made on a machine that has the real one.
+- "Open in" offers VS Code and Explorer. A Ctrl-click on a file of another machine opens it in VS Code, over WSL or ssh; a file of Windows' own is left to Herdr. A `localhost` link from a distribution opens as it is, since WSL forwards its ports.
+- The header draws the minimize, maximize and close buttons, which Windows leaves to the layout.
+- Notes need a shell, so Windows' own folders have none. Those of a machine are written with `hc file edit`, which replaces one piece of text: a change of more than 24,000 characters is refused.
+
+`src/shared/platform.js` holds the rules and is pure; `windows.js` asks Herdr where it runs.
 
 ## The Notes tab
 

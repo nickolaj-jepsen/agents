@@ -38,6 +38,8 @@ export const DEFAULTS = Object.freeze({
   tunnelSpace: "tunnels",
   /** A color for each machine named, `""` for this computer; the others take the sidebar's own. */
   machineColors: Object.freeze({}),
+  /** The machine the checkouts, the work queue and the notes are on; none, and it is this computer. */
+  homeMachine: null,
 });
 
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -102,6 +104,7 @@ export function machineFacts(text) {
     linearKeyFile: DEFAULTS.linearKeyFile,
     tunnelSpace: DEFAULTS.tunnelSpace,
     machineColors: {},
+    homeMachine: DEFAULTS.homeMachine,
     problems: [],
   };
   if (text === undefined || text === null || String(text).trim() === "") return facts;
@@ -183,6 +186,12 @@ export function machineFacts(text) {
       // Own keys only, whatever a machine is called (`__proto__` too).
       facts.machineColors = Object.fromEntries(taken);
     }
+  }
+  if (isRecord(machines) && machines.home !== undefined && machines.home !== null) {
+    const name = machines.home;
+    if (typeof name === "string" && name !== "" && name.length <= 64 && !hasControl(name))
+      facts.homeMachine = name;
+    else bad("machines.home", "a machine's name");
   }
   return facts;
 }

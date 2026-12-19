@@ -15,6 +15,8 @@ import { plainText } from "@agents/herdr/ask.ts";
 import { answerAction, askOf } from "../../shared/answer.js";
 import { FLEXOKI } from "../../shared/machine.js";
 import { loadMachine } from "../../shared/machine-load.js";
+import { baseOf as base, distroOf, shortHome } from "../../shared/platform.js";
+import { windowsHere } from "../../shared/windows.js";
 import {
   isArray,
   isObject,
@@ -82,7 +84,6 @@ function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
-const base = (path) => (path ?? "").replace(/\/+$/, "").split("/").pop();
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 10000;
@@ -737,7 +738,11 @@ export default class Spaces extends View {
     this.leftAt = now;
     this.leftBusy = true;
     cx.spawn(async (cx) => {
-      const on = [null, ...this.machines.filter((k) => k.state === "connected").map((k) => k.name)];
+      // On Windows itself `wt` is Windows Terminal, which would open a window.
+      const on = [
+        ...(windowsHere() ? [] : [null]),
+        ...this.machines.filter((k) => k.state === "connected").map((k) => k.name),
+      ];
       const left = {};
       for (const name of on) {
         try {
@@ -1620,7 +1625,7 @@ export default class Spaces extends View {
     const pr = g ? this.prs[c.key] : null;
     if (g && !NO_PR.has(g.branch))
       visible.push({ key: c.key, on: r.machine, top: g.top, branch: g.branch });
-    const name = g ? g.branch : c.top.replace(/^\/home\/[^/]+|^\/Users\/[^/]+/, "~") || r.name;
+    const name = g ? g.branch : shortHome(c.top) || r.name;
     const line = h_flex()
       .id(`line-${c.key}`)
       .h(29)
@@ -1694,6 +1699,7 @@ export default class Spaces extends View {
                   props: {
                     machine: r.machine,
                     host: machine?.host ?? machine?.target ?? r.machine,
+                    distro: distroOf(machine) ?? null,
                     folder: c.top,
                     branch: g?.branch ?? null,
                     space: c.space,

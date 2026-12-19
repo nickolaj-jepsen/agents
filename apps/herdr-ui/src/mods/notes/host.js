@@ -1,7 +1,10 @@
 // What `@agents/notes` asks of a harness (`Host` in `@agents/host/contract.ts`), over what Herdr gives a
 // mod: `exec` for a command and for a look at a path, `readTextFile` for a note, a listing with each
-// file's time, and the window's platform. Notes are local, so nothing here names a machine.
-import { exec, home, readTextFile, window, writeTextFile } from "herdr";
+// file's time, and the window's platform. Notes are on one machine: this computer, or the
+// machine's file's `machines.home`, where every call here then runs.
+import { exec, hc, home, readTextFile, window, writeTextFile } from "herdr";
+import { loadMachine } from "../../shared/machine-load.js";
+import { editOf } from "./edit.pure.js";
 import { parseListing, parseTree } from "./listing.js";
 
 // One line per entry: its kind, the second it was written, and its name. GNU find does it in one
@@ -67,12 +70,57 @@ const KINDS = new Set(["file", "dir", "other"]);
 const versionOf = (text) => `t:${text}`;
 const textOfVersion = (version) => version.slice(2);
 
+/** How long the machine's file is taken to say the same. */
+const FRESH = 15000;
+let on = { machine: null, read: 0, ask: null };
+/** The machine the notes are on, as last read; null for this computer. */
+export const notesMachine = () => on.machine;
+const known = () => on.read > 0 && Date.now() - on.read < FRESH;
+/** The same, read again when it is old. */
+async function findMachine() {
+  if (known()) return on.machine;
+  on.ask ??= loadMachine().then(({ homeMachine }) => {
+    on = { machine: homeMachine, read: Date.now(), ask: null };
+  });
+  await on.ask;
+  return on.machine;
+}
+/**
+ * Reads it on a copy's timer: a folder on a machine the notes are not known to be on is not
+ * loaded, so no load would ever ask.
+ * @param {(work: () => Promise<unknown>) => unknown} spawn
+ */
+export const lookForMachine = (spawn) => {
+  if (!known() && !on.ask) spawn(findMachine);
+};
+
+const readNote = async (path) => {
+  const machine = await findMachine();
+  return machine ? readTextFile(path, { on: machine }) : readTextFile(path);
+};
+
+/** Writes `text` over `before` on another machine, where Herdr itself only reads. */
+async function writeThere(machine, path, before, text) {
+  if ((await readTextFile(path, { on: machine })) !== before) return false;
+  if (before === text) return true;
+  const edit = editOf(before, text);
+  if (!edit) return false;
+  const change = [`--old=${edit.old}`, `--new=${edit.new}`];
+  const r = await hc(["file", "edit", "--json", "--on", machine, ...change, "--", path]);
+  return r.code === 0;
+}
+
 /** Runs a command to its end, its status and both streams; nothing when it could not start. */
 async function run(argv, o = {}) {
   const [command, ...args] = argv;
   if (!command) return undefined;
   try {
-    const r = await exec(command, args, { cwd: o.cwd, timeout: o.timeoutMs });
+    const machine = await findMachine();
+    const r = await exec(command, args, {
+      cwd: o.cwd,
+      timeout: o.timeoutMs,
+      ...(machine ? { on: machine } : {}),
+    });
     return { exitCode: r.code, stdout: r.stdout, stderr: r.stderr };
   } catch {
     return undefined;
@@ -99,19 +147,27 @@ let env = null;
  * load would wait on it.
  */
 export const shellEnv = () => {
-  if (env && (env.over || Date.now() - env.since < ENV_GONE)) return env.answer;
-  const ask = { since: Date.now(), over: false, answer: undefined };
+  const machine = notesMachine();
+  if (env && env.machine === machine && (env.over || Date.now() - env.since < ENV_GONE))
+    return env.answer;
+  const ask = { since: Date.now(), over: false, answer: undefined, machine };
   ask.answer = (async () => {
     try {
       const out = await printed(
         shell(
-          `printf '%s\\n' "\${XDG_CONFIG_HOME-}" "\${XDG_DATA_HOME-}" "\${CLAUDE_CONFIG_DIR-}"`,
+          `printf '%s\\n' "\${XDG_CONFIG_HOME-}" "\${XDG_DATA_HOME-}" "\${CLAUDE_CONFIG_DIR-}" "$HOME"`,
           [],
         ),
       );
-      const [config, data, claude] = (out ?? "").split("\n");
+      const [config, data, claude, there] = (out ?? "").split("\n");
+      ask.machine = notesMachine(); // the ask has read it
+      // A machine that was away answers later: what it did not say is not kept.
+      if (ask.machine && !there) {
+        if (env === ask) env = null;
+        throw new Error(`${ask.machine} didn't answer.`);
+      }
       return {
-        HOME: home(),
+        HOME: ask.machine ? there : home(),
         XDG_CONFIG_HOME: config || undefined,
         XDG_DATA_HOME: data || undefined,
         CLAUDE_CONFIG_DIR: claude || undefined,
@@ -149,7 +205,7 @@ export function herdrHost() {
       const [kind, size, ...real] = r?.exitCode === 0 ? r.stdout.split("\t") : [];
       if (!KINDS.has(kind)) throw new Error(`Couldn't look at ${path}.`);
       const realPath = real.join("\t");
-      const text = o?.version && kind === "file" ? await readTextFile(path) : null;
+      const text = o?.version && kind === "file" ? await readNote(path) : null;
       return {
         kind,
         size: Number(size) || 0,
@@ -159,7 +215,7 @@ export function herdrHost() {
     },
     /** With a version, nothing when the file no longer holds it. */
     async read(path, o) {
-      const text = await readTextFile(path);
+      const text = await readNote(path);
       if (text === null) {
         if (o?.version !== undefined) return undefined;
         throw new Error("the file is gone");
@@ -171,6 +227,8 @@ export function herdrHost() {
     async write(path, text, o) {
       if (typeof o?.version !== "string" || !o.version.startsWith("t:")) return false;
       try {
+        const machine = await findMachine();
+        if (machine) return await writeThere(machine, path, textOfVersion(o.version), text);
         await writeTextFile(path, text, textOfVersion(o.version));
         return true;
       } catch {
