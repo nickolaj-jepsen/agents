@@ -122,6 +122,7 @@ The file is optional and so is each key. It is read again before each use (a que
 "This computer" is Windows itself unless Herdr's `wsl` setting puts it in a distribution. The mods work either way, and best with a distribution as a machine beside Windows: New space offers each one that is no machine yet (`NixOS (WSL)`), and a click adds it with `hc machine add --via 'wsl.exe -d NixOS -e sh -c'`. With `machines.home` naming it, the work queue and the notes are the distribution's.
 
 - The machine's file is the one under the Windows home folder, `%USERPROFILE%\.config\agents\herdr-ui.json`.
+- `agents update herdr-ui` in a distribution can deploy to Windows: see [its README](../agents-updates/README.md#herdr-on-windows-deployed-from-wsl).
 - `wt` on Windows is Windows Terminal, so no mod starts it there: worktrees are made on a machine that has the real one.
 - "Open in" offers VS Code and Explorer. A Ctrl-click on a file of another machine opens it in VS Code, over WSL or ssh; a file of Windows' own is left to Herdr. A `localhost` link from a distribution opens as it is, since WSL forwards its ports.
 - The header draws the minimize, maximize and close buttons, which Windows leaves to the layout.

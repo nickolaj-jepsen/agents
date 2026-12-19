@@ -182,6 +182,16 @@ It restarts nothing. Herdr watches the deployed files and reloads what it sees, 
 
 The one case that does not fail is a published snapshot whose store path is gone (someone deleted its GC root by hand): `deploy-ui` warns, deploys the pinned baseline instead, and exits 0, so a switch cannot be taken down by a hand-deleted root. `agents check` still reports the missing snapshot. `deploy-ui --dry-run` says what would be written and pruned, and touches nothing.
 
+### Herdr on Windows, deployed from WSL
+
+Herdr's app for Windows reads `%USERPROFILE%\.config\herdr-app`, which a WSL distribution reaches under `/mnt/c`. Set `AGENTS_UI_DIR` to it in the wrapper, and `update`, `reset`, `status` and `deploy-ui` in the distribution all mean the Windows copy:
+
+```bash
+export AGENTS_UI_DIR="${AGENTS_UI_DIR:-/mnt/c/Users/me/.config/herdr-app}"
+```
+
+The guarantees above hold there, and Herdr sees the writes. A link into the Nix store does not work on Windows, so whatever home-manager links beside the artifact on Linux (a theme, another mod, [the machine's file](../herdr-ui/README.md#the-machines-file)) has to be copied. Check that the Windows home is mounted before a deploy in an activation script, and don't let one that fails stop the switch. The commands `status` looks for are looked for in the distribution, which is right when `machines.home` says the work is there.
+
 ### What an artifact requires
 
 An artifact may carry `herdr-ui.json` at its root (Herdr's UI writes one, see [its README](../herdr-ui/README.md#what-a-mod-requires)): the commands each mod runs, the mods of Herdr's own that a layout or a mod names, and the lowest Herdr the mods are tested on. `agents update <name>`, `agents reset <name>` and `agents status` read it and say what this machine lacks, one line each:
