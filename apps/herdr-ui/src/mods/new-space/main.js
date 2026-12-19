@@ -25,11 +25,12 @@ import { loadMachine } from "../../shared/machine-load.js";
 
 const LIMIT = 40;
 // Folders worth offering on every host: its home, then the machine's `checkouts`, which are
-// globs under each host's home (`shared/machine.js`).
+// globs under each host's home (`shared/machine.js`). A last glob that matches nothing is no failure.
 const listing = (checkouts) => `printf '%s\\n' "$HOME"
 for d in ${checkoutWords(checkouts)}; do
   [ -d "$d" ] && printf '%s\\n' "\${d%/}"
-done`;
+done
+exit 0`;
 const HEADS = { home: "", recent: "Recent", dir: "Projects", path: "" };
 
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
