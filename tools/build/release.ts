@@ -21,6 +21,7 @@
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { UNRELEASED, cutRelease, notesOf, sectionOf } from "./changelog.ts";
 import {
   type Ledger,
@@ -202,35 +203,37 @@ export function renderStatus(rows: StatusRow[]): string[] {
 }
 
 function main(): void {
-  const args = process.argv.slice(2);
-  const option = (name: string): string | undefined => {
-    const i = args.indexOf(name);
-    return i === -1 ? undefined : args[i + 1];
-  };
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      status: { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
+      remote: { type: "string", default: "origin" },
+      summary: { type: "string" },
+    },
+  });
   const root = git.rootOf();
-  if (args.includes("--status")) {
+  if (values.status) {
     let ref: string | undefined;
     try {
       // Fetches dist's tip, which the report compares against.
-      if (fetchState(root, option("--remote") ?? "origin").ledger) ref = "FETCH_HEAD";
+      if (fetchState(root, values.remote).ledger) ref = "FETCH_HEAD";
       else console.error("release: dist holds no releases.json; reporting unreleased notes only");
     } catch (e) {
       console.error(`release: could not read dist (${(e as Error).message.split("\n")[0]})`);
     }
     const lines = renderStatus(status(root, ref));
     if (lines.length > 0) console.log(lines.join("\n"));
-    const summary = option("--summary");
-    if (summary)
+    if (values.summary)
       appendFileSync(
-        summary,
+        values.summary,
         lines.length > 0
           ? `## Waiting on main\n\nNot a failure: these change when their version is bumped.\n\n${lines.map((line) => `- ${line}`).join("\n")}\n`
           : "## Waiting on main\n\nNothing: every unit matches what dist holds.\n",
       );
     return;
   }
-  const positional = args.filter((arg) => !arg.startsWith("-"));
-  const [name, to] = positional;
+  const [name, to] = positionals;
   if (!name || !to) {
     console.error(
       `release: usage: pnpm release <name> <${LEVELS.join("|")}|x.y.z> [--dry-run], or pnpm release --status`,
@@ -238,7 +241,7 @@ function main(): void {
     process.exit(1);
   }
   try {
-    console.log(release(root, name, to, { dryRun: args.includes("--dry-run") }).text);
+    console.log(release(root, name, to, { dryRun: values["dry-run"] }).text);
   } catch (e) {
     console.error(`release: ${(e as Error).message}`);
     process.exit(1);

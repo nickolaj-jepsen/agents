@@ -23,11 +23,6 @@
     # import, and the catalogue the driver records.
     devOnly = ["@agents/drive" "@agents/testkit" "@agents/kit-catalog"];
 
-    # The discovery index, written by tools/build/products.ts: the plugins, what halves they have
-    # and whether they are unreleased. A package.json that says otherwise fails the evaluation, so a
-    # stale index does not build the wrong set.
-    products = lib.importJSON (root + "/products.json");
-
     # Every workspace package, by name: the globs of pnpm-workspace.yaml.
     workspaceDirs = lib.concatMap (parent:
       map (name: "${parent}/${name}") (
@@ -43,21 +38,18 @@
     }) (lib.filter (dir: builtins.pathExists (root + "/${dir}/package.json")) workspaceDirs));
 
     byDir = lib.mapAttrs' (_: w: lib.nameValuePair w.dir w) workspace;
-    # The index's plugins, keyed by package name as `workspace` is. Each is in `plugins/<id>`, and
-    # its package.json holds the halves (a `claude` field, a `pi` field) and the `private` the
-    # index lists.
+    # The discovery index's plugin table is validated once in nix/lib.nix; cross-check package.json here.
     plugins =
       lib.mapAttrs' (id: facts: let
+        dir = "plugins/${id}";
         w =
-          byDir.${facts.dir}
-        or (throw "products.json: the plugin ${id} is in ${facts.dir}, which holds no workspace package; run `pnpm turbo run products`");
+          byDir.${dir}
+        or (throw "products.json: the plugin ${id} is in ${dir}, which holds no workspace package; run `pnpm turbo run products`");
       in
-        if facts.dir != "plugins/${id}"
-        then throw "products.json: the plugin ${id} is in ${facts.dir}, not plugins/${id}"
-        else if (w.pkg ? claude) != facts.claude || (w.pkg ? pi) != facts.pi || (w.pkg ? agy) != facts.agy || (w.pkg.private or false) != facts.private
-        then throw "products.json: the plugin ${id} differs from ${facts.dir}/package.json; run `pnpm turbo run products`"
+        if (w.pkg ? claude) != facts.claude || (w.pkg ? pi) != facts.pi || (w.pkg ? agy) != facts.agy
+        then throw "products.json: the plugin ${id} differs from ${dir}/package.json; run `pnpm turbo run products`"
         else lib.nameValuePair w.pkg.name w)
-      products.plugins;
+      self.lib.plugins;
 
     # The workspace packages a package imports, and what those import in turn, itself included.
     workspaceDeps = pkg:

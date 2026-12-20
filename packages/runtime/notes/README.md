@@ -22,4 +22,4 @@ Everything here is pure: `Host`, the contract of `@agents/host` (`packages/runti
 pnpm turbo run test --filter=@agents/notes   # the specs
 ```
 
-It imports `@agents/launch` for the table of apps and `@agents/host`'s contract (`contract.ts`, never an adapter), and nothing else. A lib may import it: the lint rule in `.oxlintrc.json` names it among the pure shared libraries.
+It imports `@agents/launch` for the table of apps and `@agents/host`'s contract (`contract.ts`, never an adapter), and nothing else. A lib may import it: the lint rule in `oxlint.config.ts` names it among the pure shared libraries.

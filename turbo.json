@@ -86,15 +86,19 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/tsconfig.base.node.json",
+        "$TURBO_ROOT$/tsconfig.base.plugin.json",
+        "$TURBO_ROOT$/tsconfig.base.claude.json",
         "!**/*.md",
         "!**/__snapshots__/**"
       ]
     },
     // A package's specs and what they import: not its README, scenarios or snapshots.
     "test": {
+      "command": ["./node_modules/.bin/vitest", "run"],
       "dependsOn": ["topo"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/vitest.base.ts",
         "!README.md",
         "!CHANGELOG.md",
         "!e2e/**",
@@ -245,7 +249,7 @@
       "inputs": [
         "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,vue,astro,svelte}",
         "tools/lint/package.json",
-        ".oxlintrc.json",
+        "oxlint.config.ts",
         ".gitignore",
         "!**/node_modules/**",
         "!.turbo/**",
@@ -259,21 +263,13 @@
       ]
     },
     "//#fmt": {
-      "command": [
-        "./tools/lint/node_modules/.bin/oxfmt",
-        "--write",
-        "**/*.{cjs,css,graphql,hbs,html,js,json,json5,jsonc,jsx,md,mdx,mjs,mustache,scss,ts,tsx,vue,yaml,yml}"
-      ],
+      "command": ["./tools/lint/node_modules/.bin/oxfmt", "--write", "."],
       "cache": false
     },
     "//#fmt:check": {
-      "command": [
-        "./tools/lint/node_modules/.bin/oxfmt",
-        "--check",
-        "**/*.{cjs,css,graphql,hbs,html,js,json,json5,jsonc,jsx,md,mdx,mjs,mustache,scss,ts,tsx,vue,yaml,yml}"
-      ],
+      "command": ["./tools/lint/node_modules/.bin/oxfmt", "--check", "."],
       "inputs": [
-        "**/*.{cjs,css,graphql,hbs,html,js,json,json5,jsonc,jsx,md,mdx,mjs,mustache,scss,ts,tsx,vue,yaml,yml}",
+        "$TURBO_DEFAULT$",
         ".oxfmtrc.json",
         ".gitignore",
         "!**/node_modules/**",
@@ -345,8 +341,14 @@
     "agents-python#check-types": {
       "command": null
     },
+    "agents-python#test": {
+      "command": null
+    },
     "pricerunner#check-types": {
       "command": null
+    },
+    "pricerunner#test": {
+      "command": ["uv", "run", "--frozen", "pytest"]
     },
     "agents-python#check": {
       "command": null,

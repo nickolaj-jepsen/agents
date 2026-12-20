@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": true,
+    "allowImportingTsExtensions": true,
+    "tsBuildInfoFile": "${configDir}/node_modules/.cache/tsc-claude.tsbuildinfo"
+  }
+}

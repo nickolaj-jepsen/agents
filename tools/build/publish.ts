@@ -33,6 +33,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from "n
 import { rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import {
   DIST_BRANCH,
   LEDGER_FILE,
@@ -306,13 +307,15 @@ export function publish(plan: Plan, options: PublishOptions): PublishResult {
 }
 
 function main(): void {
-  const args = process.argv.slice(2);
-  const option = (name: string): string | undefined => {
-    const i = args.indexOf(name);
-    return i === -1 ? undefined : args[i + 1];
-  };
-  const planFile = option("--plan");
-  const built = option("--built");
+  const { values } = parseArgs({
+    options: {
+      plan: { type: "string" },
+      built: { type: "string" },
+      result: { type: "string" },
+    },
+  });
+  const planFile = values.plan;
+  const built = values.built;
   if (!planFile || !built) {
     console.error("usage: publish.ts --plan <plan.json> --built <folder> [--result <file>]");
     process.exit(1);
@@ -327,8 +330,7 @@ function main(): void {
       source: process.env.DIST_SOURCE || git(root, ["rev-parse", "HEAD"]),
       ...(process.env.DIST_TOKEN ? { token: process.env.DIST_TOKEN } : {}),
     });
-    const resultFile = option("--result");
-    if (resultFile) writeFileSync(resultFile, JSON.stringify(result, null, 2) + "\n");
+    if (values.result) writeFileSync(values.result, JSON.stringify(result, null, 2) + "\n");
     console.log(
       result.commit
         ? `publish: pushed ${result.commit.slice(0, 7)} to ${DIST_BRANCH} with ${result.tags.length} tags`

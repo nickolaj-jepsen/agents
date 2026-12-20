@@ -4,9 +4,6 @@
   // off (`"extends": false`) the one they have nothing for. No command names the package: the
   // driver names it from the folder it runs in. The stories load the catalogue's build.
   "tasks": {
-    "test": {
-      "command": ["./node_modules/.bin/vitest", "run"]
-    },
     "e2e": {
       "command": ["node", "../../../../tools/drive/drive.ts", "test"],
       "dependsOn": ["$TURBO_EXTENDS$", "@agents/kit-catalog#build"]

@@ -9,7 +9,6 @@
     // The specs of the helpers run on the sources. Those of the artifact, of Herdr's own check and
     // of the test instance read the build.
     "test": {
-      "command": ["./node_modules/.bin/vitest", "run"],
       "dependsOn": ["topo", "build"]
     }
   }

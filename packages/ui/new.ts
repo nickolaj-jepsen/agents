@@ -33,6 +33,7 @@ const files: Record<string, string> = {
     name: `@agents/kit-${name}`,
     version: "0.0.0",
     private: true,
+    license: "GPL-3.0-or-later",
     type: "module",
     exports: { "./*": "./src/*" },
     dependencies: { "@agents/kit-core": "workspace:*" },
@@ -50,15 +51,7 @@ const files: Record<string, string> = {
   }),
   // A kit component's tasks are the same in each: the band's (components/band/turbo.json).
   "turbo.json": json({ extends: ["//", "@agents/kit-band"] }),
-  "vitest.config.ts": `import { defineConfig } from "vitest/config";
-
-// A string \`tsconfigRaw\` keeps esbuild off the nearest tsconfig.json; tsc owns those.
-export default defineConfig({
-  esbuild: { tsconfigRaw: "{}" },
-  // Turbo runs every package's specs and type-checks at once: on a small runner a 1–4 s spec can pass 5 s.
-  test: { include: ["src/**/*.spec.ts"], testTimeout: 20_000 },
-});
-`,
+  "vitest.config.ts": `export { default } from "../../../../vitest.base.ts";\n`,
   "README.md": `# @agents/kit-${name}
 
 What the ${name} draws, in one line.

@@ -3,7 +3,7 @@
   "tasks": {
     // The driver's own specs: scripted dependencies and temporary folders, no agent and no build.
     "test": {
-      "command": ["./node_modules/.bin/vitest", "run", "--config", "vitest.unit.config.ts"]
+      "command": ["./node_modules/.bin/vitest", "run"]
     },
     // The harness is every app's and kit's, though none depends on it: their `e2e`, `media`,
     // `media:vscode` and `types` name `@agents/drive#topo` (the root's turbo.json), and their builds
@@ -16,8 +16,7 @@
         "!README.md",
         "!tsconfig.json",
         "!turbo.json",
-        "!lib/**/*.spec.ts",
-        "!vitest.unit.config.ts"
+        "!lib/**/*.spec.ts"
       ]
     },
     "check-types": {

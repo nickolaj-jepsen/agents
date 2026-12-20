@@ -1,5 +1,3 @@
 {
-  "extends": "../../tsconfig.base.node.json",
-  "include": ["src"],
-  "exclude": ["src/claude.ts", "src/claude.test.ts", "src/claude"]
+  "extends": "../../tsconfig.base.plugin.json"
 }

@@ -1,20 +1,12 @@
-// The import boundaries of docs/development.md#import-boundaries, held by the real checker: each case
+// The import boundaries of docs/authoring.md#import-boundaries, held by the real checker: each case
 // writes a file at a path the production override's `files` glob matches, into a copy of the real
-// `.oxlintrc.json` under a scratch folder, runs oxlint there and asserts the diagnostic. A rule
+// `oxlint.config.ts` under a scratch folder, runs oxlint there and asserts the diagnostic. A rule
 // whose glob stops matching a moved folder fails its rejecting case; so does a rule that is removed.
 import { execFileSync } from "node:child_process";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -31,12 +23,12 @@ try {
 type Diagnostic = { code: string; help: string; message: string; filename: string };
 
 // BOUNDARIES_CONFIG points the cases at another config: how a repair shows its cases fail on the old one.
-const config = process.env.BOUNDARIES_CONFIG ?? join(root, ".oxlintrc.json");
+const config = process.env.BOUNDARIES_CONFIG ?? join(root, "oxlint.config.ts");
 
 let dir: string;
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "boundaries-"));
-  copyFileSync(config, join(dir, ".oxlintrc.json"));
+  copyFileSync(config, join(dir, "oxlint.config.ts"));
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -47,7 +39,7 @@ function lint(path: string, source: string): Diagnostic[] {
   writeFileSync(file, source);
   let out: string;
   try {
-    out = execFileSync(oxlint, ["-c", ".oxlintrc.json", "-f", "json", path], {
+    out = execFileSync(oxlint, ["-c", "oxlint.config.ts", "-f", "json", path], {
       cwd: dir,
       encoding: "utf8",
     });
@@ -577,13 +569,11 @@ function expandBraces(glob: string): string[] {
     .flatMap((from, k) => expandBraces(head + glob.slice(from + 1, cuts[k + 1]) + tail));
 }
 
-describe("every override's glob matches a tracked file", () => {
-  const config = readFileSync(join(root, ".oxlintrc.json"), "utf8")
-    .split("\n")
-    .filter((l) => !/^\s*\/\//.test(l))
-    .join("\n");
-  const { overrides } = JSON.parse(config) as { overrides: { files: string[] }[] };
-  const globs = [...new Set(overrides.flatMap((o) => o.files))];
+describe("every override's glob matches a tracked file", async () => {
+  const loaded = (await import(pathToFileURL(join(root, "oxlint.config.ts")).href)) as {
+    default: { overrides: { files: string[] }[] };
+  };
+  const globs = [...new Set(loaded.default.overrides.flatMap((o) => o.files))];
   // Git's glob has no braces, so a glob is tried as each of its expansions; one must match.
   for (const glob of globs) {
     it(glob, () => {

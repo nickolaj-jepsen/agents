@@ -5,9 +5,8 @@
     // The import-boundary spec runs the linter with the real config, and checks that each override's
     // glob still matches a tracked source: a file added or removed under the globs changes the key.
     "test": {
-      "command": ["./node_modules/.bin/vitest", "run"],
       "inputs": [
-        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/oxlint.config.ts",
         "boundaries.spec.ts",
         "package.json",
         "vitest.config.ts",

@@ -1,12 +1,8 @@
 {
-  "extends": "./.claude-types/tsconfig.json",
+  "extends": ["./.claude-types/tsconfig.json", "../../tsconfig.base.claude.json"],
   "compilerOptions": {
-    "noEmit": true,
-    "incremental": true,
-    "allowImportingTsExtensions": true,
     "typeRoots": [".claude-types", "node_modules/@types"],
-    "types": ["claude-code", "claude-code-tools", "claude-code-mcp", "node"],
-    "tsBuildInfoFile": "./node_modules/.cache/tsc-claude.tsbuildinfo"
+    "types": ["claude-code", "claude-code-tools", "claude-code-mcp", "node"]
   },
   "include": ["src/claude.ts", "src/claude.test.ts", "src/hooks-wt.spec.ts"]
 }

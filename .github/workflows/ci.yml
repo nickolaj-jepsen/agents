@@ -16,6 +16,16 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # The remote cache is Vercel's. A run without the token runs every task.
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+  # Turbo signs artifacts over the team's ID as well as its slug.
+  TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
+  TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+  # CI writes the cache; a local run only reads it (`.envrc`).
+  TURBO_CACHE: local:rw,remote:rw
+
 jobs:
   # `pnpm gate`, in three parts on three machines: together they run every task the gate runs, once.
   # The screen tests are most of a cold gate (25 minutes of sessions, run two packages at a time),
@@ -36,17 +46,6 @@ jobs:
     env:
       PART_1: "@agents/kit-catalog @nickolaj-jepsen/answer"
       PART_2: "@nickolaj-jepsen/footer @nickolaj-jepsen/docfix @nickolaj-jepsen/linear-issue @nickolaj-jepsen/notes @nickolaj-jepsen/open"
-      # The remote cache is Vercel's. A run without the token (a fork, or Dependabot until its own
-      # secrets are set) runs every task, as turbo does with no remote cache configured.
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      # The team's ID as well as its slug: turbo signs an artifact over the ID, and a checkout
-      # linked with `turbo link` verifies with it. Signed without one, nothing CI wrote could
-      # be read on a linked machine, whatever the key.
-      TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
-      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-      # CI writes the cache; a local run only reads it (`.envrc`).
-      TURBO_CACHE: local:rw,remote:rw
       # The screen tests wait on their sessions and hardly compute: every package's, cold, is about
       # seven minutes of one core. The runner's four cores would get one Claude and two pi sessions
       # per task, so this names the most the driver gives a larger machine.
@@ -55,20 +54,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The pnpm version is `packageManager`'s.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      # Python from `.python-version`, fetched once, before turbo starts several uv tasks at once.
-      - run: uv python install
-      - run: pnpm install --frozen-lockfile
-      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+          pnpm: "true"
+          pnpm-install: "true"
+          uv: "true"
+          nix: "true"
       # `pricerunner` is a uv workspace member: once a filter names it, turbo adds a `uv check` the
       # gate never runs. The root's `agents-python#check` runs its pytest either way.
       - name: Check
@@ -103,24 +94,17 @@ jobs:
     runs-on: ubuntu-latest
     # About twice the slowest run of the step (7m18).
     timeout-minutes: 15
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
-      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-      TURBO_CACHE: local:rw,remote:rw
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # turbo, which keys and caches the check, is the root's one dependency.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter .
-      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+          pnpm: "true"
+          pnpm-install: "true"
+          pnpm-filter: "."
+          nix: "true"
       # Ask Turbo whether the plugin builds are cached before running the Nix checks.
       - name: Does the nix check need to run
         id: nix
@@ -150,22 +134,14 @@ jobs:
     runs-on: ubuntu-latest
     # About twice its slowest run (49 s cold, building every plugin).
     timeout-minutes: 5
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
-      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-      TURBO_CACHE: local:rw,remote:rw
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          pnpm: "true"
+          pnpm-install: "true"
       # The site's build is its recordings; it is no plugin. The other apps build as they did.
       - name: Build every plugin
         run: pnpm turbo run build --filter='./plugins/*' --filter='./apps/*' --filter='!@agents/site' --output-logs=errors-only
@@ -210,13 +186,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
       # The plan reads SKILL.md frontmatter, so it needs the build tool's one dependency.
-      - run: pnpm install --frozen-lockfile --filter @agents/build
+      - uses: ./.github/actions/setup
+        with:
+          pnpm: "true"
+          pnpm-install: "true"
+          pnpm-filter: "@agents/build"
       - id: plan
         name: Plan the release
         run: |
@@ -241,11 +216,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+      - uses: ./.github/actions/setup
         with:
-          name: ${{ vars.CACHIX_CACHE }}
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          nix: "true"
+          cachix: "true"
+          cachix-name: ${{ vars.CACHIX_CACHE }}
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
       # Push each output explicitly, including paths substituted from another cache: the action
       # uploads only what this run built.
       - name: Cache each plugin

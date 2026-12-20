@@ -33,7 +33,7 @@ describe("the pending mark in pi", () => {
   test("sits in the cells ahead of its words inside a sheet's edges, and keeps the width", () => {
     const l = sheet({ width: 40, title: "t", close: {} as never, body: row(), foot: "edge" });
     const out = paintLines(theme, l, 40, { frame: 0 }).lines[2]!;
-    expect(out).toBe(`│ ${SPINNER_MARKS[0]} Writing the issue${" ".repeat(19)} │`);
+    expect(out).toBe(`│ ${SPINNER_MARKS[0]} Writing the issue${" ".repeat(17)} │`);
   });
 
   test("is quiet words when the caller gives no frame", () => {

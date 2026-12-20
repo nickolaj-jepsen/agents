@@ -2,7 +2,6 @@
  * `drive test <package>`: plays every scenario of a package in its real agent and compares the
  * screen at each size with its stored snapshot (`e2e.spec.ts`, run by vitest's node API).
  */
-import { join } from "node:path";
 import { packagesNamed } from "./find.ts";
 import { type Options, setOptions } from "./options.ts";
 import { driveRoot } from "./scenario.ts";
@@ -24,8 +23,11 @@ export async function runTests(
     {
       run: true,
       watch: false,
-      config: join(driveRoot, "vitest.config.ts"),
+      config: false,
       root: driveRoot,
+      include: ["e2e.spec.ts"],
+      testTimeout: 240_000,
+      hookTimeout: 3_600_000,
       pool: "forks",
       env: o.png ? undefined : snapshotWorkerEnv(),
       // The runner plays only the scenarios the pattern picks (`options.filter`); vitest then runs those tests.

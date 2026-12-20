@@ -155,7 +155,7 @@
         # `nix run .#media -- <drive verb>` is the driver in this environment (`record docfix`);
         # any other command runs as it is.
         case "''${1:-}" in
-          ls|live|goto|reload|cap|snap|keys|type|paste|click|hover|wait|resize|shot|sweep|stop|eval|test|record|cast|types)
+          ls|live|goto|reload|cap|snap|keys|type|paste|click|hover|wait|resize|shot|sweep|stop|eval|test|record|cast|types|terminal|compare)
             exec node "''${AGENTS_ROOT:-$PWD}/tools/drive/drive.ts" "$@" ;;
         esac
         exec "$@"

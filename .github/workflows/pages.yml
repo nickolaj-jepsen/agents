@@ -8,6 +8,15 @@ on:
 
 permissions: {}
 
+env:
+  # Turbo's remote cache keeps the recordings: a task whose inputs did not change is restored,
+  # not replayed, so a push that touches no scenario, plugin or tool records nothing.
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+  TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
+  TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+  TURBO_CACHE: local:rw,remote:rw
+
 jobs:
   # The recordings, in three parts on three machines. A cold run was 77 minutes of recording, three
   # at a time on one runner (16m44); the parts split it by each package's time in that run (Dec 1,
@@ -32,37 +41,20 @@ jobs:
     permissions:
       contents: read
     env:
-      # Turbo's remote cache keeps the recordings: a task whose inputs did not change is restored,
-      # not replayed, so a push that touches no scenario, plugin or tool records nothing.
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      # The team's ID as well as its slug: turbo signs an artifact over the ID, and a checkout
-      # linked with `turbo link` verifies with it. Signed without one, nothing CI wrote could
-      # be read on a linked machine, whatever the key.
-      TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
-      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-      TURBO_CACHE: local:rw,remote:rw
       PART_1: "@agents/kit-card @nickolaj-jepsen/linear-issue @nickolaj-jepsen/answer @nickolaj-jepsen/spellfix @agents/kit-catalog @agents/kit-sheet"
       PART_2: "@agents/kit-notice @agents/kit-band @nickolaj-jepsen/docfix @agents/kit-prose @nickolaj-jepsen/footer @nickolaj-jepsen/open @nickolaj-jepsen/notes @agents/kit-fields"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Turbo runs the recorders through `nix run .#media`, which holds VS Code, the fonts and the tools they call.
-      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-      # Pulls the environment's tools; read-only without the token.
-      - if: vars.CACHIX_CACHE != ''
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+      - uses: ./.github/actions/setup
         with:
-          name: ${{ vars.CACHIX_CACHE }}
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      # The pnpm version is `packageManager`'s.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          nix: "true"
+          cachix: "true"
+          cachix-name: ${{ vars.CACHIX_CACHE }}
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          pnpm: "true"
+          pnpm-install: "true"
       # cage, VS Code's display, puts its socket in the runtime folder: give it one of its own.
       - name: A runtime folder for cage
         run: |
@@ -97,29 +89,18 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      TURBO_TEAMID: ${{ vars.TURBO_TEAMID }}
-      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-      TURBO_CACHE: local:rw,remote:rw
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Only for a recording the cache lost: the restore itself needs none of it.
-      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-      - if: vars.CACHIX_CACHE != ''
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+      - uses: ./.github/actions/setup
         with:
-          name: ${{ vars.CACHIX_CACHE }}
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          nix: "true"
+          cachix: "true"
+          cachix-name: ${{ vars.CACHIX_CACHE }}
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          pnpm: "true"
+          pnpm-install: "true"
       - name: A runtime folder for cage
         run: |
           dir=$(mktemp -d)

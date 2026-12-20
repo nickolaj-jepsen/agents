@@ -1,14 +1,23 @@
 {
-  "extends": ["//"],
+  "extends": ["//", "@nickolaj-jepsen/answer"],
   "tasks": {
-    "build": {
-      "command": ["node", "../../tools/build/build.ts"]
+    "test:claude": {
+      "extends": false
     },
-    "test": {
-      "command": ["./node_modules/.bin/vitest", "run"]
+    "e2e": {
+      "extends": false
     },
-    "media": {
-      "command": ["sh", "../../tools/drive/record.sh", "terminal"]
+    "e2e:update": {
+      "extends": false
+    },
+    "types": {
+      "extends": false
+    },
+    "check-types": {
+      "command": ["./node_modules/.bin/tsc", "-b"]
+    },
+    "media:vscode": {
+      "extends": false
     }
   }
 }

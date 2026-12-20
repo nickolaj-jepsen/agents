@@ -1,15 +1,10 @@
 {
-  "extends": ["//"],
+  "extends": ["//", "@nickolaj-jepsen/answer"],
   "tasks": {
-    "build": {
-      "command": ["node", "../../tools/build/build.ts"]
+    "test:claude": {
+      "extends": false
     },
-    "test": {
-      "command": ["./node_modules/.bin/vitest", "run"]
-    },
-    // The scenarios load open, notes and spellfix beside the frame, from their builds.
     "e2e": {
-      "command": ["node", "../../tools/drive/drive.ts", "test"],
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "@nickolaj-jepsen/open#build",
@@ -18,7 +13,6 @@
       ]
     },
     "e2e:update": {
-      "command": ["node", "../../tools/drive/drive.ts", "test", "--update"],
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "@nickolaj-jepsen/open#build",
@@ -26,10 +20,17 @@
         "@nickolaj-jepsen/spellfix#build"
       ]
     },
-    // One still is the frame with the footer beside it, from the footer's build.
+    "types": {
+      "extends": false
+    },
+    "check-types": {
+      "command": ["./node_modules/.bin/tsc", "-b"]
+    },
     "media": {
-      "command": ["sh", "../../tools/drive/record.sh", "terminal"],
       "dependsOn": ["$TURBO_EXTENDS$", "@nickolaj-jepsen/footer#build"]
+    },
+    "media:vscode": {
+      "extends": false
     }
   }
 }

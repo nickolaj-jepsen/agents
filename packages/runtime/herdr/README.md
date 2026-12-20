@@ -77,4 +77,4 @@ The writer keeps at most four questions of four options, cuts every string to it
 pnpm turbo run test --filter=@agents/herdr   # the specs, the round trips among them
 ```
 
-It imports nothing. A lib may import it: the lint rule in `.oxlintrc.json` names it among the pure shared libraries.
+It imports nothing. A lib may import it: the lint rule in `oxlint.config.ts` names it among the pure shared libraries.

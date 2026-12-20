@@ -4,6 +4,7 @@
     // The site's `build` is the astro build, which the root's package tasks must not wait for: it
     // waits for every recording.
     "check-types": { "command": null, "dependsOn": [] },
+    "test": { "command": null, "dependsOn": [] },
     "types": { "command": null, "dependsOn": [] },
     "e2e": { "command": null, "dependsOn": [] },
     "e2e:update": { "command": null, "dependsOn": [] },

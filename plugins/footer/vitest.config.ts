@@ -1,3 +1,1 @@
-import { defineConfig } from "vitest/config";
-
-export default defineConfig({ test: { include: ["src/lib/**/*.spec.ts"] } });
+export { default } from "../../vitest.base.ts";

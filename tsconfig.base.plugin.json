@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.node.json",
+  "include": ["${configDir}/src"],
+  "exclude": [
+    "${configDir}/src/claude.ts",
+    "${configDir}/src/claude.tsx",
+    "${configDir}/src/claude.test.ts",
+    "${configDir}/src/claude.test.tsx",
+    "${configDir}/src/claude"
+  ]
+}

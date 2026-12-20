@@ -22,6 +22,7 @@
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { notesOf, sectionOf } from "./changelog.ts";
 import { checkUses, membersOf, readBundles, readSkillFacts } from "./bundles.ts";
 import { DIST_BRANCH, type Kind, type Ledger, readLedger } from "./dist.ts";
@@ -239,19 +240,19 @@ export function fetchState(
 }
 
 function main(): void {
-  const args = process.argv.slice(2);
-  const option = (name: string): string | undefined => {
-    const i = args.indexOf(name);
-    return i === -1 ? undefined : args[i + 1];
-  };
+  const { values } = parseArgs({
+    options: {
+      remote: { type: "string", default: "origin" },
+      json: { type: "string" },
+      summary: { type: "string" },
+    },
+  });
   const root = rootOf();
-  const { ledger, tags } = fetchState(root, option("--remote") ?? "origin");
+  const { ledger, tags } = fetchState(root, values.remote);
   const plan = planRelease(root, ledger, tags);
-  const json = option("--json");
-  if (json) writeFileSync(json, JSON.stringify(plan, null, 2) + "\n");
+  if (values.json) writeFileSync(values.json, JSON.stringify(plan, null, 2) + "\n");
   const text = renderPlan(plan);
-  const summary = option("--summary");
-  if (summary) appendFileSync(summary, text);
+  if (values.summary) appendFileSync(values.summary, text);
   console.log(text);
   if (plan.problems.length > 0) process.exit(1);
 }
