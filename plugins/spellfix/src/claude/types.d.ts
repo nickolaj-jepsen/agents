@@ -1,11 +1,6 @@
-// The mod's state contract. Claude Code wants it self-contained, so it restates the shapes
-// `lib/spellfix.ts` and `lib/review.ts` own; the module assigns the shared values to these,
-// so `tsc` flags a drift.
-
-export type Miss = { word: string; start: number; end: number };
-
-/** A typo Haiku found that hunspell didn't flag: a real word (`form` for `from`) or one hunspell skipped (`dense/consice`). */
-export type Extra = Miss & { fix: string };
+// The mod's state contract. Claude Code wants it self-contained: the build writes the types this
+// file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
+import type { Miss } from "../lib/spellfix.ts";
 
 /** One decision in the batch review: the same replacement at one or more places in the draft. */
 export type Finding = {

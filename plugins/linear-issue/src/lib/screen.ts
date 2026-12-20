@@ -36,8 +36,8 @@ import { labelOf, PRIORITIES, type Form, type Option } from "./draft.ts";
 export const TITLE = "Linear draft";
 export const DISCARD_PROMPT = "Discard draft?";
 
-const FIELDS = ["team", "status", "priority", "labels", "project"] as const;
-export type FieldId = (typeof FIELDS)[number];
+export type FieldId = "team" | "status" | "priority" | "labels" | "project";
+const FIELDS: readonly FieldId[] = ["team", "status", "priority", "labels", "project"];
 
 /** The letter that opens each field: Linear's own for status, priority and labels. */
 const FIELD_KEY: Record<FieldId, string> = {

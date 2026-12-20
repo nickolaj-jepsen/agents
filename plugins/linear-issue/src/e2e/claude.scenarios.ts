@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { linearMcp } from "./linear-mcp.ts";
-import { scenarios, slashCommand, type Step } from "@agents/testkit/scenario.ts";
+import { scenarios, slashCommand, wheel, type Step } from "@agents/testkit/scenario.ts";
 import { region } from "@agents/testkit/screen.ts";
 import {
   DRAFT,
@@ -36,16 +36,6 @@ const signedOut = {
     args: [fileURLToPath(new URL("./signed-out-mcp.ts", import.meta.url))],
   },
 };
-
-/** The driver has no wheel call: an SGR mouse report, button 65 down, at a cell. */
-const wheel = (x: number, y: number, times = 3) => ({
-  run: async (s: { term: { write(data: string): unknown } }) => {
-    for (let i = 0; i < times; i++) {
-      await s.term.write(`\x1b[<65;${x};${y}M`);
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  },
-});
 
 const start = (verdict: string, draft: object = DRAFT) => ({
   hermetic: true,

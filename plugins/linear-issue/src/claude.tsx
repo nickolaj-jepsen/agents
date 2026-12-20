@@ -1,17 +1,10 @@
 import { atom, read, update } from "claude-code";
 import type { ElementTable, EngineInterface, Register, RenderElement } from "claude-code";
 
-import { cutDraft, drafter, type Form as CoreForm, type TeamCache } from "./lib/draft.ts";
+import { cutDraft, drafter, type Form, type TeamCache } from "./lib/draft.ts";
 import { effectRunner } from "./lib/linear.ts";
-import {
-  act,
-  startView,
-  type Drawn,
-  type Effect,
-  type Intent,
-  type View as CoreView,
-} from "./lib/screen.ts";
-import type { Editing, Form, Last, View } from "./claude/types.d.ts";
+import { act, startView, type Drawn, type Effect, type Intent } from "./lib/screen.ts";
+import type { Editing, Last } from "./claude/types.d.ts";
 import { guiBand, guiPane } from "./claude/gui.tsx";
 import { chordKey } from "@agents/kit-core/chords.ts";
 import {
@@ -38,13 +31,6 @@ import {
   LEARN_MORE,
   pathTo,
 } from "./claude/ysk.tsx";
-
-// The mod's state is declared in `types.d.ts`, which cannot import: these fail to compile when
-// its shapes and the shared core's drift apart.
-const _form: Form = {} as CoreForm;
-const _core: CoreForm = {} as Form;
-const _view: View = {} as CoreView;
-void [_form, _core, _view];
 
 const YSK = "cc-plugin-you-should-know";
 const PANE = "linear-draft";

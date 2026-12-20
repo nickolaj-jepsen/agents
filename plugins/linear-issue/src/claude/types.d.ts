@@ -1,64 +1,10 @@
+// The mod's state contract. Claude Code wants it self-contained: the build writes the types this
+// file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
+import type { Duplicate, Form, Option } from "../lib/draft.ts";
+import type { View } from "../lib/screen.ts";
+
 /** The text of the card a Linear issue was drafted from, hidden until another card replaces it. */
 export type Hidden = string | null;
-
-/** One choice of a form Select: what Linear is sent, and what the person reads. */
-export type Option = { value: string; label: string };
-
-/** An open issue that already covers the seed, and the comment proposed for it. */
-export type Duplicate = {
-  issue: string;
-  title: string;
-  comment: string;
-  about?: string;
-  team?: string;
-  status?: string;
-};
-
-/** The draft. The same shape as the shared core's `Form`, which this file cannot import. */
-export type Form = {
-  // Tells a late duplicate check whether its draft is still the one open.
-  draftId: string;
-  phase: "drafting" | "ready" | "filing" | "failed";
-  // While drafting, what is being waited for.
-  stage: "linear" | "writing";
-  error: string | null;
-  // What it is drafted from, kept to draft a failed one again.
-  seed: { kind: "insight" | "note"; text: string };
-  // Appended to the description when filed: repository, branch and session.
-  source: string;
-  teams: Option[];
-  statuses: Option[];
-  labels: Option[];
-  projects: Option[];
-  team: string;
-  title: string;
-  // Bumped on Enter in the title's or the description's field, which remounts it.
-  fieldRevision: number;
-  description: string;
-  priority: number;
-  state: string;
-  labelIds: string[];
-  project: string;
-  duplicate: Duplicate | null;
-  isCheckingDuplicates: boolean;
-  // When what Enter does last changed: an Enter right after is ignored.
-  settledAt: number;
-};
-
-/** Where the terminal's screen is. The same shape as the shared core's `View`. */
-export type View = {
-  step:
-    | "review"
-    | "title"
-    | "body"
-    | "duplicate"
-    | { pick: "team" | "status" | "priority" | "labels" | "project" };
-  top: number;
-  focus: number;
-  isConfirming: boolean;
-  opens: boolean;
-  since: number;
-};
 
 /** The graphical surfaces' editing of the draft: the property (or the title) opened in place. */
 export type Editing = {

@@ -1,7 +1,17 @@
 import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register, SessionMessage } from "claude-code";
 
-import { offer, hasWork, startLines, tailOf, step as stepForm } from "./lib/forms";
+import {
+  offer,
+  hasWork,
+  startLines,
+  tailOf,
+  step as stepForm,
+  type Action,
+  type Entry,
+  type Held,
+  type View,
+} from "./lib/forms";
 import { isReplyOf, ownDraft, placeReply } from "./lib/draft";
 import { keyAction } from "./lib/keys";
 import { asideNotice } from "./lib/offer";
@@ -22,17 +32,7 @@ import {
   type RoundActions,
   type Writing,
 } from "./claude/transcript";
-import type {
-  Action,
-  AsideRound,
-  Current,
-  Editing,
-  Entry,
-  Held,
-  KeptRound,
-  RoundEditor,
-  View,
-} from "./claude/types.d.ts";
+import type { AsideRound, Current, Editing, KeptRound, RoundEditor } from "./claude/types.d.ts";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/gui.tsx";
 import { statusBand } from "@agents/kit-band/gui.tsx";

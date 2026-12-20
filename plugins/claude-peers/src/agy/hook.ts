@@ -5,7 +5,7 @@
 import { readFileSync, renameSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { systemMessageStep } from "@agents/agy/hooks-core.ts";
-import { readHookStdin, writeHookStdout } from "@agents/agy/stdio.ts";
+import { readHookStdin, runHook, writeHookStdout } from "@agents/agy/stdio.ts";
 import {
   formatInboxInjection,
   inboxPaths,
@@ -53,4 +53,4 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch(() => writeHookStdout({}));
+runHook(main);

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 const INVOKE_ACTION = fileURLToPath(import.meta.resolve("@agents/actions/assets/invoke-action.ts"));
-import { findText, region, type Region } from "@agents/testkit/screen.ts";
-import { logged, scenarios } from "@agents/testkit/scenario.ts";
+import { region } from "@agents/testkit/screen.ts";
+import { logged, scenarios, wheel } from "@agents/testkit/scenario.ts";
 import {
   APPS,
   checkout,
@@ -30,31 +30,7 @@ const invoked = {
   env: { INVOKED_ACTION: "notes", INVOKED_LOG: "{run}/invoked.log" },
 };
 
-/**
- * The sidebar: from its divider to the right of the screen, and from its caption rule, which
- * holds Close, down as far as the divider runs: to the editor.
- */
-const sidebar: Region = (grid) => {
-  const [close] = findText(grid, /Close ×/);
-  if (!close) return undefined;
-  const cols = grid[0]?.length ?? 0;
-  let x = close.x;
-  while (x > 0 && grid[close.y]?.[x]?.char !== "│") x--;
-  if (grid[close.y]?.[x]?.char !== "│") return undefined;
-  let end = close.y;
-  while (grid[end + 1]?.[x]?.char === "│") end++;
-  return { x, y: close.y, w: cols - x, h: end - close.y + 1 };
-};
-
-/** The driver has no wheel call: an SGR mouse report, button 65 down, at a cell. */
-const wheel = (x: number, y: number, times = 3) => ({
-  run: async (s: { term: { write(data: string): unknown } }) => {
-    for (let i = 0; i < times; i++) {
-      await s.term.write(`\x1b[<65;${x};${y}M`);
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  },
-});
+const sidebar = region.piSidebar(/Close ×/);
 
 /** A run that writes one note under `.agents/store`, then says so. */
 const WRITE_TURNS = [

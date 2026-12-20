@@ -1,21 +1,6 @@
-// The mod's state contract. Claude Code wants it self-contained, so it restates the shapes
-// `@agents/notes/shelf.ts` and `lib/screen.ts` own; the module assigns the lib's values to these, so `tsc`
-// flags a drift.
-
-export type Note = {
-  id: string;
-  name: string;
-  file: string;
-  kind: "markdown" | "html";
-  at: number;
-};
-
-export type Group = {
-  label: string;
-  notes: Note[];
-  artefacts: number;
-  isMemory?: boolean;
-};
+// The mod's state contract. Claude Code wants it self-contained: the build writes the types this
+// file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
+import type { Group, Note } from "../../../../packages/runtime/notes/src/shelf.ts";
 
 /** What the folder the session runs in has: a store, no repository, or a store that failed. */
 export type Place = "store" | "outside" | "none";

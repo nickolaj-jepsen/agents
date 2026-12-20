@@ -3,7 +3,7 @@
  * Links `.agents/store` in the session's checkout and injects `CONTEXT` when shared.
  */
 import { hookCwd, systemMessageStep } from "@agents/agy/hooks-core.ts";
-import { readHookStdin, writeHookStdout } from "@agents/agy/stdio.ts";
+import { readHookStdin, runHook, writeHookStdout } from "@agents/agy/stdio.ts";
 import { nodeHost } from "@agents/host/node.ts";
 import { ensureAt, noticeText } from "@agents/notes/gather.ts";
 import { CONTEXT, isShared, storeRoot } from "@agents/notes/store.ts";
@@ -29,4 +29,4 @@ async function main(): Promise<void> {
   return writeHookStdout({});
 }
 
-main().catch(() => writeHookStdout({}));
+runHook(main);

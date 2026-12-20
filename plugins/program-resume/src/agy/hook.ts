@@ -2,36 +2,20 @@
  * Antigravity lifecycle hook for `program-resume`.
  * Writes an OSC 7577 report to `/dev/tty` once per conversation when a resume token is present.
  */
-import { mkdirSync, openSync, readFileSync, writeFileSync, closeSync, writeSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { closeSync, openSync, readFileSync, writeSync } from "node:fs";
+import { basename } from "node:path";
 import { hookCwd } from "@agents/agy/hooks-core.ts";
-import { readHookStdin, writeHookStdout } from "@agents/agy/stdio.ts";
+import {
+  readHookStdin,
+  readScratchJson,
+  runHook,
+  writeHookStdout,
+  writeScratchJson,
+} from "@agents/agy/stdio.ts";
 import { AGY_ARGV_ENV, AGY_TOKEN_ENV, buildAgyResumeArgv, parseStatedArgv } from "../lib/agy.ts";
 import { sequence, TOKEN_ENV, unreportable } from "../lib/report.ts";
 
-function statePath(artifactDir: string | undefined): string | null {
-  return artifactDir ? join(artifactDir, "scratch", ".program-resume.json") : null;
-}
-
-function alreadyReported(file: string | null, conversationId: string): boolean {
-  if (!file) return false;
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as { conversationId?: string };
-    return parsed.conversationId === conversationId;
-  } catch {
-    return false;
-  }
-}
-
-function markReported(file: string | null, conversationId: string): void {
-  if (!file) return;
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify({ conversationId }));
-  } catch {
-    // Best effort only.
-  }
-}
+const STATE_FILE = ".program-resume.json";
 
 function findAgyAncestor(): { pid: number; argv: string[] } {
   if (process.platform === "linux") {
@@ -87,8 +71,12 @@ async function main(): Promise<void> {
   const token = process.env[TOKEN_ENV] || process.env[AGY_TOKEN_ENV] || "";
   const conversationId = input.conversationId ?? "";
   if (!token || !conversationId) return writeHookStdout({});
-  const file = statePath(input.artifactDirectoryPath);
-  if (alreadyReported(file, conversationId)) return writeHookStdout({});
+  const artifactDir = input.artifactDirectoryPath;
+  if (
+    readScratchJson<{ conversationId?: string }>(artifactDir, STATE_FILE)?.conversationId ===
+    conversationId
+  )
+    return writeHookStdout({});
 
   const ancestor = findAgyAncestor();
   const baseArgv = parseStatedArgv(process.env[AGY_ARGV_ENV]) ?? ancestor.argv;
@@ -102,8 +90,8 @@ async function main(): Promise<void> {
     command,
     token,
   );
-  if (writeTty(bytes)) markReported(file, conversationId);
+  if (writeTty(bytes)) writeScratchJson(artifactDir, STATE_FILE, { conversationId });
   return writeHookStdout({});
 }
 
-main().catch(() => writeHookStdout({}));
+runHook(main);

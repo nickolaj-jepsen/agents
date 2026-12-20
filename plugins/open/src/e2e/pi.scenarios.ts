@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const INVOKE_ACTION = fileURLToPath(import.meta.resolve("@agents/actions/assets/invoke-action.ts"));
 import { region } from "@agents/testkit/screen.ts";
-import { logged, scenarios, type Step } from "@agents/testkit/scenario.ts";
+import { logged, scenarios, wheel, type Step } from "@agents/testkit/scenario.ts";
 import type { Session } from "@agents/testkit/session.ts";
 import {
   BRANCH,
@@ -41,16 +41,6 @@ const machine = (gh: "pr" | "none", bin: Record<string, string> = {}, hide: stri
 
 /** The folder pi runs in, as the app is handed it. */
 const cwd = (s: Session) => realpathSync(s.cwd);
-
-/** The driver has no wheel call: an SGR mouse report, button 65 down and 64 up, at a cell. */
-const wheel = (down: boolean, x: number, y: number, times = 1): Step => ({
-  run: async (s) => {
-    for (let i = 0; i < times; i++) {
-      await s.term.write(`\x1b[<${down ? 65 : 64};${x};${y}M`);
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  },
-});
 
 /** The menu is gone, the prompt in front again. */
 const closed = (title: string): Step => ({ wait: new RegExp(`╭─ ${title}`), gone: true });
@@ -127,7 +117,7 @@ export default scenarios({
       fresh: true,
       size: [70, 24],
       sizes: [[70, 24]],
-      steps: [wheel(true, 35, 10), { wait: /↑ \d+ more/ }],
+      steps: [wheel(35, 10, 1), { wait: /↑ \d+ more/ }],
     },
     "git-hover": {
       about: "the pointer on Open branch: its label is bold, the keyboard's pointer stays",

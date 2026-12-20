@@ -1,7 +1,7 @@
 import { type CardRow, CARD_INSET, cardRows, labelOf, railRole } from "../lib/card";
-import { view } from "../lib/forms";
+import { view, type Held, type View } from "../lib/forms";
 import { POSITIONS } from "./terminal";
-import type { Current, Editing, Held, View } from "./types.d.ts";
+import type { Current, Editing } from "./types.d.ts";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/gui.tsx";
 import {

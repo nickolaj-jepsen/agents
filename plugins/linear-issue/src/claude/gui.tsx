@@ -27,8 +27,8 @@ import {
 } from "@agents/kit-core/paint/gui.tsx";
 import { prose } from "@agents/kit-prose/gui.tsx";
 import { sheet } from "@agents/kit-sheet/gui.tsx";
-import { oneLine } from "../lib/draft.ts";
-import type { Duplicate, Editing, Filed, Form } from "./types.d.ts";
+import { oneLine, type Duplicate, type Form } from "../lib/draft.ts";
+import type { Editing, Filed } from "./types.d.ts";
 
 /** What the pane does, as the mod wires it. */
 export type PaneActions = {

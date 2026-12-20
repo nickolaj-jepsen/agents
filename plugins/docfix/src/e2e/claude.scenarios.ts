@@ -1,5 +1,5 @@
 import { region, type Region } from "@agents/testkit/screen.ts";
-import { barOn, scenarios, slashCommand } from "@agents/testkit/scenario.ts";
+import { barOn, scenarios, slashCommand, wheel } from "@agents/testkit/scenario.ts";
 import {
   checkout,
   EXTREME,
@@ -18,16 +18,6 @@ const aboveFooter: Region = (grid) => ({
   y: 0,
   w: grid[0]?.length ?? 0,
   h: Math.max(1, grid.length - 2),
-});
-
-/** The driver has no wheel call: an SGR mouse report, button 65 down, at a cell. */
-const wheel = (x: number, y: number, times = 3) => ({
-  run: async (s: { term: { write(data: string): unknown } }) => {
-    for (let i = 0; i < times; i++) {
-      await s.term.write(`\x1b[<65;${x};${y}M`);
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  },
 });
 
 /** The pane, beside the transcript or in a box above the prompt. */

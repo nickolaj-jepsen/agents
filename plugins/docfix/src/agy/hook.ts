@@ -3,10 +3,14 @@
  * `PostToolUse` queues unread doc paths from `read_file` / `run_command`;
  * `PreInvocation` drains them and injects the one-time docfix reminder.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { hookCwd, systemMessageStep } from "@agents/agy/hooks-core.ts";
-import { readHookStdin, writeHookStdout } from "@agents/agy/stdio.ts";
+import {
+  readHookStdin,
+  readScratchJson,
+  runHook,
+  writeHookStdout,
+  writeScratchJson,
+} from "@agents/agy/stdio.ts";
 import { nodeHost } from "@agents/host/node.ts";
 import {
   drainPending,
@@ -17,50 +21,33 @@ import {
 } from "../lib/agy-state.ts";
 import { reminderFor } from "../lib/tool.ts";
 
-function statePath(artifactDir: string | undefined): string | null {
-  return artifactDir ? join(artifactDir, "scratch", ".docfix-state.json") : null;
-}
+const STATE_FILE = ".docfix-state.json";
 
-function readState(file: string | null): AgyDocfixState {
-  if (!file) return parseState(undefined);
-  try {
-    return parseState(readFileSync(file, "utf8"));
-  } catch {
-    return parseState(undefined);
-  }
-}
-
-function writeState(file: string | null, state: AgyDocfixState): void {
-  if (!file) return;
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(state));
-  } catch {
-    // Best effort only.
-  }
-}
+const readState = (artifactDir: string | undefined): AgyDocfixState => {
+  const raw = readScratchJson<unknown>(artifactDir, STATE_FILE);
+  return parseState(raw ? JSON.stringify(raw) : undefined);
+};
 
 async function main(): Promise<void> {
   const input = await readHookStdin();
   if (!input) return writeHookStdout({});
-  const file = statePath(input.artifactDirectoryPath);
-  if (!file) return writeHookStdout({});
+  const artifactDir = input.artifactDirectoryPath;
+  if (!artifactDir) return writeHookStdout({});
   const event = input.hookEventName ?? "";
 
   if (event === "PostToolUse" && !input.error) {
     const toolName = input.toolCall?.name ?? "";
     const paths = extractDocPaths(toolName, input.toolCall?.args ?? {});
     if (paths.length === 0) return writeHookStdout({});
-    const next = queuePending(readState(file), paths);
-    writeState(file, next);
+    writeScratchJson(artifactDir, STATE_FILE, queuePending(readState(artifactDir), paths));
     return writeHookStdout({});
   }
 
   if (event === "PreInvocation") {
-    const current = readState(file);
+    const current = readState(artifactDir);
     if (current.pending.length === 0) return writeHookStdout({});
     const { drained, next } = drainPending(current);
-    writeState(file, next);
+    writeScratchJson(artifactDir, STATE_FILE, next);
     const cwd = hookCwd(input);
     if (!cwd) return writeHookStdout({});
     const reminded = new Set<string>();
@@ -78,4 +65,4 @@ async function main(): Promise<void> {
   return writeHookStdout({});
 }
 
-main().catch(() => writeHookStdout({}));
+runHook(main);

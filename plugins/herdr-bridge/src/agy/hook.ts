@@ -4,11 +4,16 @@
  * Always fails open and prints `{}` on stdout.
  */
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { promisify } from "node:util";
 import { hookCwd } from "@agents/agy/hooks-core.ts";
-import { listChildConversations, readHookStdin, writeHookStdout } from "@agents/agy/stdio.ts";
+import {
+  listChildConversations,
+  readHookStdin,
+  readScratchJson,
+  runHook,
+  writeHookStdout,
+  writeScratchJson,
+} from "@agents/agy/stdio.ts";
 import { askValue } from "@agents/herdr/ask.ts";
 import { childrenValue } from "@agents/herdr/children.ts";
 import {
@@ -39,35 +44,18 @@ async function setLabels(
   await exec(hc, args, { timeout: HC_TIMEOUT_MS }).catch(() => undefined);
 }
 
-function stateFile(artifactDir: string | undefined): string | null {
-  return artifactDir ? join(artifactDir, "scratch", ".herdr-children.json") : null;
-}
+const STATE_FILE = ".herdr-children.json";
 
-function readTracked(file: string | null): TrackedAgyChild[] {
-  if (!file) return [];
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    return Array.isArray(parsed) ? (parsed as TrackedAgyChild[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeTracked(file: string | null, list: readonly TrackedAgyChild[]): void {
-  if (!file) return;
-  try {
-    mkdirSync(join(file, ".."), { recursive: true });
-    writeFileSync(file, JSON.stringify(list));
-  } catch {
-    // Best effort only.
-  }
-}
+const readTracked = (artifactDir: string | undefined): TrackedAgyChild[] => {
+  const parsed = readScratchJson<unknown>(artifactDir, STATE_FILE);
+  return Array.isArray(parsed) ? (parsed as TrackedAgyChild[]) : [];
+};
 
 async function publishChildren(
   hc: string,
   terminal: string,
   conversationId: string,
-  file: string | null,
+  artifactDir: string | undefined,
   fallback?: readonly TrackedAgyChild[],
 ): Promise<void> {
   const live = await listChildConversations(process.env, conversationId);
@@ -77,7 +65,7 @@ async function publishChildren(
     });
     return;
   }
-  const tracked = fallback ?? readTracked(file);
+  const tracked = fallback ?? readTracked(artifactDir);
   await setLabels(hc, terminal, {
     [CHILDREN]: childrenValue(ANTIGRAVITY_APP, agyChildrenFromTracked(tracked)),
   });
@@ -93,7 +81,7 @@ async function main(): Promise<void> {
   const conversationId = input.conversationId ?? "";
   const toolName = input.toolCall?.name ?? "";
   const toolArgs = input.toolCall?.args ?? {};
-  const file = stateFile(input.artifactDirectoryPath);
+  const artifactDir = input.artifactDirectoryPath;
 
   if (event === "SessionStart") {
     await setLabels(hc, terminal, {
@@ -123,7 +111,7 @@ async function main(): Promise<void> {
       toolName === "swarm" ||
       toolName === "run_workflow")
   ) {
-    const tracked = trackAgyToolEvent(readTracked(file), {
+    const tracked = trackAgyToolEvent(readTracked(artifactDir), {
       phase: event === "PreToolUse" ? "pre" : "post",
       id: input.toolCall?.id ?? "",
       name: toolName,
@@ -132,8 +120,8 @@ async function main(): Promise<void> {
       error: input.error,
       now: Date.now(),
     });
-    writeTracked(file, tracked);
-    await publishChildren(hc, terminal, conversationId, file, tracked);
+    writeScratchJson(artifactDir, STATE_FILE, tracked);
+    await publishChildren(hc, terminal, conversationId, artifactDir, tracked);
     return writeHookStdout({});
   }
 
@@ -143,17 +131,17 @@ async function main(): Promise<void> {
         [SESSION]: sessionValue(ANTIGRAVITY_APP, conversationId),
       });
     }
-    await publishChildren(hc, terminal, conversationId, file);
+    await publishChildren(hc, terminal, conversationId, artifactDir);
     return writeHookStdout({});
   }
 
   if (event === "Stop") {
     await setLabels(hc, terminal, { [ASK]: "", [LEGACY_ASK]: "" });
-    await publishChildren(hc, terminal, conversationId, file);
+    await publishChildren(hc, terminal, conversationId, artifactDir);
     return writeHookStdout({});
   }
 
   return writeHookStdout({});
 }
 
-main().catch(() => writeHookStdout({}));
+runHook(main);

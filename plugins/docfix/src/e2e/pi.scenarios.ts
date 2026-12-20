@@ -1,35 +1,10 @@
-import { findText, type Region } from "@agents/testkit/screen.ts";
 import { region } from "@agents/testkit/screen.ts";
-import { scenarios } from "@agents/testkit/scenario.ts";
+import { scenarios, wheel } from "@agents/testkit/scenario.ts";
 import { checkout, EXTREME, fileSuggestions, MANY, ONE, STRUCTURED } from "./fixture.ts";
 
 const open = [{ type: "/docfix" }, { press: "Enter" }];
 
-/**
- * The sidebar: from its divider to the right of the screen, and from its caption rule, which
- * holds Close or its question, down as far as the divider runs: to the editor.
- */
-const sidebar: Region = (grid) => {
-  const [close] = findText(grid, /Close ×|Keep \[esc\]/);
-  if (!close) return undefined;
-  const cols = grid[0]?.length ?? 0;
-  let x = close.x;
-  while (x > 0 && grid[close.y]?.[x]?.char !== "│") x--;
-  if (grid[close.y]?.[x]?.char !== "│") return undefined;
-  let end = close.y;
-  while (grid[end + 1]?.[x]?.char === "│") end++;
-  return { x, y: close.y, w: cols - x, h: end - close.y + 1 };
-};
-
-/** The driver has no wheel call: an SGR mouse report, button 65 down and 64 up, at a cell. */
-const wheel = (down: boolean, x: number, y: number, times = 3) => ({
-  run: async (s: { term: { write(data: string): unknown } }) => {
-    for (let i = 0; i < times; i++) {
-      await s.term.write(`\x1b[<${down ? 65 : 64};${x};${y}M`);
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  },
-});
+const sidebar = region.piSidebar(/Close ×|Keep \[esc\]/);
 
 /** A drag with the left button from one cell to another of a row, as SGR mouse reports. */
 const drag = (from: number, to: number, y: number) => ({
@@ -198,7 +173,7 @@ export default scenarios({
       fresh: true,
       size: [160, 45],
       sizes: [[160, 45]],
-      steps: [wheel(true, 130, 8), { sleep: 300 }],
+      steps: [wheel(130, 8), { sleep: 300 }],
     },
     resized: {
       about:

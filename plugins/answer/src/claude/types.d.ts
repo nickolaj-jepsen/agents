@@ -1,107 +1,6 @@
-// The mod's state contract. Claude Code wants it self-contained, so it restates the shapes
-// `lib/forms.ts` owns (`Action`, `Entry`, `ItemView` as `Item`, `View`, `Answer`, `Form` and
-// `Draft` inside `Held`); the module assigns the lib's values to these, so `tsc` flags a drift.
-
-export type Action =
-  | { do: "pick" | "choose"; entry: number }
-  | { do: "write" | "note"; text: string }
-  | { do: "go"; step: number }
-  | { do: "move"; by: number }
-  | {
-      do: "accept" | "next" | "back" | "forward" | "skip" | "clear" | "review" | "flip";
-    };
-
-export type Entry = {
-  kind: "option" | "accept" | "write";
-  /** The option's letter as the message printed it ("B"); "" for any other entry, and in a pick list. */
-  key: string;
-  /** The key that picks it: `key`, else one its `Lettering` gave it; "" with none left. */
-  letter: string;
-  text: string;
-  /** The lines that continued it, drawn under it. */
-  detail: string;
-  isRecommended: boolean;
-  isChosen: boolean;
-};
-
-export type Item = {
-  /** As printed ("Q3", "2"). */
-  label: string;
-  title: string;
-  /** Markdown: what the item said besides its title, options and recommendation. */
-  body: string;
-  entries: Entry[];
-  /** The entry the cursor starts on. */
-  start: number;
-  /** What it recommends among its options and why, "" with none. */
-  recommended: string;
-  /** Whether several of its options make one answer: a pick adds one or takes it out. */
-  isSeveral: boolean;
-  /** Whether there is a recommendation to take. */
-  canAccept: boolean;
-  /** The recommended option keys, e.g. "B" or "B, C"; empty for prose recommendations. */
-  accepts: string;
-  note: string;
-  /** The write-in answer, "" for none. */
-  written: string;
-};
-
-/** All there is to draw of the draft (`view` in the core). */
-export type View = {
-  id: string;
-  kind: "round" | "picks";
-  title: string;
-  count: number;
-  answered: number;
-  /** The item shown, or `count` for the review. */
-  step: number;
-  isReview: boolean;
-  item: Item | null;
-  review: {
-    label: string;
-    title: string;
-    shown: string;
-    isAnswered: boolean;
-    note: string;
-  }[];
-  /** Said last, about the whole round. */
-  note: string;
-  reply: string;
-};
-
-export type Answer =
-  | { kind: "option"; index: number }
-  | { kind: "options"; indices: number[] }
-  | { kind: "accept" }
-  | { kind: "text"; text: string };
-
-/** The form and the answers so far, as the core parses and steps them. */
-export type Held = {
-  form: {
-    kind: "round" | "picks";
-    items: {
-      /** As printed ("Q3", "2"). */
-      label: string;
-      /** The message printed no label for this lone question, so the reply is only the answer. */
-      unlabelled?: boolean;
-      title: string;
-      /** Markdown: what the item said besides its title, options and recommendation. */
-      body: string;
-      options: { key: string; text: string; detail: string }[];
-      recommended?: string;
-      recommendedOption?: number;
-      recommendedOptions?: number[];
-    }[];
-  };
-  draft: {
-    answers: (Answer | null)[];
-    notes: string[];
-    note: string;
-    step: number;
-    /** The item a move or a flip left for the review, where a flip goes back to; absent, the first. */
-    from?: number;
-  };
-};
+// The mod's state contract. Claude Code wants it self-contained: the build writes the types this
+// file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
+import type { Action, Answer, Entry, Held, View } from "../lib/forms.ts";
 
 /** The field being typed in: the shown item's write-in, or a note. */
 export type Editing = "write" | "note" | null;
@@ -145,9 +44,7 @@ export type Current = {
    * is not told, so the actions that take them say so themselves.
    */
   hasKeys?: boolean;
-  /**
-   * A field shown above the prompt that has not received keyboard focus yet.
-   */
+  /** A field shown above the prompt that has not received keyboard focus yet. */
   pending?: { from: number; field: NonNullable<Editing>; isWarned?: true };
   /** Drawn as the form, not its one row. */
   isOpen: boolean;

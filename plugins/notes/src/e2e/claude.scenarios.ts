@@ -1,5 +1,5 @@
 import { region, type Region } from "@agents/testkit/screen.ts";
-import { barOn, scenarios, slashCommand } from "@agents/testkit/scenario.ts";
+import { barOn, scenarios, slashCommand, wheel } from "@agents/testkit/scenario.ts";
 import {
   APPS,
   checkout,
@@ -19,16 +19,6 @@ import {
  * `/release-notes` lit when Enter lands, and a command typed out whole is run as typed.
  */
 const open = [slashCommand("notes", "List and read the notes"), { type: " " }, { press: "Enter" }];
-
-/** The driver has no wheel call: an SGR mouse report, button 65 down, at a cell. */
-const wheel = (x: number, y: number, times = 3) => ({
-  run: async (s: { term: { write(data: string): unknown } }) => {
-    for (let i = 0; i < times; i++) {
-      await s.term.write(`\x1b[<65;${x};${y}M`);
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  },
-});
 
 /** The pane, beside the transcript or in a box above the prompt. */
 const pane: Region = region.any(region.sidebar, region.box());

@@ -5,7 +5,7 @@ import { bandPress, focusOf, focusOrder, guiBand, terminalBand } from "./claude/
 import type { BandActions, BandView } from "./claude/band.tsx";
 import { actionKey, ringKey, ringLanding, seated, stack } from "@agents/kit-core/paint/claude.tsx";
 import { forSurface, guiOf } from "@agents/kit-core/paint/host.tsx";
-import type { Extra, Finding, Miss, Report, ReviewState } from "./claude/types.d.ts";
+import type { Finding, Report, ReviewState } from "./claude/types.d.ts";
 import {
   applyEdits,
   CHECK,
@@ -15,7 +15,7 @@ import {
   REPLY_SCHEMA,
   replyBudget,
 } from "./lib/spellfix";
-import type { Splice, Verdict } from "./lib/spellfix";
+import type { Extra, Miss, Splice, Verdict } from "./lib/spellfix";
 import { applyOverrides, findingKey, toFindings } from "./lib/review.ts";
 import {
   CHECK_DELAY_MS,
