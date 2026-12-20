@@ -8,6 +8,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
+    "@agents/agy": "workspace:*",
     "@agents/build": "workspace:*",
     "@agents/host": "workspace:*",
     "@agents/kit-band": "workspace:*",
@@ -37,6 +38,23 @@
   },
   "agentTools": {
     "subagents": true
+  },
+  "agy": {
+    "name": "notes",
+    "hooks": {
+      "notes": {
+        "SessionStart": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    },
+    "rules": [
+      "src/agy/AGENTS.md"
+    ]
   },
   "claude": {
     "name": "notes",

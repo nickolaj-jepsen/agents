@@ -62,3 +62,9 @@ intact.
 Suggestions live in `.agents/store/docfix/` in the repository. With the
 [notes](../notes/README.md) plugin that store is shared by all the repository's checkouts, so every
 worktree sees the same queue.
+
+## In Antigravity
+
+A stdio MCP server exposes the `docfix` tool. Lifecycle hooks record unread git-tracked Markdown
+paths from `read_file` and `run_command` and inject the one-time reminder before the next model
+call.

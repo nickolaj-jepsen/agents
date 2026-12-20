@@ -8,6 +8,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
+    "@agents/agy": "workspace:*",
     "@agents/build": "workspace:*",
     "@agents/docfix": "workspace:*",
     "@agents/host": "workspace:*",
@@ -36,6 +37,41 @@
   },
   "agentTools": {
     "subagents": true
+  },
+  "agy": {
+    "name": "docfix",
+    "hooks": {
+      "docfix": {
+        "PostToolUse": [
+          {
+            "matcher": "read_file|run_command",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node ./hook.mjs",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "PreInvocation": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    },
+    "mcpServers": {
+      "docfix": {
+        "command": "sh",
+        "args": [
+          "-c",
+          "exec node \"${PLUGIN_ROOT:-.}/mcp.mjs\""
+        ]
+      }
+    }
   },
   "claude": {
     "name": "docfix",

@@ -8,6 +8,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
+    "@agents/agy": "workspace:*",
     "@agents/build": "workspace:*",
     "@agents/kit-core": "workspace:*",
     "@agents/status": "workspace:*",
@@ -25,6 +26,29 @@
     "@earendil-works/pi-ai": "*",
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*"
+  },
+  "agy": {
+    "name": "claude-peers",
+    "hooks": {
+      "claude-peers": {
+        "PreInvocation": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    },
+    "mcpServers": {
+      "claude-peers": {
+        "command": "sh",
+        "args": [
+          "-c",
+          "exec node \"${PLUGIN_ROOT:-.}/mcp.mjs\""
+        ]
+      }
+    }
   },
   "pi": {
     "extensions": [

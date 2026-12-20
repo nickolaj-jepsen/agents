@@ -8,6 +8,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
+    "@agents/agy": "workspace:*",
     "@agents/build": "workspace:*",
     "@agents/kit-core": "workspace:*",
     "@agents/testkit": "workspace:*",
@@ -20,6 +21,21 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
+  },
+  "agy": {
+    "name": "worktree",
+    "mcpServers": {
+      "worktree": {
+        "command": "sh",
+        "args": [
+          "-c",
+          "exec node \"${PLUGIN_ROOT:-.}/mcp.mjs\""
+        ]
+      }
+    },
+    "rules": [
+      "src/agy/AGENTS.md"
+    ]
   },
   "claude": {
     "name": "worktree",

@@ -5,6 +5,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
+    "@agents/agy": "workspace:*",
     "@agents/build": "workspace:*",
     "@agents/kit-core": "workspace:*",
     "@agents/testkit": "workspace:*",
@@ -12,6 +13,27 @@
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "agy": {
+    "name": "program-resume",
+    "hooks": {
+      "program-resume": {
+        "SessionStart": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ],
+        "PreInvocation": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    }
   },
   "claude": {
     "name": "program-resume",

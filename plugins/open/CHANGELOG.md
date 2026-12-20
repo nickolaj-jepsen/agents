@@ -4,6 +4,7 @@
 
 - **Breaking:** needs Claude Code 2.1.352 or later.
 - **Breaking:** Claude Code: `ctrl+x f` opens the `/open` menu, where `ctrl+x o` did. Claude Code 2.1.352 takes `ctrl+x o` for allowing a blocked action once.
+- Antigravity: exposes `open_checkout` and `git_links` as MCP tools with a bundled `open` skill.
 
 ## [0.0.1] - 2026-12-15
 

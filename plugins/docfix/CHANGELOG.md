@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.352 or later.
+- Antigravity: exposes the `docfix` MCP tool and reminds the agent once per read git-tracked Markdown doc.
 
 ## [0.0.5] - 2026-12-15
 

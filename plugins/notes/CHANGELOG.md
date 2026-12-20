@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.352 or later.
+- Antigravity: links `.agents/store` on `SessionStart` and tells the agent where to write repository notes.
 
 ## [0.0.1] - 2026-12-15
 

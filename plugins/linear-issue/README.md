@@ -59,3 +59,9 @@ back or drop a draft put aside.
 
 pi drafts with the session's model and reaches Linear through the servers named like `linear` in
 `mcp.json`. Sign in once with `/mcp`.
+
+## In Antigravity
+
+The plugin ships a `linear-issue` skill that guides the agent to draft an issue from the
+conversation or a note, search the connected Linear MCP server for duplicates, confirm via
+`ask_question`, and file only after approval.

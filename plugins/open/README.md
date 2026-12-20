@@ -160,3 +160,8 @@ In pi the commands are the only owners of these actions. A plugin that draws a c
 pi's frame invokes `/open` and `/git` instead of registering its own, so a click and a typed command
 open the same menu, and a draft in the prompt is left as it was. See
 [`@agents/actions`](../../packages/runtime/actions/README.md).
+
+## In Antigravity
+
+A stdio MCP server exposes `open_checkout` and `git_links` over `~/.config/agents/open.json`, and a
+bundled `open` skill routes checkout and forge link requests to those tools.

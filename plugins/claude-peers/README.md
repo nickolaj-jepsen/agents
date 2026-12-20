@@ -75,3 +75,9 @@ opens and `false` once the last closes (or the session shuts down), so a host ca
 waits on you while the dialog is up. The dialog, its timeout and its answer stay the plugin's.
 
 With no adapter the entry carries core fields only, and there is no other difference.
+
+## In Antigravity
+
+A stdio MCP server joins the same local registry and socket protocol, exposes `list_agents` and
+`send_message`, and appends inbound peer frames to the conversation's inbox JSONL file. A
+`PreInvocation` hook drains unread messages and injects them before the next model call.

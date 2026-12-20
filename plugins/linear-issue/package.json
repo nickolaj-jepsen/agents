@@ -35,6 +35,12 @@
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*"
   },
+  "agy": {
+    "name": "linear-issue",
+    "skills": [
+      "src/agy/skills/linear-issue"
+    ]
+  },
   "claude": {
     "name": "linear-issue",
     "author": {

@@ -106,3 +106,8 @@ is. Opening `/notes` or dismissing the line starts the count again.
 In pi, `/notes` is the only owner of the notes experience. A plugin that draws a control for it in
 pi's frame invokes `/notes` instead of registering its own, so a click and a typed command open the
 same sidebar.
+
+## In Antigravity
+
+A `SessionStart` hook links `.agents/store` for the checkout and injects the store instructions when
+the folder is shared; a bundled `AGENTS.md` rule reinforces the convention.
