@@ -13,7 +13,6 @@ import {
   closing,
   heading,
   note,
-  rail,
   sections,
   steps,
   summary,
@@ -28,7 +27,16 @@ import type { TerminalExt as FrameExt } from "@agents/kit-frame/stories.ts";
 import { fieldHit } from "@agents/kit-fields/contract.ts";
 import type { FieldsModel } from "@agents/kit-fields/model.ts";
 import { fields } from "@agents/kit-fields/terminal.ts";
-import { blank, block, inline, line, scrolled, span, type Line } from "@agents/kit-core/lines.ts";
+import {
+  blank,
+  block,
+  inline,
+  line,
+  rail,
+  scrolled,
+  span,
+  type Line,
+} from "@agents/kit-core/lines.ts";
 import type { Story } from "@agents/kit-core/stories.ts";
 import { sheetRoom } from "@agents/kit-sheet/contract.ts";
 import type { SheetModelOf } from "@agents/kit-sheet/model.ts";

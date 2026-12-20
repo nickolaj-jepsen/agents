@@ -5,7 +5,8 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { assetPath } from "@agents/testkit/assets.ts";
+import { fileURLToPath } from "node:url";
+const INVOKE_ACTION = fileURLToPath(import.meta.resolve("@agents/actions/assets/invoke-action.ts"));
 import { configHome } from "@agents/testkit/setup.ts";
 import type { SetupContext } from "@agents/testkit/session.ts";
 
@@ -85,7 +86,7 @@ export const BROKEN = "#!/nonexistent/interpreter\n";
 export const withNotes = {
   ...start("pr"),
   plugins: ["open", "notes"],
-  args: ["-e", assetPath("invoke-action.ts")],
+  args: ["-e", INVOKE_ACTION],
   env: {
     ...clipboard.env,
     INVOKED_ACTION: "notes",

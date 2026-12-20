@@ -8,7 +8,6 @@
     "./*": "./src/*"
   },
   "dependencies": {
-    "@agents/kit-card": "workspace:*",
     "@agents/kit-core": "workspace:*"
   },
   "devDependencies": {

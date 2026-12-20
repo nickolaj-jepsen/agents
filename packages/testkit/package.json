@@ -8,7 +8,6 @@
     "./*": "./src/*"
   },
   "devDependencies": {
-    "@agents/actions": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   }

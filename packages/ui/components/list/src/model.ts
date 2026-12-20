@@ -4,6 +4,7 @@
  * are its own lines (`terminal.ts`), so its view says only what they are marked with. No host
  * imports.
  */
+import { capital } from "@agents/kit-core/lines.ts";
 import { tokens } from "@agents/kit-core/tokens.ts";
 import { surfaces, type Surface } from "@agents/kit-core/surfaces.ts";
 import type { MeaningName } from "@agents/kit-core/icons.ts";
@@ -102,8 +103,6 @@ function rowView(r: ListRow, l: List<unknown>, isGui: boolean, isOpened: boolean
     ...(r.hit !== undefined ? { hit: r.hit } : {}),
   };
 }
-
-const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** What the list is on `surface`: rows with their leads and controls, groups capped. */
 export function view(model: List<unknown>, surface: Surface): ListView {

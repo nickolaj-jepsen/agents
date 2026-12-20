@@ -29,13 +29,6 @@ export function status(root: string): string[] {
   return lines(git(root, ["status", "--porcelain", "--untracked-files=all"]));
 }
 
-/** The path a `git status --porcelain` line names, a rename's destination included. */
-export function statusPath(line: string): string {
-  const path = line.slice(3);
-  const arrow = path.indexOf(" -> ");
-  return arrow === -1 ? path : path.slice(arrow + 4);
-}
-
 /** Stages paths and makes one commit from them. */
 export function commitPaths(root: string, message: string, paths: string[]): void {
   git(root, ["add", "--", ...paths]);

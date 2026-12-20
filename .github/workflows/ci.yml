@@ -119,14 +119,13 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter .
       - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-      # Ask Turbo whether the plugin builds are cached before running the Nix checks. The shell is
-      # `.#full`, as locally, since its CLAUDE_BIN is part of every task's key.
+      # Ask Turbo whether the plugin builds are cached before running the Nix checks.
       - name: Does the nix check need to run
         id: nix
         run: |
-          status=$(nix develop .#full -c pnpm turbo run check:nix --dry=json | jq -r '.tasks[] | select(.taskId == "//#check:nix") | .cache.status')
+          status=$(nix develop -c pnpm turbo run check:nix --dry=json | jq -r '.tasks[] | select(.taskId == "//#check:nix") | .cache.status')
           echo "check:nix is ${status:-unknown}"
           if [ "$status" = HIT ]; then echo "run=false" >> "$GITHUB_OUTPUT"; else echo "run=true" >> "$GITHUB_OUTPUT"; fi
       # Pulls what earlier runs built and pushes what this one builds; read-only without the token,
@@ -138,7 +137,7 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - if: steps.nix.outputs.run == 'true'
         name: Check the nix files
-        run: nix develop .#full -c pnpm gate:nix
+        run: nix develop -c pnpm gate:nix
         env:
           NIX_CONFIG: access-tokens = github.com=${{ github.token }}
 
@@ -167,10 +166,9 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
       # The site's build is its recordings; it is no plugin. The other apps build as they did.
       - name: Build every plugin
-        run: nix develop .#full -c pnpm turbo run build --filter='./plugins/*' --filter='./apps/*' --filter='!@agents/site' --output-logs=errors-only
+        run: pnpm turbo run build --filter='./plugins/*' --filter='./apps/*' --filter='!@agents/site' --output-logs=errors-only
       - name: What is waiting on a version bump
         run: pnpm release --status --summary "$GITHUB_STEP_SUMMARY"
 

@@ -5,6 +5,7 @@
  * No host imports.
  */
 import type { MeaningName } from "@agents/kit-core/icons.ts";
+import { capital } from "@agents/kit-core/lines.ts";
 import { holds, type Surface } from "@agents/kit-core/surfaces.ts";
 import type { StatusBand, StatusBandAction } from "./contract.ts";
 import { statusMeaning } from "./internal.ts";
@@ -23,8 +24,6 @@ export type StatusBandView = {
   layout: "line" | "stacked";
 };
 
-const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-
 export function view(model: StatusBandModel, surface: Surface): StatusBandView {
   if (holds(surface, "cells"))
     return { mark: undefined, text: model.text, buttons: [], layout: "line" };
@@ -32,7 +31,7 @@ export function view(model: StatusBandModel, surface: Surface): StatusBandView {
   return {
     mark: model.mark ?? statusMeaning(model.status ?? "warning"),
     text: model.words ?? model.text,
-    buttons: [{ label: capital(model.hint), hit: model.hit }, ...actions].map((b) => ({
+    buttons: [{ label: model.hint, hit: model.hit }, ...actions].map((b) => ({
       label: capital(b.label),
       hit: b.hit,
     })),

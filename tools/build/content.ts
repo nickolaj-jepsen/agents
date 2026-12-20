@@ -2,9 +2,9 @@
 // node as it stands: no enums or other syntax Node's type stripping can't erase.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { parse } from "yaml";
 import { type Bundle as BundleSpec, membersOf, readBundles } from "./bundles.ts";
 import { parseChangelog, type Section } from "./changelog.ts";
+import { frontmatter as parseFrontmatter } from "./frontmatter.ts";
 import { readProducts, repoRoot } from "./products.ts";
 import { isSemver, tagName, tierOf, type Tier } from "./version.ts";
 
@@ -185,13 +185,11 @@ export { repoRoot };
 
 function frontmatter(file: string): { data: Record<string, any>; body: string; lines: number } {
   const text = readFileSync(file, "utf8");
-  const m = text.match(/^---\n([\s\S]*?)\n---\n?/);
-  if (!m) throw new Error(`${file}: no frontmatter`);
-  const data = parse(m[1] as string) ?? {};
+  const { data, body } = parseFrontmatter(file, text);
   return {
     data,
-    body: text.slice(m[0].length).replace(/^\n+/, ""),
-    lines: text.trimEnd().split("\n").length,
+    body,
+    lines: text.trimEnd().split(/\r?\n/).length,
   };
 }
 

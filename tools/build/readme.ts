@@ -1,4 +1,4 @@
-// Writes README.md from its sources (`pnpm turbo run build`); `--check` fails when README.md is stale.
+// Writes README.md from its sources (`pnpm turbo run readme`); `--check` fails when README.md is stale.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Content, SITE_URL, loadContent, repoRoot } from "./content.ts";
@@ -30,7 +30,9 @@ export function checkReadme(root: string = repoRoot): string[] {
   const have = existsSync(file) ? readFileSync(file, "utf8") : "";
   return have === render(loadContent(root))
     ? []
-    : ["README.md is stale: run `pnpm turbo run build` (then `pnpm turbo run fmt`) and commit it."];
+    : [
+        "README.md is stale: run `pnpm turbo run readme` (then `pnpm turbo run fmt`) and commit it.",
+      ];
 }
 
 // Imported by the invariants spec, which only calls `checkReadme`.

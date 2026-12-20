@@ -1,15 +1,16 @@
 /** The list as styled lines: the one drawing both terminals paint. */
-import { controlStyle, rail } from "@agents/kit-card/terminal.ts";
 import {
   blank,
   block,
   cellWidth,
+  controlStyle,
   ELLIPSIS,
   hitSpans,
   inline,
   line,
   literal,
   moreText,
+  rail,
   span,
   spansWidth,
   truncate,

@@ -1,23 +1,25 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, commit, repo, write } from "./fixtures.ts";
-import { commitPaths, git, rootOf, status, statusPath } from "./git.ts";
+import { commitPaths, git, rootOf, status } from "./git.ts";
 
 afterEach(cleanup);
 
 describe("git", () => {
-  it("finds the root, the status and a status line's path", () => {
+  it("finds the root and status", () => {
     const root = repo();
-    write(root, "apps/answer/package.json", "{}\n");
+    write(root, "plugins/answer/package.json", "{}\n");
     commit(root, "add answer");
     expect(rootOf(root)).toBe(root);
     expect(status(root)).toEqual([]);
 
-    write(root, "apps/answer/package.json", '{"version":"0.2.0"}\n');
+    write(root, "plugins/answer/package.json", '{"version":"0.2.0"}\n');
     write(root, "notes.txt", "untracked\n");
     const dirty = status(root);
     expect(dirty).toHaveLength(2);
-    expect(dirty.map(statusPath).sort()).toEqual(["apps/answer/package.json", "notes.txt"]);
-    expect(statusPath("R  old.ts -> new.ts")).toBe("new.ts");
+    expect(dirty.map((line) => line.slice(3)).sort()).toEqual([
+      "notes.txt",
+      "plugins/answer/package.json",
+    ]);
   });
 
   it("gives a fixture no config but its own, so nobody's hooks run in one", () => {
@@ -30,14 +32,14 @@ describe("git", () => {
 
   it("commits the paths it is given and leaves the rest of the tree alone", () => {
     const root = repo();
-    write(root, "apps/answer/package.json", "{}\n");
+    write(root, "plugins/answer/package.json", "{}\n");
     const first = commit(root, "add answer");
-    write(root, "apps/answer/CHANGELOG.md", "# Changelog\n");
-    write(root, "apps/answer/notes.txt", "not staged\n");
+    write(root, "plugins/answer/CHANGELOG.md", "# Changelog\n");
+    write(root, "plugins/answer/notes.txt", "not staged\n");
 
-    commitPaths(root, "release(answer): 0.2.0", ["apps/answer/CHANGELOG.md"]);
+    commitPaths(root, "release(answer): 0.2.0", ["plugins/answer/CHANGELOG.md"]);
     expect(git(root, ["log", "-1", "--format=%s"])).toBe("release(answer): 0.2.0");
-    expect(status(root).map(statusPath)).toEqual(["apps/answer/notes.txt"]);
+    expect(status(root).map((line) => line.slice(3))).toEqual(["plugins/answer/notes.txt"]);
     expect(git(root, ["rev-parse", "HEAD"])).not.toBe(first);
   });
 

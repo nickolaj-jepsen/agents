@@ -12,7 +12,10 @@ const host = nodeHost();
 const versions = newVersions();
 
 serveMcpStdio({
-  info: { name: "docfix", version: "0.0.5" },
+  info: {
+    name: "docfix",
+    version: typeof __PLUGIN_VERSION__ !== "undefined" ? __PLUGIN_VERSION__ : "0.0.0",
+  },
   tools: [
     {
       name: TOOL_NAME,

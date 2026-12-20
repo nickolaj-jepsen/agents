@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Loader } from "astro/loaders";
 import { type Content, loadContent, repoRoot } from "../../../../tools/build/content.ts";
-import { put, readAndWatch } from "./sync.ts";
+import { put } from "./sync.ts";
 
 export type Part = "plugins" | "skills" | "bundles" | "categories" | "docs" | "site" | "files";
 
@@ -79,21 +79,52 @@ const sources = [
   /^products\.json$/,
 ];
 
+// Share one loaded model across all 7 collection loaders during a build and reload cycle.
+let cachedContent: Content | undefined;
+let warned = false;
+const loaders = new Set<() => Promise<void>>();
+let sharedReloadTimer: ReturnType<typeof setTimeout> | undefined;
+let watching = false;
+
+function getContent(): Content {
+  if (!cachedContent) cachedContent = loadContent(repoRoot);
+  return cachedContent;
+}
+
 export function contentLoader(part: Part): Loader {
   return {
     name: `agents-content:${part}`,
     async load(ctx) {
-      await readAndWatch(ctx, {
-        dirs: ["plugins", "apps", "skills", "bundles", "docs", "products.json"].map((d) =>
-          join(repoRoot, d),
-        ),
-        relevant: (file) => sources.some((re) => re.test(relative(repoRoot, file))),
-        read: async () => {
-          const content = loadContent(repoRoot);
-          put(ctx, parts[part](content));
-          if (part === "plugins") warnAboutMedia(content, ctx.logger.warn.bind(ctx.logger));
-        },
-      });
+      const apply = async () => {
+        const content = getContent();
+        put(ctx, parts[part](content));
+        if (part === "plugins" && !warned) {
+          warned = true;
+          warnAboutMedia(content, ctx.logger.warn.bind(ctx.logger));
+        }
+      };
+      loaders.add(apply);
+      await apply();
+      if (!ctx.watcher || watching) return;
+      watching = true;
+      const dirs = ["plugins", "skills", "bundles", "docs", "products.json"].map((d) =>
+        join(repoRoot, d),
+      );
+      ctx.watcher.add(dirs);
+      const changed = (file: string) => {
+        const rel = relative(repoRoot, file);
+        if (!sources.some((re) => re.test(rel))) return;
+        clearTimeout(sharedReloadTimer);
+        sharedReloadTimer = setTimeout(() => {
+          cachedContent = undefined;
+          warned = false;
+          for (const reload of loaders)
+            reload().catch((e: unknown) =>
+              ctx.logger.error(e instanceof Error ? e.message : String(e)),
+            );
+        }, 60);
+      };
+      for (const event of ["add", "change", "unlink"] as const) ctx.watcher.on(event, changed);
     },
   };
 }

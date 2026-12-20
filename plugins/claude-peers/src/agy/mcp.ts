@@ -110,7 +110,10 @@ process.once("exit", cleanup);
 void ensureRegistered();
 
 serveMcpStdio({
-  info: { name: "claude-peers", version: "0.2.2" },
+  info: {
+    name: "claude-peers",
+    version: typeof __PLUGIN_VERSION__ !== "undefined" ? __PLUGIN_VERSION__ : "0.0.0",
+  },
   tools: [
     {
       name: "list_agents",

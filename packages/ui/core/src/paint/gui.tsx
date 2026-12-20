@@ -287,8 +287,7 @@ export function column(
   );
 }
 
-/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
-export const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+export { capital } from "../lines.ts";
 
 /**
  * Styled spans as one `Text`: a nested run per span, in its role and face. A span's `hit` is not

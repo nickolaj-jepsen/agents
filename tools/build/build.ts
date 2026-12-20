@@ -294,6 +294,11 @@ if (pkg.agy) {
       platform: "node",
       entry: { [`agy/${name}`]: join(own, file) },
       outputOptions: { entryFileNames: "[name].mjs" },
+      inputOptions: {
+        transform: {
+          define: { __PLUGIN_VERSION__: JSON.stringify(pkg.version ?? "0.0.0") },
+        },
+      },
     });
   }
 }

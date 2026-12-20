@@ -1,4 +1,5 @@
-import { assetPath } from "@agents/testkit/assets.ts";
+import { fileURLToPath } from "node:url";
+const INVOKE_ACTION = fileURLToPath(import.meta.resolve("@agents/actions/assets/invoke-action.ts"));
 import { findText, region, type Region } from "@agents/testkit/screen.ts";
 import { logged, scenarios } from "@agents/testkit/scenario.ts";
 import {
@@ -25,7 +26,7 @@ const DRAFT = "Summarise the retry work";
  * `invoke-action`): `alt+c` invokes the canonical /notes, as a click on the frame will.
  */
 const invoked = {
-  args: ["-e", assetPath("invoke-action.ts")],
+  args: ["-e", INVOKE_ACTION],
   env: { INVOKED_ACTION: "notes", INVOKED_LOG: "{run}/invoked.log" },
 };
 

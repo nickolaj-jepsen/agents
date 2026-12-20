@@ -10,7 +10,7 @@ import { hasTerminalStory } from "@agents/kit-core/stories.ts";
 import { kitStories2 } from "./registry.ts";
 import { answers, checkComponent2, drawnOn } from "./schema2.ts";
 import {
-  extractKit,
+  extractKits,
   referencedTypes,
   type ExportApi,
   type KitApi,
@@ -109,6 +109,13 @@ async function manifests() {
 export async function loadModel(): Promise<Model> {
   const problems: string[] = [];
   const list = await manifests();
+  const files = list.flatMap(({ c, where }) => {
+    const folder = where.split("/")[0] ?? c.id;
+    return ["src/terminal.ts", "src/gui.tsx"]
+      .map((f) => join(kitRoot, folder, f))
+      .filter((f) => existsSync(f));
+  });
+  const apis = extractKits(files);
   const seen = new Set<string>();
   const components: ComponentModel[] = list.map(({ c, where }) => {
     if (seen.has(c.id)) problems.push(`${where}: duplicate component id`);
@@ -116,11 +123,9 @@ export async function loadModel(): Promise<Model> {
     const own = kitStories2.filter((s) => s.component === c.id);
     problems.push(...checkComponent2(c, own, where));
     const folder = where.split("/")[0] ?? c.id;
-    const apiOf = (file: string) =>
-      existsSync(join(kitRoot, folder, file)) ? extractKit(join(kitRoot, folder, file)) : undefined;
     return modelOf2(c, own, folder, {
-      terminal: apiOf("src/terminal.ts"),
-      gui: apiOf("src/gui.tsx"),
+      terminal: apis.get(join(kitRoot, folder, "src/terminal.ts")),
+      gui: apis.get(join(kitRoot, folder, "src/gui.tsx")),
     });
   });
 

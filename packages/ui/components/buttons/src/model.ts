@@ -5,7 +5,7 @@
  */
 import { tokens } from "@agents/kit-core/tokens.ts";
 import { holds, surfaces, type Surface } from "@agents/kit-core/surfaces.ts";
-import { textOf, type Span } from "@agents/kit-core/lines.ts";
+import { capital, textOf, type Span } from "@agents/kit-core/lines.ts";
 import type { Button, Buttons } from "./contract.ts";
 
 /** How a button's key is printed after its label: `↵` for Enter, else in brackets; nothing for none. */
@@ -15,9 +15,6 @@ export const shortcutOf = (b: Pick<Button, "hotkey" | "hit">) =>
     : b.hotkey === "enter"
       ? tokens.glyph.enter
       : `[${b.hotkey}]`;
-
-/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
-export const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /**
  * The buttons as a screen shows them. One button of a screen is lit, the first that asks, so a

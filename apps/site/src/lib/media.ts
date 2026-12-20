@@ -8,7 +8,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 /** The folders that hold a recording package each, and the catalogue, which is one itself. */
-const PARENTS = ["plugins", "apps", "packages/ui/components"];
+const PARENTS = ["plugins", "packages/ui/components"];
 const PACKAGES = ["packages/ui/catalog"];
 
 const escaped = (path: string) => path.replaceAll("/", "\\/");

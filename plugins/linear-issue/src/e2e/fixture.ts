@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Turn } from "@agents/testkit/harness.ts";
-import { LISTED } from "@agents/testkit/linear-mcp.ts";
+import { LISTED } from "./linear-mcp.ts";
 import type { Step } from "@agents/testkit/scenario.ts";
 import type { SetupContext } from "@agents/testkit/session.ts";
 

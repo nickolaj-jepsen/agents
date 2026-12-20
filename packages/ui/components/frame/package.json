@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@agents/kit-buttons": "workspace:*",
-    "@agents/kit-card": "workspace:*",
     "@agents/kit-core": "workspace:*"
   },
   "devDependencies": {

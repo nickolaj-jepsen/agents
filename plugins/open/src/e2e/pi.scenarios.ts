@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
-import { assetPath } from "@agents/testkit/assets.ts";
+import { fileURLToPath } from "node:url";
+const INVOKE_ACTION = fileURLToPath(import.meta.resolve("@agents/actions/assets/invoke-action.ts"));
 import { region } from "@agents/testkit/screen.ts";
 import { logged, scenarios, type Step } from "@agents/testkit/scenario.ts";
 import type { Session } from "@agents/testkit/session.ts";
@@ -66,7 +67,7 @@ const invoked = (action: "open" | "git") => {
   const base = machine("pr");
   return {
     ...base,
-    args: ["-e", assetPath("invoke-action.ts")],
+    args: ["-e", INVOKE_ACTION],
     env: { ...base.env, INVOKED_ACTION: action, INVOKED_LOG: "{run}/invoked.log" },
   };
 };

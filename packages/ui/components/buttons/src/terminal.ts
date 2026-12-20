@@ -1,6 +1,7 @@
 /** The button row as styled lines: the one drawing both terminals paint. */
 import {
   cellWidth,
+  controlStyle,
   line,
   span,
   spansWidth,
@@ -8,7 +9,6 @@ import {
   type Line,
   type Span,
 } from "@agents/kit-core/lines.ts";
-import { controlStyle } from "@agents/kit-card/terminal.ts";
 import { tokens } from "@agents/kit-core/tokens.ts";
 import type { Button, ButtonRowOptions, ButtonsProps } from "./contract.ts";
 import { settle, shortcutOf } from "./model.ts";

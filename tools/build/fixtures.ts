@@ -59,11 +59,7 @@ export function write(root: string, file: string, text: string): void {
   mkdirSync(dirname(join(root, file)), { recursive: true });
   writeFileSync(join(root, file), text);
   // A file that makes or changes a unit's discovery facts keeps the fixture's index current.
-  if (
-    /^((apps|plugins)\/[^/]+\/package\.json|skills\/[^/]+\/SKILL\.md|bundles\/[^/]+\/.*)$/.test(
-      file,
-    )
-  )
+  if (/^(plugins\/[^/]+\/package\.json|skills\/[^/]+\/SKILL\.md|bundles\/[^/]+\/.*)$/.test(file))
     reindex(root);
 }
 

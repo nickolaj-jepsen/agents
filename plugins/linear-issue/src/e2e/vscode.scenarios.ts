@@ -1,5 +1,5 @@
 import type { Turn } from "@agents/testkit/harness.ts";
-import { linearMcp } from "@agents/testkit/linear-mcp.ts";
+import { linearMcp } from "./linear-mcp.ts";
 import type { SetupContext } from "@agents/testkit/session.ts";
 import { vscodeScenarios } from "@agents/testkit/vscode.ts";
 

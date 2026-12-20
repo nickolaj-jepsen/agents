@@ -2,7 +2,7 @@
  * The detail on the graphical surfaces: a meta caption, a heading, and sections whose headings
  * take the `section` role, with text and keyed items in an aligned two-column block.
  */
-import { inline } from "@agents/kit-core/lines.ts";
+import { capital, inline } from "@agents/kit-core/lines.ts";
 import {
   hasHeadingGap,
   rowOf,
@@ -11,7 +11,6 @@ import {
   type Gui,
   type GuiSurface,
 } from "@agents/kit-core/paint/gui.tsx";
-import { capital } from "@agents/kit-buttons/model.ts";
 import { tokens } from "@agents/kit-core/tokens.ts";
 import type { DetailItem, DetailProps, DetailSection } from "./contract.ts";
 

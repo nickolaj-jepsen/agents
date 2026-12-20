@@ -35,7 +35,7 @@ describe("content", () => {
     expect(content.plugins.map((p) => p.name).sort()).toEqual(releasedPluginFolders().sort());
     for (const p of content.plugins) {
       expect(existsSync(join(repoRoot, p.path, "README.md"))).toBe(true);
-      expect(p.harness.claude || p.harness.pi).toBe(true);
+      expect(p.harness.claude || p.harness.pi || p.harness.agy).toBe(true);
     }
   });
 
@@ -75,8 +75,9 @@ describe("content", () => {
         version?: unknown;
         claude?: { version?: unknown };
         pi?: unknown;
+        agy?: unknown;
       };
-      if (!pkg.claude && !pkg.pi) continue;
+      if (!pkg.claude && !pkg.pi && !pkg.agy) continue;
       expect(pkg.version, `${file}: \`version\` must be semver`).toMatch(SEMVER);
       expect(
         pkg.claude?.version,
@@ -98,8 +99,9 @@ describe("content", () => {
         description?: unknown;
         claude?: { description?: unknown };
         pi?: unknown;
+        agy?: unknown;
       };
-      if (!pkg.claude && !pkg.pi) continue;
+      if (!pkg.claude && !pkg.pi && !pkg.agy) continue;
       expect(pkg.description, `${file}: \`description\` is the plugin's one line`).toBeTypeOf(
         "string",
       );

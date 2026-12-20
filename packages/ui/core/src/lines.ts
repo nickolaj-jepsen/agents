@@ -577,6 +577,38 @@ export function panelLines(lines: readonly Line[], tone: Role = "dim"): Line[] {
   return lines.map((l) => ({ ...l, spans: l.spans.length ? [rail, gap, ...l.spans] : [rail] }));
 }
 
+/**
+ * One style for every label a person can act on. The keyboard's or the pointer's target is
+ * bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+ * the target too.
+ */
+export function controlStyle({
+  primary = false,
+  highlighted = false,
+  rest = "text",
+  primaryRole = "accent",
+}: { primary?: boolean; highlighted?: boolean; rest?: Role; primaryRole?: Role } = {}): Style {
+  return {
+    role: primary ? primaryRole : highlighted ? "text" : rest,
+    bold: primary || highlighted || undefined,
+    underline: (primary && highlighted) || undefined,
+  };
+}
+
+/**
+ * The rail's colour: the success colour beside a card that has its answer, else bright beside
+ * the keyboard's card and quiet beside every other.
+ */
+export const railRole = (state: { active?: boolean; answered?: boolean }): Role =>
+  state.answered ? "success" : state.active ? "text" : "dim";
+
+/** A line behind a card's rail, which still draws on a blank row. */
+export const rail = (state: { active?: boolean; answered?: boolean }, row: Line): Line =>
+  panelLines([row], railRole(state))[0]!;
+
+/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
+export const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 /** The glyph of a meaning (`priority:high`) in its role: the terminal's form of an icon. */
 export const meaningSpan = (name: MeaningName, style: Style & { hit?: string } = {}): Span => {
   const m = meaningOf(name);

@@ -3,9 +3,9 @@
  * Pure, so the pi half holds the review and paints these lines with the shared kit; no host imports.
  */
 import type { Button } from "@agents/kit-buttons/contract.ts";
-import { controlStyle } from "@agents/kit-card/terminal.ts";
 import {
   cellWidth,
+  controlStyle,
   line,
   moreText,
   span,

@@ -9,7 +9,16 @@
     // `media:vscode` and `types` name `@agents/drive#topo` (the root's turbo.json), and their builds
     // do not. `e2e.spec.ts` and `vitest.config.ts` are the harness too, so `*` stands.
     "topo": {
-      "inputs": ["*", "lib/**", "assets/**", "!README.md", "!tsconfig.json", "!turbo.json"]
+      "inputs": [
+        "*",
+        "lib/**",
+        "assets/**",
+        "!README.md",
+        "!tsconfig.json",
+        "!turbo.json",
+        "!lib/**/*.spec.ts",
+        "!vitest.unit.config.ts"
+      ]
     },
     "check-types": {
       "inputs": [

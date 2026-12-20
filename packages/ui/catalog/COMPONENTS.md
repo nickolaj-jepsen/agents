@@ -48,8 +48,8 @@ A row of actions with their keys, the suggested one in the accent, and keyboard-
 
 A question with lettered answers and a note, and the steps and summary of a form of several.
 
-- pi: exists: `heading`, `choice`, `choiceList`, `note`, `steps`, `summary`, `closing`, `sections`, `rail`, `railRole`, `controlStyle`, `CARD_INSET`, `NOTE_LABEL`, `sectionsOf`
-- claude: exists: `heading`, `choice`, `choiceList`, `note`, `steps`, `summary`, `closing`, `sections`, `rail`, `railRole`, `controlStyle`, `CARD_INSET`, `NOTE_LABEL`, `sectionsOf`
+- pi: exists: `heading`, `choice`, `choiceList`, `note`, `steps`, `summary`, `closing`, `sections`, `CARD_INSET`, `NOTE_LABEL`, `sectionsOf`
+- claude: exists: `heading`, `choice`, `choiceList`, `note`, `steps`, `summary`, `closing`, `sections`, `CARD_INSET`, `NOTE_LABEL`, `sectionsOf`
 - gui: exists: `heading`, `choice`, `choiceList`, `note`, `steps`, `summary`, `closing`, `sections`, `choices`
 - status: pi system; claude system; gui system
 

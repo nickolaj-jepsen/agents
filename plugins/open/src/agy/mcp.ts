@@ -45,7 +45,10 @@ const cwdOf = (args: Record<string, unknown>) =>
   typeof args.cwd === "string" && args.cwd ? args.cwd : process.cwd();
 
 serveMcpStdio({
-  info: { name: "open", version: "0.0.1" },
+  info: {
+    name: "open",
+    version: typeof __PLUGIN_VERSION__ !== "undefined" ? __PLUGIN_VERSION__ : "0.0.0",
+  },
   tools: [
     {
       name: "open_checkout",

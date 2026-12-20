@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assetPath } from "@agents/testkit/assets.ts";
+const INVOKE_ACTION = fileURLToPath(import.meta.resolve("@agents/actions/assets/invoke-action.ts"));
 import {
   findText,
   gridLines,
@@ -228,7 +228,7 @@ const withChecks = { ...both, bin: { ...machine.bin, gh: GH_CHECKS }, hide: mach
 const companions = {
   ...both,
   plugins: ["chrome", "footer", "open", "notes", "spellfix"],
-  args: ["-e", assetPath("invoke-action.ts")],
+  args: ["-e", INVOKE_ACTION],
   bin: {
     ...machine.bin,
     gh: GH_NONE,

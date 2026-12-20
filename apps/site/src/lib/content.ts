@@ -86,7 +86,7 @@ export function github(path: string, folder = path.endsWith("/")): string {
   return `${REPO_URL}/${folder ? "tree" : "blob"}/main/${path.replace(/\/$/, "")}`;
 }
 
-export const HARNESS = { claude: "Claude Code", pi: "pi" } as const;
+export const HARNESS = { claude: "Claude Code", pi: "pi", agy: "Antigravity" } as const;
 export type Harness = keyof typeof HARNESS;
 
 /** Where Claude Code is shown: its terminal, or its VS Code extension. */
@@ -94,7 +94,7 @@ export const SURFACE = { terminal: "Terminal", vscode: "VS Code" } as const;
 export type Surface = keyof typeof SURFACE;
 
 export function harnesses(p: Plugin): Harness[] {
-  return (["claude", "pi"] as const).filter((h) => p.harness[h]);
+  return (["claude", "pi", "agy"] as const).filter((h) => p.harness[h]);
 }
 
 /** The body less a first paragraph that only repeats the tagline. */

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { textOf } from "@agents/kit-core/lines.ts";
+import { railRole, textOf } from "@agents/kit-core/lines.ts";
 import { choiceKey, choiceReduce, type ChoiceListState } from "./contract.ts";
 import { liveChoices } from "./stories.ts";
-import { choice, choiceList, closing, heading, note, railRole, steps } from "./terminal.ts";
+import { choice, choiceList, closing, heading, note, steps } from "./terminal.ts";
 
 describe("a choice", () => {
   const item = { key: "A", text: "Write your own answer" };

@@ -1,10 +1,10 @@
 /** The captioned frame as styled lines: the one drawing both terminals paint. */
 import { buttonRow } from "@agents/kit-buttons/terminal.ts";
 import type { Button } from "@agents/kit-buttons/contract.ts";
-import { controlStyle } from "@agents/kit-card/terminal.ts";
 import {
   blank,
   cellWidth,
+  controlStyle,
   line,
   span,
   spansWidth,

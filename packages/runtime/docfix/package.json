@@ -9,7 +9,6 @@
   },
   "devDependencies": {
     "@agents/host": "workspace:*",
-    "@agents/status": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

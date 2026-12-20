@@ -4,6 +4,7 @@ import {
   block,
   cellWidth,
   clamp,
+  controlStyle,
   inline,
   line,
   literal,
@@ -12,7 +13,6 @@ import {
   truncate,
   truncateSpans,
   type Line,
-  type Role,
   type Span,
   type Style,
 } from "@agents/kit-core/lines.ts";
@@ -31,33 +31,8 @@ import {
 
 const GAP = " ".repeat(tokens.gutter);
 
-/**
- * One style for every label a person can act on. The keyboard's or the pointer's target is
- * bold in the text colour; only what is chosen takes the accent, and is underlined when it is
- * the target too.
- */
-export function controlStyle({
-  primary = false,
-  highlighted = false,
-  rest = "text",
-  primaryRole = "accent",
-}: { primary?: boolean; highlighted?: boolean; rest?: Role; primaryRole?: Role } = {}): Style {
-  return {
-    role: primary ? primaryRole : highlighted ? "text" : rest,
-    bold: primary || highlighted || undefined,
-    underline: (primary && highlighted) || undefined,
-  };
-}
-
-/**
- * The rail's colour: the success colour beside a card that has its answer, else bright beside
- * the keyboard's card and quiet beside every other.
- */
-export const railRole = (state: CardState): Role =>
-  state.answered ? "success" : state.active ? "text" : "dim";
-
 /** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
-const keyRole = (state: CardState): Role => (state.active ? "accent" : "dim");
+const keyRole = (state: CardState): "accent" | "dim" => (state.active ? "accent" : "dim");
 
 /**
  * The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
@@ -70,12 +45,6 @@ const pointerLead = (isFocused = false): Span[] =>
   isFocused
     ? [span(tokens.glyph.pointer, { role: "text", bold: true }), span(" ")]
     : [span(CARD_INSET)];
-
-/** A line behind a card's rail, which still draws on a blank row. */
-export function rail(state: CardState, row: Line): Line {
-  const mark = span(tokens.glyph.rail, { role: railRole(state) });
-  return { ...row, spans: row.spans.length ? [mark, span(GAP), ...row.spans] : [mark] };
-}
 
 /**
  * The question: the pointer column, its label, then the title hanging from it. That it is

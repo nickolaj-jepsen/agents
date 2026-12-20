@@ -3,6 +3,10 @@
  * Handles `initialize`, `notifications/initialized`, `ping`, `tools/list`, and `tools/call`.
  */
 
+declare global {
+  const __PLUGIN_VERSION__: string | undefined;
+}
+
 export const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
 export type JsonRpcId = string | number | null;

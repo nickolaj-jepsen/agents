@@ -112,7 +112,7 @@ export const differs = (f: Component["features"][number]) =>
 export function whyNot(c: Component, s: Story, h: Harness): string {
   if (c.impl[h].state === "none") return `not possible: ${s.missing[h] ?? c.impl[h].reason ?? ""}`;
   if (!s.by[h]) return s.missing[h] ? `no terminal drawing: ${s.missing[h]}` : "no story yet";
-  return "no render yet (turbo run catalog)";
+  return "no render yet (pnpm turbo run media)";
 }
 
 export const STATUS_GLYPH = {

@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { linearMcp } from "@agents/testkit/linear-mcp.ts";
+import { linearMcp } from "./linear-mcp.ts";
 import { scenarios, type Step } from "@agents/testkit/scenario.ts";
 import { region } from "@agents/testkit/screen.ts";
 import { DRAFT, DUPLICATE, EXTREME, NONE, NOTE, drafting, repo } from "./fixture.ts";

@@ -1,4 +1,4 @@
-import { oneLine } from "@agents/status/format.ts";
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export const TOOL_NAME = "docfix";
 // A plain alias, not `(typeof KINDS)[number]`: the build writes it into the mod's state contract

@@ -12,11 +12,9 @@ import {
   heading,
   note,
   NOTE_LABEL,
-  rail,
-  railRole,
   sectionsOf,
 } from "@agents/kit-card/terminal.ts";
-import type { Line } from "@agents/kit-core/lines.ts";
+import { rail, railRole, type Line } from "@agents/kit-core/lines.ts";
 import type { RoundAction } from "./keys.ts";
 import type { Entry, ItemView, View } from "./forms.ts";
 

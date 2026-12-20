@@ -1,7 +1,7 @@
 import type { Turn } from "@agents/testkit/harness.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { LISTED, linearMcp } from "@agents/testkit/linear-mcp.ts";
+import { LISTED, WRITES, linearMcp } from "./linear-mcp.ts";
 import type { Step } from "@agents/testkit/scenario.ts";
 import type { SetupContext } from "@agents/testkit/session.ts";
 import { poster, site, slow } from "@agents/testkit/site.ts";
@@ -78,6 +78,12 @@ const LINEAR_UP: Step = {
   },
 };
 
+const NO_WRITES: Step = {
+  run: async (s) => {
+    if (existsSync(join(s.runDir, WRITES))) throw new Error("wrote to the fake Linear server");
+  },
+};
+
 /** /linear with a note, until the draft is on screen. */
 const DRAFTED: Step[] = [
   LINEAR_UP,
@@ -129,6 +135,7 @@ export default site({
         { press: "8" },
         { wait: "Then open in Linear" },
         { sleep: 2800 },
+        NO_WRITES,
       ],
     },
     {
@@ -160,6 +167,7 @@ export default site({
         { press: "Enter" },
         { wait: "Then open in Linear" },
         { sleep: 3000 },
+        NO_WRITES,
       ],
     },
   ],
@@ -170,7 +178,7 @@ export default site({
       project: "sync-worker",
       setup: repo,
       start: start(NONE),
-      steps: DRAFTED,
+      steps: [...DRAFTED, NO_WRITES],
     },
     duplicate: {
       caption:
@@ -178,7 +186,7 @@ export default site({
       project: "sync-worker",
       setup: repo,
       start: start(DUPLICATE),
-      steps: [...DRAFTED, { wait: "may already cover this", timeout: 30_000 }],
+      steps: [...DRAFTED, { wait: "may already cover this", timeout: 30_000 }, NO_WRITES],
     },
     chip: {
       caption:
@@ -186,7 +194,7 @@ export default site({
       project: "sync-worker",
       setup: repo,
       start: start(NONE),
-      steps: [...DRAFTED, { press: "Escape" }, { wait: /Linear draft.*Open \[8\]/ }],
+      steps: [...DRAFTED, { press: "Escape" }, { wait: /Linear draft.*Open \[8\]/ }, NO_WRITES],
     },
     pi: {
       caption:
@@ -195,7 +203,7 @@ export default site({
       project: "sync-worker",
       setup: repo,
       start: piStart,
-      steps: [...PI_DRAFTED, { press: "p" }, { wait: "No priority" }],
+      steps: [...PI_DRAFTED, { press: "p" }, { wait: "No priority" }, NO_WRITES],
     },
   },
   vscode: {

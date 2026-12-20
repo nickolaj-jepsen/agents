@@ -28,13 +28,19 @@ function semver(file: string, value: unknown, field: string): string {
 function pluginUnit(root: string, name: string): Unit | undefined {
   const file = `plugins/${name}/package.json`;
   if (!existsSync(join(root, file))) return undefined;
-  let pkg: { version?: unknown; claude?: unknown; pi?: unknown; private?: unknown };
+  let pkg: {
+    version?: unknown;
+    claude?: unknown;
+    pi?: unknown;
+    agy?: unknown;
+    private?: unknown;
+  };
   try {
     pkg = JSON.parse(readFileSync(join(root, file), "utf8")) as typeof pkg;
   } catch (e) {
     throw new Error(`${file}: not JSON: ${(e as Error).message}`);
   }
-  if (!pkg.claude && !pkg.pi) return undefined;
+  if (!pkg.claude && !pkg.pi && !pkg.agy) return undefined;
   return {
     name,
     kind: "plugin",

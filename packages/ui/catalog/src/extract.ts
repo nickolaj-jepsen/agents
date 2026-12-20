@@ -83,6 +83,19 @@ export function extractKit(file: string): KitApi {
   }
 }
 
+/** Reads several files with one `tsgo` process instead of starting one per file. */
+export function extractKits(files: readonly string[]): Map<string, KitApi> {
+  const out = new Map<string, KitApi>();
+  if (files.length === 0) return out;
+  const api = new API();
+  try {
+    for (const file of files) out.set(file, extractWith(api, file));
+  } finally {
+    api.close();
+  }
+  return out;
+}
+
 function extractWith(api: API, file: string): KitApi {
   const program = api.createProgram([file], options);
   const checker = program.getProject().checker;

@@ -12,7 +12,6 @@
   },
   "devDependencies": {
     "@agents/testkit": "workspace:*",
-    "@earendil-works/pi-tui": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
