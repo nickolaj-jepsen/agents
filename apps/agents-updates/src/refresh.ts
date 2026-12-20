@@ -39,7 +39,8 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { UpdatesError, describeError, isSystemError } from "./core/errors.ts";
-import { jsonDocument, readJsonFile, writeJsonAtomic } from "./core/json.ts";
+import { jsonDocument, readJsonFile, writeJson } from "./core/json.ts";
+export { writeJson };
 import {
   type Environment,
   agentsSkillsDir,
@@ -85,8 +86,42 @@ export type RefreshDeps = {
   console?: RefreshConsole;
 };
 
-export function writeJson(path: string, value: unknown, mode = 0o600): void {
-  writeJsonAtomic(path, value, { mode, sync: false });
+/** Journaled symlink update for a profile's skill view (`claude` or `agy`). */
+function syncSkillsView(
+  profile: string,
+  manifestPath: string,
+  manifest: Record<string, unknown>,
+  desired: Record<string, string>,
+  roots: readonly string[],
+  deps: SyncOptions,
+  extra?: {
+    previousPlugins: Set<string>;
+    desiredPlugins: Record<string, string>;
+  },
+): { linked: number; pluginsLinked: number } {
+  const previousSkills = new Set(Array.isArray(manifest.skills) ? manifest.skills : []);
+  // Journal names before touching links: if refresh fails part-way through, a later reset still
+  // knows which newly created entries it must remove.
+  manifest.skills = [...new Set([...previousSkills, ...Object.keys(desired)])].sort();
+  if (extra) {
+    manifest.plugins = [
+      ...new Set([...extra.previousPlugins, ...Object.keys(extra.desiredPlugins)]),
+    ].sort();
+  }
+  writeJson(manifestPath, manifest);
+  const linked = syncSkills(profile, desired, previousSkills, roots, deps);
+  const pluginsLinked = extra
+    ? syncDirectoryLinks(
+        profilePluginsDir(profile),
+        extra.desiredPlugins,
+        extra.previousPlugins,
+        roots,
+        deps,
+      )
+    : 0;
+  manifest.skills = Object.keys(desired).sort();
+  if (extra) manifest.plugins = Object.keys(extra.desiredPlugins).sort();
+  return { linked, pluginsLinked };
 }
 
 /** What both harnesses should load: `agents resolve`, the union of baseline and state. */
@@ -521,41 +556,29 @@ export async function run(env: Environment, deps: RefreshDeps = {}): Promise<num
       // pi loads skill paths from settings, so there is no directory view to keep and nothing
       // shared for a launch to rewrite under a running session.
       rewritten = syncPiSettings(profile, resolved, baseline, manifest, home, desired);
-    } else if (harness === "agy") {
+    } else if (harness === "agy" || harness === "claude") {
       const roots = env.AGENTS_CHECKOUT ? [STORE_ROOT, `${env.AGENTS_CHECKOUT}/`] : [STORE_ROOT];
-      const previousSkills = new Set(Array.isArray(manifest.skills) ? manifest.skills : []);
-      const previousPlugins = new Set(Array.isArray(manifest.plugins) ? manifest.plugins : []);
-      const desiredPlugins: Record<string, string> = {};
-      for (const [name, entry] of Object.entries(resolved.plugins)) {
-        if (entry.agy) desiredPlugins[name] = entry.agy;
-      }
-      manifest.skills = [...new Set([...previousSkills, ...Object.keys(desired)])].sort();
-      manifest.plugins = [...new Set([...previousPlugins, ...Object.keys(desiredPlugins)])].sort();
-      writeJson(manifestPath, manifest);
-      linked = syncSkills(profile, desired, previousSkills, roots, {
-        link: deps.link,
-        say: console.say,
-      });
-      pluginsLinked = syncDirectoryLinks(
-        profilePluginsDir(profile),
-        desiredPlugins,
-        previousPlugins,
+      const extra =
+        harness === "agy"
+          ? {
+              previousPlugins: new Set(Array.isArray(manifest.plugins) ? manifest.plugins : []),
+              desiredPlugins: Object.fromEntries(
+                Object.entries(resolved.plugins).flatMap(([name, entry]) =>
+                  entry.agy ? [[name, entry.agy]] : [],
+                ),
+              ),
+            }
+          : undefined;
+      ({ linked, pluginsLinked } = syncSkillsView(
+        profile,
+        manifestPath,
+        manifest,
+        desired,
         roots,
         { link: deps.link, say: console.say },
-      );
-      manifest.skills = Object.keys(desired).sort();
-      manifest.plugins = Object.keys(desiredPlugins).sort();
-    } else {
-      // Claude Code only discovers skills in its config dir, so this is a profile view.
-      const previous = new Set(Array.isArray(manifest.skills) ? manifest.skills : []);
-      // Journal names before touching links: if refresh fails part-way through, a later reset still
-      // knows which newly created entries it must remove.
-      manifest.skills = [...new Set([...previous, ...Object.keys(desired)])].sort();
-      writeJson(manifestPath, manifest);
-      const roots = env.AGENTS_CHECKOUT ? [STORE_ROOT, `${env.AGENTS_CHECKOUT}/`] : [STORE_ROOT];
-      linked = syncSkills(profile, desired, previous, roots, { link: deps.link, say: console.say });
-      manifest.skills = Object.keys(desired).sort();
-      printed = claudeSettings(env, resolved);
+        extra,
+      ));
+      if (harness === "claude") printed = claudeSettings(env, resolved);
     }
     writeJson(manifestPath, manifest);
 

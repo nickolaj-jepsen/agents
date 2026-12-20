@@ -98,6 +98,9 @@ export function writeBytesAtomic(
   }
 }
 
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 /** `value` as the JSON text both entry points write, in one atomic rename. */
 export function writeJsonAtomic(
   path: string,
@@ -105,6 +108,11 @@ export function writeJsonAtomic(
   options: WriteJsonOptions = {},
 ): void {
   writeBytesAtomic(path, jsonDocument(value, options.indent), options);
+}
+
+/** Write JSON atomically without fsync, for config/manifest files. */
+export function writeJson(path: string, value: unknown, mode = 0o600): void {
+  writeJsonAtomic(path, value, { mode, sync: false });
 }
 
 /** Remove `path` if it is there: the undo of a first write, where absent is the success. */
@@ -143,7 +151,5 @@ export function readJsonQuietly(path: string): unknown {
 /** Read a JSON object, or undefined: session files and acks are untrusted. */
 export function readJsonObject(path: string): Record<string, unknown> | undefined {
   const value = readJsonQuietly(path);
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
+  return isRecord(value) ? value : undefined;
 }

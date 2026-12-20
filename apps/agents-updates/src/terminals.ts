@@ -28,8 +28,7 @@ export type HerdrSession = {
   id: string;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+import { isRecord } from "./core/json.ts";
 
 const json = (text: string): unknown => {
   try {

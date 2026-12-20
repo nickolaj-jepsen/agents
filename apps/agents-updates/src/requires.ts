@@ -44,8 +44,7 @@ export type Probe = {
   herdrVersion(): string | undefined;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+import { isRecord } from "./core/json.ts";
 
 const names = (value: unknown): string[] | undefined =>
   Array.isArray(value) && value.every((v) => typeof v === "string")

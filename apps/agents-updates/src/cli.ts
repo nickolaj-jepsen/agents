@@ -394,83 +394,71 @@ export async function cmdReset(
   const state = stateDir(env);
   const names = [...new Set(args.names)];
   let resetDeployed: [string, DeployResult][] = [];
-  fs.mkdirSync(state, { recursive: true });
-  await withFileLock(
-    stateLockPath(state),
-    {
-      timeout: lockTimeout(env),
-      env,
-      onWait: (path) => console.warn(`${PROG}: waiting for another update to finish (${path})`),
-    },
-    async () => {
-      await settleAndThrowIfInterrupted();
-      const loaded = loadState(state);
-      const plugins = loaded.plugins;
-      const skills = loaded.skills;
-      const ui = loaded.ui;
-      const changed: string[] = [];
-      if (args.skill) {
-        for (const name of names) {
-          if (Object.hasOwn(skills, name)) {
-            delete skills[name];
-            changed.push(`${name} (skill)`);
-          }
-        }
-      } else {
-        for (const name of names) {
-          if (!Object.hasOwn(plugins, name)) continue;
-          const entry = plugins[name]!;
-          if (args.harness === undefined) {
-            delete plugins[name];
-            changed.push(name);
-          } else if (entry[args.harness]) {
-            entry[args.harness] = null;
-            if (!HARNESSES.some((variant) => entry[variant])) delete plugins[name];
-            changed.push(`${name} (${args.harness})`);
-          }
+  await withStateLock({ state, lockTimeout: lockTimeout(env) }, env, console, async () => {
+    await settleAndThrowIfInterrupted();
+    const loaded = loadState(state);
+    const plugins = loaded.plugins;
+    const skills = loaded.skills;
+    const ui = loaded.ui;
+    const changed: string[] = [];
+    if (args.skill) {
+      for (const name of names) {
+        if (Object.hasOwn(skills, name)) {
+          delete skills[name];
+          changed.push(`${name} (skill)`);
         }
       }
-      // A UI artifact is deployed, not linked: dropping the override is only the first half, so
-      // the writable tree is converged on the baseline as part of the reset.
-      const sources: Record<string, { path: string; label: string }> = {};
-      if (!args.skill) {
-        for (const name of names) {
-          if (!Object.hasOwn(ui, name)) continue;
-          if (args.harness !== undefined) {
-            throw new UpdatesError(
-              `--harness filters plugin halves; ${name} is a Herdr UI artifact`,
-            );
-          }
-          delete ui[name];
-          changed.push(`${name} (ui)`);
-          const source = resetUiSource(env, name, console);
-          if (source !== null) sources[name] = source;
+    } else {
+      for (const name of names) {
+        if (!Object.hasOwn(plugins, name)) continue;
+        const entry = plugins[name]!;
+        if (args.harness === undefined) {
+          delete plugins[name];
+          changed.push(name);
+        } else if (entry[args.harness]) {
+          entry[args.harness] = null;
+          if (!HARNESSES.some((variant) => entry[variant])) delete plugins[name];
+          changed.push(`${name} (${args.harness})`);
         }
       }
+    }
+    // A UI artifact is deployed, not linked: dropping the override is only the first half, so
+    // the writable tree is converged on the baseline as part of the reset.
+    const sources: Record<string, { path: string; label: string }> = {};
+    if (!args.skill) {
+      for (const name of names) {
+        if (!Object.hasOwn(ui, name)) continue;
+        if (args.harness !== undefined) {
+          throw new UpdatesError(`--harness filters plugin halves; ${name} is a Herdr UI artifact`);
+        }
+        delete ui[name];
+        changed.push(`${name} (ui)`);
+        const source = resetUiSource(env, name, console);
+        if (source !== null) sources[name] = source;
+      }
+    }
 
-      // Same order as an update, and the same transaction: the state is one atomic write, and a
-      // deploy that fails is undone by putting it back. A reset that drops nothing passes no `save`
-      // at all, so the commit writes no state and has no state to undo.
-      if (changed.length > 0) {
-        await settleAndThrowIfInterrupted();
-      } else {
-        console.say("nothing to reset: no snapshot for those names");
-      }
-      resetDeployed = commitState({
-        state,
-        warn: (message) => console.warn(message),
-        save:
-          changed.length === 0
-            ? undefined
-            : () => {
-                saveState(state, plugins, skills, ui);
-                console.say(`reset to the baseline: ${changed.join(", ")}`);
-              },
-        deploy: () =>
-          Object.keys(sources).length > 0 ? deployUi(state, env, console, sources) : [],
-      });
-    },
-  );
+    // Same order as an update, and the same transaction: the state is one atomic write, and a
+    // deploy that fails is undone by putting it back. A reset that drops nothing passes no `save`
+    // at all, so the commit writes no state and has no state to undo.
+    if (changed.length > 0) {
+      await settleAndThrowIfInterrupted();
+    } else {
+      console.say("nothing to reset: no snapshot for those names");
+    }
+    resetDeployed = commitState({
+      state,
+      warn: (message) => console.warn(message),
+      save:
+        changed.length === 0
+          ? undefined
+          : () => {
+              saveState(state, plugins, skills, ui);
+              console.say(`reset to the baseline: ${changed.join(", ")}`);
+            },
+      deploy: () => (Object.keys(sources).length > 0 ? deployUi(state, env, console, sources) : []),
+    });
+  });
   reportDeployed(console, resetDeployed);
   reportRequires(console, env, resetDeployed);
   return 0;
@@ -868,28 +856,19 @@ export async function cmdDeployUi(
   }
   const baseline = loadBaseline(baselinePath);
   const state = stateDir(env);
-  fs.mkdirSync(state, { recursive: true });
   let results: [string, DeployResult][] = [];
-  await withFileLock(
-    stateLockPath(state),
-    {
-      timeout: lockTimeout(env),
-      env,
-      onWait: (path) => console.warn(`${PROG}: waiting for another update to finish (${path})`),
-    },
-    () => {
-      let loaded: State = { plugins: {}, skills: {}, ui: {} };
-      try {
-        loaded = loadState(state);
-      } catch (error) {
-        // Enough of the state to deploy is not readable: the baseline still names a valid artifact,
-        // so deploy that and let `check` report the corrupt file.
-        console.warn(`${PROG}: ${expectedMessage(error)}; deploying the baseline only`);
-      }
-      const source = effectiveUiSource(baseline, loaded.ui, args.name, console);
-      results = deployUi(state, env, console, { [args.name]: source }, args.dryRun);
-    },
-  );
+  await withStateLock({ state, lockTimeout: lockTimeout(env) }, env, console, () => {
+    let loaded: State = { plugins: {}, skills: {}, ui: {} };
+    try {
+      loaded = loadState(state);
+    } catch (error) {
+      // Enough of the state to deploy is not readable: the baseline still names a valid artifact,
+      // so deploy that and let `check` report the corrupt file.
+      console.warn(`${PROG}: ${expectedMessage(error)}; deploying the baseline only`);
+    }
+    const source = effectiveUiSource(baseline, loaded.ui, args.name, console);
+    results = deployUi(state, env, console, { [args.name]: source }, args.dryRun);
+  });
   reportDeployed(console, results);
   return 0;
 }
@@ -904,7 +883,7 @@ function tempDirectory(environment: NodeJS.ProcessEnv): string {
 }
 
 async function withStateLock<T>(
-  context: Context,
+  context: Pick<Context, "state" | "lockTimeout">,
   env: Environment,
   console: Console,
   fn: () => Promise<T> | T,
@@ -1150,7 +1129,7 @@ function parseNames(command: "update" | "reset", rest: readonly string[]): Parse
     return usageError(command, "the following arguments are required: NAME");
   }
   if (command === "update") {
-    if (session !== undefined && live === "claude") {
+    if (session !== undefined && (live === "claude" || live === "agy")) {
       return usageError(command, "argument --session: names a pi session; use it with --live pi");
     }
     // Naming a session is asking it: the flag alone is enough.

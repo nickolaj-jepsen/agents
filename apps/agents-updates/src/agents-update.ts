@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { writeJsonAtomic } from "./core/json.ts";
+import { writeJson } from "./core/json.ts";
 import {
   requestFilePath,
   requestsDir,
@@ -35,7 +35,7 @@ export default function (pi: ExtensionAPI) {
 
   // The same files the CLI and the refresh helper read: atomic rename, 0600, JSON.
   function put(path: string, value: unknown) {
-    writeJsonAtomic(path, value, { mode: 0o600, sync: false });
+    writeJson(path, value);
   }
   function advertise(ctx: ExtensionContext) {
     put(
