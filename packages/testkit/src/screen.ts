@@ -155,6 +155,21 @@ export const region = {
     return undefined;
   }) as Region,
 
+  /** A sidebar docked on the right, located by a close marker on its caption rule down its `│` divider. */
+  piSidebar:
+    (closePattern: Pattern): Region =>
+    (grid) => {
+      const [close] = findText(grid, closePattern);
+      if (!close) return undefined;
+      const cols = grid[0]?.length ?? 0;
+      let x = close.x;
+      while (x > 0 && ch(grid, close.y, x) !== "│") x--;
+      if (ch(grid, close.y, x) !== "│") return undefined;
+      let end = close.y;
+      while (ch(grid, end + 1, x) === "│") end++;
+      return { x, y: close.y, w: cols - x, h: end - close.y + 1 };
+    },
+
   /** Whole-width rows from the first one matching `from` to the first at or below it matching `to` (default: the last row). */
   rows:
     (from: Pattern, to?: Pattern): Region =>

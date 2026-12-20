@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { readProfileColors } from "./term.ts";
 
 function readCast(path: string) {
   const [first, ...lines] = readFileSync(path, "utf8").trimEnd().split("\n");
@@ -59,12 +60,10 @@ function virtualUploads(frame: string) {
 }
 
 function kittyTheme() {
-  const config = readFileSync(new URL("../tui-test.toml", import.meta.url), "utf8");
-  const colors = config.split("[profiles.default.colors]")[1]?.split("[")[0] ?? "";
   const palette = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
   const names = [...palette, ...palette.map((name) => `bright_${name}`)];
-  return Array.from(colors.matchAll(/^(\w+) = "(#[\da-fA-F]{6})"$/gm), ([, key, color]) => {
-    const index = names.indexOf(key!);
+  return Object.entries(readProfileColors()).map(([key, color]) => {
+    const index = names.indexOf(key);
     return `${index < 0 ? key : `color${index}`}=${color}`;
   });
 }

@@ -30,10 +30,9 @@ import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { cropToRegion } from "./crop.ts";
 import { entries, packagesNamed } from "./find.ts";
-import { checkoutRoot } from "./harness.ts";
 import { photograph, publish, retainFailure } from "./media.ts";
 import { options } from "./options.ts";
-import type { E2EPackage } from "./packages.ts";
+import { repoRoot, type E2EPackage } from "./packages.ts";
 import { boundedAll } from "./pool.ts";
 import { mediaStage, runAll } from "./runner.ts";
 import { loadSet, play, resolveScenario, type ScenarioSet } from "./scenario.ts";
@@ -68,7 +67,7 @@ import { fixedOf, stopVscode, VscodeSession } from "./vscode.ts";
 
 /** A package's recordings: `media/` in its own folder, which its media tasks' `outputs` name. */
 const mediaOf = (p: E2EPackage) => join(p.dir, "media");
-const rel = (name: string) => relative(checkoutRoot, name);
+const rel = (name: string) => relative(repoRoot, name);
 /** A recording's repo path, as the manifests list it: `plugins/answer/media/demo.mp4`. */
 const listed = (p: E2EPackage, name: string) => rel(join(mediaOf(p), name));
 
@@ -153,7 +152,7 @@ function ffmpegOnPath(): Ffmpeg {
       "--no-link",
       "--print-out-paths",
       "--inputs-from",
-      checkoutRoot,
+      repoRoot,
       "nixpkgs#ffmpeg-headless",
     ],
     { encoding: "utf8" },
@@ -284,14 +283,6 @@ async function play1(
   }
 }
 
-/**
- * Plays a package's jobs with the `--jobs` it was given (2 by default), in the order it queued
- * them, and keeps every verdict: one failed scenario is that scenario's, and the rest still play.
- */
-export function recordJobs<T>(jobs: readonly (() => Promise<T>)[], limit?: number) {
-  return boundedAll(jobs, limit ?? 2, (job) => job());
-}
-
 async function recordTerminal(p: E2EPackage, o: RecordOptions, named: boolean) {
   const file = siteFile(p);
   if (!existsSync(file)) {
@@ -318,16 +309,13 @@ async function recordTerminal(p: E2EPackage, o: RecordOptions, named: boolean) {
   for (const [name, s] of stills)
     jobs.push({ name, harness: s.harness ?? "claude", record: false });
 
-  const results = await recordJobs(
-    jobs.map((j) => async () => {
-      const t = Date.now();
-      await play1(set, j.name, j.harness, stage, j.record, ffmpeg);
-      console.error(
-        `record: ${plugin}/${j.record || j.name} ${((Date.now() - t) / 1000).toFixed(0)}s`,
-      );
-    }),
-    o.jobs,
-  ).finally(() => {
+  const results = await boundedAll(jobs, o.jobs ?? 2, async (j) => {
+    const t = Date.now();
+    await play1(set, j.name, j.harness, stage, j.record, ffmpeg);
+    console.error(
+      `record: ${plugin}/${j.record || j.name} ${((Date.now() - t) / 1000).toFixed(0)}s`,
+    );
+  }).finally(() => {
     if (ffmpeg) rmSync(ffmpeg, { recursive: true, force: true });
   });
   const failed = results.flatMap((r, i) =>
@@ -533,7 +521,7 @@ async function recordKit(p: E2EPackage, named: boolean) {
     return;
   }
   // The stories load the catalogue's build, which `pnpm turbo run build` writes.
-  if (!existsSync(join(checkoutRoot, "packages/ui/catalog/dist/.claude-plugin/plugin.json")))
+  if (!existsSync(join(repoRoot, "packages/ui/catalog/dist/.claude-plugin/plugin.json")))
     throw new Error(
       "the catalogue is not built; run `pnpm turbo run build --filter=@agents/kit-catalog`",
     );

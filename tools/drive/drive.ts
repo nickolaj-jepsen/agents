@@ -148,12 +148,14 @@ function verb<A extends unknown[]>(fn: (...args: A) => Promise<void>) {
 }
 
 /** A verb on the parked session: connect, act, let go; the session runs on. */
-function onSession(fn: (target: Target, kind: Kind, name: string) => Promise<void>) {
-  return verb(async () => {
+function onSession<A extends unknown[]>(
+  fn: (target: Target, kind: Kind, name: string, ...args: A) => Promise<void>,
+) {
+  return verb(async (...args: A) => {
     const name = session();
     const { rec, target } = await attach(name);
     try {
-      await fn(target, rec.harness, name);
+      await fn(target, rec.harness, name, ...args);
     } finally {
       target.detach();
     }
@@ -337,61 +339,48 @@ program
   .description("named keys, in order: Enter, Escape, Tab, Down, Ctrl+c, Alt+a, a")
   .argument("<key...>")
   .action(
-    verb(async (keys: string[]) => {
-      const { target } = await attach(session());
-      try {
-        await target.keys(keys);
-        await out(target);
-      } finally {
-        target.detach();
-      }
+    onSession(async (target, _kind, _name, keys: string[]) => {
+      await target.keys(keys);
+      await out(target);
     }),
   );
 
-for (const name of ["type", "paste"] as const)
+for (const verbName of ["type", "paste"] as const)
   program
-    .command(name)
+    .command(verbName)
     .description(
-      name === "type"
+      verbName === "type"
         ? "literal text into the focused input"
         : "text as one bracketed paste, so line breaks stay in the draft",
     )
     .argument("<text...>")
     .action(
-      verb(async (words: string[]) => {
-        const { target } = await attach(session());
-        try {
-          await (name === "type" ? target.type(words.join(" ")) : target.paste(words.join(" ")));
-          await out(target);
-        } finally {
-          target.detach();
-        }
+      onSession(async (target, _kind, _name, words: string[]) => {
+        await (verbName === "type" ? target.type(words.join(" ")) : target.paste(words.join(" ")));
+        await out(target);
       }),
     );
 
-for (const name of ["click", "hover"] as const) {
+for (const verbName of ["click", "hover"] as const) {
   const c = program
-    .command(name)
+    .command(verbName)
     .description(
-      name === "click" ? "click the visible text" : "move the pointer onto the visible text",
+      verbName === "click" ? "click the visible text" : "move the pointer onto the visible text",
     )
     .argument("<text...>")
     .option("--nth <n>", "a later occurrence than the first (0 is the first)", (v) => Number(v), 0);
-  if (name === "click") c.option("--double", "a double click");
+  if (verbName === "click") c.option("--double", "a double click");
   c.action(
-    verb(async (words: string[], o: { nth: number; double?: boolean }) => {
-      const { target } = await attach(session());
-      try {
+    onSession(
+      async (target, _kind, _name, words: string[], o: { nth: number; double?: boolean }) => {
         const at = { text: words.join(" "), nth: o.nth };
-        if (name === "click") {
+        if (verbName === "click") {
           const hit = await target.click(at, !!o.double);
           if (hit) console.log(`clicked "${hit}"`);
         } else await target.hover(at);
         await out(target);
-      } finally {
-        target.detach();
-      }
-    }),
+      },
+    ),
   );
 }
 
@@ -401,14 +390,9 @@ program
   .argument("<regex>")
   .argument("[seconds]", "how long to wait", (v) => Number(v), 15)
   .action(
-    verb(async (pattern: string, seconds: number) => {
-      const { target } = await attach(session());
-      try {
-        await target.wait(new RegExp(pattern), seconds);
-        await out(target);
-      } finally {
-        target.detach();
-      }
+    onSession(async (target, _kind, _name, pattern: string, seconds: number) => {
+      await target.wait(new RegExp(pattern), seconds);
+      await out(target);
     }),
   );
 
@@ -418,15 +402,10 @@ program
   .argument("<a>", "columns, or width", Number)
   .argument("<b>", "rows, or height", Number)
   .action(
-    verb(async (a: number, b: number) => {
+    onSession(async (target, _kind, _name, a: number, b: number) => {
       if (!a || !b) throw new Error("resize <cols> <rows> (VS Code: <width> <height>)");
-      const { target } = await attach(session());
-      try {
-        await target.resize(a, b);
-        await out(target);
-      } finally {
-        target.detach();
-      }
+      await target.resize(a, b);
+      await out(target);
     }),
   );
 
@@ -441,15 +420,15 @@ program
   )
   .addOption(scaleOption())
   .action(
-    verb(
-      async (file: string | undefined, o: { window?: boolean; pane?: string; scale: number }) => {
-        setOptions({ scale: o.scale });
-        const { target } = await attach(session());
-        try {
-          console.log(await target.shot(file, o));
-        } finally {
-          target.detach();
-        }
+    onSession(
+      async (
+        target,
+        _kind,
+        _name,
+        file: string | undefined,
+        o: { window?: boolean; pane?: string; scale: number },
+      ) => {
+        console.log(await target.shot(file, o));
       },
     ),
   );
@@ -462,14 +441,8 @@ program
   .addOption(scaleOption())
   .option("--out <dir>", "write PNGs to this directory so they survive stop")
   .action(
-    verb(async (o: { scale: number; out?: string }) => {
-      setOptions({ scale: o.scale });
-      const { target } = await attach(session());
-      try {
-        for (const path of await target.sweep(o.out)) console.log(path);
-      } finally {
-        target.detach();
-      }
+    onSession(async (target, _kind, _name, o: { scale: number; out?: string }) => {
+      for (const path of await target.sweep(o.out, o.scale)) console.log(path);
     }),
   );
 
@@ -493,13 +466,8 @@ program
   .description("an expression in the Claude webview's document, for the DOM (VS Code sessions)")
   .argument("<js...>")
   .action(
-    verb(async (js: string[]) => {
-      const { target } = await attach(session());
-      try {
-        console.log(JSON.stringify(await target.eval(js.join(" ")), null, 2));
-      } finally {
-        target.detach();
-      }
+    onSession(async (target, _kind, _name, js: string[]) => {
+      console.log(JSON.stringify(await target.eval(js.join(" ")), null, 2));
     }),
   );
 

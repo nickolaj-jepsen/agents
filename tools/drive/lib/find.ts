@@ -11,7 +11,6 @@ import { e2ePackages, type E2EPackage } from "./packages.ts";
 /** Where a scenario is shown: two terminal agents, the Claude extension in VS Code, Claude Desktop. */
 export type Kind = "claude" | "pi" | "vscode" | "desktop";
 export const KINDS: Kind[] = ["claude", "pi", "vscode", "desktop"];
-export const isKind = (s: string): s is Kind => (KINDS as string[]).includes(s);
 
 export type Entry = { package: string; harness: Kind; file: string };
 

@@ -25,7 +25,14 @@ import {
   type Locator,
   type Page,
 } from "playwright-core";
-import { checkoutMods, hermeticClaude, modWatchEnv, sessionPath, STUB_KEY } from "./harness.ts";
+import {
+  checkoutMods,
+  hermeticClaude,
+  modWatchEnv,
+  sessionPath,
+  STUB_KEY,
+  writeMcpConfig,
+} from "./harness.ts";
 import { machineConfigUnset, runEnv, startEnv } from "./setup.ts";
 import type { Pattern } from "./screen.ts";
 import type { Target } from "./session.ts";
@@ -133,18 +140,7 @@ function writeSessionConfig(runDir: string, folder: string, start: VscodeStart) 
   );
   // The extension takes no --mcp-config, so a project's own `.mcp.json` carries the servers, each
   // told where the run's scratch is, as the terminal driver does.
-  if (start.mcp)
-    writeFileSync(
-      join(folder, ".mcp.json"),
-      JSON.stringify({
-        mcpServers: Object.fromEntries(
-          Object.entries(start.mcp).map(([name, spec]) => [
-            name,
-            { ...spec, env: { E2E_RUN_DIR: runDir, ...spec.env } },
-          ]),
-        ),
-      }),
-    );
+  if (start.mcp) writeMcpConfig(join(folder, ".mcp.json"), runDir, start.mcp);
   return config;
 }
 

@@ -37,21 +37,30 @@ const run = promisify(execFile);
 /** The terminal's colours and how a picture is drawn: tools/drive/tui-test.toml. */
 const TUI_TEST_CONFIG = join(import.meta.dirname, "..", "tui-test.toml");
 
-/**
- * The file's `[profiles.default.colors]`, for the in-process engine, which takes colours as an
- * option and reads no config: its screenshots keep tui-test's window (the kit catalogue crops
- * inside it), while the daemon's, which read the file, have none (the site media use those).
- */
-const profileColors = (): Record<string, string> => {
+/** Raw `[profiles.default.colors]` entries from `tui-test.toml`, keyed as in the file. */
+export const readProfileColors = (): Record<string, string> => {
   const out: Record<string, string> = {};
   let inside = false;
   for (const line of readFileSync(TUI_TEST_CONFIG, "utf8").split("\n")) {
     if (line.startsWith("[")) inside = line.trim() === "[profiles.default.colors]";
     const m = inside ? /^(\w+)\s*=\s*"(#[0-9A-Fa-f]{6})"/.exec(line) : null;
-    if (m) out[m[1]!.replace(/_(\w)/g, (_, c: string) => c.toUpperCase())] = m[2]!;
+    if (m) out[m[1]!] = m[2]!;
   }
   return out;
 };
+
+/**
+ * The file's `[profiles.default.colors]`, for the in-process engine, which takes colours as an
+ * option and reads no config: its screenshots keep tui-test's window (the kit catalogue crops
+ * inside it), while the daemon's, which read the file, have none (the site media use those).
+ */
+const profileColors = (): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(readProfileColors()).map(([k, v]) => [
+      k.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+      v,
+    ]),
+  );
 export type LaunchSpec = {
   program: string;
   args: string[];

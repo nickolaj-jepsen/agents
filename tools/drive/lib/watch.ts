@@ -15,7 +15,7 @@ import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { watch as chokidar } from "chokidar";
 import { RELOAD_REQUEST } from "../assets/pi-reload.ts";
-import { checkoutRoot, modWatchEnv, type HarnessName } from "./harness.ts";
+import { modWatchEnv, type HarnessName } from "./harness.ts";
 import { e2ePackage, kitDirIn, packageDirIn, repoRoot } from "./packages.ts";
 import type { Resolved } from "./scenario.ts";
 
@@ -104,7 +104,7 @@ export function relevant(harness: WatchHarness, files: string[]): string[] {
 /** A save touched the scenario's own files, which only a replay reads. */
 const touchesScenario = (r: Buildable, files: string[]) => {
   const e2e = e2ePackage(r.plugin)?.e2e;
-  return !!e2e && files.some((f) => f.startsWith(relative(checkoutRoot, e2e) + "/"));
+  return !!e2e && files.some((f) => f.startsWith(relative(repoRoot, e2e) + "/"));
 };
 
 const piReloadFile = (runDir: string) => join(runDir, "pi-reload-request");
@@ -130,16 +130,16 @@ export function withInPlaceReload(r: Resolved, runDir: string): Resolved {
  */
 export async function rebuild(r: Buildable): Promise<string[]> {
   const dirs = [
-    ...appsOf(r, checkoutRoot),
-    ...(r.plugin.startsWith("kit-") ? [join(checkoutRoot, "packages/ui/catalog")] : []),
+    ...appsOf(r, repoRoot),
+    ...(r.plugin.startsWith("kit-") ? [join(repoRoot, "packages/ui/catalog")] : []),
   ];
   const lines: string[] = [];
   for (const dir of dirs) {
     try {
       const { stdout } = await run(
         process.execPath,
-        [join(checkoutRoot, "tools/build/build.ts"), dir],
-        { cwd: checkoutRoot },
+        [join(repoRoot, "tools/build/build.ts"), dir],
+        { cwd: repoRoot },
       );
       lines.push(...stdout.split("\n").filter((l) => l.includes("Build complete")));
     } catch (err) {
@@ -194,7 +194,7 @@ export function watchSources(
       });
   };
 
-  const rel = (path: string) => relative(checkoutRoot, path);
+  const rel = (path: string) => relative(repoRoot, path);
   const watcher = chokidar(dirs, {
     ignoreInitial: true,
     // Folders are walked unless they are noise (node_modules, a build's output); a file must be a source.

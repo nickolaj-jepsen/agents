@@ -8,7 +8,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HarnessName, StartOptions } from "./harness.ts";
-import type { Mask, Pattern, Region } from "./screen.ts";
+import { region, type Mask, type Pattern, type Region } from "./screen.ts";
 import { EXTREME_SIZES, NARROW, SIZE, type Session, type Size, type Target } from "./session.ts";
 import type { SetupContext } from "./setup.ts";
 
@@ -164,7 +164,7 @@ export function resolveScenario(set: ScenarioSet, name: string, seen: string[] =
     start: merge(base?.start ?? set.start ?? {}, s.start),
     size: s.size ?? base?.size ?? [160, 45],
     steps: [...(base?.steps ?? []), ...(s.steps ?? [])],
-    region: s.region ?? (s.from ? base?.region : undefined) ?? set.region ?? fullRegion,
+    region: s.region ?? (s.from ? base?.region : undefined) ?? set.region ?? region.full,
     mask: [...(set.mask ?? []), ...(base?.mask ?? []), ...(s.mask ?? [])],
     sizes: stepsOnly ? [] : (s.sizes ?? (s.extreme ? EXTREME_SIZES : [SIZE])),
     narrow: stepsOnly || s.sizes || s.extreme ? undefined : NARROW,
@@ -283,4 +283,12 @@ export function modLoadError(text: string): string | undefined {
     .join("\n");
 }
 
-const fullRegion: Region = (grid) => ({ x: 0, y: 0, w: grid[0]?.length ?? 0, h: grid.length });
+/** Sends `times` SGR mouse wheel events (down by default) at terminal cell `(x, y)`. */
+export const wheel = (x: number, y: number, times = 3, down = true): Step => ({
+  run: async (s) => {
+    for (let i = 0; i < times; i++) {
+      await s.term.write(`\x1b[<${down ? 65 : 64};${x};${y}M`);
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  },
+});

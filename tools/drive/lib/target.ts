@@ -6,7 +6,6 @@
  */
 import { join, resolve } from "node:path";
 import type { Kind } from "./find.ts";
-import { options } from "./options.ts";
 import type { Resolved } from "./scenario.ts";
 import { SWEEP_SIZES, Session } from "./session.ts";
 import type { VscodeSession } from "./vscode.ts";
@@ -27,9 +26,12 @@ export interface Target {
   /** Columns by rows for a terminal, pixels for VS Code. */
   resize(a: number, b: number): Promise<void>;
   /** A PNG of the screen; the path it was written to. */
-  shot(file: string | undefined, o: { window?: boolean; pane?: string }): Promise<string>;
+  shot(
+    file: string | undefined,
+    o: { window?: boolean; pane?: string; scale?: number },
+  ): Promise<string>;
   /** PNGs at the sizes a screen has to hold at; their paths. */
-  sweep(out?: string): Promise<string[]>;
+  sweep(out?: string, scale?: number): Promise<string[]>;
   /** The scenario's snapshot of the screen as it is now. */
   snap(r: Resolved): Promise<string>;
   /** An expression in the Claude webview's document. */
@@ -76,10 +78,13 @@ abstract class Base implements Target {
   resize(_a: number, _b: number): Promise<void> {
     return this.no("resize");
   }
-  shot(_file: string | undefined, _o: { window?: boolean; pane?: string }): Promise<string> {
+  shot(
+    _file: string | undefined,
+    _o: { window?: boolean; pane?: string; scale?: number },
+  ): Promise<string> {
     return this.no("shot");
   }
-  sweep(_out?: string): Promise<string[]> {
+  sweep(_out?: string, _scale?: number): Promise<string[]> {
     return this.no("sweep");
   }
   snap(_r: Resolved): Promise<string> {
@@ -212,15 +217,15 @@ export class VscodeTarget extends Base {
   resize(w: number, h: number) {
     return this.session.resize(w, h);
   }
-  async shot(file: string | undefined, o: { window?: boolean; pane?: string }) {
-    await this.session.setScale(options.scale ?? 1);
+  async shot(file: string | undefined, o: { window?: boolean; pane?: string; scale?: number }) {
+    await this.session.setScale(o.scale ?? 1);
     return this.session.shot(
       file ?? join(this.session.runDir, `shot-${stamp()}.png`),
       o.pane ? { pane: o.pane } : { panel: !o.window },
     );
   }
-  async sweep(outDir?: string) {
-    await this.session.setScale(options.scale ?? 1);
+  async sweep(outDir?: string, scale?: number) {
+    await this.session.setScale(scale ?? 1);
     const before = this.session.state.size;
     const dir = outDir === undefined ? join(this.session.runDir, "sweep") : resolve(outDir);
     const out: string[] = [];

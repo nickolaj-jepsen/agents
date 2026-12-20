@@ -10,12 +10,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DesktopResolved } from "@agents/testkit/desktop.ts";
-import { agentBin, checkoutMods, checkoutRoot, STUB_KEY } from "./harness.ts";
+import { agentBin, checkoutMods, STUB_KEY } from "./harness.ts";
+import { repoRoot } from "./packages.ts";
 import { stateRoot } from "./sessions.ts";
 import { runEnv, setupContext } from "./setup.ts";
 import { startStub, stopStub } from "./stub.ts";
-
-export const DESKTOP_VERBS = "live and goto";
 
 /** The Desktop launch failed or cannot be tried here. */
 export function requireDesktop() {
@@ -41,9 +40,9 @@ export async function launchDesktop(
 ): Promise<number | undefined> {
   requireDesktop();
   const mods = checkoutMods(r.start.plugins);
-  if (!mods.length) throw new Error(`no Claude Code mods under ${checkoutRoot}`);
+  if (!mods.length) throw new Error(`no Claude Code mods under ${repoRoot}`);
 
-  const id = createHash("sha256").update(checkoutRoot).digest("hex").slice(0, 12);
+  const id = createHash("sha256").update(repoRoot).digest("hex").slice(0, 12);
   const profileRoot = join(stateRoot, `claude-desktop-${id}`);
   const profile = join(profileRoot, "desktop");
   const config = join(profileRoot, "claude-config");

@@ -28,7 +28,21 @@ export interface Harness {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const checkoutRoot = repoRoot;
+
+/** Writes an MCP config JSON file with `E2E_RUN_DIR` injected into every server's environment. */
+export function writeMcpConfig(
+  file: string,
+  runDir: string,
+  mcp: Record<string, { env?: Record<string, string>; [k: string]: unknown }>,
+) {
+  const mcpServers = Object.fromEntries(
+    Object.entries(mcp).map(([name, spec]) => [
+      name,
+      { ...spec, env: { E2E_RUN_DIR: runDir, ...spec.env } },
+    ]),
+  );
+  writeFileSync(file, JSON.stringify({ mcpServers }));
+}
 
 export const modWatchEnv = { CLAUDE_CODE_PLUGIN_DIR_WATCH: "1" };
 
@@ -51,7 +65,7 @@ export function agentBin(name: HarnessName): string {
  * them. A name that is not built throws, since a session would start without it.
  */
 export function checkoutMods(only?: string[]): string[] {
-  const root = join(checkoutRoot, "plugins");
+  const root = join(repoRoot, "plugins");
   const names = only ?? readdirSync(root).sort();
   const dirs = names.map((name) => distOf(name));
   const built = (dir: string) => existsSync(join(dir, ".claude-plugin", "plugin.json"));
@@ -63,7 +77,7 @@ export function checkoutMods(only?: string[]): string[] {
 
 /** The pi extensions of this checkout's builds: `only`, or every plugin that has one. */
 export function checkoutExtensions(only?: string[]): string[] {
-  const root = join(checkoutRoot, "plugins");
+  const root = join(repoRoot, "plugins");
   const names = only ?? readdirSync(root).sort();
   const dirs = names.map((name) => distOf(name));
   const built = (dir: string) => existsSync(join(dir, "pi", "index.ts"));
@@ -206,14 +220,7 @@ export const claude: Harness = {
     let mcp: string[] = [];
     if (start.mcp) {
       const file = join(run.runDir, "mcp.json");
-      // Each server is told where the run's scratch is, to leave what it recorded there.
-      const servers = Object.fromEntries(
-        Object.entries(start.mcp).map(([name, spec]) => [
-          name,
-          { ...spec, env: { E2E_RUN_DIR: run.runDir, ...spec.env } },
-        ]),
-      );
-      writeFileSync(file, JSON.stringify({ mcpServers: servers }));
+      writeMcpConfig(file, run.runDir, start.mcp);
       mcp = ["--mcp-config", file];
     }
     return {
@@ -282,7 +289,7 @@ export const pi: Harness = {
       env.FIXTURE = file;
       args.push(
         "--extension",
-        join(checkoutRoot, "tools/drive/assets/fixture-provider.ts"),
+        join(repoRoot, "tools/drive/assets/fixture-provider.ts"),
         "--provider",
         "fixture",
         "--model",
@@ -300,18 +307,7 @@ export const pi: Harness = {
       writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ quietStartup: true }));
       // pi's own MCP support stays off (`--no-mcp`): a plugin that calls a server reads this
       // file itself, as linear-issue does. Each server is told where the run's scratch is.
-      if (start.mcp)
-        writeFileSync(
-          join(agentDir, "mcp.json"),
-          JSON.stringify({
-            mcpServers: Object.fromEntries(
-              Object.entries(start.mcp).map(([name, spec]) => [
-                name,
-                { ...spec, env: { E2E_RUN_DIR: run.runDir, ...spec.env } },
-              ]),
-            ),
-          }),
-        );
+      if (start.mcp) writeMcpConfig(join(agentDir, "mcp.json"), run.runDir, start.mcp);
       env.PI_CODING_AGENT_DIR = agentDir;
       Object.assign(env, HERMETIC_ENV);
       args.push(

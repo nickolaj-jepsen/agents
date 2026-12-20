@@ -2,10 +2,9 @@
  * Plays the VS Code scenarios a `vscode.scenarios.ts` defines (`@agents/testkit/vscode.ts`), the
  * sibling of `lib/scenario.ts`: in `lib/vscode.ts`'s window instead of a terminal.
  */
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { e2ePackages } from "./packages.ts";
 import { setupContext } from "./setup.ts";
 import type { Size } from "./session.ts";
 import type { VscodeScenario, VscodeSet, VscodeStep } from "@agents/testkit/vscode.ts";
@@ -65,17 +64,6 @@ export function resolveVscode(set: VscodeSet, name: string, seen: string[] = [])
     size: s.size ?? base?.size,
     steps: [...(base?.steps ?? []), ...(s.steps ?? [])],
   };
-}
-
-/** Every `vscode.scenarios.ts` of an app's e2e folder. */
-export function vscodeFiles(plugin?: string): { plugin: string; file: string }[] {
-  const out: { plugin: string; file: string }[] = [];
-  for (const p of e2ePackages()) {
-    if (plugin && p.name !== plugin) continue;
-    const file = join(p.e2e, "vscode.scenarios.ts");
-    if (existsSync(file)) out.push({ plugin: p.name, file });
-  }
-  return out;
 }
 
 export async function loadVscodeSet(file: string): Promise<VscodeSet> {

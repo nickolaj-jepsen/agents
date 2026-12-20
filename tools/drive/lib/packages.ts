@@ -34,7 +34,7 @@ const dirs = (root: string): string[] =>
     : [];
 
 /** The kit's folders: a component each under `components/`, then `core` and the catalogue. */
-export const KIT_FOLDERS = ["packages/ui/components", "packages/ui"];
+const KIT_FOLDERS = ["packages/ui/components", "packages/ui"];
 
 /**
  * The folder of kit package `@agents/kit-<name>` in the checkout `root`: `packages/ui/components/<name>`

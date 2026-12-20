@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
-import { checkoutRoot, type HarnessName } from "./harness.ts";
-import { e2ePackage, e2ePackages } from "./packages.ts";
+import { readFileSync, statSync } from "node:fs";
+import { relative } from "node:path";
+import type { HarnessName } from "./harness.ts";
+import { repoRoot } from "./packages.ts";
 import type { ScenarioSet } from "./scenario.ts";
 import type { SiteDemo, SiteSet } from "@agents/testkit/site.ts";
 import type { Size } from "./session.ts";
@@ -41,20 +41,6 @@ export {
   type SiteSet,
   type SiteVscode,
 } from "@agents/testkit/site.ts";
-
-/** A scenario file's plugins: every `site.scenarios.ts` of an app's e2e folder. */
-export function siteFiles(only: string[] = []): { plugin: string; file: string }[] {
-  const out: { plugin: string; file: string }[] = [];
-  for (const plugin of only.length > 0 ? only : listPlugins()) {
-    const pkg = e2ePackage(plugin);
-    const file = pkg && join(pkg.e2e, "site.scenarios.ts");
-    if (file && existsSync(file)) out.push({ plugin, file });
-    else if (only.length > 0) throw new Error(`no site.scenarios.ts in ${plugin}'s e2e folder`);
-  }
-  return out;
-}
-
-const listPlugins = () => e2ePackages().map((p) => p.name);
 
 /** A set's demos with their harness and file name: `demo` for the first, `demo-<harness>` after. */
 export function demosOf(set: SiteSet): { demo: SiteDemo; harness: HarnessName; base: string }[] {
@@ -103,13 +89,13 @@ export function squeeze(file: string, budget: number) {
     const args = ["-o", "4", "--strip", "all", "-q", file];
     if (onPath("oxipng")) execFileSync("oxipng", args, { stdio: "inherit" });
     else
-      execFileSync("nix", ["run", "--inputs-from", checkoutRoot, "nixpkgs#oxipng", "--", ...args], {
+      execFileSync("nix", ["run", "--inputs-from", repoRoot, "nixpkgs#oxipng", "--", ...args], {
         stdio: "inherit",
       });
   }
   if (statSync(file).size > budget)
     throw new Error(
-      `${relative(checkoutRoot, file)} is ${kb(file)}, over its ${budget / 1024} KB budget`,
+      `${relative(repoRoot, file)} is ${kb(file)}, over its ${budget / 1024} KB budget`,
     );
 }
 
@@ -132,7 +118,7 @@ export function optimise(files: string[]) {
           [
             "shell",
             "--inputs-from",
-            checkoutRoot,
+            repoRoot,
             "nixpkgs#pngquant",
             "nixpkgs#oxipng",
             "--command",
