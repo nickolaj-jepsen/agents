@@ -30,6 +30,8 @@ export type WordHost = Pick<Host, "run" | "read" | "write" | "stat">;
 const HUNSPELL_MS = 5000;
 /** How long a draft stands unedited before it is checked. */
 export const CHECK_DELAY_MS = 300;
+/** How long a flagged draft stands unedited before the model check is prefetched. */
+export const PREFETCH_DELAY_MS = 1500;
 
 export type WordConfig = {
   /** The hunspell executable. */

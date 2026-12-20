@@ -61,6 +61,7 @@ const start = {
     // machine that learned `recieve` would draw one finding fewer.
     PI_SPELLFIX_HUNSPELL: "hunspell",
     PI_SPELLFIX_PERSONAL: "",
+    PI_SPELLFIX_PREFETCH: "0",
   },
 };
 
@@ -130,6 +131,29 @@ export default scenarios({
         return at < 0 || rule < 0 ? undefined : { x: 0, y: at, w: grid[0]?.length ?? 0, h: 2 };
       },
       steps: [{ click: "Close ×" }, { wait: /spellfix ·/, gone: true }, { wait: ONE }],
+    },
+    applyAll: {
+      about: "Enter applies all checked findings and closes the review",
+      start: { turns: [answer(...FIXES)] },
+      test: "steps",
+      steps: [
+        ...open(MANY),
+        { press: "Enter" },
+        { wait: /spellfix ·/, gone: true },
+        { wait: /the delay[\s\S]*separate the orders[\s\S]*receive the patch/ },
+      ],
+    },
+    toggleApply: {
+      about: "Space unchecks one finding, and Enter applies the rest",
+      start: { turns: [answer(fix("teh", "the"), fix("seperate", "separate"))] },
+      test: "steps",
+      steps: [
+        ...open("Please fix teh handler, seperate orders"),
+        { press: "Home" },
+        { press: "Space" },
+        { press: "Enter" },
+        { wait: /Please fix teh handler, separate orders/ },
+      ],
     },
   },
 });

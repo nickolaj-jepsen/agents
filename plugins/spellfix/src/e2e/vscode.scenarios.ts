@@ -61,12 +61,12 @@ export default vscodeScenarios({
       steps: draft("Please fix the handler"),
     },
     picker: {
-      about: "the picker on `teh`, once `click Review`: hunspell's suggestions and Haiku's",
+      about: "the batch review checklist on `teh`, once `click Review`: one lit Apply 1 button",
       start: { turns: [reply, haiku(FIX_TEH)], plugins: ["spellfix"] },
       steps: draft(ONE),
     },
     nomodel: {
-      about: "after `click Review`, the picker when Haiku has no suggestion for the word",
+      about: "after `click Review`, the review when Haiku has no suggestion for the word",
       start: {
         turns: [reply, haiku('{"text":"teh","verdict":"unsure","fix":""}')],
         plugins: ["spellfix"],
@@ -75,13 +75,17 @@ export default vscodeScenarios({
     },
     add: {
       about:
-        "after `click Review`, the picker with a personal dictionary: Add word joins the actions",
-      start: { turns: [reply, haiku(FIX_TEH)], plugins: ["spellfix"], ...personal },
+        "after `click Review`, the review with a personal dictionary: Add word joins unsure rows",
+      start: {
+        turns: [reply, haiku('{"text":"teh","verdict":"unsure","fix":""}')],
+        plugins: ["spellfix"],
+        ...personal,
+      },
       setup: (ctx) => ctx.write("personal.dic", "1\nkeepme\n"),
       steps: draft(ONE),
     },
     fixed: {
-      about: 'after `click Review` and `click "Fix all"`: the report with Undo and Dismiss',
+      about: 'after `click Review` and `click "Apply 2"`: the report with Undo and Dismiss',
       start: { turns: [reply, haiku(FIX_TEH, FIX_SEPARATE)], plugins: ["spellfix"] },
       steps: draft(TWO),
     },

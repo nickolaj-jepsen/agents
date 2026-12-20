@@ -25,9 +25,9 @@
 
 
 
-⚠ 1 misspelled close ctrl+q                                                                                                                                 [-]
-…Please fix teh handler before it breaks…
-Haiku has no suggestion  the [2]  eh [3]  tech [4]  tee [5]  tea [6]  skip [s]  fix all [a]
+⚠ 0 to apply · 1 found close ctrl+q                                                                                                                         [-]
+❯ □ teh [unsure]  Please fix teh handler before it…
+Toggle [space]  esc close
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ Please fix teh handler before it breaks
@@ -60,17 +60,18 @@ Haiku has no suggestion  the [2]  eh [3]  tech [4]  tee [5]  tea [6]  skip [s]  
 -
 -
 -
-1x14 2x13 .x129 2x3
-2x12 3x3 2x26
-2x23 .x6 2x3 .x5 2x3 .x7 2x3 .x6 2x3 .x6 2x3 .x7 2x3 .x10 2x3
+1x22 2x13 .x121 2x3
+3 . 2 . 4x3 2x44
+.x7 2x7 .x2 2x9
 -
-4x160
-.x41 5
-4x160
+5x160
+.x41 6
+5x160
 .x2 2x16
 --- legend
 1 fg=#ffc107
 2 fg=#a8a8a8
-3 fg=#ff6b80 bold underline=single
-4 fg=#888888
-5 inverse
+3 bold
+4 fg=#ffc107 bold underline=single
+5 fg=#888888
+6 inverse

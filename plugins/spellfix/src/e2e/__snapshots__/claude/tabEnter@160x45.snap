@@ -25,12 +25,12 @@
 
 
 
-
-
-
+⚠ 0 to apply · 1 found close ctrl+q                                                                                                                         [-]
+❯ □ teh → the  Please fix teh handler before it…
+Toggle [space]  esc close
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯ Please fix eh handler before it breaks
+❯ Please fix teh handler before it breaks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ⏸ manual mode on
 --- styles
@@ -60,15 +60,19 @@
 -
 -
 -
+1x22 2x13 .x121 2x3
+3 . 2 . 4x3 2x3 5x3 2x35
+3x6 . 2x7 .x2 2x9
 -
--
--
--
-1x160
-.x40 2
-1x160
-.x2 3x16
+6x160
+.x41 7
+6x160
+.x2 2x16
 --- legend
-1 fg=#888888
-2 inverse
-3 fg=#a8a8a8
+1 fg=#ffc107
+2 fg=#a8a8a8
+3 bold
+4 fg=#ff6b80 bold
+5 fg=#4eba65 bold
+6 fg=#888888
+7 inverse

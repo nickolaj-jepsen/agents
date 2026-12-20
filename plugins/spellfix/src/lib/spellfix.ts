@@ -11,7 +11,7 @@ export type Extra = Miss & { fix: string };
 export type Verdict = { kind: "fix"; word: string } | { kind: "correct" } | { kind: "unsure" };
 
 /** A typo the model named by word and occurrence, before it is placed in the draft. */
-export type Found = { word: string; nth: number; fix: string };
+export type Found = { word: string; nth: number; fix: string; context?: string };
 
 export const CHECK = `You check spelling in a draft message a developer is about to send to a coding assistant. The draft may be in English or Danish, or mix both; never translate.
 
@@ -20,8 +20,8 @@ A spell checker flagged the words marked ⟦like this⟧. Give each distinct fla
 <word text="Jepsen" verdict="correct"/> when it is a real word, name, product or technical term spelled as intended.
 <word text="xqzt" verdict="unsure"/> when you can't tell.
 
-Then give one line per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). "word" is the typo exactly as written in the draft, and nth counts that word's occurrences in the draft from 1:
-<extra word="recieve" nth="1">receive</extra>
+Then give one line per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). "word" is the typo exactly as written in the draft, nth counts that word's occurrences in the draft from 1, and context is a short 2–5 word verbatim snippet from the draft containing "word":
+<extra word="form" nth="2" context="sent form home">from</extra>
 
 Rules:
 - Spelling only: never grammar, style, punctuation or wording.
@@ -39,7 +39,7 @@ A spell checker flagged the words marked ⟦like this⟧. Answer with a JSON obj
 - verdict "correct" when it is a real word, name, product or technical term spelled as intended: "fix" is "".
 - verdict "unsure" when you can't tell: "fix" is "".
 
-"extras" has one entry per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). {"word": the typo exactly as written in the draft, "nth": that word's occurrence in the draft counted from 1, "fix": the word they meant}.
+"extras" has one entry per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). {"word": the typo exactly as written in the draft, "nth": that word's occurrence in the draft counted from 1, "context": a short 2–5 word verbatim snippet from the draft containing "word" (e.g. "sent form home"), "fix": the word they meant}.
 
 Rules:
 - Spelling only: never grammar, style, punctuation or wording.
@@ -71,10 +71,11 @@ export const REPLY_SCHEMA: Record<string, unknown> = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["word", "nth", "fix"],
+        required: ["word", "nth", "context", "fix"],
         properties: {
           word: { type: "string" },
           nth: { type: "integer" },
+          context: { type: "string" },
           fix: { type: "string" },
         },
       },
@@ -216,9 +217,14 @@ export function parseReply(
           : { kind: "unsure" },
     );
   }
-  for (const m of reply.matchAll(/<extra word="([^"]+)" nth="(\d+)">([^<]+)<\/extra>/g)) {
-    const [, word = "", nth = "", fix = ""] = m;
-    if (isSafeFix(word, fix)) found.push({ word, nth: Number(nth), fix: fix.trim() });
+  for (const m of reply.matchAll(
+    /<extra word="([^"]+)" nth="(\d+)"(?:\s+context="([^"]*)")?>([^<]+)<\/extra>/g,
+  )) {
+    const [, word = "", nth = "", context = "", fix = ""] = m;
+    if (isSafeFix(word, fix)) {
+      const ctx = context.trim();
+      found.push({ word, nth: Number(nth), fix: fix.trim(), ...(ctx ? { context: ctx } : {}) });
+    }
   }
   return { verdicts, found };
 }
@@ -251,13 +257,19 @@ function editDistance(a: string, b: string): number {
   return d[a.length]![b.length]!;
 }
 
+/** Folds Danish ASCII digraphs so `foer`→`før`, `gaa`→`gå` and `kaere`→`kære` count as close spellings. */
+function foldDigraphs(s: string): string {
+  return s.replace(/ae/g, "æ").replace(/oe/g, "ø").replace(/aa/g, "å");
+}
+
 /**
  * Whether `fix` could be the word `word` was a typo of: a typo is a character or two off (a third of the word at most), so a
  * reply that swaps a correct word for another one is not offered as a fix.
  */
 function isTypoOf(word: string, fix: string): boolean {
   const [a, b] = [word.toLowerCase(), fix.trim().toLowerCase()];
-  return editDistance(a, b) <= Math.max(1, Math.floor(a.length / 3));
+  const dist = Math.min(editDistance(a, b), editDistance(foldDigraphs(a), foldDigraphs(b)));
+  return dist <= Math.max(1, Math.floor(a.length / 3));
 }
 
 const SCRIPTS = [
@@ -342,26 +354,100 @@ export function parseJsonReply(
   for (const x of extras.slice(0, 500)) {
     if (!isRecord(x) || typeof x.word !== "string" || !isSafeFix(x.word, x.fix)) continue;
     if (!Number.isInteger(x.nth)) continue;
-    found.push({ word: x.word, nth: x.nth as number, fix: x.fix });
+    const context = typeof x.context === "string" ? x.context.trim() : "";
+    found.push({
+      word: x.word,
+      nth: x.nth as number,
+      fix: x.fix,
+      ...(context ? { context } : {}),
+    });
   }
   return { verdicts, found };
 }
 
 /**
- * `word`'s nth whole-word occurrence in `text`, counting code too, as the model does; undefined
- * when that lands in code, a URL, a command, a mention or a flag. Unlike `candidates`, a word in
- * a slashed token (`dense/consice`) counts.
+ * `text` collapsed to single spaces between non-whitespace runs, with each character's original
+ * offset in `text` so a snippet match maps back to the exact range.
  */
-export function locate(text: string, word: string, nth: number): Miss | undefined {
+function normalizeWithOffsets(text: string): { norm: string; offsets: number[] } {
+  let norm = "";
+  const offsets: number[] = [];
+  let inSpace = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (/\s/.test(ch)) {
+      if (norm.length > 0 && !inSpace) {
+        norm += " ";
+        offsets.push(i);
+        inSpace = true;
+      }
+    } else {
+      norm += ch;
+      offsets.push(i);
+      inSpace = false;
+    }
+  }
+  return { norm, offsets };
+}
+
+/**
+ * `word`'s occurrence in `text`, anchored by `context` when given and otherwise by 1-based `nth`
+ * (counting code too, as the model does). Returns undefined when the chosen occurrence lands in
+ * code, a URL, a command, a mention or a flag, or when a context snippet fails to match among
+ * multiple occurrences. Unlike `candidates`, a word in a slashed token (`dense/consice`) counts.
+ */
+export function locate(
+  text: string,
+  word: string,
+  nth: number,
+  context?: string,
+): Miss | undefined {
   if (!WORD.test(word) || nth < 1) return undefined;
-  const at = [...text.matchAll(new RegExp(`(?<![\\p{L}'’])${word}(?![\\p{L}'’])`, "gu"))][nth - 1];
-  if (at === undefined) return undefined;
-  const end = at.index + word.length;
-  const tok = [...maskCode(text).matchAll(/\S+/g)].find(
-    (t) => t.index <= at.index && end <= t.index + t[0].length,
+  const raw = [...text.matchAll(new RegExp(`(?<![\\p{L}'’])${word}(?![\\p{L}'’])`, "gu"))].map(
+    (m, i) => ({ word, start: m.index, end: m.index + word.length, rawIndex: i + 1 }),
   );
-  if (!tok || /^[/@-]|:\/\//.test(tok[0])) return undefined;
-  return { word, start: at.index, end };
+  if (raw.length === 0) return undefined;
+
+  const maskedTokens = [...maskCode(text).matchAll(/\S+/g)];
+  const isAllowed = (m: Miss) => {
+    const tok = maskedTokens.find((t) => t.index <= m.start && m.end <= t.index + t[0].length);
+    return Boolean(tok && !/^[/@-]|:\/\//.test(tok[0]));
+  };
+
+  const ctx = context?.trim().replace(/\s+/g, " ");
+  if (ctx) {
+    const { norm, offsets } = normalizeWithOffsets(text);
+    const matches = raw.filter((m) => {
+      let from = norm.indexOf(ctx);
+      while (from >= 0) {
+        const to = from + ctx.length;
+        const origStart = offsets[from]!;
+        const origEnd = offsets[to - 1]! + 1;
+        if (origStart <= m.start && m.end <= origEnd) return true;
+        from = norm.indexOf(ctx, from + 1);
+      }
+      return false;
+    });
+    const allowed = matches.filter(isAllowed);
+    if (allowed.length === 1) {
+      const only = allowed[0]!;
+      return { word: only.word, start: only.start, end: only.end };
+    }
+    if (allowed.length > 1) {
+      const byRaw = allowed.find((m) => m.rawIndex === nth);
+      const picked = byRaw ?? allowed[nth - 1];
+      return picked ? { word: picked.word, start: picked.start, end: picked.end } : undefined;
+    }
+    if (matches.length === 0 && raw.length === 1 && isAllowed(raw[0]!)) {
+      const only = raw[0]!;
+      return { word: only.word, start: only.start, end: only.end };
+    }
+    return undefined;
+  }
+
+  const at = raw[nth - 1];
+  if (!at || !isAllowed(at)) return undefined;
+  return { word: at.word, start: at.start, end: at.end };
 }
 
 /**
@@ -374,8 +460,8 @@ export function placeExtras(
   flagged: readonly Miss[],
 ): Extra[] {
   const extras: Extra[] = [];
-  for (const { word, nth, fix } of found) {
-    const at = locate(text, word, nth);
+  for (const { word, nth, fix, context } of found) {
+    const at = locate(text, word, nth, context);
     if (!at || fix.trim() === word || flagged.some((f) => f.start === at.start)) continue;
     if (!extras.some((x) => x.start === at.start)) extras.push({ ...at, fix: fix.trim() });
   }

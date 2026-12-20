@@ -7,12 +7,16 @@ import {
   FINDING_LINES,
   MAX_FINDINGS,
   REVIEW_HIT,
+  applyOverrides,
+  compactReviewBody,
+  findingKey,
   markHit,
   markOfHit,
   reviewBody,
   reviewButtons,
   reviewCaption,
   reviewHeight,
+  reviewNotice,
   reviewWindow,
   reviewWidth,
   rowsAbovePrompt,
@@ -55,7 +59,8 @@ const view = (over: Partial<ReviewView> = {}): ReviewView => ({
   height: 3,
   isChecking: false,
   isPendingAll: false,
-  added: [],
+  pendingAdd: [],
+  hasPersonal: false,
   ...over,
 });
 
@@ -73,12 +78,28 @@ test("toFindings groups a word's occurrences, reads casing, unsure and extras, a
       ["handler", { kind: "unsure" }],
     ]),
   );
-  expect(findings.map((f) => [f.word, f.fix, f.kind, f.offsets.length])).toEqual([
-    ["teh", "Teh", "casing", 2],
-    ["handler", null, "unsure", 1],
-    ["form", "from", "real word", 1],
+  expect(findings.map((f) => [f.word, f.fix, f.kind, f.offsets.length, f.checked])).toEqual([
+    ["teh", "Teh", "casing", 2, false],
+    ["handler", null, "unsure", 1, false],
+    ["form", "from", "real word", 1, true],
   ]);
-  expect(findings.every((f) => f.checked)).toBe(true);
+});
+
+test("applyOverrides keeps explicit user toggles and leaves other defaults alone", () => {
+  const findings = toFindings(
+    [miss("teh", 0), miss("seperate", 10)],
+    [{ word: "form", fix: "from", start: 20, end: 24 }],
+    new Map([
+      ["teh", { kind: "fix", word: "Teh" }],
+      ["seperate", { kind: "fix", word: "separate" }],
+    ]),
+  );
+  applyOverrides(findings, { teh: true, seperate: false });
+  expect(findings.map((f) => [findingKey(f), f.checked])).toEqual([
+    ["teh", true],
+    ["seperate", false],
+    ["form@20", true],
+  ]);
 });
 
 test("a missed word with no verdict is a typo with no fix yet", () => {
@@ -142,35 +163,57 @@ test("the width is a dialog's cap with a cell of margin on either side", () => {
 
 test("the caption names the plugin and counts what is checked, not what has no fix", () => {
   expect(textOf({ spans: reviewCaption(view()) })).toBe("spellfix");
+  expect(textOf({ spans: reviewCaption(view({ pendingAdd: ["Jepsen"] })) })).toBe(
+    "spellfix · 1 to learn",
+  );
   const findings = [finding("teh", "the", 0), finding("seperate", null, 0)];
   expect(textOf({ spans: reviewCaption(view({ findings })) })).toBe(
     "spellfix · 1 to apply · 2 found",
   );
 });
 
-test("the buttons offer the actions that apply, toggle and keep, and close as a key hint", () => {
+test("the notice shows words waiting to be learned on Apply", () => {
+  const line = reviewNotice(view({ pendingAdd: ["Jepsen"] }), 70);
+  expect(line && textOf(line)).toBe("will learn: Jepsen");
+});
+
+test("the buttons put Apply N on Enter, gate Keep word on hasPersonal, and omit Undo add", () => {
   const findings = [finding("teh", "the", 0), finding("seperate", "separate", 30)];
-  const row = reviewButtons(view({ findings }))[0]!;
+  const row = reviewButtons(view({ findings, hasPersonal: true }))[0]!;
   expect(row.map((b) => [b.label, b.hotkey, b.hit, b.isLit])).toEqual([
-    ["Apply", "enter", REVIEW_HIT.apply, true],
-    ["Apply all", "a", REVIEW_HIT.applyAll, undefined],
+    ["Apply 2", "enter", REVIEW_HIT.applyAll, true],
     ["Toggle", "space", REVIEW_HIT.toggle, undefined],
     ["Keep word", "d", REVIEW_HIT.keep, undefined],
     ["close", "esc", undefined, undefined],
   ]);
-  expect(reviewButtons(view({ findings, index: 1 }))[0]![0]!.isLit).toBe(true);
+  // No personal dictionary: Keep word is hidden.
+  expect(
+    reviewButtons(view({ findings, hasPersonal: false }))[0]!.some(
+      (b) => b.hit === REVIEW_HIT.keep,
+    ),
+  ).toBe(false);
+  // Checking with no fixes yet offers Apply when ready; once Enter is queued, Waiting….
+  const checking = [finding("teh", null, 0)];
+  expect(reviewButtons(view({ findings: checking, isChecking: true }))[0]![0]!.label).toBe(
+    "Apply when ready",
+  );
+  expect(
+    reviewButtons(view({ findings: checking, isChecking: true, isPendingAll: true }))[0]![0]!.label,
+  ).toBe("Waiting…");
+  // When only auto-learned words are pending, Enter commits them.
+  expect(reviewButtons(view({ pendingAdd: ["Jepsen"] }))[0]![0]!.label).toBe("Learn");
   // A real word is a typo the model found, so it is not added to the dictionary.
   const word = [finding("form", "from", 0, "real word")];
-  expect(reviewButtons(view({ findings: word }))[0]!.some((b) => b.hit === REVIEW_HIT.keep)).toBe(
-    false,
-  );
-  // Undo only once this answer added something.
   expect(
-    reviewButtons(view({ findings, added: ["Jepsen"] }))[0]!.some((b) => b.hit === REVIEW_HIT.undo),
-  ).toBe(true);
+    reviewButtons(view({ findings: word, hasPersonal: true }))[0]!.some(
+      (b) => b.hit === REVIEW_HIT.keep,
+    ),
+  ).toBe(false);
+  // Custom toggle key option is honoured.
+  expect(reviewButtons(view({ findings }), undefined, { toggleKey: "t" })[0]![1]!.hotkey).toBe("t");
   // With nothing to act on, the row is the way out.
   expect(reviewButtons(view())[0]!.map((b) => b.label)).toEqual(["close"]);
-  expect(reviewButtons(view({ findings }), REVIEW_HIT.apply)[0]![0]!.hovered).toBe(true);
+  expect(reviewButtons(view({ findings }), REVIEW_HIT.applyAll)[0]![0]!.hovered).toBe(true);
 });
 
 test("unchecked findings do not count as ready to apply", () => {
@@ -179,9 +222,28 @@ test("unchecked findings do not count as ready to apply", () => {
   expect(textOf({ spans: reviewCaption(view({ findings })) })).toBe(
     "spellfix · 1 to apply · 2 found",
   );
-  expect(reviewButtons(view({ findings }))[0]!.some((b) => b.hit === REVIEW_HIT.applyAll)).toBe(
-    true,
-  );
+  expect(reviewButtons(view({ findings }))[0]![0]!.label).toBe("Apply 1");
+});
+
+test("compactReviewBody draws one line per finding, omits [typo], and windows tall lists", () => {
+  const findings = [
+    finding("teh", "the", 0),
+    { ...finding("seperate", "separate", 30), kind: "real word" as const },
+  ];
+  const lines = compactReviewBody(view({ findings }), 72, 4);
+  expect(lines).toHaveLength(2);
+  expect(textOf(lines[0]!)).toContain("❯ ■ teh → the");
+  expect(textOf(lines[0]!)).not.toContain("[typo]");
+  expect(textOf(lines[1]!)).toContain("[real word]");
+  expect(lines[0]!.spans.find((s) => s.text === tokens.glyph.multi.on)?.hit).toBe(markHit(0));
+  expect(lines[0]!.spans.find((s) => s.text === "teh")).toMatchObject({ role: "error" });
+  expect(spansOf(lines, "the")[0]).toMatchObject({ role: "success" });
+
+  const many = Array.from({ length: 6 }, () => finding("teh", "the", 0));
+  const windowed = compactReviewBody(view({ findings: many, index: 4, top: 0 }), 72, 3);
+  expect(windowed).toHaveLength(3);
+  expect(flat(windowed)).toContain("↑");
+  expect(flat(windowed)).toContain("↓ 1 more");
 });
 
 test("a finding is two lines: its kind, mark and count, then the draft with the change", () => {
@@ -241,6 +303,6 @@ test("the hits name a focused row and the mark that toggles it", () => {
   expect(rowOfHit(rowHit(4))).toBe(4);
   expect(markOfHit(markHit(2))).toBe(2);
   expect(rowOfHit(markHit(2))).toBeUndefined();
-  expect(markOfHit(REVIEW_HIT.apply)).toBeUndefined();
+  expect(markOfHit(REVIEW_HIT.applyAll)).toBeUndefined();
   expect(rowOfHit(undefined)).toBeUndefined();
 });

@@ -24,10 +24,10 @@
 
 
 
-⚠ 1 misspelled close ctrl+q                                                                                                                                 [-]
-…Please fix teh handler before it breaks…
-the (Haiku) [1]  the [2]  eh [3]  tech [4]  tee [5]  tea [6]  skip [s]  fix all [a]  add word [d]
-Fix all changes teh → the
+
+⚠ 1 to apply · 1 found close ctrl+q                                                                                                                         [-]
+❯ ■ teh → the  Please fix teh handler before it…
+Apply 1 ↵  Toggle [space]  Keep word [d]  esc close
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ Please fix teh handler before it breaks
@@ -59,18 +59,21 @@ Fix all changes teh → the
 -
 -
 -
-1x14 2x13 .x129 2x3
-2x12 3x3 2x26
-.x12 2x3 .x6 2x3 .x5 2x3 .x7 2x3 .x6 2x3 .x6 2x3 .x7 2x3 .x10 2x3 .x11 2x3
-2x25
 -
-4x160
-.x41 5
-4x160
+1x22 2x13 .x121 2x3
+3 . 4 . 5x3 2x3 6x3 2x35
+4x7 . 2 .x9 2x7 .x12 2x3 .x2 2x9
+-
+7x160
+.x41 8
+7x160
 .x2 2x16
 --- legend
 1 fg=#ffc107
 2 fg=#a8a8a8
-3 fg=#ff6b80 bold underline=single
-4 fg=#888888
-5 inverse
+3 bold
+4 fg=#d77757 bold
+5 fg=#ff6b80 bold
+6 fg=#4eba65 bold
+7 fg=#888888
+8 inverse

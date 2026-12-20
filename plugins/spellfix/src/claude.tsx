@@ -5,24 +5,24 @@ import { bandPress, focusOf, focusOrder, guiBand, terminalBand } from "./claude/
 import type { BandActions, BandView } from "./claude/band.tsx";
 import { actionKey, ringKey, ringLanding, seated, stack } from "@agents/kit-core/paint/claude.tsx";
 import { forSurface, guiOf } from "@agents/kit-core/paint/host.tsx";
-import type { Picker, Report } from "./claude/types.d.ts";
+import type { Extra, Finding, Miss, Report, ReviewState } from "./claude/types.d.ts";
 import {
+  applyEdits,
   CHECK,
   CHECK_JSON,
   checkPrompt,
-  isExtra,
   nearest,
   REPLY_SCHEMA,
   replyBudget,
-  shift,
-  withExtras,
 } from "./lib/spellfix";
-import type { Extra, Miss, Verdict } from "./lib/spellfix";
+import type { Splice, Verdict } from "./lib/spellfix";
+import { applyOverrides, findingKey, toFindings } from "./lib/review.ts";
 import {
   CHECK_DELAY_MS,
   createWordState,
   forgetDraft,
   isShellDraft,
+  PREFETCH_DELAY_MS,
   wordsOver,
   wordsToAdd,
 } from "./lib/words";
@@ -34,27 +34,31 @@ import { engineHost } from "@agents/host/engine.ts";
 // keybindings.json presses the band's button from the prompt.
 const ACTION = "app:toggleDiffNoiseFilter";
 const PLUGIN = "spellfix";
-const SUGGESTIONS = 5;
 
 const count = atom({ plugin: "spellfix", key: "count" } as const, 0);
+const ready = atom({ plugin: "spellfix", key: "ready" } as const, null as number | null, {
+  shape: "ready-1",
+});
 const hasDraft = atom({ plugin: "spellfix", key: "hasDraft" } as const, false);
-const picker = atom({ plugin: "spellfix", key: "picker" } as const, null);
-const report = atom({ plugin: "spellfix", key: "report" } as const, null);
-// Words the batch added to the personal dictionary on its own, until `8`, `9` or the next edit.
-const added = atom({ plugin: "spellfix", key: "added" } as const, []);
+const review = atom({ plugin: "spellfix", key: "review" } as const, null as ReviewState | null, {
+  shape: "review-1",
+});
+const report = atom({ plugin: "spellfix", key: "report" } as const, null as Report | null, {
+  shape: "report-2",
+});
 // The control the keyboard is on while the band has it, until the person types in the prompt.
 const focus = atom({ plugin: "spellfix", key: "focus" } as const, null as string | null);
 // True while ctrl+q waits on the batch to find anything hunspell didn't.
 const isBusy = atom({ plugin: "spellfix", key: "isBusy" } as const, false);
 
-type Config = { hunspell: string; dictionaries: string; personal: string; isJson: boolean };
+type Config = {
+  hunspell: string;
+  dictionaries: string;
+  personal: string;
+  isJson: boolean;
+  prefetch: boolean;
+};
 
-/**
- * Whether Haiku answers as JSON held to a schema, not the XML lines. Switched on after
- * notes/spellfix-compare.md in the plan showed both give the same verdicts and extras on every
- * fixture draft. The `replies` option ("json" or "xml") overrides it, for tests and the
- * comparison.
- */
 const JSON_REPLIES = true;
 
 let config: Config = {
@@ -62,26 +66,31 @@ let config: Config = {
   dictionaries: "en_US",
   personal: "",
   isJson: JSON_REPLIES,
+  prefetch: true,
 };
-// Words skipped in the picker (forgotten once the draft is submitted or cleared) and auto-added
-// words taken back with `8` (the batch leaves them flagged for the rest of the draft).
+// Words skipped in the review (forgotten once the draft is submitted or cleared) and words
+// taken back via undo (kept flagged for the rest of the draft).
 const state = createWordState();
-const { ignored } = state;
+const { ignored, unadded } = state;
 // Some hosts (VS Code) raise no prompt events. Until one arrives the band looks at the draft on
 // each render instead, and `seen` is the draft it last took in.
 let isEventDriven = false;
 let seen = "";
-// The draft this mod last wrote itself, which still has its picker or report.
+// The draft this mod last wrote itself, which still keeps its report.
 let written = "";
 let timer: Timer | undefined;
+let prefetchTimer: Timer | undefined;
 let checkId = 0;
+let isApplying = false;
+// Last applied report, kept even after the report band is dismissed so `/spellfix undo` works.
+let lastReport: Report | undefined;
 
-/** One Haiku call's answers for a draft; `text` follows the picker's own fixes. */
+type BatchResult = { verdicts: Map<string, Verdict>; extras: Extra[]; aiError?: string };
+
+/** One Haiku call's answers for a draft. */
 type Batch = {
   text: string;
-  // The picker's fixes made while the call was out, replayed on the extras when it lands.
-  edits: { start: number; end: number; delta: number }[];
-  result?: { verdicts: Map<string, Verdict>; extras: Extra[] };
+  result?: BatchResult;
 };
 
 let batch: Batch | undefined;
@@ -90,9 +99,7 @@ let bandEls: object | undefined;
 /**
  * Whether the band holds the keyboard: the engine's ring landed on one of its controls, and
  * neither Escape, typing nor a landing on another plugin's control has taken the keys away
- * since. The engine's ring then rests on the band's seat, which draws nothing, and a key there
- * names this plugin. One read before the ring is seated names none, and another mod's band hears
- * it too: only the row the ring last landed on takes it.
+ * since.
  */
 let hasBandKeys = false;
 
@@ -101,11 +108,16 @@ function readConfig(options: PluginOptions): Config {
     const value = options[key];
     return typeof value === "string" && value !== "" ? value : fallback;
   };
+  const flag = (key: string, fallback: boolean) => {
+    const value = options[key];
+    return typeof value === "boolean" ? value : fallback;
+  };
   return {
     hunspell: text("hunspell", "hunspell"),
     dictionaries: text("dictionaries", "en_US"),
     personal: text("personalDictionary", ""),
     isJson: text("replies", JSON_REPLIES ? "json" : "xml") === "json",
+    prefetch: flag("prefetch", true),
   };
 }
 
@@ -123,44 +135,69 @@ function wordsOf($: EngineInterface): Words {
   );
 }
 
-/** hunspell's misses plus the batch's extras for `text`, in draft order. */
-async function allMisses($: EngineInterface, text: string): Promise<(Miss | Extra)[]> {
-  const extras = batch?.text === text ? (batch.result?.extras ?? []) : [];
-  return withExtras(await wordsOf($).findMisses(text), extras);
-}
-
-/** Haiku's fix for `m` from the batch, if it has landed and has one. */
-function fixFor(m: Miss | Extra): string | null {
-  if (isExtra(m)) return m.fix;
-  const v = batch?.result?.verdicts.get(m.word);
-  return v?.kind === "fix" ? v.word : null;
-}
-
-function summarize(found: readonly (Miss | Extra)[]): string[] {
-  return found.flatMap((m) => {
-    const fix = fixFor(m);
-    return fix ? [`${m.word}→${fix}${isExtra(m) ? "?" : ""}`] : [];
+/** Builds visible findings and staged auto-learn words from hunspell misses and a model result. */
+function buildFindings(
+  flagged: readonly Miss[],
+  result: BatchResult | undefined,
+  overrides: Readonly<Record<string, boolean>> = {},
+): { findings: Finding[]; pendingAdd: string[] } {
+  const verdicts = result?.verdicts ?? new Map<string, Verdict>();
+  const extras = (result?.extras ?? []).filter((x) => !ignored.has(x.word));
+  const findings = toFindings(flagged, extras, verdicts).filter((f) => {
+    if (ignored.has(f.word)) return false;
+    // Words Haiku calls correct are staged for learning on Apply unless previously undone.
+    return !(verdicts.get(f.word)?.kind === "correct" && !unadded.has(f.word));
   });
+  applyOverrides(findings, overrides);
+  const pendingAdd = config.personal && result ? wordsToAdd(state, verdicts) : [];
+  return { findings, pendingAdd };
 }
 
-async function suggest($: EngineInterface, word: string): Promise<string[]> {
-  return wordsOf($).suggest(word, SUGGESTIONS);
+function defaultReadyCount(flagged: readonly Miss[], result: BatchResult): number | null {
+  if (result.aiError) return null;
+  const { findings } = buildFindings(flagged, result);
+  const fixCount = findings.filter((f) => f.checked && f.fix !== null).length;
+  if (fixCount > 0) return fixCount;
+  // Hide the closed band only when Haiku cleared every word; keep hunspell's count for unsure/malformed/casing-only.
+  return findings.length === 0 ? 0 : null;
 }
 
-/** Keeps the batch on the draft through a fix the picker made to `text`. */
-function noteSplice(text: string, m: Miss, replacement: string) {
-  if (batch?.text !== text) return;
-  const delta = replacement.length - (m.end - m.start);
-  batch.text = `${text.slice(0, m.start)}${replacement}${text.slice(m.end)}`;
-  if (!batch.result) batch.edits.push({ start: m.start, end: m.end, delta });
-  else
-    batch.result.extras = batch.result.extras.flatMap((x) => shift(x, m.start, m.end, delta) ?? []);
+function nearestIndex(findings: readonly Finding[], cursor: number): number {
+  if (findings.length === 0) return 0;
+  const firstOffsets = findings.flatMap((f) => (f.offsets[0] ? [f.offsets[0]] : []));
+  const target = nearest(firstOffsets, cursor);
+  if (!target) return 0;
+  const idx = findings.findIndex((f) => f.offsets[0]?.start === target.start);
+  return Math.max(0, idx);
+}
+
+/** Applies splices to `box` while preserving cursor position relative to surrounding text. */
+function applyBoxEdits(box: PromptBox, splices: readonly Splice[]): PromptBox {
+  const kept: Splice[] = [];
+  let end = -1;
+  for (const s of [...splices].sort((a, b) => a.start - b.start)) {
+    if (s.start < end) continue;
+    kept.push(s);
+    end = s.end;
+  }
+  let cursor = box.cursor;
+  for (const s of kept) {
+    const delta = s.text.length - (s.end - s.start);
+    if (cursor >= s.end) cursor += delta;
+    else if (cursor > s.start) cursor = Math.min(cursor, s.start + s.text.length);
+  }
+  return { text: applyEdits(box.text, kept), cursor: Math.max(0, cursor) };
+}
+
+function cancelPrefetch() {
+  prefetchTimer?.cancel();
+  prefetchTimer = undefined;
 }
 
 /** Starts the batch for `text` unless one for it is already out or in. */
 function ensureBatch($: EngineInterface, text: string): Batch {
   if (batch?.text === text) return batch;
-  const b: Batch = { text, edits: [] };
+  const b: Batch = { text };
   batch = b;
   void runBatch($, b, text);
   return b;
@@ -170,82 +207,123 @@ async function runBatch($: EngineInterface, b: Batch, text: string) {
   const words = wordsOf($);
   const flagged = await words.findMisses(text);
   const distinct = new Set(flagged.map((m) => m.word));
-  const r = await $.model.complete({
-    model: "haiku",
-    system: config.isJson ? CHECK_JSON : CHECK,
-    prompt: checkPrompt(text, flagged),
-    effort: "low",
-    maxTokens: replyBudget(distinct.size) * (config.isJson ? 2 : 1),
-    timeoutMs: 20000,
-    ...(config.isJson ? { schema: REPLY_SCHEMA } : {}),
-  });
-  if (!r.isAnswered) $.ui.toast(`spellfix: Haiku failed: ${r.reason}`);
-  const answer = await words.readAnswer(r.isAnswered ? r.text : "", text, flagged, config.isJson);
-  const { verdicts } = answer;
-  let extras = answer.extras;
-  for (const e of b.edits) extras = extras.flatMap((x) => shift(x, e.start, e.end, e.delta) ?? []);
-  b.result = { verdicts, extras };
-  if (batch === b) await landed($, b);
+  const r = await $.model
+    .complete({
+      model: "haiku",
+      system: config.isJson ? CHECK_JSON : CHECK,
+      prompt: checkPrompt(text, flagged),
+      effort: "low",
+      maxTokens: replyBudget(distinct.size) * (config.isJson ? 2 : 1),
+      timeoutMs: 20000,
+      ...(config.isJson ? { schema: REPLY_SCHEMA } : {}),
+    })
+    .catch((error) => ({ isAnswered: false as const, reason: String(error) }));
+  if (!r.isAnswered) {
+    $.ui.toast(`spellfix: Haiku failed: ${r.reason}`);
+    b.result = { verdicts: new Map(), extras: [], aiError: "no answer" };
+  } else {
+    const answer = await words.readAnswer(r.text, text, flagged, config.isJson);
+    b.result = { verdicts: answer.verdicts, extras: answer.extras };
+  }
+  if (batch === b) await landed($, b, flagged);
 }
 
-/** Acts on a batch's answers: adds the words it calls correct and brings the picker up to date. */
-async function landed($: EngineInterface, b: Batch) {
-  const correct = wordsToAdd(state, b.result!.verdicts);
-  if (await wordsOf($).addWords(correct)) {
-    await update($, added, (words) => [...new Set([...words, ...correct])]);
-  }
-
+/** Acts on a batch's answers without writing to the personal dictionary (deferred to Apply). */
+async function landed($: EngineInterface, b: Batch, flagged: readonly Miss[]) {
   const { text, cursor } = await $.prompt.read();
   if (text !== b.text) {
     await update($, isBusy, () => false);
     return;
   }
+  const result = b.result!;
+  const readyCount = defaultReadyCount(flagged, result);
+  if ((await read($, ready)) !== readyCount) await update($, ready, () => readyCount);
+
   if (await read($, isBusy)) {
     await update($, isBusy, () => false);
-    const found = await allMisses($, text);
-    const target = nearest(found, cursor);
-    if (target) await show($, text, target);
-    else $.ui.toast(correct.length ? "No misspellings left" : "No misspellings");
+    const { findings, pendingAdd } = buildFindings(flagged, result);
+    if (findings.length > 0 || pendingAdd.length > 0) {
+      await openReview($, text, cursor, findings, pendingAdd, false, result.aiError);
+    } else {
+      $.ui.toast("No misspellings");
+    }
     return;
   }
 
-  const p = await read($, picker);
-  if (!p) return;
-  if (correct.includes(p.word) && !p.isExtra) {
-    await advance($, text, p.start);
+  const r = await read($, review);
+  if (!r || r.text !== text) return;
+  const focusWord = r.findings[r.index]?.word;
+  const { findings, pendingAdd } = buildFindings(flagged, result, r.overrides);
+  if (findings.length === 0 && pendingAdd.length === 0) {
+    await closeReview($);
+    $.ui.toast("No misspellings");
     return;
   }
-  const found = await allMisses($, text);
-  const answered: Picker = {
-    ...p,
-    ai: fixFor(found.find((m) => m.start === p.start) ?? p),
-    isAiDone: true,
-    wantsAi: false,
-    wantsAll: false,
-    summary: summarize(found),
+  const nextIndex =
+    focusWord === undefined
+      ? 0
+      : Math.max(
+          0,
+          findings.findIndex((f) => f.word === focusWord),
+        );
+  const updated: ReviewState = {
+    ...r,
+    findings,
+    pendingAdd,
+    index: Math.min(nextIndex, Math.max(0, findings.length - 1)),
+    isChecking: false,
+    aiError: result.aiError,
   };
-  await update($, picker, () => answered);
-  if (p.wantsAll) await applyAllLate($);
-  else if (p.wantsAi && answered.ai) await applyLate($, answered, answered.ai);
+  await update($, review, () => updated);
+  if (r.isPendingAll) await applyChecked($);
+}
+
+async function openReview(
+  $: EngineInterface,
+  text: string,
+  cursor: number,
+  findings: Finding[],
+  pendingAdd: string[],
+  isChecking: boolean,
+  aiError?: string,
+) {
+  const shown: ReviewState = {
+    text,
+    findings,
+    index: nearestIndex(findings, cursor),
+    top: 0,
+    isChecking,
+    isPendingAll: false,
+    ...(aiError ? { aiError } : {}),
+    pendingAdd,
+    overrides: {},
+  };
+  await update($, review, () => shown);
+}
+
+async function closeReview($: EngineInterface) {
+  if (await read($, review)) await update($, review, () => null);
+}
+
+async function dismiss($: EngineInterface) {
+  if (await read($, report)) await update($, report, () => null);
 }
 
 /**
  * Takes in a draft the host raised no event for: what the edit and change hooks do when it did.
- * A draft this mod filled in itself keeps its picker and report, as a plugin-origin change does.
+ * A draft this mod filled in itself keeps its report, as a plugin-origin change does.
  */
 async function watchDraft($: EngineInterface) {
   if (isEventDriven) return;
   const box = await $.prompt.read();
   if (box.text === seen) return;
-  if (box.text === "") {
-    forgetDraft(state);
-  }
+  if (box.text === "") forgetDraft(state);
   seen = box.text;
-  // A render hook may not write state, so the close waits for a timer of its own.
   if (box.text !== written) {
     void $.clock.after(0, async () => {
-      await closePicker($);
+      await closeReview($);
       await dismiss($);
+      await update($, ready, () => null);
     });
   }
   scheduleCheck($, box);
@@ -253,28 +331,49 @@ async function watchDraft($: EngineInterface) {
 
 function scheduleCheck($: EngineInterface, box: PromptBox) {
   timer?.cancel();
+  cancelPrefetch();
   timer = $.clock.after(CHECK_DELAY_MS, () => void refreshCount($, box));
 }
 
 async function refreshCount($: EngineInterface, box: PromptBox) {
   const id = ++checkId;
-  // The word still being typed waits until the cursor moves past it, as the underline does.
-  const n = (await wordsOf($).findMisses(box.text)).filter((m) => m.end !== box.cursor).length;
+  const misses = (await wordsOf($).findMisses(box.text)).filter((m) => m.end !== box.cursor);
   if (id !== checkId) return;
+  const n = misses.length;
   if ((await read($, count)) !== n) await update($, count, () => n);
   const has = box.text.trim() !== "";
   if ((await read($, hasDraft)) !== has) await update($, hasDraft, () => has);
+
+  if (batch?.text === box.text && batch.result) {
+    const readyCount = defaultReadyCount(misses, batch.result);
+    if ((await read($, ready)) !== readyCount) await update($, ready, () => readyCount);
+    return;
+  }
+  if ((await read($, ready)) !== null) await update($, ready, () => null);
+  if (config.prefetch && n > 0 && !isShellDraft(box.text) && !(await read($, review))) {
+    cancelPrefetch();
+    const targetText = box.text;
+    prefetchTimer = $.clock.after(PREFETCH_DELAY_MS, () => void startPrefetch($, targetText));
+  }
+}
+
+async function startPrefetch($: EngineInterface, expectedText: string) {
+  prefetchTimer = undefined;
+  if (!config.prefetch || (await read($, review))) return;
+  const { text } = await $.prompt.read();
+  if (text !== expectedText || isShellDraft(text) || batch?.text === text) return;
+  ensureBatch($, text);
 }
 
 /**
- * Opens the picker on the misspelled word at or nearest the cursor, starting the batch; with
- * none flagged, opens once the batch finds one. Closes it when open.
+ * Opens the batch review (instant when prefetched), or closes it when already open.
  */
-async function togglePicker($: EngineInterface) {
-  if (await read($, picker)) {
-    await closePicker($);
+async function toggleReview($: EngineInterface) {
+  if (await read($, review)) {
+    await closeReview($);
     return;
   }
+  cancelPrefetch();
   const { text, cursor } = await $.prompt.read();
   if (text.trim() === "") {
     $.ui.toast("No misspellings");
@@ -285,256 +384,172 @@ async function togglePicker($: EngineInterface) {
     return;
   }
   const b = ensureBatch($, text);
-  const found = await allMisses($, text);
-  const target = nearest(found, cursor);
-  if (target) await show($, text, target);
-  else if (!b.result) await update($, isBusy, () => true);
-  else $.ui.toast("No misspellings");
+  const flagged = await wordsOf($).findMisses(text);
+  const { findings, pendingAdd } = buildFindings(flagged, b.result);
+  if (findings.length > 0 || pendingAdd.length > 0) {
+    await openReview($, text, cursor, findings, pendingAdd, !b.result, b.result?.aiError);
+  } else if (!b.result) {
+    await update($, isBusy, () => true);
+  } else {
+    $.ui.toast("No misspellings");
+  }
 }
 
-/** The words a graphical surface sets round `miss`, to wrap or cut as it likes: no more than a sentence or so each way. */
-function surround(text: string, miss: Miss): [string, string] {
-  const reach = 80;
-  const flat = (s: string) => s.replace(/\s+/g, " ");
-  // A window that starts or ends inside a word drops that part word.
-  const lead = flat(text.slice(Math.max(0, miss.start - reach), miss.start));
-  const trail = flat(text.slice(miss.end, miss.end + reach));
-  const isCutBefore = miss.start > reach && /\S/.test(text.charAt(miss.start - reach - 1));
-  const isCutAfter = text.length > miss.end + reach && /\S/.test(text.charAt(miss.end + reach));
-  return [
-    isCutBefore ? lead.replace(/^\S*/, "").replace(/^ /, "") : lead,
-    isCutAfter ? trail.replace(/\S*$/, "").replace(/ $/, "") : trail,
-  ];
+async function moveReview($: EngineInterface, by: number) {
+  const r = await read($, review);
+  if (!r || r.findings.length === 0) return;
+  const index = (r.index + by + r.findings.length) % r.findings.length;
+  await update($, review, () => ({ ...r, index }));
 }
 
-async function show($: EngineInterface, text: string, miss: Miss | Extra) {
-  const suggestions = isExtra(miss) ? [] : await suggest($, miss.word);
-  const before = text.slice(Math.max(0, miss.start - 30), miss.start).replace(/\s+/g, " ");
-  const after = text.slice(miss.end, miss.end + 30).replace(/\s+/g, " ");
-  const [lead, trail] = surround(text, miss);
-  const isAiDone = batch?.text === text && batch.result !== undefined;
-  const shown: Picker = {
-    word: miss.word,
-    start: miss.start,
-    end: miss.end,
-    before,
-    after,
-    lead,
-    trail,
-    suggestions,
-    isExtra: isExtra(miss),
-    ai: isAiDone ? fixFor(miss) : null,
-    isAiDone,
-    wantsAi: false,
-    wantsAll: false,
-    summary: isAiDone ? summarize(await allMisses($, text)) : [],
-  };
-  await update($, picker, () => shown);
+async function focusFinding($: EngineInterface, index: number) {
+  const r = await read($, review);
+  if (!r || index < 0 || index >= r.findings.length) return;
+  await update($, review, () => ({ ...r, index }));
 }
 
-/** Applies a pick made before its answer arrived; outside an edit, so the fill says where the cursor stays. */
-async function applyLate($: EngineInterface, p: Picker, choice: string) {
+async function toggleFinding($: EngineInterface, targetIndex?: number) {
+  const r = await read($, review);
+  if (!r) return;
+  const idx = targetIndex ?? r.index;
+  const target = r.findings[idx];
+  if (!target) return;
+  const checked = !target.checked;
+  const key = findingKey(target);
+  const findings = r.findings.map((f, i) => (i === idx ? { ...f, checked } : f));
+  await update($, review, () => ({
+    ...r,
+    index: idx,
+    findings,
+    overrides: { ...r.overrides, [key]: checked },
+  }));
+}
+
+async function keepFinding($: EngineInterface, targetIndex?: number) {
+  if (!config.personal) return;
+  const r = await read($, review);
+  if (!r) return;
+  const idx = targetIndex ?? r.index;
+  const target = r.findings[idx];
+  if (!target || target.kind === "real word") return;
+  const isAdded = await wordsOf($).addWords([target.word]);
+  if (isAdded) {
+    const prev = lastReport?.fixed === r.text ? lastReport : undefined;
+    lastReport = {
+      original: prev?.original ?? (await $.prompt.read()),
+      fixed: r.text,
+      changes: prev?.changes ?? [],
+      learned: [...new Set([...(prev?.learned ?? []), target.word])],
+    };
+  }
+  const findings = r.findings.filter((f) => f.word !== target.word);
+  const pendingAdd = r.pendingAdd.filter((w) => w !== target.word);
+  if (findings.length === 0 && pendingAdd.length === 0) {
+    await closeReview($);
+  } else {
+    const nextIndex = Math.max(0, Math.min(idx, findings.length - 1));
+    await update($, review, () => ({ ...r, findings, pendingAdd, index: nextIndex }));
+  }
+  scheduleCheck($, await $.prompt.read());
+}
+
+/**
+ * Applies every checked finding (and commits staged auto-learned words), or applies a prefetched
+ * batch directly when invoked from the closed GUI band.
+ */
+async function applyChecked($: EngineInterface) {
+  if (isApplying) return;
   const box = await $.prompt.read();
-  if (box.text.slice(p.start, p.end) !== p.word) return;
-  const fixed = splice(box, p, choice);
-  noteSplice(box.text, p, choice);
-  written = fixed.text;
-  await $.prompt.fill({ text: fixed.text, cursor: fixed.cursor, mode: "replace" });
-  await advance($, fixed.text, p.start + choice.length);
-}
-
-async function closePicker($: EngineInterface) {
-  if (await read($, picker)) await update($, picker, () => null);
-}
-
-/** Moves the picker to the next misspelled word at or after `from`, wrapping; closes it when none are left. */
-async function advance($: EngineInterface, text: string, from: number) {
-  const found = await allMisses($, text);
-  const next = found.find((m) => m.start >= from) ?? found[0];
-  if (next) {
-    await show($, text, next);
+  const r = await read($, review);
+  if (!r) {
+    // Direct one-click Apply from the closed GUI band when prefetch is ready.
+    if (batch?.text !== box.text || !batch.result) return;
+    const flagged = await wordsOf($).findMisses(box.text);
+    const { findings, pendingAdd } = buildFindings(flagged, batch.result);
+    await commitApply($, box, findings, pendingAdd);
     return;
   }
-  await closePicker($);
-  $.ui.toast("No misspellings left");
-}
-
-/** `p` replaced by `replacement` in `box`, the cursor kept on the same text. */
-function splice(box: PromptBox, p: Miss, replacement: string): PromptBox {
-  const delta = replacement.length - (p.end - p.start);
-  const cursor =
-    box.cursor >= p.end ? box.cursor + delta : Math.min(box.cursor, p.start + replacement.length);
-  return { text: `${box.text.slice(0, p.start)}${replacement}${box.text.slice(p.end)}`, cursor };
-}
-
-/** Every fix the landed batch has, applied to `box` and reported for undo; undefined with none. */
-async function applyAll($: EngineInterface, box: PromptBox): Promise<PromptBox | undefined> {
-  const fixes = (await allMisses($, box.text)).flatMap((m) => {
-    const fix = fixFor(m);
-    return fix ? [{ ...m, fix }] : [];
-  });
-  await closePicker($);
-  if (fixes.length === 0) {
-    $.ui.toast("Nothing for Haiku to fix");
-    return undefined;
+  if (r.text !== box.text) {
+    await closeReview($);
+    return;
   }
-  let fixed = box;
-  for (const f of [...fixes].reverse()) {
-    noteSplice(fixed.text, f, f.fix);
-    fixed = splice(fixed, f, f.fix);
+  const hasEdits = r.findings.some((f) => f.checked && f.fix !== null);
+  if (r.isChecking && !hasEdits) {
+    await update($, review, () => ({ ...r, isPendingAll: true }));
+    return;
   }
-  const done: Report = {
-    original: box,
-    fixed: fixed.text,
-    changes: fixes.map((f) => `${f.word}→${f.fix}`),
-  };
-  await update($, report, () => done);
-  return fixed;
+  if (!hasEdits && r.pendingAdd.length === 0) {
+    $.ui.toast("Nothing selected to apply");
+    return;
+  }
+  await commitApply($, box, r.findings, r.pendingAdd);
 }
 
-/** `a` pressed before the batch landed, applied now that it has. */
-async function applyAllLate($: EngineInterface) {
-  const box = await $.prompt.read();
-  const fixed = await applyAll($, box);
-  if (fixed) {
-    written = fixed.text;
-    await $.prompt.fill({ text: fixed.text, cursor: fixed.cursor, mode: "replace" });
-  }
-}
-
-/**
- * Answers one picker key against the draft in `box`: the box afterwards, or undefined when `key`
- * is not a picker key (the caller closes the picker).
- */
-async function pick(
+async function commitApply(
   $: EngineInterface,
-  key: string,
   box: PromptBox,
-): Promise<PromptBox | undefined> {
-  const p = await read($, picker);
-  if (!p || box.text.slice(p.start, p.end) !== p.word) return undefined;
-  if (key === "s" || (key === "d" && !p.isExtra && config.personal)) {
-    if (key === "d") await wordsOf($).addWords([p.word]);
-    else if (p.isExtra && batch?.result) {
-      batch.result.extras = batch.result.extras.filter((x) => x.start !== p.start);
-    } else ignored.add(p.word);
-    await advance($, box.text, p.end);
-    return box;
-  }
-  if (key === "8") {
-    const words = await read($, added);
-    if (words.length === 0) return undefined;
-    await update($, added, () => []);
-    await wordsOf($).removeWords(words);
-    await advance($, box.text, p.start);
-    return box;
-  }
-  if (key === "a") {
-    if (p.isAiDone) return (await applyAll($, box)) ?? box;
-    const waiting: Picker = { ...p, wantsAll: true };
-    await update($, picker, () => waiting);
-    return box;
-  }
-  if (!/^[1-9]$/.test(key)) return undefined;
-
-  // The edit hook can't wait out Haiku (its budget is milliseconds): the answer applies when it lands.
-  if (key === "1" && !p.isAiDone) {
-    const waiting: Picker = { ...p, wantsAi: true };
-    await update($, picker, () => waiting);
-    return box;
-  }
-  const choice = key === "1" ? p.ai : p.suggestions[Number(key) - 2];
-  // A digit with nothing behind it is swallowed, never typed into the draft.
-  if (!choice) return box;
-
-  const fixed = splice(box, p, choice);
-  noteSplice(box.text, p, choice);
-  await advance($, fixed.text, p.start + choice.length);
-  return fixed;
-}
-
-/** A picker key pressed on the band itself (a click, or its hotkey while the band holds the keys). */
-async function pickFromBand($: EngineInterface, key: string) {
-  const box = await $.prompt.read();
-  const fixed = await pick($, key, box);
-  if (fixed && fixed.text !== box.text) {
-    written = fixed.text;
-    await $.prompt.fill({ text: fixed.text, cursor: fixed.cursor, mode: "replace" });
-  }
-  // A skip or an add changes the count without changing the draft.
-  if (fixed) scheduleCheck($, fixed);
-}
-
-/**
- * Answers a key while the fix-all report or auto-added notice shows, like a picker key: `8`
- * takes back the fix-all (while the draft is still exactly what it produced) and the auto-added
- * words, `9` dismisses. The box afterwards, or undefined for any other key.
- */
-async function answerReport(
-  $: EngineInterface,
-  key: string,
-  box: PromptBox,
-): Promise<PromptBox | undefined> {
-  if (key !== "8" && key !== "9") return undefined;
-  const r = await read($, report);
-  const words = await read($, added);
-  if (!r && words.length === 0) return undefined;
-  await dismiss($);
-  if (key === "9") return box;
-  if (words.length) await wordsOf($).removeWords(words);
-  return r && box.text === r.fixed ? r.original : box;
-}
-
-/** A report key pressed on the band itself. */
-async function answerFromBand($: EngineInterface, key: string) {
-  const box = await $.prompt.read();
-  const answered = await answerReport($, key, box);
-  if (answered && answered.text !== box.text) {
-    written = answered.text;
-    await $.prompt.fill({ text: answered.text, cursor: answered.cursor, mode: "replace" });
-  }
-}
-
-/** Clears the fix-all report and the auto-added notice. */
-async function dismiss($: EngineInterface) {
-  if (await read($, report)) await update($, report, () => null);
-  if ((await read($, added)).length) await update($, added, () => []);
-}
-
-/** Whether a plain `key` at the prompt answers the picker, the fix-all report or the auto-added notice. */
-async function answersKey($: EngineInterface, key: string): Promise<boolean> {
-  const p = await read($, picker);
-  if (p) {
-    const box = await $.prompt.read();
-    if (box.text.slice(p.start, p.end) === p.word) {
-      if (key === "s" || key === "a") return true;
-      if (key === "d" && !p.isExtra && config.personal) return true;
-      if (/^[1-9]$/.test(key) && (key !== "8" || (await read($, added)).length > 0)) return true;
+  findings: readonly Finding[],
+  pendingAdd: readonly string[],
+) {
+  isApplying = true;
+  try {
+    const active = findings.filter((f) => f.checked && f.fix !== null);
+    const splices: Splice[] = active.flatMap((f) =>
+      f.offsets.map((o) => ({ start: o.start, end: o.end, text: f.fix! })),
+    );
+    const learned: string[] = [];
+    if (pendingAdd.length > 0 && config.personal) {
+      if (await wordsOf($).addWords(pendingAdd)) learned.push(...pendingAdd);
     }
+    const fixedBox = splices.length > 0 ? applyBoxEdits(box, splices) : box;
+    const done: Report = {
+      original: box,
+      fixed: fixedBox.text,
+      changes: active.map((f) => `${f.word}→${f.fix}`),
+      learned,
+    };
+    await closeReview($);
+    if (fixedBox.text !== box.text || learned.length > 0) {
+      lastReport = done;
+      await update($, report, () => done);
+    }
+    if (fixedBox.text !== box.text) {
+      batch = undefined;
+      await update($, ready, () => null);
+      written = fixedBox.text;
+      await $.prompt.fill({ text: fixedBox.text, cursor: fixedBox.cursor, mode: "replace" });
+    }
+    scheduleCheck($, fixedBox);
+  } finally {
+    isApplying = false;
   }
-  if (key !== "8" && key !== "9") return false;
-  return (await read($, report)) !== null || (await read($, added)).length > 0;
 }
 
-/** A key that answers the picker or the report, in the order the keys came. */
-async function answerKey($: EngineInterface, key: string) {
+/** Reverts the last applied draft replacement and removes any words it learned. */
+async function undoLast($: EngineInterface): Promise<string> {
+  const r = (await read($, report)) ?? lastReport;
+  if (!r) return "spellfix: nothing to undo";
+  await dismiss($);
+  lastReport = undefined;
+  const parts: string[] = [];
+  if (r.learned.length > 0) {
+    await wordsOf($).removeWords(r.learned);
+    parts.push(`removed ${r.learned.join(", ")} from the dictionary`);
+  }
   const box = await $.prompt.read();
-  const answered = (await pick($, key, box)) ?? (await answerReport($, key, box));
-  if (!answered) return;
-  if (answered.text !== box.text) {
-    written = answered.text;
-    await $.prompt.fill({ text: answered.text, cursor: answered.cursor, mode: "replace" });
+  if (r.fixed !== r.original.text && box.text === r.fixed) {
+    written = r.original.text;
+    await $.prompt.fill({ text: r.original.text, cursor: r.original.cursor, mode: "replace" });
+    scheduleCheck($, r.original);
+    parts.unshift("reverted draft");
   }
-  // A skip or an add changes the count without changing the draft.
-  scheduleCheck($, answered);
+  return parts.length > 0 ? `spellfix: ${parts.join(" and ")}` : "spellfix: nothing to undo";
 }
-
-/** The work of the picker keys taken so far, one after the other. */
-let answering: Promise<unknown> = Promise.resolve();
 
 /** A step of the band's focus through `focusOrder`, from where it is. */
 async function stepBand($: EngineInterface, by: -1 | 1) {
   const order = focusOrder(await bandView($));
+  if (order.length === 0) return;
   const held = await read($, focus);
   const at = order.indexOf(held ?? "");
   const from = at < 0 ? (by > 0 ? -1 : 0) : at;
@@ -545,15 +560,18 @@ async function stepBand($: EngineInterface, by: -1 | 1) {
 /** What the band draws from, read from the atoms. */
 async function bandView($: EngineInterface): Promise<BandView> {
   return {
-    picker: await read($, picker),
+    review: await read($, review),
     report: await read($, report),
-    added: await read($, added),
     isBusy: await read($, isBusy),
     count: await read($, count),
+    ready: await read($, ready),
     hasPersonal: Boolean(config.personal),
     focus: await read($, focus),
   };
 }
+
+/** The work of prompt keys taken while the review is open, queued in order. */
+let answering: Promise<unknown> = Promise.resolve();
 
 export const register: Register = (on, options) => {
   config = readConfig(options);
@@ -561,15 +579,40 @@ export const register: Register = (on, options) => {
   seen = "";
   written = "";
 
+  on("session.start", async ($, e, next) => {
+    const started = await next(e);
+    await $.command
+      .register({
+        name: "spellfix",
+        description: "Review draft spelling, or `undo` the last applied fix",
+      })
+      .catch((error) =>
+        $.ui.log(`spellfix: /spellfix not registered: ${String(error)}`, { to: "debug" }),
+      );
+    return started;
+  });
+
+  on("command.run", { command: "spellfix" }, async ($, e) => {
+    const args = e.args.trim();
+    if (args === "undo") return { text: await undoLast($) };
+    if (args !== "") {
+      written = args;
+      await $.prompt.fill({ text: args, cursor: args.length, mode: "replace" });
+      await toggleReview($);
+      return { text: "Opened spellfix review." };
+    }
+    return { text: "Use ctrl+q with a draft in the prompt, or /spellfix undo." };
+  });
+
   on("prompt.edit", async ($, e, next) => {
     isEventDriven = true;
     hasBandKeys = false;
     if (await read($, focus)) await update($, focus, () => null);
-    // The picker's keys never get here: `ui.key` takes them first.
-    await closePicker($);
+    await closeReview($);
     await dismiss($);
 
     const edited = await next(e);
+    if ((await read($, ready)) !== null) await update($, ready, () => null);
     scheduleCheck($, edited);
     return edited;
   });
@@ -580,22 +623,18 @@ export const register: Register = (on, options) => {
     if (e.origin.kind !== "plugin" && (await read($, focus))) await update($, focus, () => null);
     if (e.origin.kind === "clear") {
       forgetDraft(state);
+      batch = undefined;
+      if ((await read($, ready)) !== null) await update($, ready, () => null);
     }
-    // The picker's offsets and the report only hold for the draft they were made on.
     if (!(e.origin.kind === "plugin" && e.origin.name === PLUGIN)) {
-      await closePicker($);
+      await closeReview($);
       await dismiss($);
+      if ((await read($, ready)) !== null) await update($, ready, () => null);
     }
     scheduleCheck($, e);
     return next(e);
   });
 
-  // The band draws its own focus, so the engine's ring (which inverts what it rests on) is kept
-  // off its controls. The ring landing on one says the band has the keyboard and puts the
-  // band's focus there, and the ring goes on to the seat (`seated`), where it rests: an Enter
-  // read with other keys, which no `ui.key` hook hears, presses it. A Tab or Down read so lands
-  // the ring beside the seat, a step, and the ring stays. It hears every plugin's landings in
-  // the band: one on another's control gives that row the keys.
   on("ui.focus", { component: "AbovePrompt", plugin: "*" }, async ($, e, next) => {
     if (e.plugin !== undefined && e.plugin !== PLUGIN) {
       hasBandKeys = false;
@@ -605,7 +644,6 @@ export const register: Register = (on, options) => {
     const order = focusOrder(await bandView($));
     const held = await read($, focus);
     if (held !== null && ringLanding(e.element, true, (by) => stepBand($, by))) return {};
-    // A control drawn twice is told apart by `#n` after its hit.
     const hit = e.element?.replace(/#\d+$/, "");
     if (hit === undefined) return next(e);
     hasBandKeys = true;
@@ -614,23 +652,34 @@ export const register: Register = (on, options) => {
     return next(seated(e));
   });
 
-  // The picker's and the report's keys, taken at the prompt before they are typed. The work
-  // queues behind the keys taken before it and the hook answers at once, within the engine's 50 ms.
+  // Only while the review is open: Enter applies checked, Esc closes, Up/Down move, Space toggles,
+  // and `d` adds the focused word (when a personal dictionary is set). Post-fix report keys NEVER
+  // hijack the prompt.
   on("ui.key", { component: "Prompt" }, async ($, e, next) => {
-    if (e.ctrl || e.meta || !(await answersKey($, e.key))) return next(e);
+    if (e.ctrl || e.meta) return next(e);
+    const r = await read($, review);
+    if (!r) return next(e);
+    let action: (() => unknown) | undefined;
+    if (e.key === "return" && !e.shift) action = () => applyChecked($);
+    else if (e.key === "escape") action = () => closeReview($);
+    else if (e.key === "up") action = () => moveReview($, -1);
+    else if (e.key === "down") action = () => moveReview($, 1);
+    else if (e.key === " " || e.key === "space") action = () => toggleFinding($);
+    else if (e.key === "d" && config.personal) {
+      const focused = r.findings[r.index];
+      if (focused && focused.kind !== "real word") action = () => keepFinding($);
+    }
+    if (!action) return next(e);
     hasBandKeys = false;
     if (await read($, focus)) await update($, focus, () => null);
-    answering = answering.then(() => answerKey($, e.key)).catch(() => undefined);
+    answering = answering.then(action).catch(() => undefined);
     return {};
   }).catch((_$, e, next) => next(e));
 
-  // Tab and the arrows step through `focusOrder` and Enter presses the focus, while the band
-  // holds the keys (`ring` and `ringKey` in the kit); Escape hands them back to the prompt.
   on("ui.key", { component: "AbovePrompt" }, async ($, e, next) => {
     const isMine = hasBandKeys && (e.plugin ?? PLUGIN) === PLUGIN;
     if (isMine && e.key === "escape") {
       hasBandKeys = false;
-      // The landing reads a held focus as the site having the keys: a re-entry would be a step.
       if (await read($, focus)) await update($, focus, () => null);
     }
     if (!isMine || !ringKey(e, bandEls, (by) => stepBand($, by))) return next(e);
@@ -639,41 +688,46 @@ export const register: Register = (on, options) => {
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e);
-    // Another plugin's row stays drawn above this one.
     const below = await next(e);
     await watchDraft($);
-    const p = await read($, picker);
+    const r = await read($, review);
     const done = await read($, report);
-    const words = await read($, added);
     const busy = await read($, isBusy);
     const n = await read($, count);
+    const readyVal = await read($, ready);
     const draft = await read($, hasDraft);
-    const isQuiet = !p && !done && !busy && n === 0 && words.length === 0;
+    const hasCount = readyVal !== null ? readyVal > 0 : n > 0;
+    const isQuiet = !r && !done && !busy && !hasCount;
     if (isQuiet && !draft) return below;
 
     const els = $.ui.resolve(e);
     bandEls = els;
     const view = await bandView($);
     const actions: BandActions = {
-      toggle: () => togglePicker($),
-      pick: (key) => pickFromBand($, key),
-      answer: (key) => answerFromBand($, key),
-      // Reads the focus when the key arrives, not as of this render: Tab then Enter at once.
+      toggle: () => toggleReview($),
+      applyAll: () => applyChecked($),
+      toggleFinding: (idx) => toggleFinding($, idx),
+      keep: (idx) => keepFinding($, idx),
+      focusFinding: (idx) => focusFinding($, idx),
+      undo: () => undoLast($),
+      dismiss: () => dismiss($),
       enter: async () => {
         const now = await bandView($);
         const held = now.focus === null ? undefined : focusOf(now);
         if (held !== undefined) return bandPress(now, actions)(held);
       },
     };
+    const roomRows =
+      e.props.scroll.bodyRows > 0
+        ? Math.min(e.props.maxRows, e.props.scroll.bodyRows)
+        : e.props.maxRows;
     return forSurface(e, {
       tui: () =>
         stack(
           els,
           below,
-          isQuiet ? null : terminalBand(els, view, actions, e.props.bodyColumns),
-          // Kept mounted whenever there's a draft, though nothing is drawn: the key bound to
-          // ACTION reaches only a mounted Button. Last, so the band's ring holds the row's first
-          // Button: the seat's rest, where the engine's ring lands as the band takes the keys.
+          isQuiet ? null : terminalBand(els, view, actions, e.props.bodyColumns, roomRows),
+          // Kept mounted whenever there's a draft so the key bound to ACTION reaches it.
           actionKey(els, ACTION, actions.toggle),
         ),
       gui: () =>

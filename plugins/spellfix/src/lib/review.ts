@@ -51,19 +51,37 @@ export type ReviewView = {
   isChecking: boolean;
   isPendingAll: boolean;
   aiError?: string;
-  added: readonly string[];
   /** The control under the pointer, as one of the hits below. */
   hover?: string;
+  /** Words the model called correct, to be written to the personal dictionary on Apply. */
+  pendingAdd: readonly string[];
+  /** Whether a personal dictionary is configured (gates Keep word / Add word). */
+  hasPersonal?: boolean;
 };
 
 /** What the review's controls press, by the hit a span or a Button carries. */
 export const REVIEW_HIT = {
-  apply: "review:apply",
   applyAll: "review:apply-all",
   toggle: "review:toggle",
   keep: "review:keep",
-  undo: "review:undo",
 } as const;
+
+/** Stable key for a finding, used to preserve user toggle overrides across refreshes. */
+export function findingKey(f: Pick<Finding, "word" | "kind" | "offsets">): string {
+  return f.kind === "real word" ? `${f.word}@${f.offsets[0]!.start}` : f.word;
+}
+
+/** Applies explicit user toggle overrides without overwriting default states of other findings. */
+export function applyOverrides(
+  findings: Finding[],
+  overrides: Readonly<Record<string, boolean>>,
+): Finding[] {
+  for (const f of findings) {
+    const set = overrides[findingKey(f)];
+    if (set !== undefined) f.checked = set;
+  }
+  return findings;
+}
 
 /** The hit that focuses finding `i`. */
 export const rowHit = (i: number) => `review:row:${i}`;
@@ -135,45 +153,66 @@ export const reviewWidth = (columns: number) =>
 export function reviewCaption(view: ReviewView): Span[] {
   const name = span("spellfix", { role: "accent", bold: true });
   const count = view.findings.length;
-  if (count === 0) return [name];
+  if (count === 0) {
+    return view.pendingAdd.length > 0
+      ? [name, span(` · ${view.pendingAdd.length} to learn`, { role: "dim" })]
+      : [name];
+  }
   const checked = view.findings.filter((f) => f.checked && f.fix !== null).length;
   return [name, span(` · ${checked} to apply · ${count} found`, { role: "dim" })];
 }
 
 /**
  * What the review says besides its findings: what it is waiting on, whether the model failed,
- * and the words this answer added. Undefined when it has nothing to say, so the row is saved.
+ * and the words this answer will add on Apply. Undefined when it has nothing to say, so the row is saved.
  */
 export function reviewNotice(view: ReviewView, width: number): Line | undefined {
   const notes: string[] = [];
   if (view.isChecking) notes.push("asking the model…");
   if (view.isPendingAll) notes.push("waiting for the model…");
   if (view.aiError) notes.push(`model: ${view.aiError}`);
-  if (view.added.length) notes.push(`added: ${view.added.join(", ")}`);
+  if (view.pendingAdd.length) notes.push(`will learn: ${view.pendingAdd.join(", ")}`);
   if (notes.length === 0) return undefined;
   return notice({ text: notes.join(" · "), status: "dim", width })[0];
 }
 
-/** What the review offers: the action on the focused finding first, the keys beside it. */
-export function reviewButtons(view: ReviewView, hover?: string): Button[][] {
+/** What the review offers: the batch apply on Enter first, then toggle and keep. */
+export function reviewButtons(
+  view: ReviewView,
+  hover?: string,
+  options?: { toggleKey?: string },
+): Button[][] {
   const focused = view.findings[view.index];
-  const checked = view.findings.some((f) => f.checked && f.fix !== null);
+  const checkedCount = view.findings.filter((f) => f.checked && f.fix !== null).length;
+  const canLearnOnly = checkedCount === 0 && view.pendingAdd.length > 0;
   const buttons: Button[] = [];
-  if (view.findings.length > 0) {
+  const mainLabel = view.isPendingAll
+    ? "Waiting…"
+    : view.isChecking && checkedCount === 0
+      ? "Apply when ready"
+      : checkedCount > 0
+        ? `Apply ${checkedCount}`
+        : canLearnOnly
+          ? "Learn"
+          : undefined;
+  if (mainLabel !== undefined) {
     buttons.push({
-      label: "Apply",
+      label: mainLabel,
       hotkey: "enter",
-      hit: REVIEW_HIT.apply,
+      hit: REVIEW_HIT.applyAll,
       isLit: true,
       essential: true,
     });
-    if (checked)
-      buttons.push({ label: "Apply all", hotkey: "a", hit: REVIEW_HIT.applyAll, essential: true });
-    buttons.push({ label: "Toggle", hotkey: "space", hit: REVIEW_HIT.toggle, essential: true });
-    if (focused && focused.kind !== "real word")
+  }
+  if (view.findings.length > 0) {
+    buttons.push({
+      label: "Toggle",
+      hotkey: options?.toggleKey ?? "space",
+      hit: REVIEW_HIT.toggle,
+      essential: true,
+    });
+    if (view.hasPersonal && focused && focused.kind !== "real word")
       buttons.push({ label: "Keep word", hotkey: "d", hit: REVIEW_HIT.keep });
-    if (view.added.length > 0)
-      buttons.push({ label: "Undo add", hotkey: "u", hit: REVIEW_HIT.undo });
   }
   // Close is the frame's own, in the top rule; this says the key, and is not a second control.
   buttons.push({ label: "close", hotkey: "esc" });
@@ -284,6 +323,96 @@ function windowLine(above: number, below: number): Line {
 }
 
 /**
+ * One-line-per-finding batch review body for compact sites like Claude Code's `AbovePrompt`.
+ * Shows `❯ ■ old → new  …context…`, omitting `[typo]` on ordinary typos so unusual kinds stand out.
+ */
+export function compactReviewBody(view: ReviewView, width: number, maxRows: number): Line[] {
+  if (view.findings.length === 0) {
+    const words = view.isChecking ? "Checking for misspellings…" : "No misspellings left.";
+    return view.isChecking
+      ? notice({ text: words, status: "pending", width })
+      : emptyState({ text: words, width });
+  }
+  const room = Math.max(1, maxRows);
+  const needsWindow = view.findings.length > room;
+  // Only reserve a row for `↑/↓ more` when at least 2 rows fit; never exceed `room`.
+  const showWindow = needsWindow && room >= 2;
+  const listRows = showWindow ? room - 1 : room;
+  const { top, above, below, rows } = reviewWindow(
+    view.index,
+    view.findings.length,
+    listRows,
+    view.top,
+  );
+  const body: Line[] = [];
+  for (let i = top; i < Math.min(view.findings.length, top + rows); i++) {
+    body.push(compactFindingLine(view, i, width));
+  }
+  if (showWindow && (above || below)) body.push(windowLine(above, below));
+  return body;
+}
+
+const COMPACT_CONTEXT = 18;
+
+/** A single compact finding row: pointer, mark, change, optional non-typo tag/count, and brief context. */
+function compactFindingLine(view: ReviewView, index: number, width: number): Line {
+  const finding = view.findings[index]!;
+  const focused = index === view.index;
+  const row = rowHit(index);
+  const isHovered = view.hover === row || view.hover === markHit(index);
+  const pointer = focused
+    ? span(tokens.glyph.pointer, { role: "text", bold: true, hit: row })
+    : span(" ".repeat(cellWidth(tokens.glyph.pointer)), { hit: row });
+  const mark: Span = {
+    text: finding.checked ? tokens.glyph.multi.on : tokens.glyph.multi.off,
+    ...(finding.checked ? { role: "accent", bold: true } : { role: "dim" }),
+    hit: markHit(index),
+  };
+  const boldStyle = controlStyle({ highlighted: focused || isHovered, rest: "text" });
+  const change: Span[] =
+    finding.fix === null
+      ? [
+          span(finding.word, {
+            role: "warning",
+            underline: true,
+            bold: boldStyle.bold,
+            hit: row,
+          }),
+        ]
+      : [
+          span(finding.word, { role: "error", bold: boldStyle.bold, hit: row }),
+          span(" → ", { role: "dim", hit: row }),
+          span(finding.fix, { role: "success", bold: boldStyle.bold, hit: row }),
+        ];
+  const tags: Span[] = [];
+  if (finding.kind !== "typo") tags.push(span(` [${finding.kind}]`, { role: "dim", hit: row }));
+  if (finding.offsets.length > 1)
+    tags.push(span(` ×${finding.offsets.length}`, { role: "dim", hit: row }));
+  const at = finding.offsets[0]!;
+  const lead = view.text
+    .slice(Math.max(0, at.start - COMPACT_CONTEXT), at.start)
+    .replace(/\s+/g, " ");
+  const tail = view.text
+    .slice(at.end, Math.min(view.text.length, at.end + COMPACT_CONTEXT))
+    .replace(/\s+/g, " ");
+  const snippet = `${at.start > COMPACT_CONTEXT ? "…" : ""}${lead}${finding.word}${tail}${at.end + COMPACT_CONTEXT < view.text.length ? "…" : ""}`;
+  return line(
+    truncateSpans(
+      [
+        pointer,
+        span(" ", { hit: row }),
+        mark,
+        span(" ", { hit: row }),
+        ...change,
+        ...tags,
+        span(`  ${snippet}`, { role: "dim", hit: row }),
+      ],
+      width,
+    ),
+  );
+}
+
+/**
  * The findings from hunspell's misses and the model's extras, each at its first occurrence in the
  * draft. A fix that only changes case is a casing slip; an extra is a real word the model caught.
  */
@@ -302,13 +431,19 @@ export function toFindings(
   for (const [word, offsets] of byWord) {
     const verdict = verdicts.get(word);
     const fix = verdict?.kind === "fix" ? verdict.word : null;
-    const kind = fix && fix.toLowerCase() === word.toLowerCase() ? "casing" : "typo";
+    const kind =
+      verdict?.kind === "unsure"
+        ? "unsure"
+        : fix && fix.toLowerCase() === word.toLowerCase()
+          ? "casing"
+          : "typo";
     findings.push({
       word,
       fix,
-      kind: verdict?.kind === "unsure" ? "unsure" : kind,
+      kind,
       offsets,
-      checked: true,
+      // Pure casing slips and unsure words default unchecked so Enter applies clear typos only.
+      checked: kind === "typo",
     });
   }
   for (const extra of extras) {

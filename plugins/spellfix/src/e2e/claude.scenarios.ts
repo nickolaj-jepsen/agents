@@ -13,6 +13,13 @@ const LONG =
   "one still retries after a 429, and in particular that teh backoff doubles the delay each time " +
   "and gives up after five tries, because the old behaviour silently dropped the job";
 
+const MANY =
+  "Before the release we need to go through every handler in the worker and check that each one " +
+  "still retries after a 429, and in particular that teh delay doubles each time and gives up " +
+  "after five tries, because the old code silently dropped the job, and seperate the orders, and " +
+  "recieve the patch, and occured yesterday, and wierd output, and goverment rules, and tommorow " +
+  "morning";
+
 /** One stubbed reply, so the session starts. */
 const reply: Turn = { text: "Hello from the stub." };
 /** Haiku's answer to the batch call, whichever request it comes with. */
@@ -23,6 +30,15 @@ const haiku = (...words: string[]): Turn => ({
 
 const FIX_TEH = '{"text":"teh","verdict":"fix","fix":"the"}';
 const FIX_SEPARATE = '{"text":"seperate","verdict":"fix","fix":"separate"}';
+const FIX_MANY = [
+  FIX_TEH,
+  FIX_SEPARATE,
+  '{"text":"recieve","verdict":"fix","fix":"receive"}',
+  '{"text":"occured","verdict":"fix","fix":"occurred"}',
+  '{"text":"wierd","verdict":"fix","fix":"weird"}',
+  '{"text":"goverment","verdict":"fix","fix":"government"}',
+  '{"text":"tommorow","verdict":"fix","fix":"tomorrow"}',
+];
 
 /** The mod's options through `--settings`: a personal dictionary in the run's folder. */
 const personal = {
@@ -42,15 +58,12 @@ const greet: Step[] = [
   { press: "Enter" },
   { wait: "Hello from the stub", timeout: 30_000 },
 ];
-const draft = (text: string): Step[] => [...greet, { type: text }, { wait: /\d misspelled/ }];
-const open: Step[] = [{ press: "Ctrl+q" }, { wait: /fix all/ }];
-
-/**
- * Tab, Tab and Enter in one write, so Claude Code reads them in one chunk and raises no `ui.key`
- * for any: it moves its own ring for the Tabs and presses what that ring rests on for Enter.
- * `press` writes a key at a time, and whether two are read together is the machine's to decide.
- */
-const tabTabEnterAtOnce: Step = { run: (s) => s.term.write("\t\t\r") };
+const draft = (text: string): Step[] => [
+  ...greet,
+  { type: text },
+  { wait: /\d+ (?:misspelled|fix(?:es)? ready)/ },
+];
+const open: Step[] = [{ press: "Ctrl+q" }, { wait: /Apply|apply when ready/i }];
 
 /** A git checkout named to a notes store that is there and empty, as notes' own fixture makes it. */
 function checkout(ctx: SetupContext) {
@@ -92,20 +105,33 @@ export default scenarios({
       steps: draft(TWO),
     },
     picker: {
-      about: "ctrl+q on `teh`: hunspell's suggestions and Haiku's fix, the keys beside them",
+      about: "ctrl+q batch review with Haiku's fix pre-checked and lit Apply 1",
       start: { turns: [reply, haiku(FIX_TEH)] },
       steps: [...draft(ONE), ...open],
       extreme: true,
     },
+    many: {
+      about: "seven findings in a long draft: compact windowed rows above the prompt",
+      start: { turns: [reply, haiku(...FIX_MANY)] },
+      steps: [...draft(MANY), ...open],
+      extreme: true,
+    },
+    ready: {
+      about: "prefetched fixes ready in the closed band",
+      start: { turns: [reply, haiku(FIX_TEH, FIX_SEPARATE)] },
+      steps: [...greet, { type: TWO }, { wait: /2 fixes ready/, timeout: 10_000 }],
+    },
     tabEnter: {
-      about:
-        "Tab, Tab and Enter read at once in the band: Enter picks the fix the second Tab moved to, `eh`",
+      about: "Tab and Enter read at once in the band: Enter presses Toggle instead of Apply",
       from: "picker",
-      steps: [{ press: "Alt+a" }, tabTabEnterAtOnce, { wait: "Please fix eh handler" }],
+      steps: [
+        { press: "Alt+a" },
+        { run: (s) => s.term.write("\t\r") },
+        { wait: /0 to apply · 1 found/ },
+      ],
     },
     reEnter: {
-      about:
-        "into the band, Tab, Escape and into the band again: Enter presses the first control, Haiku's fix `the`",
+      about: "into the band, Tab, Escape and into the band again: Enter presses Apply 1",
       from: "picker",
       test: "steps",
       steps: [
@@ -117,12 +143,12 @@ export default scenarios({
       ],
     },
     nomodel: {
-      about: "the picker when Haiku has no suggestion for the word",
+      about: "the review when Haiku has no suggestion for the word",
       start: { turns: [reply, haiku('{"text":"teh","verdict":"unsure","fix":""}')] },
       steps: [...draft(ONE), ...open],
     },
     add: {
-      about: "the picker with a personal dictionary: add to the dictionary joins the keys",
+      about: "the review with a personal dictionary: Keep word joins the actions",
       start: { turns: [reply, haiku(FIX_TEH)], ...personal },
       setup: (ctx) => ctx.write("personal.dic", "1\nkeepme\n"),
       steps: [...draft(ONE), ...open],
@@ -130,8 +156,7 @@ export default scenarios({
     long: {
       about: "a long context line round the word",
       start: { turns: [reply, haiku(FIX_TEH)] },
-      // The keys' row: with the draft's five lines under it, 24 rows leave the band `↓ 2 more`.
-      steps: [...draft(LONG), { press: "Ctrl+q" }, { wait: /fix all/, narrow: false }],
+      steps: [...draft(LONG), { press: "Ctrl+q" }, { wait: /Apply/i, narrow: false }],
     },
     beside: {
       about:
@@ -150,7 +175,7 @@ export default scenarios({
         { press: "Enter" },
         { wait: "Note written: plans/backoff.md", timeout: 30_000 },
         { type: ONE },
-        { wait: /\d misspelled/ },
+        { wait: /\d+ (?:misspelled|fix(?:es)? ready)/ },
       ],
     },
     besideKeys: {
@@ -167,9 +192,9 @@ export default scenarios({
       ],
     },
     fixed: {
-      about: "after `a`: the fix-all report with undo and dismiss",
+      about: "after Enter: the apply report with Undo and Dismiss",
       start: { turns: [reply, haiku(FIX_TEH, FIX_SEPARATE)] },
-      steps: [...draft(TWO), ...open, { press: "a" }, { wait: /Fixed teh/ }],
+      steps: [...draft(TWO), ...open, { press: "Enter" }, { wait: /Fixed teh/ }],
     },
   },
 });

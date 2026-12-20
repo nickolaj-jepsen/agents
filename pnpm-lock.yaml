@@ -1561,6 +1561,9 @@ importers:
       '@agents/kit-frame':
         specifier: workspace:*
         version: link:../../packages/ui/components/frame
+      '@agents/kit-list':
+        specifier: workspace:*
+        version: link:../../packages/ui/components/list
       '@agents/kit-notice':
         specifier: workspace:*
         version: link:../../packages/ui/components/notice

@@ -22,11 +22,11 @@
 
 
 
-
-⚠ 3 misspelled close ctrl+q                                                                                                                                 [-]
-…r five tries, because the old behaviour silently dropped the job…
-Haiku has no suggestion  behavior [2]  skip [s]  fix all [a]
-Fix all changes teh → the
+⚠ 1 to apply · 3 found close ctrl+q                                                                                                                         [-]
+  ■ teh → the  …n particular that teh backoff doubles t…
+  ■ backoff  …rticular that teh backoff doubles the delay…
+❯ ■ behaviour  …, because the old behaviour silently dropped …
+Apply 1 ↵  Toggle [space]  esc close
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ Before the release we need to go through every handler in the sync worker and check that each one still retries after a 429, and in particular that teh
@@ -57,20 +57,25 @@ Fix all changes teh → the
 -
 -
 -
+1x22 2x13 .x121 2x3
+.x2 3 . 4x3 2x3 5x3 2x43
+.x2 3 . 6x7 2x47
+7 . 3 . 8x9 2x49
+3x7 . 2 .x9 2x7 .x2 2x9
 -
-1x14 2x13 .x129 2x3
-2x31 3x9 2x26
-2x23 .x11 2x3 .x7 2x3 .x10 2x3
-2x25
+9x160
 -
-4x160
--
-.x119 5
-4x160
+.x119 a
+9x160
 .x2 2x16
 --- legend
 1 fg=#ffc107
 2 fg=#a8a8a8
-3 fg=#ff6b80 bold underline=single
-4 fg=#888888
-5 inverse
+3 fg=#d77757 bold
+4 fg=#ff6b80
+5 fg=#4eba65
+6 fg=#ffc107 underline=single
+7 bold
+8 fg=#ffc107 bold underline=single
+9 fg=#888888
+a inverse

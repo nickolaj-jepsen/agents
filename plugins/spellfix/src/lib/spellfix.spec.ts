@@ -115,6 +115,48 @@ test("parseJsonReply reads verdicts and extras", () => {
 test("parseJsonReply holds every reply to the schema it asks for", () => {
   expect(REPLY_SCHEMA.required).toEqual(["words", "extras"]);
   expect(JSON.stringify(REPLY_SCHEMA)).toContain('"enum":["fix","correct","unsure"]');
+  expect(JSON.stringify(REPLY_SCHEMA)).toContain('"context"');
+});
+
+test("context-anchored extras pick the matching occurrence even when nth is off", () => {
+  const r = fixed(answer([], [{ word: "form", nth: 1, context: "sent form home", fix: "from" }]));
+  expect(r.text).toBe("teh agent will recieve a form sent from home, `recieve` /recieve");
+});
+
+test("context-anchored extras fail safe when context matches none of multiple occurrences", () => {
+  const r = fixed(answer([], [{ word: "form", nth: 1, context: "missing snippet", fix: "from" }]));
+  expect(r.text).toBe(DRAFT);
+});
+
+test("context-anchored extras fall back to the sole occurrence when context misses slightly", () => {
+  const r = fixed(answer([], [{ word: "home", nth: 1, context: "near hmoe", fix: "dome" }]));
+  expect(r.text).toBe("teh agent will recieve a form sent form dome, `recieve` /recieve");
+});
+
+test("XML extras accept optional context attributes", () => {
+  expect(fixedXml(`<extra word="form" nth="1" context="sent form home">from</extra>`)).toBe(
+    "teh agent will recieve a form sent from home, `recieve` /recieve",
+  );
+  expect(fixedXml(`<extra word="form" nth="2">from</extra>`)).toBe(
+    "teh agent will recieve a form sent from home, `recieve` /recieve",
+  );
+});
+
+test("Danish digraph fixes are accepted while unrelated swaps stay rejected", () => {
+  const draft = "foer vi gaa til kaere ven";
+  const flaggedDan = candidates(draft);
+  const distDan = new Set(flaggedDan.map((m) => m.word));
+  const reply = answer([
+    { text: "foer", verdict: "fix", fix: "før" },
+    { text: "gaa", verdict: "fix", fix: "gå" },
+    { text: "kaere", verdict: "fix", fix: "kære" },
+  ]);
+  const { verdicts } = parseJsonReply(reply, draft, distDan);
+  expect(verdicts.get("foer")).toEqual({ kind: "fix", word: "før" });
+  expect(verdicts.get("gaa")).toEqual({ kind: "fix", word: "gå" });
+  expect(verdicts.get("kaere")).toEqual({ kind: "fix", word: "kære" });
+  expect(fixed(answer([{ text: "teh", verdict: "fix", fix: "that" }])).text).toBe(DRAFT);
+  expect(fixed(answer([], [{ word: "fox", nth: 1, fix: "dog" }]), "a fox").text).toBe("a fox");
 });
 
 test.each([

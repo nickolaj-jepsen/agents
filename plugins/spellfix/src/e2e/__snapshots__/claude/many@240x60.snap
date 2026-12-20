@@ -1,0 +1,111 @@
+# spellfix/claude/many 240x60 @0,11 (240x49)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+⚠ 7 to apply · 7 found close ctrl+q                                                                                                                                                                                                         [-]
+  ■ teh → the  …n particular that teh delay doubles eac…
+  ■ seperate → separate  …pped the job, and seperate the orders, and r…
+  ■ recieve → receive  …e the orders, and recieve the patch, and oc…
+  ■ occured → occurred  …ve the patch, and occured yesterday, and wi…
+  ■ wierd → weird  …ed yesterday, and wierd output, and gover…
+  ■ goverment → government  …wierd output, and goverment rules, and tommor…
+❯ ■ tommorow → tomorrow  …erment rules, and tommorow morning
+Apply 7 ↵  Toggle [space]  esc close
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Before the release we need to go through every handler in the worker and check that each one still retries after a 429, and in particular that teh delay doubles each time and gives up after five tries, because the old code silently
+  dropped the job, and seperate the orders, and recieve the patch, and occured yesterday, and wierd output, and goverment rules, and tommorow morning
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on
+--- styles
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+1x22 2x13 .x201 2x3
+.x2 3 . 4x3 2x3 5x3 2x43
+.x2 3 . 4x8 2x3 5x8 2x48
+.x2 3 . 4x7 2x3 5x7 2x47
+.x2 3 . 4x7 2x3 5x8 2x47
+.x2 3 . 4x5 2x3 5x5 2x45
+.x2 3 . 4x9 2x3 5x10 2x49
+6 . 3 . 7x8 2x3 8x8 2x37
+3x7 . 2 .x9 2x7 .x2 2x9
+-
+9x240
+-
+.x149 a
+9x240
+.x2 2x16
+--- legend
+1 fg=#ffc107
+2 fg=#a8a8a8
+3 fg=#d77757 bold
+4 fg=#ff6b80
+5 fg=#4eba65
+6 bold
+7 fg=#ff6b80 bold
+8 fg=#4eba65 bold
+9 fg=#888888
+a inverse

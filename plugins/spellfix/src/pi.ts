@@ -16,10 +16,11 @@ import { promptStand } from "@agents/kit-core/paint/pi-host.ts";
 import { sheetRoom } from "@agents/kit-sheet/contract.ts";
 import { sheet } from "@agents/kit-sheet/terminal.ts";
 
-import { applyEdits, CHECK, checkPrompt, replyBudget, shift, withExtras } from "./lib/spellfix.ts";
-import type { Extra, Miss, Splice, Verdict } from "./lib/spellfix.ts";
+import { applyEdits, CHECK, checkPrompt, replyBudget, withExtras } from "./lib/spellfix.ts";
+import type { Extra, Miss, Verdict } from "./lib/spellfix.ts";
 import {
   CHECK_DELAY_MS,
+  PREFETCH_DELAY_MS,
   createWordState,
   forgetDraft,
   isShellDraft,
@@ -29,6 +30,8 @@ import {
 import type { Words } from "./lib/words.ts";
 import {
   ABOVE,
+  applyOverrides,
+  findingKey,
   markOfHit,
   reviewBody,
   reviewButtons,
@@ -53,6 +56,9 @@ const PERSONAL = process.env.PI_SPELLFIX_PERSONAL || "";
 // Not DeepSeek Flash: its endpoint spends seconds on reasoning for this prompt, and
 // the review waits on the call. Haiku answers every word in about a second.
 const MODEL = process.env.PI_SPELLFIX_MODEL || "anthropic/claude-haiku-5-5";
+const PREFETCH = !["0", "false", "no"].includes(
+  (process.env.PI_SPELLFIX_PREFETCH ?? "1").toLowerCase(),
+);
 
 /** The widget's key: the empty mark above the prompt the review stands on. While closed, none. */
 const WIDGET = "spellfix-review";
@@ -64,12 +70,12 @@ const ESCAPE = /\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b_[^\x07]*\x07/g;
 
 /**
  * Words skipped in the review (forgotten once the draft is submitted or cleared) and auto-added
- * words taken back with `u`: the model's "correct" leaves those flagged for this draft.
+ * words taken back: the model's "correct" leaves those flagged for this draft.
  */
 const state = createWordState();
 const { ignored, unadded } = state;
-/** What the last answer added to the personal dictionary, for `/spellfix undo`. */
-let lastAdded: string[] = [];
+/** What the last Apply (or manual `d`) changed, for `/spellfix undo`. */
+let lastApplied: { before: string; after: string; learned: string[] } | undefined;
 
 /** The live TUI session; the bridge's hooks act only while there is one. */
 let live: ExtensionContext | undefined;
@@ -86,6 +92,8 @@ let editedText: string | undefined;
 /** The words the editor underlines: by word, not offset, so every occurrence is marked. */
 let underlined: ReadonlySet<string> = new Set();
 let timer: ReturnType<typeof setTimeout> | undefined;
+let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
+let prefetchAbort: AbortController | undefined;
 let checkId = 0;
 /**
  * Bumped on session start and shutdown: a ctx captured before the bump is unusable,
@@ -96,9 +104,12 @@ let suspended = false;
 
 /**
  * The last model answer, kept for reopening the review on the same draft
- * without paying for it again; `text` follows the review's own fixes.
+ * without paying for it again.
  */
-let batch: { text: string; verdicts: Map<string, Verdict>; extras: Extra[] } | undefined;
+type BatchResult = { verdicts: Map<string, Verdict>; extras: Extra[] };
+let batch: ({ text: string } & BatchResult) | undefined;
+/** A model call currently running for a draft, shared between prefetch and an open review. */
+let inFlight: { text: string; promise: Promise<BatchResult | undefined> } | undefined;
 
 function toast(
   ctx: ExtensionContext,
@@ -126,11 +137,47 @@ function wordsOf(gen: number, ctx: ExtensionContext): Words {
   );
 }
 
-/** The addition goes to `lastAdded` once a dictionary took the words, for `/spellfix undo`. */
+/** Writes words to the personal dictionary; answers whether a dictionary took them. */
 async function learnWords(gen: number, ctx: ExtensionContext, words: readonly string[]) {
-  const isAdded = await wordsOf(gen, ctx).addWords(words);
-  if (isAdded) lastAdded = [...new Set([...lastAdded, ...words])];
-  return isAdded;
+  return wordsOf(gen, ctx).addWords(words);
+}
+
+/** Stops any scheduled or running speculative prefetch. */
+function cancelPrefetch(nextText?: string) {
+  if (prefetchTimer) {
+    clearTimeout(prefetchTimer);
+    prefetchTimer = undefined;
+  }
+  if (prefetchAbort && (nextText === undefined || inFlight?.text !== nextText)) {
+    prefetchAbort.abort();
+    prefetchAbort = undefined;
+    inFlight = undefined;
+  }
+}
+
+/** Asks the model once for `text` and parses the answer; shares the call via `inFlight`. */
+function runModelCall(
+  gen: number,
+  ctx: ExtensionContext,
+  text: string,
+  flagged: readonly Miss[],
+  signal: AbortSignal,
+): Promise<BatchResult | undefined> {
+  if (inFlight?.text === text) return inFlight.promise;
+  const promise = (async (): Promise<BatchResult | undefined> => {
+    const reply = await askModel(gen, ctx, text, flagged, signal);
+    if (reply === undefined || gen !== sessionGen) return undefined;
+    const result = await wordsOf(gen, ctx).readAnswer(reply, text, flagged, false);
+    if (gen !== sessionGen) return undefined;
+    batch = { text, ...result };
+    return result;
+  })();
+  const entry = { text, promise };
+  inFlight = entry;
+  void promise.finally(() => {
+    if (inFlight === entry) inFlight = undefined;
+  });
+  return promise;
 }
 
 /** The model's reply to a check of `text`, or nothing when it failed or the review was closed. */
@@ -194,15 +241,6 @@ function writeDraft(ui: ExtensionUIContext, text: string) {
   else ui.setEditorText(text);
 }
 
-/** Hunspell's misses plus the cached model extras, in draft order. */
-async function allMisses(
-  gen: number,
-  ctx: ExtensionContext,
-  text: string,
-): Promise<(Miss | Extra)[]> {
-  return withExtras(await wordsOf(gen, ctx).findMisses(text), cachedExtras(text));
-}
-
 /* ------------------------------------------------------------------ editor */
 
 function styleWords(
@@ -240,6 +278,7 @@ function onEdit(draft: Draft) {
   const text = draft.getText();
   if (text === editedText) return;
   editedText = text;
+  cancelPrefetch(text);
   if (live) scheduleCheck(sessionGen, live);
 }
 
@@ -257,9 +296,11 @@ class Review implements Component {
   private top = 0;
   private checking = true;
   private closed = false;
+  private applying = false;
   private pendingAll = false;
   private aiError: string | undefined;
-  private added = new Set<string>();
+  private pendingAdd: string[] = [];
+  private overrides: Record<string, boolean> = {};
   private flagged: Miss[] = [];
   /** Findings the window shows, as the last drawing had room for. */
   private height = 3;
@@ -290,7 +331,7 @@ class Review implements Component {
   async start() {
     this.flagged = await wordsOf(this.gen, this.ctx).findMisses(this.text);
     if (!this.live) return;
-    this.findings = toFindings(this.flagged, [], new Map());
+    this.findings = applyOverrides(toFindings(this.flagged, [], new Map()), this.overrides);
     this.focusNearest();
     this.tui.requestRender();
     if (batch?.text === this.text) this.restore(batch);
@@ -320,52 +361,29 @@ class Review implements Component {
     this.index = Math.max(0, Math.min(this.index, this.findings.length - 1));
   }
 
-  /** Replaces `before` with `text` in the batch cache, so a reopened review is current. */
-  private keepBatch(before: string) {
-    if (batch?.text !== before) return;
-    batch.text = this.text;
-  }
-
   private repaint() {
     this.tui.requestRender();
   }
 
-  /** The model has answered or failed: a waiting "apply all" can run, and its adds are named. */
+  /** The model has answered or failed: a waiting Apply can run. */
   private settle() {
     this.checking = false;
-    if (this.added.size) lastAdded = [...new Set([...lastAdded, ...this.added])];
     this.repaint();
     if (this.pendingAll) {
       this.pendingAll = false;
-      this.applyChecked();
+      void this.applyChecked();
     }
   }
 
-  /** Acts on a fresh answer, which may add words to the personal dictionary. */
-  private async applyFresh(verdicts: ReadonlyMap<string, Verdict>, extras: readonly Extra[]) {
-    const correct = wordsToAdd(state, verdicts);
-    // Named as added only when a dictionary took them.
-    const isAdded = await learnWords(this.gen, this.ctx, correct);
-    if (!this.live) return;
-    if (isAdded) for (const word of correct) this.added.add(word);
-    this.fill(verdicts, extras);
-    this.settle();
-  }
-
-  /** Rebuilds the findings from the current answer, keeping every row's toggle and focus. */
+  /** Rebuilds the findings from the current answer, keeping explicit user toggles and focus. */
   private fill(verdicts: ReadonlyMap<string, Verdict>, extras: readonly Extra[]) {
-    const checked = new Map(this.findings.map((f) => [f.word, f.checked]));
     const focus = this.findings[this.index]?.word;
     const findings = toFindings(this.flagged, extras, verdicts).filter((f) => {
       if (ignored.has(f.word)) return false;
-      // A word the model calls correct is out of the review, unless `u` put it back.
+      // A word the model calls correct is staged for learning on Apply, unless taken back.
       return !(verdicts.get(f.word)?.kind === "correct" && !unadded.has(f.word));
     });
-    for (const finding of findings) {
-      const was = checked.get(finding.word);
-      if (was !== undefined) finding.checked = was;
-    }
-    this.findings = findings;
+    this.findings = applyOverrides(findings, this.overrides);
     this.index = Math.max(
       0,
       focus === undefined
@@ -377,83 +395,64 @@ class Review implements Component {
     );
   }
 
-  /** Applies a cached answer without adding anything to the personal dictionary again. */
-  private restore(result: { verdicts: Map<string, Verdict> }) {
-    this.fill(result.verdicts, cachedExtras(this.text));
+  /** Applies a cached or freshly received answer without mutating the personal dictionary yet. */
+  private restore(result: BatchResult) {
+    this.pendingAdd = PERSONAL ? wordsToAdd(state, result.verdicts) : [];
+    this.fill(
+      result.verdicts,
+      result.extras.filter((x) => !ignored.has(x.word)),
+    );
     this.settle();
   }
 
-  /** The model's batch for the draft at open; fixes found for words already gone are ignored. */
+  /** The model's batch for the draft at open; reuses an in-flight prefetch when available. */
   private async runModel() {
     const sent = this.text;
-    const reply = await askModel(this.gen, this.ctx, sent, this.flagged, this.abort.signal);
+    const result = await runModelCall(this.gen, this.ctx, sent, this.flagged, this.abort.signal);
     if (!this.live) return;
-    if (reply === undefined) {
+    if (!result) {
       this.aiError = "no answer";
       this.settle();
       return;
     }
-    const { verdicts, extras } = await wordsOf(this.gen, this.ctx).readAnswer(
-      reply,
-      sent,
-      this.flagged,
-      false,
-    );
-    if (!this.live) return;
-    batch = { text: sent, verdicts, extras };
-    await this.applyFresh(verdicts, extras);
+    this.restore(result);
   }
 
-  /** `finding`'s replacement at each of its occurrences. */
-  private splices(finding: Finding): Splice[] {
-    if (finding.fix === null) return [];
-    const fix = finding.fix;
-    return finding.offsets.map((o) => ({ start: o.start, end: o.end, text: fix }));
-  }
-
-  /** Moves every other finding past an edit at `start`..`end` that changed by `delta`. */
-  private shiftOthers(start: number, end: number, delta: number) {
-    for (const finding of this.findings) {
-      finding.offsets = finding.offsets.flatMap((o) => shift(o, start, end, delta) ?? []);
-    }
-    this.findings = this.findings.filter((f) => f.offsets.length > 0);
-    // A rebuild from `flagged` (undo add) reads these, so they move with it.
-    this.flagged = this.flagged.flatMap((m) => shift(m, start, end, delta) ?? []);
-  }
-
-  /** Writes one finding into the draft and takes it off the list. */
-  private applyOne(finding: Finding) {
-    const before = this.text;
-    for (const s of this.splices(finding).sort((a, b) => b.start - a.start)) {
-      this.text = `${this.text.slice(0, s.start)}${s.text}${this.text.slice(s.end)}`;
-      this.shiftOthers(s.start, s.end, s.text.length - (s.end - s.start));
-    }
-    if (this.text === before) return;
-    this.keepBatch(before);
-    this.findings = this.findings.filter((f) => f !== finding);
-    this.clampIndex();
-    writeDraft(this.ui, this.text);
-    this.repaint();
-    if (this.findings.length === 0) this.close();
-  }
-
-  /** Writes every checked finding into the draft and closes. */
-  private applyChecked() {
-    if (this.checking && this.findings.every((f) => f.fix === null)) {
-      // The overlay can wait for the answer, unlike the Claude Code mod's hook.
+  /** Writes every checked finding into the draft, commits auto-learned words, and closes. */
+  private async applyChecked() {
+    if (this.applying || this.closed) return;
+    const edits = this.findings
+      .filter((f) => f.checked && f.fix !== null)
+      .flatMap((f) => f.offsets.map((o) => ({ start: o.start, end: o.end, text: f.fix! })));
+    if (this.checking && edits.length === 0) {
       this.pendingAll = true;
       this.repaint();
       return;
     }
-    const edits = this.findings.filter((f) => f.checked).flatMap((f) => this.splices(f));
-    if (edits.length === 0) {
-      toast(this.ctx, "No fixes from the model", "info");
+    if (edits.length === 0 && this.pendingAdd.length === 0) {
+      toast(this.ctx, "Nothing selected to apply", "info");
       return;
     }
+    this.applying = true;
     const before = this.text;
-    this.text = applyEdits(before, edits);
-    this.keepBatch(before);
-    writeDraft(this.ui, this.text);
+    const after = edits.length > 0 ? applyEdits(before, edits) : before;
+    const learned: string[] = [];
+    if (this.pendingAdd.length > 0 && PERSONAL) {
+      const isAdded = await learnWords(this.gen, this.ctx, this.pendingAdd);
+      if (!this.live) return;
+      if (isAdded) learned.push(...this.pendingAdd);
+    }
+    if (after !== before) {
+      this.text = after;
+      batch = undefined;
+      writeDraft(this.ui, after);
+    }
+    if (after !== before || learned.length > 0) {
+      lastApplied = { before, after, learned };
+    }
+    if (after === before && learned.length > 0) {
+      toast(this.ctx, `spellfix: learned ${learned.join(", ")}`, "info");
+    }
     this.close();
   }
 
@@ -461,6 +460,7 @@ class Review implements Component {
     const finding = this.findings[this.index];
     if (!finding) return;
     finding.checked = !finding.checked;
+    this.overrides[findingKey(finding)] = finding.checked;
     this.repaint();
   }
 
@@ -473,38 +473,26 @@ class Review implements Component {
       toast(this.ctx, "spellfix: no personal dictionary configured", "warning");
       return;
     }
-    await learnWords(this.gen, this.ctx, [finding.word]);
+    const isAdded = await learnWords(this.gen, this.ctx, [finding.word]);
     if (!this.live) return;
+    if (isAdded) {
+      lastApplied = {
+        before: lastApplied?.after === this.text ? lastApplied.before : this.text,
+        after: this.text,
+        learned: [...new Set([...(lastApplied?.learned ?? []), finding.word])],
+      };
+    }
     this.findings = this.findings.filter((f) => f.word !== finding.word);
+    this.pendingAdd = this.pendingAdd.filter((w) => w !== finding.word);
     this.clampIndex();
     this.repaint();
-    if (this.findings.length === 0) this.close();
-  }
-
-  /** Takes this answer's auto-added words back out and puts their rows back. */
-  private async undoAdd() {
-    if (this.added.size === 0) return;
-    const words = [...this.added];
-    this.added.clear();
-    lastAdded = lastAdded.filter((w) => !words.includes(w));
-    await wordsOf(this.gen, this.ctx).removeWords(words);
-    if (!this.live) return;
-    this.flagged = await wordsOf(this.gen, this.ctx).findMisses(this.text);
-    if (!this.live) return;
-    this.fill(batch?.verdicts ?? new Map(), cachedExtras(this.text));
-    this.repaint();
+    if (this.findings.length === 0 && this.pendingAdd.length === 0) this.close();
   }
 
   private move(by: number) {
     if (this.findings.length === 0) return;
     this.index = (this.index + by + this.findings.length) % this.findings.length;
     this.repaint();
-  }
-
-  /** The focused finding's fix, as Enter and a press of Apply take it. */
-  private applyFocused() {
-    const finding = this.findings[this.index];
-    if (finding) this.applyOne(finding);
   }
 
   /** What the drawing reads: the review's state, in the shape the kit's rows take. */
@@ -518,7 +506,8 @@ class Review implements Component {
       isChecking: this.checking,
       isPendingAll: this.pendingAll,
       aiError: this.aiError,
-      added: [...this.added],
+      pendingAdd: this.pendingAdd,
+      hasPersonal: Boolean(PERSONAL),
       hover: this.hover,
     };
   }
@@ -561,19 +550,11 @@ class Review implements Component {
       return;
     }
     if (matchesKey(data, Key.enter) || matchesKey(data, Key.return)) {
-      this.applyFocused();
-      return;
-    }
-    if (matchesKey(data, "a")) {
-      this.applyChecked();
+      void this.applyChecked();
       return;
     }
     if (matchesKey(data, "d")) {
       void this.keep();
-      return;
-    }
-    if (matchesKey(data, "u")) {
-      void this.undoAdd();
       return;
     }
   }
@@ -607,12 +588,8 @@ class Review implements Component {
       this.close();
       return;
     }
-    if (hit === REVIEW_HIT.apply) {
-      this.applyFocused();
-      return;
-    }
     if (hit === REVIEW_HIT.applyAll) {
-      this.applyChecked();
+      void this.applyChecked();
       return;
     }
     if (hit === REVIEW_HIT.toggle) {
@@ -621,10 +598,6 @@ class Review implements Component {
     }
     if (hit === REVIEW_HIT.keep) {
       void this.keep();
-      return;
-    }
-    if (hit === REVIEW_HIT.undo) {
-      void this.undoAdd();
       return;
     }
     const mark = markOfHit(hit);
@@ -682,18 +655,55 @@ function scheduleCheck(gen: number, ctx: ExtensionContext) {
   }, CHECK_DELAY_MS);
 }
 
-/** Underlines the draft's misspellings. */
+/** Underlines the draft's misspellings and schedules speculative model prefetch when flagged. */
 async function refreshUnderlines(gen: number, ctx: ExtensionContext) {
   if (gen !== sessionGen) return;
   const id = ++checkId;
   const text = draftText(ctx);
   if (!text.trim() || isShellDraft(text)) {
+    cancelPrefetch();
     setUnderlined([]);
     return;
   }
-  const misses = await allMisses(gen, ctx, text);
+  const hunspellMisses = await wordsOf(gen, ctx).findMisses(text);
   if (id !== checkId || gen !== sessionGen) return;
-  setUnderlined(misses);
+  setUnderlined(withExtras(hunspellMisses, cachedExtras(text)));
+  if (
+    PREFETCH &&
+    !suspended &&
+    hunspellMisses.length > 0 &&
+    batch?.text !== text &&
+    inFlight?.text !== text
+  ) {
+    if (prefetchTimer) clearTimeout(prefetchTimer);
+    prefetchTimer = setTimeout(() => {
+      prefetchTimer = undefined;
+      void startPrefetch(gen, ctx, text, hunspellMisses);
+    }, PREFETCH_DELAY_MS);
+  }
+}
+
+/** Prefetches the model's answer in the background without mutating the personal dictionary. */
+async function startPrefetch(
+  gen: number,
+  ctx: ExtensionContext,
+  text: string,
+  flagged: readonly Miss[],
+) {
+  if (!PREFETCH || suspended || gen !== sessionGen || draftText(ctx) !== text) return;
+  if (batch?.text === text || inFlight?.text === text) return;
+  const abort = new AbortController();
+  prefetchAbort = abort;
+  const result = await runModelCall(gen, ctx, text, flagged, abort.signal);
+  if (prefetchAbort === abort) prefetchAbort = undefined;
+  if (result && gen === sessionGen && !suspended && draftText(ctx) === text) {
+    setUnderlined(
+      withExtras(
+        flagged,
+        result.extras.filter((x) => !ignored.has(x.word)),
+      ),
+    );
+  }
 }
 
 async function openReview(ctx: ExtensionContext) {
@@ -737,16 +747,28 @@ async function openReview(ctx: ExtensionContext) {
   }
 }
 
-/** `/spellfix undo`: takes the last answer's auto-added words back out of the dictionary. */
-async function undoLastAdded(ctx: ExtensionContext) {
-  const words = lastAdded;
-  if (words.length === 0) {
+/** `/spellfix undo`: reverts the last applied draft fix and removes any words it learned. */
+async function undoLast(ctx: ExtensionContext) {
+  const last = lastApplied;
+  if (!last) {
     toast(ctx, "spellfix: nothing to undo", "info");
     return;
   }
-  lastAdded = [];
-  await wordsOf(sessionGen, ctx).removeWords(words);
-  toast(ctx, `spellfix: removed ${words.join(", ")} from the dictionary`, "info");
+  lastApplied = undefined;
+  const parts: string[] = [];
+  if (last.before !== last.after && draftText(ctx) === last.after) {
+    writeDraft(ctx.ui, last.before);
+    parts.push("reverted draft");
+  }
+  if (last.learned.length > 0) {
+    await wordsOf(sessionGen, ctx).removeWords(last.learned);
+    parts.push(`removed ${last.learned.join(", ")} from the dictionary`);
+  }
+  toast(
+    ctx,
+    parts.length ? `spellfix: ${parts.join(" and ")}` : "spellfix: nothing to undo",
+    "info",
+  );
 }
 
 export default function (pi: ExtensionAPI) {
@@ -764,9 +786,9 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("spellfix", {
-    description: "Review the draft's spelling, or `undo` the last words it learned",
+    description: "Review the draft's spelling, or `undo` the last applied fix and learned words",
     handler: async (args, ctx) => {
-      if (args.trim() === "undo") return undoLastAdded(ctx);
+      if (args.trim() === "undo") return undoLast(ctx);
       return openReview(ctx);
     },
   });
@@ -779,10 +801,12 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", (_event, ctx) => {
     sessionGen++;
     const gen = sessionGen;
+    cancelPrefetch();
     forgetDraft(state);
     state.warned = false;
-    lastAdded = [];
+    lastApplied = undefined;
     batch = undefined;
+    inFlight = undefined;
     suspended = false;
     if (ctx.mode !== "tui") return;
     live = ctx;
@@ -795,6 +819,7 @@ export default function (pi: ExtensionAPI) {
     sessionGen++;
     if (timer) clearTimeout(timer);
     timer = undefined;
+    cancelPrefetch();
     checkId++;
     suspended = false;
     live = undefined;
@@ -802,11 +827,12 @@ export default function (pi: ExtensionAPI) {
     editedText = undefined;
     underlined = new Set();
     batch = undefined;
+    inFlight = undefined;
   });
 
   // A submitted or cleared draft starts with a clean ignore list, as in the Claude Code mod.
   pi.on("input", () => {
     forgetDraft(state);
-    lastAdded = [];
+    cancelPrefetch();
   });
 }
