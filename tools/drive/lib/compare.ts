@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { e2ePackage, packageDirIn, repoRoot } from "./packages.ts";
+import { loadVscodeSet } from "./vscode-scenario.ts";
 
 const DRIVE = join(import.meta.dirname, "..", "drive.ts");
 export const WIDE: [number, number] = [1280, 720];
@@ -62,12 +63,13 @@ function drive(root: string, args: string[]): Promise<Run> {
 }
 
 async function scenariosOf(root: string, pkg: string): Promise<string[]> {
-  const r = await drive(root, ["ls", pkg, "--harness", "vscode"]);
-  if (r.code !== 0) throw new Error(`drive ls ${pkg} failed in ${root}:\n${r.out}`);
-  return r.out
-    .split("\n")
-    .map((l) => /^\S+ (\S+)\s+\[vscode\]/.exec(l)?.[1])
-    .filter((n): n is string => !!n);
+  const dir = packageDirIn(root, pkg);
+  const file = [
+    join(dir, "src", "e2e", "vscode.scenarios.ts"),
+    join(dir, "e2e", "vscode.scenarios.ts"),
+  ].find(existsSync);
+  if (!file) return [];
+  return Object.keys((await loadVscodeSet(file)).scenarios);
 }
 
 const slug = (s: string) => s.replace(/[^A-Za-z0-9_-]+/g, "_");
