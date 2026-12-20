@@ -413,7 +413,7 @@ export function plansOf(snapshot, textOf, derive = undefined, entryOf = undefine
   const of = deriving(textOf, derive);
   const byPlan = new Map();
   for (const group of snapshot?.groups ?? []) {
-    if (group.isMemory) continue;
+    if (group.isMemory || group.isArtifact) continue;
     for (const note of group.notes) {
       const info = planOfPath(note.path);
       if (!info || note.type !== "plan") continue;

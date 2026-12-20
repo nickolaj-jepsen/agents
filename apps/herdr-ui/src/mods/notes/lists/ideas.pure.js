@@ -306,7 +306,7 @@ export function ideasOf(
 ) {
   const of = deriving(textOf, derive);
   const notes = (snapshot?.groups ?? [])
-    .filter((group) => !group.isMemory)
+    .filter((group) => !group.isMemory && !group.isArtifact)
     .flatMap((group) => group.notes)
     .filter((note) => (note.type === "idea" || note.type === "finding") && note.kind === "markdown")
     .sort((a, b) => b.at - a.at);

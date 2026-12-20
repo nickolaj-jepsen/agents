@@ -153,7 +153,13 @@ export function draw(view, t, reading) {
   const own = rawItems(reading);
   const rowOf = (item) => {
     const raw = own?.items[items.indexOf(item)];
-    if (!own || !sameItem(raw, item) || reading.note.type === "memory") return null;
+    if (
+      !own ||
+      !sameItem(raw, item) ||
+      reading.note.type === "memory" ||
+      reading.note.type === "artifact"
+    )
+      return null;
     const index = items.indexOf(item);
     return {
       id: `${reading.note.id}#${index}`,

@@ -27,7 +27,7 @@ export type Note = {
 };
 
 export type Group = {
-  /** The folder's name; `MEMORY` for what the harness saved. */
+  /** The folder's name; `MEMORY` or `ARTIFACTS` for what the harness saved. */
   label: string;
   /** Newest first. */
   notes: Note[];
@@ -35,12 +35,16 @@ export type Group = {
   artefacts: number;
   /** The harness writes these, not the agent's skills: they are read, never moved. */
   isMemory?: boolean;
+  /** Antigravity conversation artifacts: read-only, excluded from store badge counts. */
+  isArtifact?: boolean;
 };
 
 /** The label of the notes that are in no folder of the store. */
 export const LOOSE = "store";
 /** The label of the group for what the harness itself saved. */
 export const MEMORY = "memory";
+/** The label of the group for Antigravity conversation artifacts. */
+export const ARTIFACTS = "artifacts";
 
 /** Whether a walk goes into a folder: not a dot folder, which no note is in. */
 export const isWalked = (folder: string) => !folder.startsWith(".");
@@ -108,6 +112,29 @@ export function memoryGroup(root: string, entries: readonly Entry[]): Group | un
   return notes.length ? { label: MEMORY, notes, artefacts: 0, isMemory: true } : undefined;
 }
 
+/**
+ * Antigravity conversation artifacts as a read-only group; none when empty.
+ * @param root The conversation's brain directory (`~/.gemini/antigravity-cli/brain/<id>`).
+ */
+export function artifactsGroup(root: string, entries: readonly Entry[]): Group | undefined {
+  const notes = entries
+    .filter((entry) => {
+      const parts = clean(entry.path).split("/").filter(Boolean);
+      if (parts.length === 0 || parts.some((p) => p.startsWith(".")) || parts[0] === "scratch")
+        return false;
+      return kindOf(entry.path) === "markdown";
+    })
+    .map((entry): Note => ({
+      id: `${ARTIFACTS}:${clean(entry.path)}`,
+      name: clean(entry.path),
+      file: `${root}/${entry.path}`,
+      kind: "markdown",
+      at: entry.mtimeMs,
+    }))
+    .sort(newestFirst);
+  return notes.length ? { label: ARTIFACTS, notes, artefacts: 0, isArtifact: true } : undefined;
+}
+
 /** Every note of the groups, in the order they are listed. */
 export const notesOf = (groups: readonly Group[]): Note[] => groups.flatMap((group) => group.notes);
 
@@ -136,7 +163,7 @@ export const written = (
   within: (at: number) => boolean = () => true,
 ): Note[] =>
   groups
-    .filter((group) => !group.isMemory)
+    .filter((group) => !group.isMemory && !group.isArtifact)
     .flatMap((group) => group.notes)
     .filter((note) => note.at > since && within(note.at))
     .sort(newestFirst);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   age,
   artefactsLabel,
+  artifactsGroup,
   claudeMemoryDir,
   isWalked,
   memoryGroup,
@@ -89,11 +90,33 @@ describe("memoryGroup", () => {
   });
 });
 
+describe("artifactsGroup", () => {
+  it("keeps markdown artifacts newest first, skips dot-dirs and scratch, and is read-only", () => {
+    const group = artifactsGroup("/brain/conv-1", [
+      { path: "plan.md", mtimeMs: at(3) },
+      { path: "report.md", mtimeMs: at(1) },
+      { path: "scratch/tmp.md", mtimeMs: at(0) },
+      { path: ".system_generated/log.md", mtimeMs: at(0) },
+      { path: "image.png", mtimeMs: at(0) },
+    ]);
+    expect(group).toMatchObject({ label: "artifacts", isArtifact: true, artefacts: 0 });
+    expect(group?.notes.map((n) => n.name)).toEqual(["report.md", "plan.md"]);
+    expect(
+      artifactsGroup("/brain/conv-1", [{ path: "scratch/tmp.md", mtimeMs: 0 }]),
+    ).toBeUndefined();
+  });
+});
+
 describe("written", () => {
   const memory = memoryGroup("/m", [{ path: "MEMORY.md", mtimeMs: at(0) }]);
-  const groups = [...shelve("/s", STORE), ...(memory ? [memory] : [])];
+  const artifacts = artifactsGroup("/brain/conv-1", [{ path: "artifact.md", mtimeMs: at(0) }]);
+  const groups = [
+    ...shelve("/s", STORE),
+    ...(memory ? [memory] : []),
+    ...(artifacts ? [artifacts] : []),
+  ];
 
-  it("is the store's notes since a time, newest first, without memory", () => {
+  it("is the store's notes since a time, newest first, without memory or artifacts", () => {
     expect(written(groups, at(4)).map((n) => n.name)).toEqual([
       "retry-after.md",
       "Evaluating skills.HTML",

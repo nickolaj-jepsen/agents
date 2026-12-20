@@ -7,7 +7,8 @@
  * A group's root. A store folder and the harness's memory are told apart by their id, not by their
  * name: a store folder called `memory` is `store:memory`, and the memory itself is `memory`.
  */
-const rootOf = (group) => (group.isMemory ? "memory" : `store:${group.label}`);
+const rootOf = (group) =>
+  group.isMemory ? "memory" : group.isArtifact ? "artifacts" : `store:${group.label}`;
 
 /** The label of the notes that are in no folder (`LOOSE` of the shelf). */
 const LOOSE = "store";
@@ -18,15 +19,19 @@ const isLoose = (note) => !(note.path ?? "").includes("/");
  * folder's own root is `folder:store`, so the two are two roots and never one list.
  */
 const rootIdOf = (group, note) =>
-  group.label === LOOSE && !group.isMemory && !isLoose(note) ? "folder:store" : rootOf(group);
+  group.label === LOOSE && !group.isMemory && !group.isArtifact && !isLoose(note)
+    ? "folder:store"
+    : rootOf(group);
 
-/** The three parts of Files, in the order they are drawn, with the heading each has. */
+/** The four parts of Files, in the order they are drawn, with the heading each has. */
 export const SECTIONS = [
   { id: "folders", label: "Folders" },
   { id: "loose", label: "Loose files" },
   { id: "memory", label: "Kept by Claude Code" },
+  { id: "artifacts", label: "Antigravity artifacts" },
 ];
-const sectionOf = (node) => (node.memory ? "memory" : node.loose ? "loose" : "folders");
+const sectionOf = (node) =>
+  node.memory ? "memory" : node.artifact ? "artifacts" : node.loose ? "loose" : "folders";
 
 /** Folders before files, each by name: the order a tree is read in, whatever the shelf's ages. */
 const byName = (a, b) =>
@@ -49,6 +54,7 @@ function treeOf(group, notes = group.notes, id = rootOf(group), loose = false) {
     kind: "dir",
     depth: 0,
     memory: group.isMemory === true,
+    artifact: group.isArtifact === true,
     loose,
     artefacts: group.artefacts,
     children: [],
@@ -97,14 +103,15 @@ function joined(node) {
   while (
     !node.loose &&
     !node.memory &&
+    !node.artifact &&
     inner.children.length === 1 &&
     inner.children[0].kind === "dir"
   ) {
     inner = inner.children[0];
     name += `/${inner.name}`;
   }
-  const { memory, loose, artefacts } = node;
-  const out = inner === node ? node : { ...inner, name, memory, loose, artefacts };
+  const { memory, artifact, loose, artefacts } = node;
+  const out = inner === node ? node : { ...inner, name, memory, artifact, loose, artefacts };
   out.children = inner.children;
   return out;
 }
@@ -119,7 +126,7 @@ function leveled(node, depth) {
 /** Every group as a tree, in the order the shelf lists them: the memory last, read-only. */
 export function forestOf(groups) {
   const roots = groups.flatMap((group) => {
-    if (group.label !== LOOSE || group.isMemory) return [treeOf(group)];
+    if (group.label !== LOOSE || group.isMemory || group.isArtifact) return [treeOf(group)];
     const loose = group.notes.filter(isLoose);
     const folder = group.notes.filter((note) => !isLoose(note));
     return [

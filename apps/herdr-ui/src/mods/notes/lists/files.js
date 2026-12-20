@@ -110,7 +110,13 @@ function listView(view, t, snapshot) {
     if (row.section !== section) {
       section = row.section;
       const part = SECTIONS.find((candidate) => candidate.id === section);
-      rows.push(groupHead(t, part.label, section === "memory" ? "Read-only" : undefined));
+      rows.push(
+        groupHead(
+          t,
+          part.label,
+          section === "memory" || section === "artifacts" ? "Read-only" : undefined,
+        ),
+      );
     }
     view.rowAt.set(row.id, rows.length);
     rows.push(treeRow(view, t, row, snapshot.groups));
@@ -150,7 +156,7 @@ function itemsOf(view, t, tree, groups) {
     if (row.section !== section) {
       section = row.section;
       const part = SECTIONS.find((candidate) => candidate.id === section);
-      const said = section === "memory" ? "Read-only" : undefined;
+      const said = section === "memory" || section === "artifacts" ? "Read-only" : undefined;
       kept.items.push({
         key: `section:${section}`,
         size: GROUP_HEAD,

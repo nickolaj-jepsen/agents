@@ -24,7 +24,10 @@ function titleOf(view, { note, body, path }) {
   const entry = view.ctl().entry(note);
   if (!entry.pending && entry.title !== fileTitle(note.path ?? path)) return entry.title;
   if (body && "text" in body)
-    return describe(note.path ?? path, body.text, { memory: note.type === "memory" }).title;
+    return describe(note.path ?? path, body.text, {
+      memory: note.type === "memory",
+      artifact: note.type === "artifact",
+    }).title;
   return entry.title;
 }
 

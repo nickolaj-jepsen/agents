@@ -18,6 +18,7 @@ export { plainText };
 export const ASK_TOOLS: Readonly<Record<string, string>> = {
   pi: "ask_user_question",
   "claude-code": "AskUserQuestion",
+  antigravity: "ask_question",
 };
 /** pi's tool (`plugins/questions`). */
 export const ASK_TOOL = "ask_user_question";
@@ -44,7 +45,11 @@ export const LETTERS = "abcd";
  * The key each app's dialog takes to pick an option, by position: pi's dialog letters them, Claude
  * Code's numbers them. An app not here is not answered from outside its terminal.
  */
-const ANSWER_KEYS: Readonly<Record<string, string>> = { pi: LETTERS, "claude-code": "1234" };
+const ANSWER_KEYS: Readonly<Record<string, string>> = {
+  pi: LETTERS,
+  "claude-code": "1234",
+  antigravity: "1234",
+};
 
 /** The keys that pick the options of `app`'s dialog, by position, or null for an app not known. */
 export const answerKeys = (app: unknown): string | null =>
@@ -80,8 +85,11 @@ export function askValue(id: string, args: unknown): string | undefined {
     return {
       header: written(question.header, ASK_CAPS.header),
       question: written(question.question, ASK_CAPS.question),
-      multi: question.multiSelect === true,
+      multi: question.multiSelect === true || question.is_multi_select === true,
       options: options.map((o) => {
+        if (typeof o === "string") {
+          return { label: written(o, ASK_CAPS.label), description: "" };
+        }
         const option = plain(o) ? o : {};
         return {
           label: written(option.label, ASK_CAPS.label),

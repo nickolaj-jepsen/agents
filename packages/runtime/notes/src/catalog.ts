@@ -15,7 +15,8 @@ export type NoteType =
   | "fix"
   | "source"
   | "note"
-  | "memory";
+  | "memory"
+  | "artifact";
 
 /** Every type, in the order a filter offers them, with its name in words. */
 export const TYPES: readonly { type: NoteType; label: string }[] = [
@@ -27,6 +28,7 @@ export const TYPES: readonly { type: NoteType; label: string }[] = [
   { type: "fix", label: "Doc fix" },
   { type: "note", label: "Note" },
   { type: "memory", label: "Memory" },
+  { type: "artifact", label: "Artifact" },
 ];
 
 /** A type's name in words. */
@@ -61,8 +63,9 @@ const SOURCES = "research_notes";
  * A note's type from its path below the store (`reports/x.md`, or `x.md` for a loose one).
  * Memory is the harness's own folder, which no path says.
  */
-export function typeOf(path: string, { memory = false } = {}): NoteType {
+export function typeOf(path: string, { memory = false, artifact = false } = {}): NoteType {
   if (memory) return "memory";
+  if (artifact) return "artifact";
   const parts = path.split("/").filter(Boolean);
   if (parts.length < 2) return "note";
   switch (parts[0]) {
@@ -206,6 +209,8 @@ function firstParagraph(text: string, { afterHeading = true } = {}): string | un
 export type DescribeOptions = {
   /** The harness's memory: no path says it. */
   memory?: boolean;
+  /** Antigravity conversation artifact: no store path says it. */
+  artifact?: boolean;
   /** The topics that have sources (`sourceTopics`): a report among them gets its lead. */
   sources?: ReadonlySet<string>;
 };
@@ -216,7 +221,7 @@ export type DescribeOptions = {
  * called by its file name.
  */
 export function describe(path: string, text: string | undefined, o: DescribeOptions = {}): Entry {
-  const type = typeOf(path, { memory: o.memory });
+  const type = typeOf(path, { memory: o.memory, artifact: o.artifact });
   const readable = text !== undefined && text.length <= MAX_READ_BYTES;
   const head = readable ? (text as string).replace(/\r\n?/g, "\n").slice(0, HEAD_CHARS) : "";
   const { fields, rest } = frontMatter(head);

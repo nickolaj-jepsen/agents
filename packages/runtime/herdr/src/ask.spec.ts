@@ -48,6 +48,29 @@ describe("the writer and the reader", () => {
     });
   });
 
+  it("maps Antigravity ask_question string options and is_multi_select", () => {
+    const value = askValue("agy-1", {
+      questions: [
+        {
+          question: "Which approach?",
+          options: ["(Recommended) First", "Second"],
+          is_multi_select: true,
+        },
+      ],
+    });
+    expect(readAsk(value)).toEqual({
+      id: "agy-1",
+      questions: [
+        {
+          header: "",
+          question: "Which approach?",
+          multi: true,
+          options: [option("(Recommended) First"), option("Second")],
+        },
+      ],
+    });
+  });
+
   it("agree at the caps: the longest value the writer makes is one the reader takes", () => {
     const full = {
       header: long(ASK_CAPS.header),

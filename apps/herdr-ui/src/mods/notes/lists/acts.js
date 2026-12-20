@@ -27,7 +27,7 @@ export async function exclusive(fn) {
 
 /** The note's own memory flag and the store's memory folder, as `guardedWrite` takes them. */
 export const memoryOf = (note, where) => ({
-  memory: note.type === "memory",
+  memory: note.type === "memory" || note.type === "artifact",
   memoryDir: where.memory ?? null,
 });
 

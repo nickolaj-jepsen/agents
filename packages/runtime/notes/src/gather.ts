@@ -8,7 +8,14 @@ import { DETACH } from "@agents/launch/apps.ts";
 import { type LoadHost, loadApps } from "@agents/launch/load.ts";
 import { clean } from "./clean.ts";
 import { handOff, tooLarge, type Way } from "./hand.ts";
-import { claudeMemoryDir, memoryGroup, shelve, type Group, type Note } from "./shelf.ts";
+import {
+  artifactsGroup,
+  claudeMemoryDir,
+  memoryGroup,
+  shelve,
+  type Group,
+  type Note,
+} from "./shelf.ts";
 import { ensureArgv, hasStore, LINK, noticeOf, readEnsure, type Ensured } from "./store.ts";
 import { walk, type WalkLimits } from "./walk.ts";
 
@@ -171,15 +178,29 @@ export function memoryDirOf(o: {
 }
 
 /**
- * The groups the list shows: the store's folders, then the harness's memory when it saved any.
+ * The groups the list shows: the store's folders, then the harness's memory and Antigravity
+ * artifacts when present.
  * @param memoryDir Where the harness keeps its memory of the project; none for pi.
+ * @param artifactsDir Antigravity's active conversation brain folder; none outside agy.
  */
-export async function loadGroups(host: Host, e: Ensured, memoryDir?: string): Promise<Group[]> {
+export async function loadGroups(
+  host: Host,
+  e: Ensured,
+  memoryDir?: string,
+  artifactsDir?: string,
+): Promise<Group[]> {
   const dir = await shelfOf(host, e);
   const groups = dir ? shelve(dir, await walk(host.list, dir)) : [];
   if (memoryDir) {
     const memory = memoryGroup(memoryDir, await walk(host.list, memoryDir, MEMORY_LIMITS));
     if (memory) groups.push(memory);
+  }
+  if (artifactsDir) {
+    const artifacts = artifactsGroup(
+      artifactsDir,
+      await walk(host.list, artifactsDir, MEMORY_LIMITS),
+    );
+    if (artifacts) groups.push(artifacts);
   }
   return groups;
 }

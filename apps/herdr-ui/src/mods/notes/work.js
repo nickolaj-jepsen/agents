@@ -56,6 +56,7 @@ const revisionOf = (snapshot) =>
         group.label,
         group.artefacts,
         group.isMemory === true,
+        group.isArtifact === true,
         group.notes.map((note) => [note.id, note.at]),
       ]),
       snapshot.place,
@@ -79,7 +80,14 @@ export function typed(groups) {
     ...group,
     notes: group.notes.map((note) => {
       const path = storePathOf(note);
-      return { ...note, path, type: typeOf(path, { memory: group.isMemory === true }) };
+      return {
+        ...note,
+        path,
+        type: typeOf(path, {
+          memory: group.isMemory === true,
+          artifact: group.isArtifact === true,
+        }),
+      };
     }),
   }));
   const sources = sourceTopics(out.flatMap((group) => group.notes.map((note) => note.path)));
@@ -241,10 +249,11 @@ export function createCatalog({
     entry(note, sources) {
       const path = note.path ?? storePathOf(note);
       const memory = note.type === "memory";
+      const artifact = note.type === "artifact";
       const found = known.get(note.file);
       if (found?.at !== note.at) {
         return {
-          type: note.type ?? typeOf(path, { memory }),
+          type: note.type ?? typeOf(path, { memory, artifact }),
           title: fileTitle(path),
           pending: asked.has(note.file),
         };
@@ -261,7 +270,7 @@ export function createCatalog({
       }
       const make = () => {
         const has = Boolean(sources?.has(fileTitle(path)));
-        const entry = describe(path, found.text, { memory, sources });
+        const entry = describe(path, found.text, { memory, artifact, sources });
         entries.set(note.file, { at: note.at, read, sources, has, entry });
         version += 1;
       };
@@ -269,7 +278,7 @@ export function createCatalog({
         // Past the draw's share: the file name until `work` reads the note's title.
         owed.set(`${note.file}\0entry`, make);
         return {
-          type: note.type ?? typeOf(path, { memory }),
+          type: note.type ?? typeOf(path, { memory, artifact }),
           title: fileTitle(path),
           pending: true,
         };
@@ -420,8 +429,15 @@ export const followKey = (follow) =>
  * the times the session first saw each repository, which is what the badge counts from.
  * @param env The environment the plugin runs with: `XDG_DATA_HOME`, `CLAUDE_CONFIG_DIR`. Asked
  *   when a load runs, so a mod can read what the shell has rather than a guess.
+ * @param artifactsDir Optional resolver for the active Antigravity conversation's brain directory.
  */
-export function createNotes({ host, home, env = async () => ({}), clock = () => Date.now() }) {
+export function createNotes({
+  host,
+  home,
+  env = async () => ({}),
+  clock = () => Date.now(),
+  artifactsDir = () => undefined,
+}) {
   const links = createLinks();
   const catalog = createCatalog({ read: (file) => host.read(file), clock });
   /**
@@ -528,6 +544,20 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
       fresh,
     });
     const memory = await memoryOf(environment, ensured.root ?? follow.cwd);
+    const agyId = artifactsDir();
+    let agyDir;
+    if (agyId && home) {
+      for (const base of [
+        `${home}/.gemini/antigravity-cli/brain/${agyId}`,
+        `${home}/.gemini/antigravity/brain/${agyId}`,
+      ]) {
+        const at = await host.stat(base).catch(() => undefined);
+        if (at?.kind === "dir") {
+          agyDir = base;
+          break;
+        }
+      }
+    }
     const shelf = await shelfOf(host, ensured);
     // The store listed whole in one go where the host can: a folder at a time is a process each.
     const tree =
@@ -545,7 +575,7 @@ export function createNotes({ host, home, env = async () => ({}), clock = () => 
         throw e;
       });
     };
-    const { groups, sources } = typed(await loadGroups({ ...host, list }, ensured, memory));
+    const { groups, sources } = typed(await loadGroups({ ...host, list }, ensured, memory, agyDir));
     const had = snapshot?.key === key ? snapshot.groups.flatMap((group) => group.notes) : [];
     for (const [folder, e] of failed)
       if (folder === shelf || had.some((note) => note.file.startsWith(`${folder}/`))) throw e;

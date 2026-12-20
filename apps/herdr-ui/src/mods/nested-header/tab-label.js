@@ -11,15 +11,20 @@ export function label(tab, lead) {
   const prog = lead?.program?.name;
   const base = tab.named ? tab.name : (prog ?? "Terminal");
   if (!lead?.program?.agent) return base;
-  const live = clean(lead.title);
+  const rawLive = clean(lead.title)
+    .replace(/\s·\s[~/]\S*$/, "")
+    .trim();
+  const isAgy = (lead?.report?.app ?? lead?.app ?? lead?.program?.key) === "antigravity";
   // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
   const path = /^[~/]|^[A-Za-z]:\\/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
   const telling =
-    live &&
-    live !== lead.terminal &&
-    live !== prog &&
+    rawLive &&
+    rawLive !== lead.terminal &&
+    rawLive !== prog &&
     !path &&
-    !live.includes("@") &&
-    live.toLowerCase() !== lead.program.key;
-  return (tab.name === prog || !tab.named) && telling ? live : base;
+    !rawLive.includes("@") &&
+    rawLive.toLowerCase() !== lead.program.key &&
+    !(isAgy && /^agy…?$|^antigravity$/i.test(rawLive));
+  const preferred = telling ? rawLive : isAgy ? clean(lead?.report?.msg) : "";
+  return (tab.name === prog || !tab.named) && preferred ? preferred : base;
 }

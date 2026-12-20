@@ -19,6 +19,7 @@ import {
   spaces,
   panes,
   focused,
+  terminals,
   shared,
   setShared,
   home,
@@ -27,6 +28,8 @@ import {
   checking,
   run,
 } from "herdr";
+import { readSession } from "@agents/herdr/session.ts";
+import { ANTIGRAVITY_APP, SESSION } from "@agents/herdr/labels.ts";
 import { readableOf } from "./colors.pure.js";
 import { createNotes, followKey, followOf } from "./work.js";
 import { createController, createPanel, store } from "./controller.js";
@@ -85,6 +88,19 @@ function keepPlace() {
   place.save = () => setShared("notes.reader", snapshotState());
 }
 
+/** The active Antigravity conversation id, read from the focused terminal's `agents.session` label. */
+function activeAgySession() {
+  const f = focused();
+  const addr = f?.shown ?? f?.terminal ?? f?.agent;
+  if (!addr) return undefined;
+  const term = terminals().find((k) => k.address === addr);
+  if (!term) return undefined;
+  const app = term.report?.app ?? term.app;
+  if (app !== ANTIGRAVITY_APP) return undefined;
+  const session = readSession(term.labels?.[SESSION]);
+  return session?.app === ANTIGRAVITY_APP ? session.id : undefined;
+}
+
 let notes;
 /** The Notes tab's steps, made once the first copy runs: they ask the host for the home folder. */
 const state = () => {
@@ -94,6 +110,7 @@ const state = () => {
     home: home(),
     env: shellEnv,
     clock: () => Date.now(),
+    artifactsDir: activeAgySession,
   });
   if (windowsHere()) notes.hand = handInWindows;
   return notes;

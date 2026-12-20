@@ -35,6 +35,6 @@ export function arrangeOf(note) {
 export const labelOf = (note) =>
   note?.type === "finding"
     ? "Findings"
-    : note?.type === "memory"
+    : note?.type === "memory" || note?.type === "artifact"
       ? "Memory, read-only"
       : (READERS[note?.type]?.label ?? markdown.label);

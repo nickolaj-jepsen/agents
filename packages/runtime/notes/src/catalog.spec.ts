@@ -23,9 +23,10 @@ test("each place in the store gives its type", () => {
   expect(typeOf("spikes/gauge-probe/notes.md")).toBe("note");
   expect(typeOf("loose.md")).toBe("note");
   expect(typeOf("MEMORY.md", { memory: true })).toBe("memory");
+  expect(typeOf("plan.md", { artifact: true })).toBe("artifact");
   // Every type has a name a filter can offer.
   expect(TYPES.map((entry) => entry.type).sort()).toEqual(
-    ["fix", "finding", "idea", "memory", "note", "plan", "report", "source"].sort(),
+    ["artifact", "fix", "finding", "idea", "memory", "note", "plan", "report", "source"].sort(),
   );
 });
 

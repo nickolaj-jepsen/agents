@@ -50,7 +50,7 @@ const nameOf = (note) => clean((note.path ?? note.name).split("/").pop() ?? note
 export function fixesOf(snapshot, textOf, derive = undefined) {
   const of = deriving(textOf, derive);
   const notes = (snapshot?.groups ?? [])
-    .filter((group) => !group.isMemory)
+    .filter((group) => !group.isMemory && !group.isArtifact)
     .flatMap((group) => group.notes)
     .filter((note) => note.type === "fix" && note.kind === "markdown")
     .sort((a, b) => b.at - a.at);

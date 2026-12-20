@@ -321,3 +321,20 @@ test("a label where an older pi bridge wrote it is still answered", () => {
   expect(answerAction(t)).toBe("popup");
   expect(answerKey(t, "call-1", 0, drawn())).toBe("a");
 });
+
+describe("Antigravity", () => {
+  const agy = { app: "antigravity", kind: "question", msg: "", state: "blocked" };
+
+  test("its single-select question is answered from the popup with 1-4", () => {
+    expect(answerAction(term({ report: agy }))).toBe("popup");
+    expect(answerKey(term({ report: agy }), "call-1", 0, drawn())).toBe("1");
+    expect(answerKey(term({ report: agy }), "call-1", 1, drawn())).toBe("2");
+  });
+
+  test("its multi-select question jumps to the agent and permissions only peek", () => {
+    expect(
+      answerAction(term({ report: agy }, label({ questions: [question({ multi: true })] }))),
+    ).toBe("open agent");
+    expect(answerAction(term({ report: { ...agy, kind: "permission" } }))).toBe("peek");
+  });
+});

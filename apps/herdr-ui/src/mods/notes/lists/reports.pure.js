@@ -22,7 +22,7 @@ export const textWidth = (width) => width - 2 * 10 - 2 * 8;
  */
 export const reportsOf = (snapshot) =>
   (snapshot?.groups ?? [])
-    .filter((group) => !group.isMemory)
+    .filter((group) => !group.isMemory && !group.isArtifact)
     .flatMap((group) => group.notes)
     .filter((note) => note.type === "report" && note.kind === "markdown")
     .sort((a, b) => b.at - a.at);

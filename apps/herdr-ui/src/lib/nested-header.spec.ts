@@ -28,6 +28,15 @@ describe("label", () => {
     expect(label({ name: "tb1", named: false }, lead)).toBe("Vim");
     expect(label({ name: "tb1", named: false }, undefined)).toBe("Terminal");
   });
+  test("an Antigravity tab falls back to report.msg when the terminal title is generic", () => {
+    const lead = agent("agy… · ~/d/agents", {
+      app: "antigravity",
+      report: { app: "antigravity", msg: "Refactor parser" },
+      program: { name: "Antigravity", key: "antigravity", agent: true },
+    });
+    expect(label({ name: "tb1", named: false }, lead)).toBe("Refactor parser");
+    expect(label({ name: "mine", named: true }, lead)).toBe("mine");
+  });
 });
 
 describe("wheelStep", () => {

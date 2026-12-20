@@ -627,8 +627,10 @@ test("a file of findings or ideas is named without its label", () => {
 });
 
 test("the type filter fits on one line at the default panel width", () => {
-  // The types a store has, short of the memory's, which a repository seldom shows here.
-  const all = FILTERS.filter((f) => f.type !== "memory").map((f) => ({ ...f }));
+  // The types a store has, short of the harness's own memory and artifact groups.
+  const all = FILTERS.filter((f) => f.type !== "memory" && f.type !== "artifact").map((f) => ({
+    ...f,
+  }));
   const [line, ...more] = chipLines(348, all);
   expect(more).toEqual([]);
   expect(line).toHaveLength(all.length);

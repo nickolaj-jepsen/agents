@@ -8,6 +8,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "devDependencies": {
+    "@agents/agy": "workspace:*",
     "@agents/build": "workspace:*",
     "@agents/herdr": "workspace:*",
     "@agents/kit-core": "workspace:*",
@@ -20,6 +21,58 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
+  },
+  "agy": {
+    "name": "herdr-bridge",
+    "hooks": {
+      "herdr-bridge": {
+        "SessionStart": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "ask_question|invoke_subagent|manage_subagents|swarm|run_workflow",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node ./hook.mjs",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "PostToolUse": [
+          {
+            "matcher": "ask_question|invoke_subagent|manage_subagents|swarm|run_workflow",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node ./hook.mjs",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "PreInvocation": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ],
+        "Stop": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    }
   },
   "claude": {
     "name": "herdr-bridge",

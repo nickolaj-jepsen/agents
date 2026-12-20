@@ -201,7 +201,7 @@ const SEPARATE = ["reports", "findings", "ideas", "docfix", "research_notes", LO
  * else the first folder below the group's folder. Pass `direct` when asking for many notes of one group.
  */
 export function bundleOf(group, note, direct = hasDirect(group)) {
-  if (group.isMemory) return null;
+  if (group.isMemory || group.isArtifact) return null;
   if (group.label === "plans") {
     const info = planOfPath(`plans/${note.name}`);
     return info && !info.single

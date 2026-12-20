@@ -20,6 +20,9 @@ export const CHILDREN = "agents.children";
 /** Which harness session runs in the terminal, as JSON (`session.ts`); empty once it has ended. */
 export const SESSION = "agents.session";
 
+/** The OSC 7501 app name reported by Antigravity CLI (`agy`). */
+export const ANTIGRAVITY_APP = "antigravity";
+
 /** The states a subagent can be in, as `CHILDREN` holds them. */
 export const AGENT_STATES = [
   "working",
