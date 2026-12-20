@@ -31,43 +31,32 @@ import { drawnOn } from "./schema2.ts";
 import { scrollOf, terminal2 } from "./terminal2.ts";
 
 /**
+ * Every component's manifest and stories, registered once in display order.
+ */
+const components: readonly { manifest: ComponentV2; stories: readonly Story[] }[] = [
+  { manifest: cardManifest, stories: cardStories as Story[] },
+  { manifest: buttonsManifest, stories: buttonStories as Story[] },
+  { manifest: frameManifest, stories: frameStories as Story[] },
+  { manifest: listManifest, stories: listStories as Story[] },
+  { manifest: detailManifest, stories: detailStories as Story[] },
+  { manifest: fieldsManifest, stories: fieldsStories as Story[] },
+  { manifest: proseManifest, stories: proseStories as Story[] },
+  { manifest: sheetManifest, stories: sheetStories as Story[] },
+  { manifest: noticeManifest, stories: noticeLineStories as Story[] },
+  { manifest: bandManifest, stories: statusBandStories as Story[] },
+  { manifest: imageManifest, stories: imageStories as Story[] },
+];
+
+/**
  * The stories of components on schema 2: plain data (`<component>/src/stories.ts`), drawn by every
  * surface the manifest says (`terminal2.ts` for the terminals, `adapters.tsx` for the graphical
  * clients).
  */
-export const kitStories2: Story[] = [
-  ...(buttonStories as Story[]),
-  ...(frameStories as Story[]),
-  ...(sheetStories as Story[]),
-  ...(listStories as Story[]),
-  ...(detailStories as Story[]),
-  ...(fieldsStories as Story[]),
-  ...(cardStories as Story[]),
-  ...(noticeLineStories as Story[]),
-  ...(statusBandStories as Story[]),
-  ...(proseStories as Story[]),
-  ...(imageStories as Story[]),
-];
-
-const manifests2: readonly ComponentV2[] = [
-  buttonsManifest,
-  frameManifest,
-  sheetManifest,
-  listManifest,
-  detailManifest,
-  fieldsManifest,
-  cardManifest,
-  noticeManifest,
-  bandManifest,
-  proseManifest,
-  imageManifest,
-];
+export const kitStories2: Story[] = components.flatMap((c) => c.stories);
 
 /** Attach the manifest-derived surfaces and the terminal drawing to the data story. */
-const asKit = (s: Story): KitStory => {
+const asKit = (manifest: ComponentV2, s: Story): KitStory => {
   const t = (s.ext?.terminal ?? {}) as StageExt;
-  const manifest = manifests2.find((m) => m.id === s.component);
-  const surfaces = manifest ? drawnOn(manifest, `${s.component}/${s.state}`) : [];
   return {
     component: s.component,
     state: s.state,
@@ -76,43 +65,15 @@ const asKit = (s: Story): KitStory => {
     extreme: t.extreme,
     ...(s.isLive ? { isLive: true as const } : {}),
     width: t.stage,
-    surfaces,
+    surfaces: drawnOn(manifest, `${s.component}/${s.state}`),
     lines: (width) => terminal2[s.component]?.(s, width) ?? [],
     scroll: scrollOf(s),
   };
 };
 
-const of2 = (component: string): KitStory[] =>
-  kitStories2.filter((s) => s.component === component).map(asKit);
-
-/** Component package (`packages/ui/components/<name>`) to its stories. */
-export const kitPackages: Record<string, KitStory[]> = {
-  buttons: of2("button-row"),
-  card: of2("card"),
-  detail: of2("item-detail"),
-  fields: of2("fields"),
-  frame: of2("caption-frame"),
-  list: of2("grouped-list"),
-  prose: of2("prose"),
-  sheet: of2("sheet"),
-  notice: of2("notice-line"),
-  band: of2("status-band"),
-  image: of2("image-gallery"),
-};
-
-export const kitStories: KitStory[] = [
-  ...of2("card"),
-  ...of2("button-row"),
-  ...of2("caption-frame"),
-  ...of2("grouped-list"),
-  ...of2("item-detail"),
-  ...of2("fields"),
-  ...of2("prose"),
-  ...of2("sheet"),
-  ...of2("notice-line"),
-  ...of2("status-band"),
-  ...of2("image-gallery"),
-];
+export const kitStories: KitStory[] = components.flatMap(({ manifest, stories }) =>
+  stories.map((s) => asKit(manifest, s)),
+);
 
 /**
  * What the Claude catalogue mod draws: the kit's stories, and the design foundation's, which are

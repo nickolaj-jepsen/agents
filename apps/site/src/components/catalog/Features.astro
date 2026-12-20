@@ -16,8 +16,8 @@ interface Props {
 }
 const { features, about } = Astro.props;
 const plain = (t: string) => t.trim().replace(/\.$/, '').toLowerCase();
-const WORD = { yes: 'Yes', partial: 'Partly', no: 'No', planned: 'Not yet' } as const;
-const GLYPH = { yes: '✓', partial: '~', no: '✗', planned: '○' } as const;
+const WORD = { yes: 'Yes', partial: 'Partly', no: 'No' } as const;
+const GLYPH = { yes: '✓', partial: '~', no: '✗' } as const;
 const items = await Promise.all(
   features.map(async (f) => ({
     label: about && plain(f.label) === plain(about) ? null : f.label,

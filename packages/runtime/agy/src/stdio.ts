@@ -1,6 +1,8 @@
 /**
  * Node adapter for Antigravity MCP servers, lifecycle hooks, and `ConversationService` queries.
  */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import {
   type ChildConversation,
@@ -36,16 +38,45 @@ export async function readHookStdin(): Promise<HookInput | null> {
   for await (const chunk of process.stdin) {
     chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer));
   }
-  return parseHookStdin(Buffer.concat(chunks).toString("utf8"));
-}
-
-function parseHookStdin(raw: string): HookInput | null {
-  return parseHookInput(raw);
+  return parseHookInput(Buffer.concat(chunks).toString("utf8"));
 }
 
 /** Writes a JSON response object for an Antigravity lifecycle hook. */
 export function writeHookStdout(output: Record<string, unknown> = {}): void {
   process.stdout.write(`${JSON.stringify(output)}\n`);
+}
+
+/** Runs a hook entrypoint, emitting `{}` on any uncaught error so the host is never blocked. */
+export function runHook(fn: () => Promise<void>): void {
+  fn().catch(() => writeHookStdout({}));
+}
+
+/** Reads a JSON file from a hook's artifact scratch directory, or null when missing/corrupt. */
+export function readScratchJson<T>(artifactDir: string | undefined, fileName: string): T | null {
+  if (!artifactDir) return null;
+  const path = join(artifactDir, "scratch", fileName);
+  if (!existsSync(path)) return null;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes a JSON file into a hook's artifact scratch directory, ignoring write errors. */
+export function writeScratchJson(
+  artifactDir: string | undefined,
+  fileName: string,
+  data: unknown,
+): void {
+  if (!artifactDir) return;
+  const path = join(artifactDir, "scratch", fileName);
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify(data));
+  } catch {
+    // Non-fatal: scratch state is best-effort.
+  }
 }
 
 /**

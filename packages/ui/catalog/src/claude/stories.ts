@@ -23,7 +23,7 @@ export type Story = {
   width: "reading" | "dialog";
 };
 
-export const storyId = (s: Pick<Story, "component" | "state">) => `${s.component}/${s.state}`;
+export { storyId } from "@agents/kit-core/stories.ts";
 
 export const stories: Story[] = catalogueStories.map((s) => ({
   component: s.component,

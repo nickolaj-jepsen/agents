@@ -76,13 +76,6 @@ export function childrenValue(app: string, children: readonly ChildInput[]): str
 
 export type Children = { children: Child[]; more: number };
 
-const string = (v: unknown, max: number): string | null => bounded(v, max);
-
-/**
- * The children a label value holds, when it is a value of this version that `app` wrote; else
- * null. One child that is not within the caps makes the whole value unread, since the writer would
- * not have made it.
- */
 export function readChildren(value: unknown, app: unknown): Children | null {
   const raw = parseValue(value, MAX_CHILDREN_VALUE);
   if (!isRecord(raw) || raw.v !== CHILDREN_VERSION) return null;
@@ -92,12 +85,12 @@ export function readChildren(value: unknown, app: unknown): Children | null {
   const children: Child[] = [];
   for (const c of raw.children) {
     if (!isRecord(c) || !isAgentState(c.state)) return null;
-    const id = string(c.id, CHILD_CAPS.id);
-    const name = string(c.name, CHILD_CAPS.name);
-    const task = string(c.task, CHILD_CAPS.task);
-    const doing = string(c.doing, CHILD_CAPS.doing);
-    const model = string(c.model, CHILD_CAPS.model);
-    const cwd = string(c.cwd, CHILD_CAPS.cwd);
+    const id = bounded(c.id, CHILD_CAPS.id);
+    const name = bounded(c.name, CHILD_CAPS.name);
+    const task = bounded(c.task, CHILD_CAPS.task);
+    const doing = bounded(c.doing, CHILD_CAPS.doing);
+    const model = bounded(c.model, CHILD_CAPS.model);
+    const cwd = bounded(c.cwd, CHILD_CAPS.cwd);
     if (!id?.trim() || name === null || task === null || doing === null) return null;
     if (model === null || cwd === null) return null;
     const since = typeof c.since === "number" && Number.isFinite(c.since) ? c.since : null;

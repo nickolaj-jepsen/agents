@@ -6,7 +6,7 @@ import type { ButtonsProps } from "./contract.ts";
 import { view } from "./model.ts";
 
 /** Before the label of the chosen button. */
-const CHECK = "\u2713";
+const CHECK = tokens.glyph.done;
 
 /**
  * The buttons of a screen's footer: a row each, every row starting at the same edge, a Button

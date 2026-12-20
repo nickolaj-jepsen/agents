@@ -132,9 +132,6 @@ export function checkComponent2(
   return problems;
 }
 
-/** `COMPONENTS.md`'s rows for a component of schema 2: the answers, as the old table had them. */
-export const featureSupport = (f: FeatureV2) => answers(f);
-
 export type ViewModel = (model: never, surface: Surface) => unknown;
 
 /**

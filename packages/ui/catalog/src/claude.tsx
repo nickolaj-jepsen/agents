@@ -6,6 +6,7 @@
  */
 import { atom, read, update } from "claude-code";
 import type { Register } from "claude-code";
+import { storyListing } from "@agents/kit-core/stories.ts";
 import { stageWidth, storyId, stories, type Story } from "./claude/stories";
 import { choiceOf, choiceReduce, type ChoiceListState } from "@agents/kit-card/contract.ts";
 import { liveChoices, liveStart } from "@agents/kit-card/stories.ts";
@@ -112,11 +113,7 @@ async function focusClicked($: Parameters<typeof read>[0], id: string, element?:
 
 const find = (id: string | null): Story | undefined => stories.find((s) => storyId(s) === id);
 
-const listing = () => {
-  const by = new Map<string, string[]>();
-  for (const s of stories) by.set(s.component, [...(by.get(s.component) ?? []), s.state]);
-  return [...by].map(([c, states]) => `${c}: ${states.join(", ")}`).join("\n");
-};
+const listing = () => storyListing(stories);
 
 export const register: Register = (on) => {
   on("session.start", async ($, e, next) => {

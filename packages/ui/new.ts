@@ -186,10 +186,10 @@ addTo("registry.ts", [
     'import type { ComponentV2 } from "@agents/kit-core/manifest.ts";\n',
     manifestImport + `import { ${camel}Stories } from "@agents/kit-${name}/stories.ts";\n`,
   ],
-  ["export const kitStories2: Story[] = [\n", `  ...${camel}Stories,\n`],
-  ["const manifests2: readonly ComponentV2[] = [\n", `  ${alias}Manifest,\n`],
-  ["export const kitPackages: Record<string, KitStory[]> = {\n", `  "${name}": of2("${name}"),\n`],
-  ["export const kitStories: KitStory[] = [\n", `  ...of2("${name}"),\n`],
+  [
+    "const components: readonly { manifest: ComponentV2; stories: readonly Story[] }[] = [\n",
+    `  { manifest: ${alias}Manifest, stories: ${camel}Stories },\n`,
+  ],
 ]);
 
 const model = `${pascal}Options`;

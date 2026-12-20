@@ -23,7 +23,6 @@ import {
   type Harness,
   type Support,
   type Surface,
-  type SurfaceStatus,
 } from "@agents/kit-core/manifest.ts";
 
 export const here = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +33,7 @@ export const repoRoot = join(here, "..", "..", "..", "..");
 const kitRoot = join(here, "..", "..", "components");
 
 export type ImplState = {
-  state: "exists" | "planned" | "none";
+  state: "exists" | "none";
   exports: string[];
   /** Why the harness has none, when it has none. */
   reason?: string;
@@ -73,7 +72,7 @@ export type ComponentModel = {
   /** The exports of `gui.tsx`, or why the graphical clients cannot have it; absent without `impl.gui`. */
   guiImpl?: ImplState;
   /** Per surface the component is implemented on: `system` once the manifest names it. */
-  status: Partial<Record<Surface, SurfaceStatus>>;
+  status: Partial<Record<Surface, "system">>;
   /** The file under `packages/ui/components/` that draws it on a `system` terminal, when the manifest names one. */
   source?: string;
   features: FeatureModel[];
@@ -235,7 +234,7 @@ export function markdown(model: Model): string {
     "",
     "# Kit components",
     "",
-    "Which component each harness has, and which features each supports. A surface (pi, Claude Code's terminal, the graphical clients: Claude Desktop and VS Code) is `system` when it draws the component with the kit's one drawing; no feature is `planned`. Support: `yes`, `partial`, `no` (the engine cannot) and `planned` (can, not built yet). The props and renders of each component are on the site's catalogue (`apps/site/`, `/dev/components/`), read from the kit's own doc comments.",
+    "Which component each harness has, and which features each supports. A surface (pi, Claude Code's terminal, the graphical clients: Claude Desktop and VS Code) is `system` when it draws the component with the kit's one drawing. Support: `yes`, `partial` and `no` (the engine cannot). The props and renders of each component are on the site's catalogue (`apps/site/`, `/dev/components/`), read from the kit's own doc comments.",
     "",
   ];
   for (const c of model.components) {

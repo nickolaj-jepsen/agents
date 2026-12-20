@@ -7,14 +7,12 @@ export const harnesses: Harness[] = ["pi", "claude"];
 /** The catalogue's three columns. Modern manifests derive answers for each actual surface. */
 export type Surface = Harness | "gui";
 export const surfaces: Surface[] = ["pi", "claude", "gui"];
-export type SurfaceStatus = "legacy" | "system";
 
-export type Status = "yes" | "partial" | "no" | "planned";
+export type Status = "yes" | "partial" | "no";
 export type Support = { status: Status; note?: string };
 export const yes = (note?: string): Support => ({ status: "yes", note });
 export const partial = (note: string): Support => ({ status: "partial", note });
 export const no = (reason: string): Support => ({ status: "no", note: reason });
-export const planned = (note?: string): Support => ({ status: "planned", note });
 
 /** Keep the component's literals for the exports and feature coverage checks. */
 export const defineComponent = <const C extends ComponentV2>(c: C): C => c;

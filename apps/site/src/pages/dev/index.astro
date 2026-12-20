@@ -22,7 +22,7 @@ const guides = [
 
 const counts = (c: Component, h: Harness) => {
   const n = { yes: 0, partial: 0, no: 0 };
-  for (const f of c.features) n[f.support[h].status === 'planned' ? 'no' : f.support[h].status]++;
+  for (const f of c.features) n[f.support[h].status]++;
   return n;
 };
 const rendered = (c: Component, h: Harness) => c.stories.filter((s) => (s.shots[h]?.length ?? 0) > 0).length;
@@ -162,21 +162,12 @@ const storyCount = (r: number, of: number) => (r === of ? `${of} ${of === 1 ? 's
                       ) : (
                         <>
                           <p class="exports">
-                            {impl.state === 'planned' ? (
-                              <span class="state planned">
-                                <span class="g" aria-hidden="true">
-                                  ○
-                                </span>
-                                Not yet
-                              </span>
-                            ) : (
-                              impl.exports.map((e, i) => (
+                            {impl.exports.map((e, i) => (
                                 <>
                                   {i > 0 && ', '}
                                   <code>{e}</code>
                                 </>
-                              ))
-                            )}
+                              ))}
                           </p>
                           <p class="note">
                             <span class="counts">
@@ -389,9 +380,6 @@ const storyCount = (r: number, of: number) => (r === of ? `${of} ${of === 1 ? 's
 }
 .state.no .g {
   color: var(--red);
-}
-.state.planned .g {
-  color: var(--text-3);
 }
 .matrix .note {
   display: flex;

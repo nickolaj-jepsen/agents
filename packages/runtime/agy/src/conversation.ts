@@ -1,3 +1,5 @@
+import { isRecord } from "./mcp-core.ts";
+
 /**
  * Pure URL, payload and response helpers for Antigravity's `ConversationService`.
  */
@@ -13,9 +15,6 @@ export type ChildConversation = {
   updateTime: string;
   parentConversationId: string;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Maps `ConversationService` `state.runState` to the Herdr child state vocabulary. */
 export function mapRunState(raw: unknown): ConversationRunState {

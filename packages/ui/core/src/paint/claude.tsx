@@ -498,8 +498,8 @@ export function besideCell(
   // A Client's props are plain data, where a field left undefined (`line`'s `hit`) is refused.
   const plain = (lines: readonly Line[]): LinesProps =>
     JSON.parse(JSON.stringify({ lines } satisfies LinesProps)) as LinesProps;
-  if (cell.length === 0 && float && float.length > 0)
-    return (
+  const floatEl =
+    float && float.length > 0 ? (
       <Box {...floatBox(measuredWidth(float), float.length)}>
         <Client
           key="kit-float"
@@ -509,21 +509,12 @@ export function besideCell(
           height={float.length}
         />
       </Box>
-    );
+    ) : null;
+  if (cell.length === 0 && floatEl) return floatEl;
   return (
     <Box flexDirection="column">
       <Client key="kit-cell" module="./kit-lines.js" props={plain(cell)} />
-      {float && float.length > 0 ? (
-        <Box {...floatBox(measuredWidth(float), float.length)}>
-          <Client
-            key="kit-float"
-            module="./kit-lines.js"
-            props={plain(float)}
-            width={measuredWidth(float)}
-            height={float.length}
-          />
-        </Box>
-      ) : null}
+      {floatEl}
     </Box>
   );
 }

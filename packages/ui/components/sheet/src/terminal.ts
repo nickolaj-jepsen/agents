@@ -69,7 +69,13 @@ export function sheet(s: Sheet): Line[] {
     ...(s.footer ?? []).map(row),
     ...(s.foot === "none"
       ? []
-      : [line([edge(EDGE.bottomLeft + "─".repeat(Math.max(0, width - 2)) + EDGE.bottomRight)])]),
+      : [
+          line([
+            edge(
+              EDGE.bottomLeft + tokens.glyph.rule.repeat(Math.max(0, width - 2)) + EDGE.bottomRight,
+            ),
+          ]),
+        ]),
   ];
 }
 

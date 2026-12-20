@@ -4,7 +4,7 @@
  * only; the kit has no such thing.
  */
 import { truncateToWidth, type OverlayOptions } from "@earendil-works/pi-tui";
-import { tokens } from "@agents/kit-core/tokens.ts";
+import { tokens, widthCap } from "@agents/kit-core/tokens.ts";
 import type { Story } from "./stories.ts";
 
 /** Top-left cell of the stage, in terminal cells. */
@@ -12,15 +12,9 @@ export const STAGE_AT = { row: 2, col: 2 };
 /** Cells kept clear of the right edge, and rows of the bottom, so the crop is never clipped. */
 const CLEAR = { right: 2, bottom: 2 };
 
-const CAP: Record<string, number> = {
-  reading: tokens.width.reading,
-  split: tokens.width.split,
-  dialog: tokens.width.dialog,
-};
-
 /** The stage's width on a terminal `columns` wide: the story's width class as a cap. */
 export const stageWidth = (story: Pick<Story, "width">, columns: number) =>
-  Math.max(1, Math.min(CAP[story.width] ?? Infinity, columns - STAGE_AT.col - CLEAR.right));
+  widthCap(story.width, columns - STAGE_AT.col - CLEAR.right);
 
 /** The most rows the stage shows on a terminal `rows` high. */
 export const stageRows = (rows: number) => Math.max(1, rows - STAGE_AT.row - CLEAR.bottom);
@@ -33,6 +27,6 @@ export const stageLines = (lines: string[], width: number, rows: number) =>
 export const stageOptions = (story: Pick<Story, "width">): OverlayOptions => ({
   row: STAGE_AT.row,
   col: STAGE_AT.col,
-  width: CAP[story.width] ?? 1000,
+  width: widthCap(story.width, 1000),
   margin: { left: STAGE_AT.col, right: CLEAR.right, bottom: CLEAR.bottom },
 });

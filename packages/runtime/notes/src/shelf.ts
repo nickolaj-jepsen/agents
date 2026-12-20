@@ -94,46 +94,42 @@ export function shelve(root: string, entries: readonly Entry[]): Group[] {
   return shelved.sort((a, b) => latest(b) - latest(a) || a.label.localeCompare(b.label));
 }
 
-/**
- * What the harness saved about the project, as one more group; none when it saved nothing.
- * @param root The memory folder's path on disk.
- */
-export function memoryGroup(root: string, entries: readonly Entry[]): Group | undefined {
+function readonlyGroup(
+  label: string,
+  root: string,
+  entries: readonly Entry[],
+  extra: Pick<Group, "isMemory" | "isArtifact">,
+  filter?: (entry: Entry) => boolean,
+): Group | undefined {
   const notes = entries
-    .filter((entry) => kindOf(entry.path) === "markdown")
+    .filter((entry) => (!filter || filter(entry)) && kindOf(entry.path) === "markdown")
     .map((entry): Note => ({
-      id: `${MEMORY}:${clean(entry.path)}`,
+      id: `${label}:${clean(entry.path)}`,
       name: clean(entry.path),
       file: `${root}/${entry.path}`,
       kind: "markdown",
       at: entry.mtimeMs,
     }))
     .sort(newestFirst);
-  return notes.length ? { label: MEMORY, notes, artefacts: 0, isMemory: true } : undefined;
+  return notes.length ? { label, notes, artefacts: 0, ...extra } : undefined;
 }
+
+/**
+ * What the harness saved about the project, as one more group; none when it saved nothing.
+ * @param root The memory folder's path on disk.
+ */
+export const memoryGroup = (root: string, entries: readonly Entry[]): Group | undefined =>
+  readonlyGroup(MEMORY, root, entries, { isMemory: true });
 
 /**
  * Antigravity conversation artifacts as a read-only group; none when empty.
  * @param root The conversation's brain directory (`~/.gemini/antigravity-cli/brain/<id>`).
  */
-export function artifactsGroup(root: string, entries: readonly Entry[]): Group | undefined {
-  const notes = entries
-    .filter((entry) => {
-      const parts = clean(entry.path).split("/").filter(Boolean);
-      if (parts.length === 0 || parts.some((p) => p.startsWith(".")) || parts[0] === "scratch")
-        return false;
-      return kindOf(entry.path) === "markdown";
-    })
-    .map((entry): Note => ({
-      id: `${ARTIFACTS}:${clean(entry.path)}`,
-      name: clean(entry.path),
-      file: `${root}/${entry.path}`,
-      kind: "markdown",
-      at: entry.mtimeMs,
-    }))
-    .sort(newestFirst);
-  return notes.length ? { label: ARTIFACTS, notes, artefacts: 0, isArtifact: true } : undefined;
-}
+export const artifactsGroup = (root: string, entries: readonly Entry[]): Group | undefined =>
+  readonlyGroup(ARTIFACTS, root, entries, { isArtifact: true }, (entry) => {
+    const parts = clean(entry.path).split("/").filter(Boolean);
+    return parts.length > 0 && !parts.some((p) => p.startsWith(".")) && parts[0] !== "scratch";
+  });
 
 /** Every note of the groups, in the order they are listed. */
 export const notesOf = (groups: readonly Group[]): Note[] => groups.flatMap((group) => group.notes);

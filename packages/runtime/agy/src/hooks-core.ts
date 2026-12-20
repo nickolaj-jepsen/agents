@@ -1,3 +1,5 @@
+import { isRecord } from "./mcp-core.ts";
+
 /**
  * Pure types and builders for Antigravity lifecycle hooks (`hooks.json`).
  * Input and output use strict camelCase protojson.
@@ -57,9 +59,6 @@ export type InjectStepsOutput = {
   injectSteps?: InjectStep[];
   terminationBehavior?: "" | "force_continue" | "terminate";
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Parses hook stdin JSON into a typed HookInput, or null when malformed. */
 export function parseHookInput(raw: string): HookInput | null {

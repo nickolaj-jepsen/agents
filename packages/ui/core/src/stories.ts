@@ -32,6 +32,13 @@ export type KitStory = {
 
 export const storyId = (s: Pick<KitStory, "component" | "state">) => `${s.component}/${s.state}`;
 
+/** Formats stories as one `component: state, ...` line per component. */
+export function storyListing(stories: readonly Pick<KitStory, "component" | "state">[]): string {
+  const by = new Map<string, string[]>();
+  for (const s of stories) by.set(s.component, [...(by.get(s.component) ?? []), s.state]);
+  return [...by].map(([c, states]) => `${c}: ${states.join(", ")}`).join("\n");
+}
+
 /** A story whose body the engine scrolls: Claude's own, with the engine's count row in it. */
 export const hasScrollStory = (s: Pick<KitStory, "scroll">) => s.scroll !== undefined;
 

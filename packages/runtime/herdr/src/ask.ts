@@ -68,17 +68,15 @@ export type AskQuestion = {
 };
 export type Ask = { id: string; questions: AskQuestion[] };
 
-const plain = isRecord;
-
 /**
  * The label value of one question call (`ASK_TOOLS`), or nothing if its input has no questions.
  * A label holds 100 KB, so the caps only bound the noise.
  */
 export function askValue(id: string, args: unknown): string | undefined {
-  const raw = plain(args) ? args.questions : undefined;
+  const raw = isRecord(args) ? args.questions : undefined;
   if (!Array.isArray(raw)) return undefined;
   const questions: AskQuestion[] = raw.slice(0, MAX_QUESTIONS).map((q: unknown) => {
-    const question = plain(q) ? q : {};
+    const question = isRecord(q) ? q : {};
     const options: unknown[] = Array.isArray(question.options)
       ? question.options.slice(0, MAX_OPTIONS)
       : [];
@@ -90,7 +88,7 @@ export function askValue(id: string, args: unknown): string | undefined {
         if (typeof o === "string") {
           return { label: written(o, ASK_CAPS.label), description: "" };
         }
-        const option = plain(o) ? o : {};
+        const option = isRecord(o) ? o : {};
         return {
           label: written(option.label, ASK_CAPS.label),
           description: written(option.description, ASK_CAPS.description),
@@ -102,9 +100,8 @@ export function askValue(id: string, args: unknown): string | undefined {
   return JSON.stringify({ v: ASK_VERSION, id: written(id, ASK_CAPS.id), questions });
 }
 
-const text = bounded;
 const shown = (v: unknown, max: number): string | null => {
-  const t = text(v, max);
+  const t = bounded(v, max);
   return t !== null && t.trim() ? t : null;
 };
 const count = (v: unknown, min: number, max: number): v is unknown[] =>
@@ -117,20 +114,21 @@ const count = (v: unknown, min: number, max: number): v is unknown[] =>
  */
 export function readAsk(value: unknown): Ask | null {
   const raw = parseValue(value, MAX_VALUE);
-  if (!plain(raw) || raw.v !== ASK_VERSION || !count(raw.questions, 1, MAX_QUESTIONS)) return null;
-  const id = text(raw.id, ASK_CAPS.id);
+  if (!isRecord(raw) || raw.v !== ASK_VERSION || !count(raw.questions, 1, MAX_QUESTIONS))
+    return null;
+  const id = bounded(raw.id, ASK_CAPS.id);
   if (!id) return null;
   const questions: AskQuestion[] = [];
   for (const q of raw.questions) {
-    if (!plain(q) || typeof q.multi !== "boolean" || !count(q.options, MIN_OPTIONS, MAX_OPTIONS))
+    if (!isRecord(q) || typeof q.multi !== "boolean" || !count(q.options, MIN_OPTIONS, MAX_OPTIONS))
       return null;
-    const header = text(q.header, ASK_CAPS.header);
+    const header = bounded(q.header, ASK_CAPS.header);
     const question = shown(q.question, ASK_CAPS.question);
     if (header === null || question === null) return null;
     const options: AskOption[] = [];
     for (const o of q.options) {
-      const label = plain(o) ? shown(o.label, ASK_CAPS.label) : null;
-      const description = plain(o) ? text(o.description, ASK_CAPS.description) : null;
+      const label = isRecord(o) ? shown(o.label, ASK_CAPS.label) : null;
+      const description = isRecord(o) ? bounded(o.description, ASK_CAPS.description) : null;
       if (label === null || description === null) return null;
       options.push({ label, description });
     }

@@ -83,24 +83,23 @@ export function sizesOf(stories: Story[]): { w: number; h: number; by: Harness[]
   return [...seen.values()].sort((a, b) => a.w - b.w || a.h - b.h);
 }
 
-export type Mark = "on" | "plan" | "none";
+export type Mark = "on" | "none";
 export const MARK_TEXT: Record<Mark, string> = {
   on: "has it",
-  plan: "not yet",
   none: "not possible",
 };
 
-/** A component's state in a harness: implemented, planned, or not possible. */
+/** A component's state in a harness: implemented or not possible. */
 export const implMark = (c: Component, h: Harness): Mark =>
-  ({ exists: "on", planned: "plan", none: "none" })[c.impl[h].state] as Mark;
+  ({ exists: "on", none: "none" })[c.impl[h].state] as Mark;
 
-/** A story's state in a harness: rendered, not rendered yet, or not possible. */
+/** A story's state in a harness: rendered or not possible. */
 export const storyMark = (c: Component, s: Story, h: Harness): Mark =>
   c.impl[h].state === "none" || !drawsIn(s, h)
     ? "none"
     : (s.shots[h]?.length ?? 0) > 0
       ? "on"
-      : "plan";
+      : "none";
 
 /** Whether a harness draws the story at all: one only the graphical clients draw is in neither terminal. */
 export const drawsIn = (s: Story, h: Harness) => s.by[h] !== undefined || !s.isGui;
@@ -119,7 +118,6 @@ export const STATUS_GLYPH = {
   yes: "✓",
   partial: "~",
   no: "✗",
-  planned: "○",
   exists: "✓",
   none: "✗",
 } as const;
@@ -127,7 +125,6 @@ export const STATUS_LABEL = {
   yes: "yes",
   partial: "partial",
   no: "no",
-  planned: "planned",
   exists: "exists",
   none: "not possible",
 } as const;
@@ -136,7 +133,6 @@ export const STATUS_HELP = {
   yes: "works",
   partial: "works with a caveat",
   no: "the engine cannot",
-  planned: "can, not built yet",
   exists: "the kit has it",
   none: "not possible in this harness",
 } as const;

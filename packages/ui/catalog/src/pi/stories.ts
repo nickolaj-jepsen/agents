@@ -46,7 +46,7 @@ export type Story = {
   make(): Live;
 };
 
-export const storyId = (s: Pick<Story, "component" | "state">) => `${s.component}/${s.state}`;
+export { storyId } from "@agents/kit-core/stories.ts";
 
 const pure = (render: Live["render"]): Live => ({ render });
 

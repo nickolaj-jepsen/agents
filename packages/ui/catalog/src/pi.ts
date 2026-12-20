@@ -13,6 +13,7 @@ import {
   type TuiMouseEvent,
   type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
+import { storyListing } from "@agents/kit-core/stories.ts";
 import { stageLines, stageOptions, stageRows } from "./pi/stage.ts";
 import { stories, type Live, type Story } from "./pi/stories.ts";
 
@@ -47,11 +48,7 @@ class StoryView implements Component {
   }
 }
 
-const listing = () => {
-  const by = new Map<string, string[]>();
-  for (const s of stories) by.set(s.component, [...(by.get(s.component) ?? []), s.state]);
-  return [...by].map(([c, states]) => `${c}: ${states.join(", ")}`).join("\n");
-};
+const listing = () => storyListing(stories);
 
 export default function (pi: ExtensionAPI) {
   pi.registerCommand("kit", {

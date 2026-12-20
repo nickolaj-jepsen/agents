@@ -1,6 +1,6 @@
 /**
- * The question card's view model: what each of its parts is on a surface. Pure and plain: the
- * graphical drawing reads it, and so does the snapshot that holds it across surfaces. No host imports.
+ * The question card's view model: what each of its parts is on a surface. Pure and plain,
+ * snapshotted across surfaces to hold their parity. No host imports.
  */
 import { holds, type Surface } from "@agents/kit-core/surfaces.ts";
 import type { Card } from "./contract.ts";
