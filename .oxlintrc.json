@@ -283,8 +283,14 @@
                   "!@agents/notes/**",
                   "!@agents/docfix/**",
                   "!@agents/herdr/**",
+                  "!@agents/agy/mcp-core.ts",
+                  "!@agents/agy/hooks-core.ts",
+                  "!@agents/agy/conversation.ts",
                   "!@agents/host/contract.ts",
                   "@agents/kit-*/internal.ts",
+                  "../agy/**",
+                  "../../agy/**",
+                  "../agy.*",
                   "../pi/**",
                   "../../pi/**",
                   "../pi.ts",
@@ -292,7 +298,7 @@
                   "../../claude/**",
                   "../claude.*"
                 ],
-                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), docfix's suggestions (@agents/docfix), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), docfix's suggestions (@agents/docfix), the Herdr labels (@agents/herdr), the pure Antigravity helpers (@agents/agy/{mcp-core,hooks-core,conversation}.ts) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
               }
             ]
           }
@@ -355,8 +361,14 @@
                   "!@agents/notes/**",
                   "!@agents/docfix/**",
                   "!@agents/herdr/**",
+                  "!@agents/agy/mcp-core.ts",
+                  "!@agents/agy/hooks-core.ts",
+                  "!@agents/agy/conversation.ts",
                   "!@agents/host/contract.ts",
                   "@agents/kit-*/internal.ts",
+                  "../agy/**",
+                  "../../agy/**",
+                  "../agy.*",
                   "../pi/**",
                   "../../pi/**",
                   "../pi.ts",
@@ -364,7 +376,7 @@
                   "../../claude/**",
                   "../claude.*"
                 ],
-                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), docfix's suggestions (@agents/docfix), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), docfix's suggestions (@agents/docfix), the Herdr labels (@agents/herdr), the pure Antigravity helpers (@agents/agy/{mcp-core,hooks-core,conversation}.ts) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
               }
             ]
           }
@@ -425,8 +437,14 @@
                   "!@agents/notes/**",
                   "!@agents/docfix/**",
                   "!@agents/herdr/**",
+                  "!@agents/agy/mcp-core.ts",
+                  "!@agents/agy/hooks-core.ts",
+                  "!@agents/agy/conversation.ts",
                   "!@agents/host/contract.ts",
                   "@agents/kit-*/internal.ts",
+                  "../agy/**",
+                  "../../agy/**",
+                  "../agy.*",
                   "../pi/**",
                   "../../pi/**",
                   "../pi.ts",
@@ -434,7 +452,7 @@
                   "../../claude/**",
                   "../claude.*"
                 ],
-                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), docfix's suggestions (@agents/docfix), the Herdr labels (@agents/herdr) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
+                "message": "A lib has no Node builtin and no package but the kit's (@agents/kit-*), the launcher (@agents/launch), the status library (@agents/status), the notes store (@agents/notes), docfix's suggestions (@agents/docfix), the Herdr labels (@agents/herdr), the pure Antigravity helpers (@agents/agy/{mcp-core,hooks-core,conversation}.ts) and the host contract (@agents/host/contract.ts, not its adapters), and imports only its own files; a component's `internal.ts` is not its API, and @agents/actions is a pi half's to call. See docs/development.md#change-or-add-a-plugin."
               }
             ]
           }
@@ -458,6 +476,95 @@
         "packages/runtime/*/src/**/*.spec.ts"
       ],
       "rules": {
+        "no-restricted-globals": "off"
+      }
+    },
+    // The Antigravity Node adapter (`stdio.ts`) uses Node builtins and fetch; the pure modules beside it stay portable.
+    {
+      "files": ["packages/runtime/agy/src/stdio.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": "off"
+      }
+    },
+    // An Antigravity half runs as standalone Node scripts (MCP servers and hooks), with no Claude mod engine or test tooling.
+    {
+      "files": ["plugins/*/src/agy/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@agents/host/engine.ts"],
+                "message": "@agents/host/engine.ts is a mod's: it runs over Claude Code's `$`. An Antigravity half takes @agents/host/node.ts, a lib the contract (@agents/host/contract.ts). See docs/authoring.md#import-boundaries."
+              },
+              {
+                "group": ["@agents/kit-*/internal.ts"],
+                "message": "internal.ts is a component's own helpers, shared between its drawings and the catalogue, not its API. Use what the component's drawing exports (the parts its manifest declares)."
+              },
+              {
+                "group": [
+                  "@agents/testkit",
+                  "@agents/testkit/**",
+                  "@agents/drive",
+                  "@agents/drive/**"
+                ],
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "(^|/)(tools/drive|packages/testkit)(/|$)",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(e2e|test)/|^\\.{1,2}/(.*/)?[^/]*\\.(spec|test|scenarios)(\\.[a-z]+)?$",
+                "message": "Shipped code does not import the test tooling (@agents/testkit, @agents/drive, tools/drive) or a test helper (an e2e/ or test/ folder, a *.spec, *.test or *.scenarios file). Keep that in a spec, a scenario or an e2e/ file. See docs/development.md#import-boundaries."
+              },
+              {
+                "group": [
+                  "@nickolaj-jepsen/**",
+                  "@agents/updates",
+                  "@agents/updates/**",
+                  "@agents/site",
+                  "@agents/site/**"
+                ],
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              },
+              {
+                "regex": "^(\\.\\./)+([^/.][^/]*/src(/|$)|(plugins|apps)/|packages/runtime/host/)",
+                "message": "A plugin or app does not import another's source, by package name or by relative path. Share code through a shared package (@agents/kit-*, or a library under packages/runtime). See docs/development.md#import-boundaries."
+              }
+            ]
+          }
+        ],
         "no-restricted-globals": "off"
       }
     },
