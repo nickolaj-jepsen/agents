@@ -79,6 +79,12 @@ const COMMAND_OF: Record<string, string> = {
 
 /** What the row says. The model and the home do not change with a turn; the readings do. */
 let host: HostSnapshot = { model: "", cwd: "", home: "" };
+/** Replaces `host` through `mutate` and reports whether its serialized snapshot changed. */
+function updateHost(mutate: (prev: HostSnapshot) => HostSnapshot): boolean {
+  const before = JSON.stringify(host);
+  host = mutate(host);
+  return JSON.stringify(host) !== before;
+}
 /** The machine's own words: neutral until its document has been read. */
 let plan: PlanConfig = NEUTRAL_PLAN;
 let timer: { cancel(): void } | undefined;
@@ -153,13 +159,14 @@ const cacheCold = (cache: { isWarm: boolean } | undefined): boolean | undefined 
  * carries and the call answers, so the first frame after startup has a checkout to draw.
  */
 async function loadEssentials($: EngineInterface, seed?: string): Promise<void> {
-  if (seed !== undefined && seed !== "" && host.cwd === "") host = { ...host, cwd: seed };
+  if (seed !== undefined && seed !== "" && host.cwd === "")
+    updateHost((prev) => ({ ...prev, cwd: seed }));
   const [model, cwd, home] = await Promise.all([
     ask($, "session.model", () => $.session.model(), host.model),
     ask($, "session.cwd", () => $.session.cwd(), host.cwd),
     ask($, "env.get(HOME)", () => $.env.get("HOME").then((value) => value ?? host.home), host.home),
   ]);
-  host = { ...host, model: model.value, cwd: cwd.value, home: home.value };
+  updateHost((prev) => ({ ...prev, model: model.value, cwd: cwd.value, home: home.value }));
   // Both answered, even with a word the row leaves out: an empty model is the host's answer, and
   // only the poll asks again for it, once a poll rather than once a frame. A refusal is not an
   // answer, and the frame asks again after `RETRY_MS`.
@@ -175,9 +182,11 @@ async function loadEssentials($: EngineInterface, seed?: string): Promise<void> 
 async function loadCwd($: EngineInterface): Promise<void> {
   const cwd = await ask($, "session.cwd", () => $.session.cwd(), host.cwd);
   if (!cwd.read || cwd.value === "" || cwd.value === host.cwd) return;
-  const moved = withoutPr({ ...host, cwd: cwd.value });
-  delete moved.git;
-  host = moved;
+  updateHost((prev) => {
+    const moved = withoutPr({ ...prev, cwd: cwd.value });
+    delete moved.git;
+    return moved;
+  });
   prMemory = undefined;
 }
 
@@ -209,20 +218,20 @@ async function loadReadings($: EngineInterface): Promise<void> {
   const context = contextOf(value.context);
   // Only the plan's own two windows: a gateway's spend limit is not one, and is not drawn.
   const limits = planWindows(value.rateLimits);
-  host = {
-    ...host,
+  updateHost((prev) => ({
+    ...prev,
     context,
     ...(value.cost ? { costUsd: value.cost.usd } : {}),
     limits,
     cacheCold: cacheCold(value.promptCache),
-  };
+  }));
 }
 
 /** The permission mode, which the engine owns and a mod only reads. */
 async function loadMode($: EngineInterface): Promise<void> {
   const read = await ask($, "state(engine.mode)", () => $.state.get(ENGINE_MODE), undefined);
   if (read.read && typeof read.value?.value === "string")
-    host = { ...host, mode: read.value.value };
+    updateHost((prev) => ({ ...prev, mode: read.value!.value }));
 }
 
 /** The files under `.git`, as the engine reads them; one it refuses is a file that is not there. */
@@ -245,12 +254,13 @@ async function loadGit($: EngineInterface): Promise<void> {
   });
   gitDirOf = reading.kind === "repo" && reading.gitDir ? { cwd, dir: reading.gitDir } : undefined;
   if (reading.kind === "silent") return;
-  if (reading.kind === "repo") host = { ...host, git: reading.state };
-  else {
-    const rest = { ...host };
-    delete rest.git;
-    host = rest;
-  }
+  if (reading.kind === "repo") updateHost((prev) => ({ ...prev, git: reading.state }));
+  else
+    updateHost((prev) => {
+      const rest = { ...prev };
+      delete rest.git;
+      return rest;
+    });
 }
 
 /**
@@ -303,9 +313,10 @@ function watchStep($: EngineInterface, step: WatchStep, event: WatchEvent): void
 
 /** Puts the watch's checks in the row's readings, and asks for the frame when they differ. */
 async function showChecks($: EngineInterface): Promise<void> {
-  const before = JSON.stringify(host);
-  host = watch?.checks ? { ...host, checks: watch.checks } : withoutChecks(host);
-  if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+  if (
+    updateHost((prev) => (watch?.checks ? { ...prev, checks: watch.checks } : withoutChecks(prev)))
+  )
+    await $.ui.invalidate("ui.render");
 }
 
 /** The snapshot without one of its readings: absent, not undefined, so a comparison sees no change. */
@@ -622,15 +633,16 @@ export const register: Register = (on) => {
   // The host's own measurement, pushed rather than polled: it fires after each turn and when a plan
   // window moves a point, and its figures are the ones `$.session.usage()` answers without a call.
   on("session.measure", async ($, e, next) => {
-    const before = JSON.stringify(host);
-    host = {
-      ...host,
-      context: contextOf(e.context),
-      ...(e.cost ? { costUsd: e.cost.usd } : {}),
-      limits: planWindows(e.rateLimits),
-      cacheCold: cacheCold(e.promptCache),
-    };
-    if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+    if (
+      updateHost((prev) => ({
+        ...prev,
+        context: contextOf(e.context),
+        ...(e.cost ? { costUsd: e.cost.usd } : {}),
+        limits: planWindows(e.rateLimits),
+        cacheCold: cacheCold(e.promptCache),
+      }))
+    )
+      await $.ui.invalidate("ui.render");
     return next(e);
   });
 

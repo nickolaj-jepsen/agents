@@ -13,13 +13,21 @@
 import type {
   EngineInterface,
   Register,
-  VcsChange,
   VcsIsolateInput,
   VcsReleaseInput,
   VcsStatusInput,
   VcsStatusResult,
 } from "claude-code";
-import { newWorktree, type Run, WT_TIMEOUT } from "./lib/wt.ts";
+import {
+  holdsNothing,
+  newWorktree,
+  parseChanges,
+  parseList,
+  type Repo,
+  type Row,
+  type Run,
+  WT_TIMEOUT,
+} from "./lib/wt.ts";
 
 /**
  * Whether a name can reach `wt` as its `name` argument and mean only that: every `/`-separated part
@@ -172,37 +180,6 @@ async function holdsOnlyItsStart($: EngineInterface, main: string, row: Row, sta
   );
 }
 
-/** A worktree row of `wt list --json`, the fields the hooks read; a value git could not answer is null. */
-type Row = {
-  name: string;
-  branch: string | null;
-  path: string | null;
-  open: boolean;
-  ahead: number | null;
-  landed: boolean | null;
-  dirty: boolean | null;
-  wip: boolean | null;
-};
-type Repo = { main: string; worktrees: Row[] };
-
-/**
- * The repositories `wt list --json` printed, or undefined for output that is not that. A
- * repository `wt` could not find (a `.wt-repo` naming one that was deleted) has no `main` and is
- * left out.
- */
-function parseList(stdout: string): Repo[] | undefined {
-  try {
-    const repos = (JSON.parse(stdout) as { repos?: unknown }).repos;
-    if (!Array.isArray(repos)) return undefined;
-    return repos.filter(
-      (r): r is Repo =>
-        typeof r?.main === "string" && Array.isArray(r.worktrees) && r.worktrees.every(Boolean),
-    );
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * What `wt list --json` printed, whatever it exited with: it prints every row it could read and
  * then exits 1 when anything could not be inspected, which one stale repository under the root is
@@ -220,10 +197,6 @@ async function wtList($: EngineInterface, flags: string[], cwd?: string) {
     return undefined;
   }
 }
-
-/** Nothing a release could lose: no uncommitted change, no wip commit, no commit outside the default branch. */
-const holdsNothing = (r: Row) =>
-  r.dirty === false && r.wip === false && (r.ahead === 0 || r.landed === true);
 
 /** Where a path lands, links resolved; the path as spelled when it cannot be resolved. */
 async function resolved($: EngineInterface, path: string) {
@@ -312,34 +285,6 @@ async function releaseRow(
   return closed.ok
     ? { isReleased: true as const, note: `wt new ${e.name} brings its changes back` }
     : { kept: `wt could not close ${e.name}: ${closed.stderr.trim() || "it failed"}` };
-}
-
-/**
- * `git status --porcelain -z` as the engine's changes. A record is `XY path`, and a rename or a
- * copy is followed by the name it came from: a rename is that name deleted and the new one added.
- */
-function parseChanges(stdout: string): VcsChange[] {
-  const changes: VcsChange[] = [];
-  const records = stdout.split("\0");
-  for (let i = 0; i < records.length; i++) {
-    const record = records[i]!;
-    if (record.length < 4) continue;
-    const x = record[0]!;
-    const y = record[1]!;
-    const path = record.slice(3);
-    const moved = x === "R" || y === "R";
-    const from = moved || x === "C" || y === "C" ? records[++i] : undefined;
-    if (x === "?") changes.push({ path, state: "untracked" });
-    else if (x === "U" || y === "U" || (x === y && (x === "A" || x === "D")))
-      changes.push({ path, state: "conflict" });
-    else if (from !== undefined) {
-      if (moved && from) changes.push({ path: from, state: "deleted" });
-      changes.push({ path, state: "added" });
-    } else if (x === "D" || y === "D") changes.push({ path, state: "deleted" });
-    else if (x === "A") changes.push({ path, state: "added" });
-    else changes.push({ path, state: "modified" });
-  }
-  return changes;
 }
 
 /**

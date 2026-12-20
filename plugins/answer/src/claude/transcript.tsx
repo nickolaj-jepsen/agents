@@ -1,7 +1,9 @@
 import { type CardRow, CARD_INSET, cardRows, labelOf, railRole } from "../lib/card";
 import { view, type Held, type View } from "../lib/forms";
-import { POSITIONS } from "./terminal";
 import type { Current, Editing } from "./types.d.ts";
+
+/** Digits answering the first nine rows of a terminal card by position. */
+const POSITIONS = "123456789";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/gui.tsx";
 import {

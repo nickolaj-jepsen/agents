@@ -23,7 +23,8 @@ import {
   type ExtensionCommandContext,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { leadingDash, newWorktree, type Run, WT_TIMEOUT } from "./lib/wt.ts";
+import { leadingDash, newWorktree } from "./lib/wt.ts";
+import { run } from "./node.ts";
 
 const MOVED = "worktree-moved";
 const STAYED = "worktree-stayed";
@@ -37,22 +38,6 @@ const wt = (args: string[], cwd: string) =>
   new Promise<string>((resolve, reject) =>
     execFile("wt", args, { cwd, encoding: "utf8", timeout: 120_000 }, (error, stdout, stderr) =>
       error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout.trim()),
-    ),
-  );
-
-/** `wt` and git as the shared helper runs them: a program that can't run answers exit -1 with why. */
-const run: Run = (argv, init) =>
-  new Promise((resolve) =>
-    execFile(
-      argv[0]!,
-      argv.slice(1),
-      { cwd: init?.cwd, encoding: "utf8", timeout: init?.timeoutMs ?? WT_TIMEOUT },
-      (error, stdout, stderr) =>
-        resolve({
-          exitCode: !error ? 0 : typeof error.code === "number" ? error.code : -1,
-          stdout,
-          stderr: error && typeof error.code !== "number" ? stderr || error.message : stderr,
-        }),
     ),
   );
 
