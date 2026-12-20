@@ -5,6 +5,7 @@
       "dir": "plugins/answer",
       "claude": true,
       "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },
@@ -12,6 +13,7 @@
       "dir": "plugins/auto-name",
       "claude": false,
       "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },
@@ -19,6 +21,7 @@
       "dir": "plugins/bg",
       "claude": false,
       "pi": true,
+      "agy": false,
       "subagents": true,
       "private": false
     },
@@ -26,6 +29,7 @@
       "dir": "plugins/chrome",
       "claude": false,
       "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },
@@ -33,6 +37,7 @@
       "dir": "plugins/claude-compat",
       "claude": false,
       "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },
@@ -40,6 +45,7 @@
       "dir": "plugins/claude-peers",
       "claude": false,
       "pi": true,
+      "agy": true,
       "subagents": false,
       "private": false
     },
@@ -47,6 +53,7 @@
       "dir": "plugins/docfix",
       "claude": true,
       "pi": true,
+      "agy": true,
       "subagents": true,
       "private": false
     },
@@ -54,6 +61,7 @@
       "dir": "plugins/exa",
       "claude": false,
       "pi": true,
+      "agy": false,
       "subagents": true,
       "private": false
     },
@@ -61,6 +69,7 @@
       "dir": "plugins/footer",
       "claude": true,
       "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },
@@ -68,6 +77,7 @@
       "dir": "plugins/herdr-bridge",
       "claude": true,
       "pi": true,
+      "agy": true,
       "subagents": false,
       "private": false
     },
@@ -75,6 +85,7 @@
       "dir": "plugins/image-preview",
       "claude": true,
       "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },
@@ -82,6 +93,7 @@
       "dir": "plugins/linear-issue",
       "claude": true,
       "pi": true,
+      "agy": true,
       "subagents": false,
       "private": false
     },
@@ -89,6 +101,7 @@
       "dir": "plugins/notes",
       "claude": true,
       "pi": true,
+      "agy": true,
       "subagents": true,
       "private": false
     },
@@ -96,6 +109,7 @@
       "dir": "plugins/open",
       "claude": true,
       "pi": true,
+      "agy": true,
       "subagents": false,
       "private": false
     },
@@ -103,6 +117,7 @@
       "dir": "plugins/program-resume",
       "claude": true,
       "pi": false,
+      "agy": true,
       "subagents": false,
       "private": false
     },
@@ -110,6 +125,7 @@
       "dir": "plugins/questions",
       "claude": false,
       "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },
@@ -117,6 +133,7 @@
       "dir": "plugins/spellfix",
       "claude": true,
       "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },
@@ -124,6 +141,7 @@
       "dir": "plugins/transcript-tweaks",
       "claude": false,
       "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },
@@ -131,6 +149,7 @@
       "dir": "plugins/worktree",
       "claude": true,
       "pi": true,
+      "agy": true,
       "subagents": false,
       "private": false
     }
