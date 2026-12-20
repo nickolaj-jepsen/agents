@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Loads by itself when you ask to add, configure, repair, update or reload part of your agent setup. Typing `/agent-setup` still works.
+- Covers Antigravity customization paths (`~/.gemini/config/`, `~/.gemini/antigravity-cli/settings.json`), `agents update <name> --harness agy`, and `agents-refresh` with `AGENTS_HARNESS=agy`.
 
 ## [0.3.0] - 2026-12-15
 

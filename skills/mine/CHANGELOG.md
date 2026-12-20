@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Reads Antigravity CLI (`agy`) and desktop app (`agy-app`) transcripts from `~/.gemini/antigravity*/brain/`, including skill loads and `~/.gemini/config/skills`.
+
 ## [0.0.3] - 2026-12-17
 
 - **Breaking:** `/mine` answers the question and stops. The list of changes to pick from, building the picks and the findings note moved to `/retro <target>`.

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Read Claude Code and pi transcripts as runs of one skill, tool or command.
+"""Read Claude Code, pi, and Antigravity transcripts as runs of one skill, tool or command.
 
 Sources: ~/.claude/projects and ~/.claude-work/projects (top-level sessions; subagent
-transcripts too with --subagents, .zst through the `zstd` CLI), and
-~/.pi/agent/sessions. `claude -p` sessions, pi subagent sessions and the test sessions
-the e2e harness and the demo recorder drive are skipped,
+transcripts too with --subagents, .zst through the `zstd` CLI), ~/.pi/agent/sessions, and
+~/.gemini/antigravity-cli/brain / ~/.gemini/antigravity/brain. `claude -p` sessions, pi subagent
+sessions and the test sessions the e2e harness and the demo recorder drive are skipped,
 sidechains dropped, and a session stored twice (a resume, a fork, a worktree slug)
 counts once. A session counts in `runs` only up to its first /mine or /retro: what
 follows quotes other sessions' failures and builds their fixes. A --skill matcher that
@@ -55,6 +55,10 @@ CLAUDE_ROOTS = [
     ("claude-work", f"{HOME}/.claude-work/projects"),
 ]
 PI_ROOT = f"{HOME}/.pi/agent/sessions"
+AGY_ROOTS = [
+    ("agy", f"{HOME}/.gemini/antigravity-cli/brain"),
+    ("agy-app", f"{HOME}/.gemini/antigravity/brain"),
+]
 
 # Harness-injected text that arrives as a user turn in logs predating `origin`.
 CLAUDE_NOISE = (
@@ -81,14 +85,24 @@ PI_SUBAGENT = ("You are ", "CONTEXT for")
 # Test sessions run in a directory under one of these: the e2e harness's run folders and
 # the demo recorder's.
 DRIVEN = ("/e2e-", "/agent-tools-e2e/", "/claude-mod-dev/")
-EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "edit", "write"}
-BASH_TOOLS = {"Bash", "bash"}
+EDIT_TOOLS = {
+    "Edit",
+    "Write",
+    "MultiEdit",
+    "NotebookEdit",
+    "edit",
+    "write",
+    "edit_file",
+    "write_file",
+}
+BASH_TOOLS = {"Bash", "bash", "run_command"}
 # Skills that read sessions and propose from them: their output quotes other sessions.
 MINING = {"mine", "retro"}
 SKILL_DIRS = [
     f"{HOME}/.claude/skills",
     f"{HOME}/.claude-work/skills",
     f"{HOME}/.agents/skills",
+    f"{HOME}/.gemini/config/skills",
 ]
 WIDTH = {"prompt": 1500, "say": 1200, "result": 240}
 
@@ -529,6 +543,102 @@ def entry_ids(path):
     return _entry_ids[path]
 
 
+def _unquote_agy_args(raw_args):
+    if not isinstance(raw_args, dict):
+        return {}
+    out = {}
+    for k, v in raw_args.items():
+        if isinstance(v, str):
+            try:
+                out[k] = json.loads(v)
+            except ValueError:
+                out[k] = v
+        else:
+            out[k] = v
+    return out
+
+
+def _infer_agy_cwd(path_value):
+    if not isinstance(path_value, str) or not path_value.startswith("/"):
+        return None
+    if any(marker in path_value for marker in ("/.gemini/", "/.agents/", "/tmp/")):
+        return None
+    parts = path_value.split("/")
+    if len(parts) >= 5 and parts[1] == "home":
+        if parts[3] == "dev":
+            return "/".join(parts[:5])
+        if parts[3] == "worktrees" and len(parts) >= 6:
+            return "/".join(parts[:6])
+        return "/".join(parts[:4])
+    return os.path.dirname(path_value)
+
+
+def parse_agy(source, path):
+    s = Session(source, path)
+    conv_dir = os.path.dirname(os.path.dirname(os.path.dirname(path)))
+    s.id = os.path.basename(conv_dir) or s.id
+    for r in records(path):
+        ts = r.get("created_at")
+        if ts and not s.started:
+            s.started = ts
+        step = r.get("step_index")
+        rid = f"{s.id}:{step}" if step is not None else None
+        if rid:
+            s.ids.add(rid)
+        src = r.get("source")
+        rtype = r.get("type")
+        content = r.get("content") or ""
+        if src == "USER_EXPLICIT" and rtype == "USER_INPUT":
+            m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", content, re.S)
+            text = (m.group(1) if m else content).strip()
+            if text:
+                s.add("prompt", ts, id=rid, text=text)
+        elif src == "MODEL" and rtype == "PLANNER_RESPONSE":
+            text = content.strip() if isinstance(content, str) else ""
+            if text:
+                s.add("say", ts, id=rid, text=text)
+            for tc in r.get("tool_calls") or ():
+                if not isinstance(tc, dict):
+                    continue
+                name = tc.get("name")
+                inp = _unquote_agy_args(tc.get("args"))
+                s.add("call", ts, id=rid, name=name, input=inp)
+                if not s.cwd:
+                    guess = _infer_agy_cwd(inp.get("Path"))
+                    if guess:
+                        s.cwd = guess
+                        s.cwds.add(guess)
+                if name == "read_file":
+                    p = inp.get("Path")
+                    if isinstance(p, str) and p.endswith("/SKILL.md"):
+                        skill_dir = os.path.dirname(p)
+                        s.add(
+                            "skill",
+                            ts,
+                            id=rid,
+                            name=os.path.basename(skill_dir),
+                            args="",
+                            via="model",
+                        )
+                        s.add("body", ts, id=rid, path=skill_dir, text="")
+                if name == "ask_question" and isinstance(inp.get("questions"), list):
+                    s.add(
+                        "call",
+                        ts,
+                        id=rid,
+                        name="ask_question_prompt",
+                        input={"questions": inp["questions"]},
+                    )
+        elif src == "MODEL" and rtype == "GENERIC" and isinstance(content, str):
+            if content.startswith("Command failed to run:"):
+                s.add("result", ts, id=rid, error=True, text=content)
+            elif s.cwd is None and any(d in content for d in DRIVEN):
+                s.skip = True
+    if s.cwd and any(d in s.cwd for d in DRIVEN):
+        s.skip = True
+    return s
+
+
 def all_sessions(prefilter=None, subagents=False):
     """Every session worth reading, deduplicated. `prefilter` is a regex the raw file must match."""
     paths = []
@@ -540,6 +650,11 @@ def all_sessions(prefilter=None, subagents=False):
                 for p in glob.glob(f"{root}/*/*/subagents/**/*.jsonl*", recursive=True)
             ]
     paths += [("pi", p, False) for p in glob.glob(f"{PI_ROOT}/*/*.jsonl")]
+    for source, root in AGY_ROOTS:
+        paths += [
+            (source, p, False)
+            for p in glob.glob(f"{root}/*/.system_generated/logs/transcript.jsonl")
+        ]
     best = {}
     for source, path, sidechains in paths:
         if prefilter is not None:
@@ -550,7 +665,12 @@ def all_sessions(prefilter=None, subagents=False):
             )
             if not prefilter.search(raw):
                 continue
-        s = parse_pi(path) if source == "pi" else parse_claude(source, path, sidechains)
+        if source == "pi":
+            s = parse_pi(path)
+        elif source in ("agy", "agy-app"):
+            s = parse_agy(source, path)
+        else:
+            s = parse_claude(source, path, sidechains)
         if s.skip or not s.events:
             continue
         if s.parent:
@@ -611,7 +731,9 @@ class Matcher:
             if name in BASH_TOOLS and any(
                 h == p or h.startswith(p + " ")
                 for p in self.cmds
-                for h in command_heads(e["input"].get("command"))
+                for h in command_heads(
+                    e["input"].get("command") or e["input"].get("CommandLine")
+                )
             ):
                 return True
         if self.texts:
@@ -1057,7 +1179,13 @@ def cmd_work(args):
             e["kind"] == "call"
             and e["name"] in EDIT_TOOLS
             and any(
-                p in str(e["input"].get("file_path") or e["input"].get("path") or "")
+                p
+                in str(
+                    e["input"].get("file_path")
+                    or e["input"].get("path")
+                    or e["input"].get("Path")
+                    or ""
+                )
                 for p in args.path
             )
             for e in s.events
@@ -1221,7 +1349,7 @@ def main():
     q.add_argument(
         "--source",
         action="append",
-        choices=["claude", "claude-work", "pi"],
+        choices=["claude", "claude-work", "pi", "agy", "agy-app"],
         help="repeatable; default all",
     )
     q.add_argument("--cwd")
@@ -1233,7 +1361,7 @@ def main():
     k.add_argument(
         "--source",
         action="append",
-        choices=["claude", "claude-work", "pi"],
+        choices=["claude", "claude-work", "pi", "agy", "agy-app"],
         help="repeatable; default all",
     )
     args = p.parse_args()
