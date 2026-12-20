@@ -19,6 +19,7 @@ const HC_TIMEOUT_MS = 2000;
 /** The apps that write the label, as they report themselves to Herdr. */
 export const CLAUDE_APP = "claude-code";
 export const PI_APP = "pi";
+export const AGY_APP = "antigravity";
 
 export type HerdrSession = {
   /** The terminal's address on this machine, such as `t1mr`. */
@@ -77,7 +78,9 @@ export function herdrSessions(env: Environment): HerdrSession[] {
     // `ls` has no labels, so each agent's record is read; another machine's sessions are its own.
     if (!isRecord(terminal) || typeof terminal.address !== "string") continue;
     if (!isAddress(terminal.address)) continue;
-    if (terminal.agent !== CLAUDE_APP && terminal.agent !== PI_APP) continue;
+    if (terminal.agent !== CLAUDE_APP && terminal.agent !== PI_APP && terminal.agent !== AGY_APP) {
+      continue;
+    }
     const session = sessionOf(hc("get", terminal.address));
     if (session) sessions.push(session);
   }

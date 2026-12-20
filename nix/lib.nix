@@ -36,6 +36,7 @@ in {
         lib.nameValuePair name {
           claude = flag name "claude" p.claude;
           pi = flag name "pi" p.pi;
+          agy = flag name "agy" p.agy;
           subagents = flag name "subagents" p.subagents;
         })
       products.plugins;
@@ -57,6 +58,13 @@ in {
         pi =
           if facts.pi
           then dist
+          else null;
+        agy =
+          if facts.agy
+          then
+            pkgs.runCommandLocal "agy-${name}" {} ''
+              cp -r ${dist}/agy $out
+            ''
           else null;
         claude =
           if facts.claude
@@ -83,7 +91,7 @@ in {
               installPhase = ''
                 runHook preInstall
                 mv plugin $out
-                rm -rf $out/pi $out/package.json $out/*.test.ts
+                rm -rf $out/pi $out/agy $out/package.json $out/*.test.ts
                 runHook postInstall
               '';
             }

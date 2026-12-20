@@ -5,10 +5,10 @@
  */
 import { UpdatesError } from "./errors.ts";
 
-export const HARNESSES = ["pi", "claude"] as const;
+export const HARNESSES = ["pi", "claude", "agy"] as const;
 export type Harness = (typeof HARNESSES)[number];
 
-export const LIVE_CHOICES = ["pi", "claude", "all"] as const;
+export const LIVE_CHOICES = ["pi", "claude", "agy", "all"] as const;
 export type LiveChoice = (typeof LIVE_CHOICES)[number];
 
 /** Under `$XDG_STATE_HOME`, which defaults to `~/.local/state`. */
@@ -42,7 +42,7 @@ export const SESSION_STATUS = { idle: "idle", busy: "busy" } as const;
  */
 export const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
-export type VariantPaths = { pi: string | null; claude: string | null };
+export type VariantPaths = { pi: string | null; claude: string | null; agy: string | null };
 
 /** `AGENTS_BASELINE`: what this generation pins. A missing variant reads as null. */
 export type Baseline = {
@@ -87,6 +87,7 @@ export type ReloadAck = { id: unknown; status?: unknown; message?: unknown };
 /** The refresh helper's record of what this design wrote, so a reset can still recognise it. */
 export type ProfileManifest = {
   skills?: string[];
+  plugins?: string[];
   packages?: Record<string, string>;
   twins?: Record<string, string>;
 };
@@ -107,9 +108,9 @@ function revision(value: unknown, where: string): string {
   return value;
 }
 
-/** A plugin's two variant paths: a path, or null for a half the plugin does not have. */
+/** A plugin's variant paths: a path, or null for a half the plugin does not have. */
 function variantPaths(raw: Record<string, unknown>, where: string): VariantPaths {
-  const entry: VariantPaths = { pi: null, claude: null };
+  const entry: VariantPaths = { pi: null, claude: null, agy: null };
   for (const harness of HARNESSES) {
     const value = raw[harness] ?? null;
     if (value !== null && typeof value !== "string") {

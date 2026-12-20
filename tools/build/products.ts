@@ -18,6 +18,8 @@ export type PluginFacts = {
   claude: boolean;
   /** A pi half: a `pi` object. */
   pi: boolean;
+  /** An Antigravity half: an `agy` object. */
+  agy: boolean;
   /** `agentTools.subagents`: pi loads it in subagents too. */
   subagents: boolean;
   /** `"private": true`: built and run, on no list. */
@@ -84,16 +86,19 @@ function manifest(
   return pkg;
 }
 
-const hasHalf = (pkg: Record<string, unknown>): boolean => "claude" in pkg || "pi" in pkg;
+const hasHalf = (pkg: Record<string, unknown>): boolean =>
+  "claude" in pkg || "pi" in pkg || "agy" in pkg;
 
-/** `plugins/<name>`: a Claude or pi plugin, which says which halves it has. */
+/** `plugins/<name>`: a Claude, pi or Antigravity plugin, which says which halves it has. */
 function plugin(root: string, name: string, problems: string[]): PluginFacts | undefined {
   const dir = `plugins/${name}`;
   const file = `${dir}/package.json`;
   const pkg = manifest(root, dir, problems);
   if (!pkg) return undefined;
   if (!hasHalf(pkg)) {
-    problems.push(`${file}: neither a \`claude\` nor a \`pi\` half; plugins/ holds plugins alone`);
+    problems.push(
+      `${file}: none of \`claude\`, \`pi\` or \`agy\` half; plugins/ holds plugins alone`,
+    );
     return undefined;
   }
   const before = problems.length;
@@ -102,7 +107,7 @@ function plugin(root: string, name: string, problems: string[]): PluginFacts | u
     problems.push(`${file}: no \`name\`; a plugin's is \`<scope>/${name}\``);
   else if (pkg.name.split("/").pop() !== name)
     problems.push(`${file}: \`name\` is \`${pkg.name}\`, not \`<scope>/${name}\``);
-  for (const half of ["claude", "pi"] as const)
+  for (const half of ["claude", "pi", "agy"] as const)
     if (half in pkg && !isObject(pkg[half])) problems.push(`${file}: \`${half}\` is not an object`);
   const tools = pkg.agentTools;
   if (tools !== undefined && !isObject(tools))
@@ -117,6 +122,7 @@ function plugin(root: string, name: string, problems: string[]): PluginFacts | u
     dir,
     claude: "claude" in pkg,
     pi: "pi" in pkg,
+    agy: "agy" in pkg,
     subagents: subagents === true,
     private: pkg.private === true,
   };
@@ -310,6 +316,7 @@ export function readProducts(root: string = repoRoot): Products {
     plugins: section<PluginFacts>("plugins", "plugin", "plugins", [
       "claude",
       "pi",
+      "agy",
       "subagents",
       "private",
     ]),

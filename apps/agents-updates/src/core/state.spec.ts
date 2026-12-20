@@ -48,8 +48,8 @@ test("a baseline keeps nulls and fills missing variants with null", () => {
   );
   const baseline = loadBaseline(path);
   assert.equal(baseline.revision, REVISION);
-  assert.deepEqual(baseline.plugins.answer, { pi: "/nix/store/a", claude: null });
-  assert.deepEqual(baseline.plugins.docfix, { pi: "/nix/store/d", claude: null });
+  assert.deepEqual(baseline.plugins.answer, { pi: "/nix/store/a", claude: null, agy: null });
+  assert.deepEqual(baseline.plugins.docfix, { pi: "/nix/store/d", claude: null, agy: null });
   assert.deepEqual(baseline.skills, { demo: "/nix/store/skills/demo" });
 });
 
@@ -78,8 +78,8 @@ test("the state roundtrips sorted and keeps the schema", () => {
   saveState(
     state,
     {
-      zulu: { pi: "/nix/store/z", claude: null, baseline: REVISION },
-      answer: { pi: "/nix/store/a", claude: "/nix/store/c", baseline: REVISION },
+      zulu: { pi: "/nix/store/z", claude: null, agy: null, baseline: REVISION },
+      answer: { pi: "/nix/store/a", claude: "/nix/store/c", agy: null, baseline: REVISION },
     },
     { demo: { path: "/nix/store/skills/demo", baseline: REVISION } },
   );
@@ -89,6 +89,7 @@ test("the state roundtrips sorted and keeps the schema", () => {
   assert.deepEqual(raw.plugins.answer, {
     pi: "/nix/store/a",
     claude: "/nix/store/c",
+    agy: null,
     baseline: REVISION,
   });
   const loaded = loadState(state);
@@ -103,12 +104,12 @@ test("the state roundtrips sorted and keeps the schema", () => {
 
 test("a failed rename leaves the old state and no temporary", () => {
   const state = join(temporary(), "state");
-  saveState(state, { answer: { pi: "old", claude: null, baseline: REVISION } }, {});
+  saveState(state, { answer: { pi: "old", claude: null, agy: null, baseline: REVISION } }, {});
   const before = fs.readFileSync(join(state, "current.json"), "utf8");
   assert.throws(() =>
     saveState(
       state,
-      { answer: { pi: "new", claude: null, baseline: REVISION } },
+      { answer: { pi: "new", claude: null, agy: null, baseline: REVISION } },
       {},
       {},
       {
@@ -135,8 +136,8 @@ test("the baseline alone resolves to itself", () => {
   const resolved = effective(
     baseline(
       {
-        answer: { pi: "/b/pi", claude: "/b/claude" },
-        docfix: { pi: "/b/docfix", claude: null },
+        answer: { pi: "/b/pi", claude: "/b/claude", agy: null },
+        docfix: { pi: "/b/docfix", claude: null, agy: null },
       },
       { demo: "/b/skills/demo" },
     ),
@@ -145,8 +146,8 @@ test("the baseline alone resolves to itself", () => {
   );
   assert.deepEqual(resolved, {
     plugins: {
-      answer: { pi: "/b/pi", claude: "/b/claude" },
-      docfix: { pi: "/b/docfix", claude: null },
+      answer: { pi: "/b/pi", claude: "/b/claude", agy: null },
+      docfix: { pi: "/b/docfix", claude: null, agy: null },
     },
     skills: { demo: "/b/skills/demo" },
     ui: {},
@@ -155,16 +156,16 @@ test("the baseline alone resolves to itself", () => {
 
 test("an override wins and a missing variant inherits the pin", () => {
   const resolved = effective(
-    baseline({ answer: { pi: "/b/pi", claude: "/b/claude" } }),
-    { answer: { pi: "/s/pi", claude: null, baseline: REVISION } },
+    baseline({ answer: { pi: "/b/pi", claude: "/b/claude", agy: null } }),
+    { answer: { pi: "/s/pi", claude: null, agy: null, baseline: REVISION } },
     {},
   );
-  assert.deepEqual(resolved.plugins.answer, { pi: "/s/pi", claude: "/b/claude" });
+  assert.deepEqual(resolved.plugins.answer, { pi: "/s/pi", claude: "/b/claude", agy: null });
 });
 
 test("a name only the state knows appears with its missing half null", () => {
   const resolved = effective(baseline(), { "brand-new": { pi: "/s/pi", claude: null } }, {});
-  assert.deepEqual(resolved.plugins, { "brand-new": { pi: "/s/pi", claude: null } });
+  assert.deepEqual(resolved.plugins, { "brand-new": { pi: "/s/pi", claude: null, agy: null } });
   assert.deepEqual(resolved.skills, {});
 });
 
@@ -187,13 +188,13 @@ test("skills are overridden and unioned", () => {
 test("the resolution is sorted and has no extra keys", () => {
   const resolved = effective(
     baseline({
-      zulu: { pi: "/b/z", claude: null },
-      answer: { pi: "/b/a", claude: null },
+      zulu: { pi: "/b/z", claude: null, agy: null },
+      answer: { pi: "/b/a", claude: null, agy: null },
     }),
     {},
     {},
   );
   assert.deepEqual(Object.keys(resolved), ["plugins", "skills", "ui"]);
   assert.deepEqual(Object.keys(resolved.plugins), ["answer", "zulu"]);
-  assert.deepEqual(Object.keys(resolved.plugins.answer!), ["pi", "claude"]);
+  assert.deepEqual(Object.keys(resolved.plugins.answer!), ["pi", "claude", "agy"]);
 });

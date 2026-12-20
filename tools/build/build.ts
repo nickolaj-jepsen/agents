@@ -25,8 +25,16 @@
  * - `dist/.claude-plugin/types/` (the API types the engine lays when it loads a mod) and the
  *   `tsconfig.json` beside it are the engine's, so a build never wipes them (`clean: false`).
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { build, type InlineConfig } from "tsdown";
 import { contractOf, ContractError } from "./contract.ts";
 import { shippedDocs } from "./docs.ts";
@@ -42,6 +50,13 @@ type Pkg = {
   peerDependencies?: Record<string, string>;
   claude?: Record<string, unknown> & { types?: string; hooks?: Record<string, unknown> };
   pi?: { extensions?: string[] };
+  agy?: {
+    name?: string;
+    hooks?: Record<string, unknown>;
+    mcpServers?: Record<string, unknown>;
+    rules?: string[];
+    skills?: string[];
+  };
 };
 
 const args = process.argv.slice(2);
@@ -121,6 +136,33 @@ function writeMetadata() {
         ...(pkg.peerDependencies ? { peerDependencies: pkg.peerDependencies } : {}),
       }),
     );
+  }
+  if (pkg.agy) {
+    const agyDist = join(dist, "agy");
+    mkdirSync(agyDist, { recursive: true });
+    put(
+      join(agyDist, "plugin.json"),
+      json({
+        name: pkg.agy.name ?? basename(dir),
+        version: pkg.version,
+        ...(pkg.description ? { description: pkg.description } : {}),
+        ...(pkg.license ? { license: pkg.license } : {}),
+      }),
+    );
+    if (pkg.agy.hooks) put(join(agyDist, "hooks.json"), json(pkg.agy.hooks));
+    if (pkg.agy.mcpServers)
+      put(join(agyDist, "mcp_config.json"), json({ mcpServers: pkg.agy.mcpServers }));
+    for (const rule of pkg.agy.rules ?? []) {
+      const from = join(dir, rule);
+      put(join(agyDist, "rules", basename(rule)), readFileSync(from));
+    }
+    for (const skillDir of pkg.agy.skills ?? []) {
+      const from = join(dir, skillDir);
+      const to = join(agyDist, "skills", basename(skillDir));
+      rmSync(to, { recursive: true, force: true });
+      mkdirSync(dirname(to), { recursive: true });
+      cpSync(from, to, { recursive: true });
+    }
   }
   for (const [path, text] of shippedDocs(dir)) put(join(dist, path), text);
 }
@@ -241,11 +283,26 @@ if (pi) {
     });
   }
 }
-if (configs.length === 0) {
-  console.error(`build: ${dir} has no src/claude.ts(x) or src/pi.ts`);
+if (pkg.agy) {
+  const own = join(dir, "src/agy");
+  for (const file of existsSync(own) ? readdirSync(own) : []) {
+    if (!file.endsWith(".ts") || /\.(spec|test)\.ts$/.test(file)) continue;
+    const name = file.slice(0, -3);
+    configs.push({
+      ...common,
+      name: `agy:${name}`,
+      platform: "node",
+      entry: { [`agy/${name}`]: join(own, file) },
+      outputOptions: { entryFileNames: "[name].mjs" },
+    });
+  }
+}
+if (configs.length === 0 && !pkg.agy) {
+  console.error(`build: ${dir} has no src/claude.ts(x), src/pi.ts or agy manifest`);
   process.exit(1);
 }
 
 if (!watch) prune();
 await makeContract();
-await Promise.all(configs.map((c) => build(c)));
+if (configs.length === 0) writeMetadata();
+else await Promise.all(configs.map((c) => build(c)));

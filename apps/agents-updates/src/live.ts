@@ -15,7 +15,7 @@ import { readJsonObject, writeJsonAtomic } from "./core/json.ts";
 import { throwIfInterrupted } from "./interrupt.ts";
 import { sessionsDir } from "./core/paths.ts";
 import { type SessionRecord, REQUEST_TTL_SECONDS, isoSeconds } from "./core/protocol.ts";
-import { type HerdrSession, PI_APP, isAddress } from "./terminals.ts";
+import { type HerdrSession, AGY_APP, PI_APP, isAddress } from "./terminals.ts";
 
 export type ProcessState = "alive" | "missing" | "foreign" | "unreadable";
 
@@ -209,7 +209,8 @@ export function pickSession(usable: readonly Session[], target: LiveTarget): Ses
   if (exact.length === 0 && target.terminals && isAddress(target.session)) {
     const held = target.terminals().find((terminal) => terminal.address === target.session);
     if (held && held.app !== PI_APP) {
-      return `${held.address} runs Claude Code, which picks up an update at its next start`;
+      const appName = held.app === AGY_APP ? "Antigravity" : "Claude Code";
+      return `${held.address} runs ${appName}, which picks up an update at its next start`;
     }
     if (held) {
       const own = usable.filter((session) => session.sessionId === held.id);
@@ -240,6 +241,12 @@ export function runLive(
     if (harness === "claude") {
       console.say(
         "live claude: unsupported; restart the session (Claude Code resolves plugin paths at launch)",
+      );
+      continue;
+    }
+    if (harness === "agy") {
+      console.say(
+        "live agy: unsupported; restart the session (Antigravity loads plugins at startup)",
       );
       continue;
     }

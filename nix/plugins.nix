@@ -54,7 +54,7 @@
       in
         if facts.dir != "plugins/${id}"
         then throw "products.json: the plugin ${id} is in ${facts.dir}, not plugins/${id}"
-        else if (w.pkg ? claude) != facts.claude || (w.pkg ? pi) != facts.pi || (w.pkg.private or false) != facts.private
+        else if (w.pkg ? claude) != facts.claude || (w.pkg ? pi) != facts.pi || (w.pkg ? agy) != facts.agy || (w.pkg.private or false) != facts.private
         then throw "products.json: the plugin ${id} differs from ${facts.dir}/package.json; run `pnpm turbo run products`"
         else lib.nameValuePair w.pkg.name w)
       products.plugins;
@@ -205,7 +205,8 @@
     checks =
       builds
       // lib.concatMapAttrs (name: plugin:
-        lib.optionalAttrs (plugin.claude != null) {"claude-${name}" = plugin.claude;})
+        lib.optionalAttrs (plugin.claude != null) {"claude-${name}" = plugin.claude;}
+        // lib.optionalAttrs (plugin.agy != null) {"agy-${name}" = plugin.agy;})
       (self.lib.pluginsFor {
         inherit pkgs;
         inherit (pkgs) claude-code;

@@ -47,6 +47,7 @@ export const requestFilePath = (state: string, pid: number, token: string): stri
 export const profileManifestPath = (profile: string): string => join(profile, PROFILE_MANIFEST);
 export const profileLockPath = (profile: string): string => join(profile, PROFILE_LOCK);
 export const profileSkillsDir = (profile: string): string => join(profile, "skills");
+export const profilePluginsDir = (profile: string): string => join(profile, "plugins");
 export const profileSettingsPath = (profile: string): string => join(profile, "settings.json");
 
 /** The registry of installable skills a linked checkout would otherwise be discovered from. */

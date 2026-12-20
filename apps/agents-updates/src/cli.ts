@@ -70,7 +70,7 @@ import {
 } from "./nix.ts";
 import { machineProbe, requirementProblems } from "./requires.ts";
 import { type Snapshot, publishSnapshot } from "./snapshot.ts";
-import { CLAUDE_APP, PI_APP, herdrSessions } from "./terminals.ts";
+import { CLAUDE_APP, AGY_APP, PI_APP, herdrSessions } from "./terminals.ts";
 import {
   type DeployConsole,
   type DeployResult,
@@ -562,6 +562,11 @@ export function cmdStatus(env: Environment, console: Console): number {
     console.say(`claude sessions in Herdr (${claude.length}), each updated by a restart:`);
     for (const { address, id } of claude) console.say(`  claude ${id} in ${address}`);
   }
+  const agy = terminals.filter(({ app }) => app === AGY_APP);
+  if (agy.length > 0) {
+    console.say(`antigravity sessions in Herdr (${agy.length}), each updated by a restart:`);
+    for (const { address, id } of agy) console.say(`  agy ${id} in ${address}`);
+  }
   return 0;
 }
 
@@ -953,7 +958,7 @@ state: $XDG_STATE_HOME/agents-updates/current.json; harnesses read the effective
 `;
 
 const COMMAND_HELP: Record<Command["command"], string> = {
-  update: `usage: agents update [-h] [--skill] [--harness {pi,claude}] [--live {pi,claude,all}]
+  update: `usage: agents update [-h] [--skill] [--harness {pi,claude,agy}] [--live {pi,claude,agy,all}]
                      [--session ID] [--checkout DIR] [--dry-run] NAME [NAME ...]
 
 positional arguments:
@@ -962,8 +967,9 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --skill               NAMEs are skills, not plugins
-  --harness {pi,claude} only this half of each plugin
-  --live {pi,claude,all}
+  --harness {pi,claude,agy}
+                        only this half of each plugin
+  --live {pi,claude,agy,all}
                         ask running sessions to reload (best effort)
   --session ID          ask only this pi session: an id from \`agents status\`, the start
                         of one, the address of its Herdr terminal, or \`self\` for the
@@ -971,7 +977,7 @@ options:
   --checkout DIR        publish from DIR, such as a worktree, not AGENTS_CHECKOUT
   --dry-run             show what would be published
 `,
-  reset: `usage: agents reset [-h] [--skill] [--harness {pi,claude}] NAME [NAME ...]
+  reset: `usage: agents reset [-h] [--skill] [--harness {pi,claude,agy}] NAME [NAME ...]
 
 positional arguments:
   NAME
@@ -979,7 +985,8 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --skill               NAMEs are skills, not plugins
-  --harness {pi,claude} only this half of each plugin
+  --harness {pi,claude,agy}
+                        only this half of each plugin
 `,
   status: "usage: agents status [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   check: "usage: agents check [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",

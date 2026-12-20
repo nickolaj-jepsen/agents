@@ -47,7 +47,7 @@ The wrapper (`agents`'s environment) names one JSON file, `AGENTS_BASELINE`. It 
 }
 ```
 
-- `plugins.<name>.pi` is the folder pi loads as a package (an app's `dist/`), and `.claude` is the folder Claude Code loads as a plugin. A variant the plugin does not have is `null`; a missing key reads as `null`.
+- `plugins.<name>.pi` is the folder pi loads as a package (an app's `dist/`), `.claude` is the folder Claude Code loads as a plugin, and `.agy` is the folder Antigravity loads as a plugin. A variant the plugin does not have is `null`; a missing key reads as `null`.
 - `skills.<name>` is one skill directory, holding a `SKILL.md`.
 - `ui.<name>` is one UI artifact: `mods/` and `layouts/` at its root, the folder the app loads. It is deployed, not linked (see [Deploying a UI artifact](#deploying-a-ui-artifact)); a baseline written before there were UI artifacts simply has no `ui` key, which reads as nothing to deploy.
 - `revision` is only reported: `status` and `check` compare it with what each snapshot was published from.
@@ -147,12 +147,13 @@ The plugins moved from `apps/<name>/` to `plugins/<name>/`, and this tool from `
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pi`     | `<profile>/settings.json`: `skills` (the effective store paths, plus a `-<dir>` exclusion per registry name), the managed entries of `packages`, and `piAgents.twinExtensions`. Third-party packages, `parent/`, `${extensions}/core` and anything else someone added stay. Twins stay the pinned set: publishing a plugin does not promote it into a durable agent's tools.                              |
 | `claude` | `<profile>/skills/`: one symlink per skill. Claude Code discovers skills in its config dir and also syncs its own there, so the directory stays a real directory and only the per-name entries are this tool's; an entry a previous generation wrote is replaced, anything else is reported and left alone. The launch settings file is content-addressed and printed on stdout, for `claude --settings`. |
+| `agy`    | `<profile>/skills/` and `<profile>/plugins/`: one symlink per skill and per Antigravity plugin half. Both directories stay real directories and only the per-name entries recorded in `.agents-updates.json` are managed; anything else is left alone.                                                                                                                                                    |
 
 A manifest file (`.agents-updates.json`) records which entries this tool wrote, so a `reset` still recognises one it must remove and a pattern added with `pi config` survives.
 
 | Variable                       | What it is                                                            |
 | ------------------------------ | --------------------------------------------------------------------- |
-| `AGENTS_HARNESS`               | `pi` or `claude`                                                      |
+| `AGENTS_HARNESS`               | `pi`, `claude`, or `agy`                                              |
 | `AGENTS_PROFILE`               | the profile root to manage (pi's agent dir, Claude Code's config dir) |
 | `AGENTS_BASELINE`              | passed through to `agents resolve`                                    |
 | `AGENTS_CLI`                   | the `agents` to resolve through; default: `agents` on `PATH`          |

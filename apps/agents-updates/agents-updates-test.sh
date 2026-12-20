@@ -76,7 +76,7 @@ chmod +x "$work/bin/nix"
 
 checkout="$work/checkout"
 mkdir -p "$checkout/plugins/answer/src" "$checkout/plugins/docfix/src" "$checkout/skills/demo"
-printf '{"name":"answer","version":"0.1.0","pi":{},"claude":{}}\n' >"$checkout/plugins/answer/package.json"
+printf '{"name":"answer","version":"0.1.0","pi":{},"claude":{},"agy":{}}\n' >"$checkout/plugins/answer/package.json"
 printf 'export {};\n' >"$checkout/plugins/answer/src/index.ts"
 printf '{"name":"docfix","version":"0.1.0","pi":{}}\n' >"$checkout/plugins/docfix/package.json"
 printf 'export {};\n' >"$checkout/plugins/docfix/src/index.ts"
@@ -97,7 +97,7 @@ revision=$(git -C "$checkout" rev-parse HEAD)
 
 baseline="$work/baseline.json"
 cat >"$baseline" <<JSON
-{"revision":"$revision","plugins":{"answer":{"pi":"$store/baseline-answer-pi","claude":"$store/baseline-answer-claude"},"docfix":{"pi":"$store/baseline-docfix-pi","claude":null}},"skills":{"demo":"$store/baseline-skills/demo"},"ui":{"herdr-ui":"$store/baseline-herdr-ui"}}
+{"revision":"$revision","plugins":{"answer":{"pi":"$store/baseline-answer-pi","claude":"$store/baseline-answer-claude","agy":"$store/baseline-answer-agy"},"docfix":{"pi":"$store/baseline-docfix-pi","claude":null,"agy":null}},"skills":{"demo":"$store/baseline-skills/demo"},"ui":{"herdr-ui":"$store/baseline-herdr-ui"}}
 JSON
 
 export AGENTS_BASELINE="$baseline"
@@ -285,5 +285,16 @@ grep -q 'CLAUDE_CODE_PLUGIN_DIRS' "$printed" || fail "the claude settings carry 
 grep -q "$store/out-answer-claude" "$printed" || fail "the claude settings miss the published plugin"
 test -L "$claude_profile/skills/demo" || fail "the claude refresh did not link the skill"
 grep -q "$store/snapshot/skills/demo" <<<"$(readlink "$claude_profile/skills/demo")" || fail "the skill link is wrong"
+
+agy_profile="$work/agy-profile"
+mkdir -p "$agy_profile"
+AGENTS_HARNESS=agy AGENTS_PROFILE="$agy_profile" "$refresh" 2>"$work/refresh-agy.err" || {
+  cat "$work/refresh-agy.err" >&2
+  fail "the agy refresh failed"
+}
+test -L "$agy_profile/skills/demo" || fail "the agy refresh did not link the skill"
+grep -q "$store/snapshot/skills/demo" <<<"$(readlink "$agy_profile/skills/demo")" || fail "the agy skill link is wrong"
+test -L "$agy_profile/plugins/answer" || fail "the agy refresh did not link the plugin"
+grep -q "$store/out-answer-agy" <<<"$(readlink "$agy_profile/plugins/answer")" || fail "the agy plugin link is wrong"
 
 echo "agents-updates-test: ok"

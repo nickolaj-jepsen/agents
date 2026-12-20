@@ -45,6 +45,7 @@ import {
   agentsSkillsDir,
   profileLockPath,
   profileManifestPath,
+  profilePluginsDir,
   profileSettingsPath,
   profileSkillsDir,
 } from "./core/paths.ts";
@@ -153,15 +154,14 @@ export type SyncOptions = {
 };
 
 /**
- * Point `<profile>/skills/<name>` at `desired` for the names this design manages.
+ * Point `<directory>/<name>` at `desired` for the names this design manages.
  *
- * Claude Code discovers skills in this directory and also writes its own synced ones there, so the
- * directory stays a real directory and only the per-name entries are ours. An entry a previous
- * generation created (home-manager's directory-of-store-links form, or a link into a checkout) is
- * replaced; anything else is reported and left in place.
+ * Used for `<profile>/skills/` (Claude Code and Antigravity) and `<profile>/plugins/`
+ * (Antigravity). An entry a previous generation created is replaced; anything else is reported and
+ * left in place.
  */
-export function syncSkills(
-  profile: string,
+export function syncDirectoryLinks(
+  directory: string,
   desired: Record<string, string>,
   previous: ReadonlySet<string>,
   roots: readonly string[],
@@ -169,7 +169,6 @@ export function syncSkills(
 ): number {
   const link = options.link ?? fs.symlinkSync;
   const say = options.say ?? defaultConsole.say;
-  const directory = profileSkillsDir(profile);
   fs.mkdirSync(directory, { recursive: true });
   let changed = 0;
   for (const [name, target] of Object.entries(desired)) {
@@ -208,6 +207,22 @@ export function syncSkills(
     }
   }
   return changed;
+}
+
+/**
+ * Point `<profile>/skills/<name>` at `desired` for the names this design manages.
+ *
+ * Claude Code discovers skills in this directory and also writes its own synced ones there, so the
+ * directory stays a real directory and only the per-name entries are ours.
+ */
+export function syncSkills(
+  profile: string,
+  desired: Record<string, string>,
+  previous: ReadonlySet<string>,
+  roots: readonly string[],
+  options: SyncOptions = {},
+): number {
+  return syncDirectoryLinks(profileSkillsDir(profile), desired, previous, roots, options);
 }
 
 /** path -> plugin name, for entries this design wrote: pinned paths and last published ones. */
@@ -461,7 +476,7 @@ export function prune(directory: string, keep: string): void {
 export async function run(env: Environment, deps: RefreshDeps = {}): Promise<number> {
   const console = deps.console ?? defaultConsole;
   const harness = env.AGENTS_HARNESS;
-  if (harness !== "pi" && harness !== "claude") {
+  if (harness !== "pi" && harness !== "claude" && harness !== "agy") {
     throw new UpdatesError(
       `AGENTS_HARNESS must be one of ${HARNESSES.join(", ")}, not ${repr(harness)}`,
     );
@@ -501,10 +516,35 @@ export async function run(env: Environment, deps: RefreshDeps = {}): Promise<num
     let rewritten = 0;
     let printed: string | null = null;
     let linked = 0;
+    let pluginsLinked = 0;
     if (harness === "pi") {
       // pi loads skill paths from settings, so there is no directory view to keep and nothing
       // shared for a launch to rewrite under a running session.
       rewritten = syncPiSettings(profile, resolved, baseline, manifest, home, desired);
+    } else if (harness === "agy") {
+      const roots = env.AGENTS_CHECKOUT ? [STORE_ROOT, `${env.AGENTS_CHECKOUT}/`] : [STORE_ROOT];
+      const previousSkills = new Set(Array.isArray(manifest.skills) ? manifest.skills : []);
+      const previousPlugins = new Set(Array.isArray(manifest.plugins) ? manifest.plugins : []);
+      const desiredPlugins: Record<string, string> = {};
+      for (const [name, entry] of Object.entries(resolved.plugins)) {
+        if (entry.agy) desiredPlugins[name] = entry.agy;
+      }
+      manifest.skills = [...new Set([...previousSkills, ...Object.keys(desired)])].sort();
+      manifest.plugins = [...new Set([...previousPlugins, ...Object.keys(desiredPlugins)])].sort();
+      writeJson(manifestPath, manifest);
+      linked = syncSkills(profile, desired, previousSkills, roots, {
+        link: deps.link,
+        say: console.say,
+      });
+      pluginsLinked = syncDirectoryLinks(
+        profilePluginsDir(profile),
+        desiredPlugins,
+        previousPlugins,
+        roots,
+        { link: deps.link, say: console.say },
+      );
+      manifest.skills = Object.keys(desired).sort();
+      manifest.plugins = Object.keys(desiredPlugins).sort();
     } else {
       // Claude Code only discovers skills in its config dir, so this is a profile view.
       const previous = new Set(Array.isArray(manifest.skills) ? manifest.skills : []);
@@ -520,6 +560,10 @@ export async function run(env: Environment, deps: RefreshDeps = {}): Promise<num
     writeJson(manifestPath, manifest);
 
     if (linked) console.say(`${Object.keys(desired).length} skills, ${linked} changed`);
+    if (pluginsLinked) {
+      const count = Array.isArray(manifest.plugins) ? manifest.plugins.length : pluginsLinked;
+      console.say(`${count} plugins, ${pluginsLinked} changed`);
+    }
     if (rewritten) console.say("settings.json refreshed");
     if (printed) console.out(`${printed}\n`);
     return 0;

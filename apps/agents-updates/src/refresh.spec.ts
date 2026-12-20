@@ -27,7 +27,7 @@ afterEach(() => {
 
 const MANIFEST = ".agents-updates.json";
 
-type Plugins = Record<string, { pi: string | null; claude: string | null }>;
+type Plugins = Record<string, { pi: string | null; claude: string | null; agy?: string | null }>;
 
 class RefreshFixture {
   readonly root: string;
@@ -71,7 +71,16 @@ class RefreshFixture {
 
   async runRefresh(plugins: Plugins): Promise<Record<string, any>> {
     const code = await run(this.env, {
-      resolve: () => ({ plugins, skills: {}, ui: {} }),
+      resolve: () => ({
+        plugins: Object.fromEntries(
+          Object.entries(plugins).map(([name, entry]) => [
+            name,
+            { pi: entry.pi, claude: entry.claude, agy: entry.agy ?? null },
+          ]),
+        ),
+        skills: {},
+        ui: {},
+      }),
       console: quiet,
     });
     assert.equal(code, 0);
@@ -211,4 +220,28 @@ test("a local-only plugin disappears on reset", async () => {
   await f.runRefresh(plugins);
   const result = await f.runRefresh(f.baseline.plugins as Plugins);
   assert.equal(result.packages.includes("/nix/store/new"), false);
+});
+
+test("an agy refresh links skills and agy plugins and leaves user entries alone", async () => {
+  const f = set();
+  const env = { ...f.env, AGENTS_HARNESS: "agy" };
+  fs.mkdirSync(join(f.profile, "plugins", "user-plugin"), { recursive: true });
+  fs.mkdirSync(join(f.profile, "skills", "user-skill"), { recursive: true });
+  const code = await run(env, {
+    resolve: () => ({
+      plugins: {
+        notes: { pi: "/nix/store/notes-pi", claude: null, agy: "/nix/store/agy-notes" },
+        exa: { pi: "/nix/store/exa-pi", claude: null, agy: null },
+      },
+      skills: { demo: "/nix/store/skills/demo" },
+      ui: {},
+    }),
+    console: quiet,
+  });
+  assert.equal(code, 0);
+  assert.equal(fs.readlinkSync(join(f.profile, "plugins", "notes")), "/nix/store/agy-notes");
+  assert.equal(fs.existsSync(join(f.profile, "plugins", "exa")), false);
+  assert.equal(fs.existsSync(join(f.profile, "plugins", "user-plugin")), true);
+  assert.equal(fs.readlinkSync(join(f.profile, "skills", "demo")), "/nix/store/skills/demo");
+  assert.equal(fs.existsSync(join(f.profile, "skills", "user-skill")), true);
 });

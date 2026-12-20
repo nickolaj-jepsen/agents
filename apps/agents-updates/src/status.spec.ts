@@ -99,6 +99,7 @@ test("a moved baseline never withholds or drops snapshots", async () => {
   assert.deepEqual(resolved.plugins.answer, {
     pi: join(f.store, "out-answer-pi"),
     claude: join(f.store, "out-answer-claude"),
+    agy: null,
   });
   assert.equal(resolved.skills.demo, join(f.store, "snapshot", "skills", "demo"));
   assert.ok("docfix" in resolved.plugins);
@@ -179,8 +180,9 @@ test("resolve before any update is the baseline", async () => {
       answer: {
         pi: join(f.store, "baseline-answer-pi"),
         claude: join(f.store, "baseline-answer-claude"),
+        agy: null,
       },
-      docfix: { pi: join(f.store, "baseline-docfix-pi"), claude: null },
+      docfix: { pi: join(f.store, "baseline-docfix-pi"), claude: null, agy: null },
     },
     skills: { demo: join(f.store, "baseline-skills", "demo") },
     ui: { "herdr-ui": join(f.store, "baseline-herdr-ui") },
@@ -466,6 +468,7 @@ test("inside Herdr, status says which terminal a session is in, Claude Code's to
     terminal("t1", "pi", "s1"),
     terminal("t2", "pi", "s2"),
     terminal("t3", "claude-code", "c1"),
+    terminal("t6", "antigravity", "a1"),
     // Left by a Claude Code that was killed: pi runs there now.
     terminal("t4", "claude-code", "c2", "pi"),
     terminal("dev/t5", "claude-code", "c3"),
@@ -477,6 +480,10 @@ test("inside Herdr, status says which terminal a session is in, Claude Code's to
   assert.match(
     out,
     /claude sessions in Herdr \(1\), each updated by a restart:\n {2}claude c1 in t3/,
+  );
+  assert.match(
+    out,
+    /antigravity sessions in Herdr \(1\), each updated by a restart:\n {2}agy a1 in t6/,
   );
 });
 
@@ -531,5 +538,5 @@ test("the pinned revision is reported even when only the state knows a name", as
   );
   const { code, out } = await f.runCli("status");
   assert.equal(code, 0);
-  assert.match(out, /extra: pi \/nix\/store\/x, claude baseline \(pinned 1111111\)/);
+  assert.match(out, /extra: pi \/nix\/store\/x, claude baseline, agy baseline \(pinned 1111111\)/);
 });

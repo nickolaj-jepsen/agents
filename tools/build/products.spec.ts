@@ -40,6 +40,7 @@ function checkout(): string {
   plugin(root, "both", { claude: {}, pi: {} });
   plugin(root, "sub", { pi: {}, agentTools: { subagents: true } });
   plugin(root, "hidden", { private: true, claude: {} });
+  plugin(root, "antigravity", { agy: {} });
   app(root, "site", { private: true });
   app(root, "tool", { bin: { tool: "./dist/tool.js" } });
   skill(root, "plan");
@@ -50,9 +51,38 @@ function checkout(): string {
 }
 
 const PLUGINS = {
-  both: { dir: "plugins/both", claude: true, pi: true, subagents: false, private: false },
-  hidden: { dir: "plugins/hidden", claude: true, pi: false, subagents: false, private: true },
-  sub: { dir: "plugins/sub", claude: false, pi: true, subagents: true, private: false },
+  antigravity: {
+    dir: "plugins/antigravity",
+    claude: false,
+    pi: false,
+    agy: true,
+    subagents: false,
+    private: false,
+  },
+  both: {
+    dir: "plugins/both",
+    claude: true,
+    pi: true,
+    agy: false,
+    subagents: false,
+    private: false,
+  },
+  hidden: {
+    dir: "plugins/hidden",
+    claude: true,
+    pi: false,
+    agy: false,
+    subagents: false,
+    private: true,
+  },
+  sub: {
+    dir: "plugins/sub",
+    claude: false,
+    pi: true,
+    agy: false,
+    subagents: true,
+    private: false,
+  },
 };
 const SKILLS = { plan: { dir: "skills/plan" } };
 // A folder of bundles/ is a bundle: what is wrong with its README is the bundle reader's to say.
@@ -79,7 +109,7 @@ describe("scanProducts", () => {
       "plugins/nameless/package.json: no `name`; a plugin's is `<scope>/nameless`",
       "plugins/other/package.json: `name` is `@scope/else`, not `<scope>/other`",
     ]);
-    expect(Object.keys(products.plugins)).toEqual(["both", "hidden", "sub"]);
+    expect(Object.keys(products.plugins)).toEqual(["antigravity", "both", "hidden", "sub"]);
   });
 
   it("refuses an id that is both a plugin and a skill, and a skill whose name is not its folder's", () => {
@@ -105,9 +135,9 @@ describe("scanProducts", () => {
     app(root, "both", { bin: { both: "./dist/both.js" } });
     const { products, problems } = scanProducts(root);
     expect(problems).toEqual([
-      "plugins/halfless/package.json: neither a `claude` nor a `pi` half; plugins/ holds plugins alone",
+      "plugins/halfless/package.json: none of `claude`, `pi` or `agy` half; plugins/ holds plugins alone",
     ]);
-    expect(Object.keys(products.plugins)).toEqual(["both", "hidden", "sub"]);
+    expect(Object.keys(products.plugins)).toEqual(["antigravity", "both", "hidden", "sub"]);
   });
 });
 
@@ -148,8 +178,8 @@ describe("checkProducts", () => {
 
   it("fails an index with the right facts in another order or with a key twice", () => {
     const root = checkout();
-    const { both, hidden, sub } = PLUGINS;
-    write(root, "products.json", indexText({ sub, both, hidden }, SKILLS));
+    const { antigravity, both, hidden, sub } = PLUGINS;
+    write(root, "products.json", indexText({ sub, antigravity, both, hidden }, SKILLS));
     expect(checkProducts(root)).toContain("products.json is not as the generator writes it");
     const twice = indexText(PLUGINS, SKILLS).replace(
       '"plugins": {',

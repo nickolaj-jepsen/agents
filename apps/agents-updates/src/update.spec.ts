@@ -96,6 +96,7 @@ test("a new plugin name is allowed and resolves", async () => {
   assert.deepEqual(JSON.parse(resolved.out).plugins["brand-new"], {
     pi: join(f.store, "out-brand-new-pi"),
     claude: null,
+    agy: null,
   });
 });
 
@@ -430,5 +431,6 @@ test("after a reset the resolution is the baseline again", async () => {
   assert.deepEqual(JSON.parse(out).plugins.answer, {
     pi: join(f.store, "baseline-answer-pi"),
     claude: join(f.store, "baseline-answer-claude"),
+    agy: null,
   });
 });

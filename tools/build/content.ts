@@ -62,8 +62,8 @@ export type Plugin = {
   order: number;
   /** How finished it is, read from the version: an unfinished one is listed last, under a notice. */
   tier: Tier;
-  harness: { claude: boolean; pi: boolean };
-  install: { claude?: string; pi?: string };
+  harness: { claude: boolean; pi: boolean; agy: boolean };
+  install: { claude?: string; pi?: string; agy?: string };
   body: string;
   path: string;
   media?: Media;
@@ -285,9 +285,10 @@ function loadPlugins(root: string): Plugin[] {
       const harness = {
         claude: "claude" in pkg,
         pi: "pi" in pkg,
+        agy: "agy" in pkg,
       };
-      // A manifest with neither half is not a plugin.
-      if (!harness.claude && !harness.pi) return [];
+      // A manifest with no harness half is not a plugin.
+      if (!harness.claude && !harness.pi && !harness.agy) return [];
       // `"private": true` is the unreleased state: it is dropped before it becomes a plugin, so it
       // has no page, no home-page row and no README count, and the marketplace must not list it.
       if (pkg.private === true) return [];
@@ -320,6 +321,8 @@ function loadPlugins(root: string): Plugin[] {
       // The built package on dist, at its released version: an app's source imports the workspace.
       if (harness.pi)
         install.pi = `git clone --branch dist ${REPO_URL} && pi install ./agents/${name}`;
+      if (harness.agy)
+        install.agy = `git clone --branch dist ${REPO_URL} && agy plugin install ./agents/${name}/agy`;
       const changelog = join(dir, "CHANGELOG.md");
       const license = licenseOf(root, `plugins/${name}`, repo);
       return [
