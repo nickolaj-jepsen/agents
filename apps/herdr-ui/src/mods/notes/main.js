@@ -5,6 +5,7 @@
 // repository was first seen; every copy reads the same module-level state. What the tab does is in
 // `controller.js`, how a list is presented is in `present.js`, and this file draws it.
 import { View, div, svg } from "gpui-kit";
+import { findNode as find } from "../../shared/layout.js";
 import {
   ScrollHandle,
   VirtualListScrollHandle,
@@ -115,15 +116,6 @@ const state = () => {
   if (windowsHere()) notes.hand = handInWindows;
   return notes;
 };
-
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
 
 /** Whether the panel is open with this tab shown: what counts as the person opening Notes. */
 function openTab() {

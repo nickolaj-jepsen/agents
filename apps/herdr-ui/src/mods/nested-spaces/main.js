@@ -5,15 +5,35 @@
 // Rows keep their place whatever their status; ctrl-shift-j shows the agent that has needed
 // you longest.
 
-import { View, div, svg, image } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { childCounts, childRow, childrenOf, clean } from "./child-row.js";
 import { agentName } from "./agent-name.js";
+import {
+  ICON,
+  OWN,
+  statusOf,
+  HUES,
+  PINE,
+  fill,
+  soft,
+  isHelper,
+  finishedBg,
+  failedBg,
+  ranked,
+  gitTip,
+  lineBits,
+  commitBits,
+  prChip,
+  mark,
+  pic,
+  iconButton,
+} from "./chips.js";
 import { dropIndex, moved, SLOP } from "../../shared/drop.js";
+import { findNode as find } from "../../shared/layout.js";
 import { repoNames } from "./repo-names.js";
 import { plainText } from "@agents/herdr/ask.ts";
 import { answerAction, askOf } from "../../shared/answer.js";
-import { FLEXOKI } from "../../shared/machine.js";
 import { loadMachine } from "../../shared/machine-load.js";
 import { baseOf as base, distroOf, shortHome } from "../../shared/platform.js";
 import { windowsHere } from "../../shared/windows.js";
@@ -62,18 +82,6 @@ import {
   checking,
 } from "herdr";
 
-const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
-const OWN = (name) => `mods/nested-spaces/${name}.svg`;
-
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
 // The sidebar's rail goes by its width, not a flag: the header's toggle narrows it.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
@@ -92,29 +100,6 @@ const AT_ONCE = 6;
 // A space waits this long for its git before it shows, so a worktree appears on its
 // repo's rail instead of jumping there.
 const SETTLE_IN = 1500;
-
-const STATES = ["blocked", "done", "working", "idle"];
-const statusOf = (s) => (s === "error" ? "blocked" : STATES.includes(s) ? s : "idle");
-// Hosts get a Flexoki accent each, unless the machine's file names theirs, for their part of a
-// repo's tab and its checkouts' bars: laid low over the background by `fill`, enough to tell
-// them apart at a glance. Not green, orange or red, the colors of done, blocked and failing,
-// nor cyan, the tree's; this computer first.
-const HUES = [FLEXOKI.purple, FLEXOKI.yellow, FLEXOKI.magenta, FLEXOKI.blue];
-// The tree that marks a worktree on every host: cooler than the green of a finished agent, so
-// the two do not read as one state.
-const PINE = FLEXOKI.cyan;
-// Solid, not see-through: what a color is laid over differs between a tab and its card.
-const fill = (color, t) => mix(color, t.background, 0.27);
-const soft = (color, t) => mix(color, t.foreground, 0.5);
-
-// bg tasks are helpers: a chip on the agent that started them, beside its subagents, which its
-// bridge lists in a label on its own terminal (`child-row.js`).
-const isBg = (k) => (k?.report?.app ?? k?.app ?? k?.agent) === "bg";
-const isHelper = isBg;
-// A bg task's monitor stays open after the task ends. Finished (exit 0: done,
-// stopped or already seen: idle), it has nothing left to show; failures (error) stay.
-const finishedBg = (k) => isBg(k) && (k.status === "done" || k.status === "idle");
-const failedBg = (k) => isBg(k) && k.status === "error";
 // How long a failed bg task stays listed, from when this sidebar first saw it fail.
 const FAILED_FOR = 60000;
 
@@ -124,141 +109,6 @@ const FOLD_MS = 160;
 const WT_EVERY = 1800000;
 const WT_FIRST = 20000;
 const NO_PR = new Set(["main", "master", "(detached)"]);
-
-// Sorts `list` in place by where each item's key is in `order`; unlisted items keep
-// their order after the listed ones.
-function ranked(list, order, key) {
-  if (!order?.length) return list;
-  const at = new Map(order.map((k, i) => [k, i]));
-  const rank = (x) => at.get(key(x)) ?? order.length;
-  const index = new Map(list.map((x, i) => [x, i]));
-  return list.sort((a, b) => rank(a) - rank(b) || index.get(a) - index.get(b));
-}
-
-const gitTip = (g) =>
-  g?.dirty === true
-    ? "Uncommitted changes (including untracked files)"
-    : g?.dirty === false
-      ? "Working tree clean"
-      : "Git status unavailable";
-
-// A checkout's diff against HEAD, as +added −removed.
-function lineBits(g, t) {
-  const lines = g?.lines;
-  return h_flex()
-    .flex_none()
-    .gap(4)
-    .items_center()
-    .text_size(10.5)
-    .font_normal()
-    .when(lines?.added > 0, (el) =>
-      el.child(div().text_color(soft(t.ansi10, t)).child(`+${lines.added}`)),
-    )
-    .when(lines?.removed > 0, (el) =>
-      el.child(div().text_color(soft(t.ansi9, t)).child(`\u2212${lines.removed}`)),
-    );
-}
-
-// Its commits ahead of and behind upstream, beside the branch they belong to.
-function commitBits(g, t) {
-  return h_flex()
-    .flex_none()
-    .gap(3)
-    .items_center()
-    .text_size(10.5)
-    .font_semibold()
-    .when(g?.ahead > 0, (el) =>
-      el.child(
-        div()
-          .text_color(soft(t.ansi10, t))
-          .tooltip("Commits ahead of upstream")
-          .child(`\u2191${g.ahead}`),
-      ),
-    )
-    .when(g?.behind > 0, (el) =>
-      el.child(
-        div()
-          .text_color(soft(t.ansi9, t))
-          .tooltip("Commits behind upstream")
-          .child(`\u2193${g.behind}`),
-      ),
-    );
-}
-
-function prChip(pr, t) {
-  const state =
-    pr.state === "MERGED" ? "merged" : pr.failing ? "failing" : pr.draft ? "draft" : "open";
-  const color = { merged: t.ansi5, failing: t.ansi9, draft: t.dim, open: t.ansi2 }[state];
-  return div()
-    .id(`pr-${pr.url}`)
-    .flex_none()
-    .px(5)
-    .rounded(4)
-    .bg(color + "33")
-    .text_size(10.5)
-    .font_semibold()
-    .text_color(soft(color, t))
-    .cursor_pointer()
-    .tooltip(`#${pr.number} · ${state}\n${pr.title}`)
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      cx.open_url(pr.url);
-    })
-    .child(`#${pr.number}`);
-}
-
-function mark(t, status, size) {
-  const color = t[status] ?? t.dim;
-  if (status === "working")
-    return svg(ICON("spinner"))
-      .size(size + 4)
-      .spin(900)
-      .text_color(color);
-  return status === "idle"
-    ? div()
-        .size(size)
-        .rounded(size / 2)
-        .border(1)
-        .border_color(color)
-    : div()
-        .size(size)
-        .rounded(size / 2)
-        .bg(color);
-}
-
-function pic(t, a, size) {
-  if (isBg(a))
-    return svg(ICON("terminal"))
-      .size(size - 1)
-      .text_color(t.dim);
-  const program = a.program;
-  if (program?.icon)
-    return (program.tint ? svg(program.icon).text_color(t.muted) : image(program.icon)).size(size);
-  return svg(ICON("terminal")).size(size).text_color(t.dim);
-}
-
-// A button that is part of the bar or tab it sits in: no box of its own until pointed at.
-function iconButton(t, { id, icon, size = 12, tip, width = 24, height = 22 }, click) {
-  return h_flex()
-    .id(id)
-    .w(width)
-    .h(height)
-    .flex_none()
-    .justify_center()
-    .items_center()
-    .rounded(5)
-    .text_color(t.muted)
-    .cursor_pointer()
-    .hover((b) => b.bg(t.foreground + "26").text_color(t.foreground))
-    .tooltip(tip)
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      click(cx);
-    })
-    .child(svg(icon).size(size).flex_none());
-}
 
 // Whether the focused pane is this agent's. Herdr keeps naming the last agent while a shell has
 // focus, so `agent` only counts when no terminal does.

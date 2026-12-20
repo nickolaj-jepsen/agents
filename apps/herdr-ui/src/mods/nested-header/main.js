@@ -19,15 +19,7 @@ import { label } from "./tab-label.js";
 import { badge, formatShortcut, needCount } from "./status.js";
 import { newSwipe, wheelStep, readPanels } from "./wheel.js";
 import { dropIndex, moved, SLOP } from "../../shared/drop.js";
-
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
+import { findNode as find } from "../../shared/layout.js";
 
 export default class Tabs extends View {
   init() {

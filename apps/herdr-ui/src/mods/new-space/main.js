@@ -7,7 +7,8 @@
 import { View, div, svg } from "gpui-kit";
 import { ago } from "../../shared/ago.js";
 import { score } from "../../shared/score.js";
-import { h_flex, v_flex, InputState, Input } from "gpui-base";
+import { h_flex, v_flex, InputState } from "gpui-base";
+import { handlePickerKey, pickerInput } from "../../shared/picker.js";
 import {
   theme,
   props,
@@ -301,17 +302,7 @@ export default class NewSpace extends View {
       .gap(6)
       .bg(t.popover)
       .text_size(12)
-      .on_key_down((e, cx) => {
-        if (e.key === "down" && rows.length) this.at = (this.at + 1) % rows.length;
-        else if (e.key === "up" && rows.length) this.at = (this.at + rows.length - 1) % rows.length;
-        else if (e.key === "tab" && complete) {
-          this.input.set_value(complete);
-          this.filter = complete;
-          this.at = 0;
-        } else return;
-        cx.stop_propagation();
-        cx.notify();
-      })
+      .on_key_down((e, cx) => handlePickerKey(e, cx, this, rows, complete))
       .child(
         h_flex()
           .flex_none()
@@ -369,33 +360,7 @@ export default class NewSpace extends View {
             .child(this.error),
         ),
       )
-      .child(
-        h_flex()
-          .h(30)
-          .flex_none()
-          .px(8)
-          .gap(6)
-          .items_center()
-          .rounded(6)
-          .border_1()
-          .border_color(t.input)
-          .bg(t.background)
-          .child(svg("mods/workspace-chrome/search.svg").size(13).flex_none().text_color(t.dim))
-          .child(Input.new(this.input).flex_1().h_full().text_size(12).text_color(t.foreground))
-          .when(typed && Boolean(complete), (el) =>
-            el.child(
-              h_flex()
-                .flex_none()
-                .max_w(120)
-                .gap(4)
-                .items_center()
-                .text_size(10.5)
-                .text_color(t.dim)
-                .child(div().min_w(0).truncate().child(complete))
-                .child(div().px(4).rounded(3).border_1().border_color(t.border).child("Tab")),
-            ),
-          ),
-      )
+      .child(pickerInput(t, this.input, { typed, complete, maxHintWidth: 120 }))
       .child(
         v_flex()
           .id("new-space-list")
