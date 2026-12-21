@@ -5,7 +5,7 @@
  */
 import { defineCollection } from "astro:content";
 import { z } from "astro/zod";
-import type { Bundle, Doc, Meta, Plugin, Skill } from "../../../tools/build/content.ts";
+import type { Bundle, Doc, Meta, Plugin, RoamPlugin, Skill } from "../../../tools/build/content.ts";
 import type { Pictures } from "../../../packages/ui/catalog/src/crops.ts";
 import type { ComponentModel } from "../../../packages/ui/catalog/src/model.ts";
 import { contentLoader, type SkillFile } from "./loaders/content.ts";
@@ -34,6 +34,10 @@ export const collections = {
   bundles: defineCollection({
     loader: contentLoader("bundles"),
     schema: z.custom<Bundle & Positioned>(),
+  }),
+  roam: defineCollection({
+    loader: contentLoader("roam"),
+    schema: z.custom<RoamPlugin & Positioned>(),
   }),
   categories: defineCollection({
     loader: contentLoader("categories"),

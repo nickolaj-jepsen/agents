@@ -13,6 +13,7 @@ import {
   pluginInstall,
   bundleHref,
   bundleInstall,
+  roamHref,
   skillHref,
   skillInstall,
 } from '../lib/content.ts';
@@ -25,6 +26,7 @@ const inline = (md: string, file = 'README.md') => renderInline(md, file);
 const taglines = new Map(await Promise.all(c.plugins.map(async (p) => [p.name, await inline(p.tagline)] as const)));
 const summaries = new Map(await Promise.all(c.skills.map(async (s) => [s.name, await inline(s.summary)] as const)));
 const bundleLines = new Map(await Promise.all(c.bundles.map(async (b) => [b.name, await inline(b.tagline, `${b.path}/README.md`)] as const)));
+const roamLines = new Map(await Promise.all(c.roam.map(async (r) => [r.name, await inline(r.tagline, `${r.path}/README.md`)] as const)));
 // The categories that start folded to their heading: the skills here that are someone else's first.
 const FOLDED = new Set(['modified-public']);
 // A plugin with a picture is a tile; one without is a row under the tiles, since an empty plate says nothing.
@@ -129,6 +131,34 @@ if (cropless.length > 0)
       }
     </div>
   </section>
+
+  {
+    c.roam.length > 0 && (
+      <section class="section" id="roam" aria-labelledby="roam-h">
+        <div class="section-head">
+          <h2 id="roam-h">Roam plugins</h2>
+          <span class="count">{c.roam.length}</span>
+          <span class="note">
+            For <a href="https://docs.earendil.com/pi/latest/roam">Pi Roam</a>, pi in the browser
+          </span>
+        </div>
+        <ul class="srows">
+          {c.roam.map((r) => (
+            <li>
+              <a class="name" href={roamHref(r.folder)}>
+                {r.name}
+              </a>
+              <span class="what" set:html={roamLines.get(r.name)} />
+              <span class="end">
+                {r.tier === 'unfinished' && <Wip />}
+                <Install what={r.name} commands={[{ command: r.install }]} align="end" />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
 
   <section class="section" id="skills" aria-labelledby="skills-h">
     <div class="section-head">

@@ -1,0 +1,101 @@
+---
+import type { GetStaticPaths } from 'astro';
+import Base from '../../layouts/Base.astro';
+import Changelog from '../../components/Changelog.astro';
+import GetIt from '../../components/GetIt.astro';
+import Notice from '../../components/Notice.astro';
+import Pager from '../../components/Pager.astro';
+import Toc from '../../components/Toc.astro';
+import Version from '../../components/Version.astro';
+import Wip from '../../components/Wip.astro';
+import { changesOf, hasSection } from '../../lib/changes.ts';
+import { bodyAfterTagline, content, github, href, roamHref, type RoamPlugin } from '../../lib/content.ts';
+import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
+import { headings, requirements } from '../../lib/skill.ts';
+
+export const getStaticPaths = (async () =>
+  (await content()).roam.map((plugin, i, all) => ({
+    params: { name: plugin.folder },
+    props: { plugin, prev: all[i - 1], next: all[i + 1] },
+  }))) satisfies GetStaticPaths;
+
+interface Props {
+  plugin: RoamPlugin;
+  prev?: RoamPlugin;
+  next?: RoamPlugin;
+}
+const { plugin: r, prev, next } = Astro.props;
+const file = `${r.path}/README.md`;
+const tagline = await renderInline(r.tagline, file);
+const requires = await Promise.all(requirements(r.body).map((need) => renderInline(need, file)));
+const body = await renderMarkdown(bodyAfterTagline(r), file);
+const changes = changesOf(r.changes);
+const sections = headings(body);
+const toc = sections.filter((h) => h.level === 2).length >= 2 ? sections : [];
+---
+
+<Base title={r.name} description={r.tagline.replace(/`/g, '')} nav="roam">
+  <header class="lede wide">
+    <p class="crumb"><a href={href('#roam')}>Roam plugins</a></p>
+    <div class="title-row">
+      <h1 class="mono">{r.name}</h1>
+      {r.tier === 'unfinished' && <Wip />}
+    </div>
+    <p class="lead" set:html={tagline} />
+    <GetIt what={r.name} ways={[{ command: r.install, note: 'Installs every Roam plugin of this repo, at its released version.' }]} />
+    {r.tier === 'unfinished' && <Notice />}
+  </header>
+
+  <div class="spread">
+    <div class="main">
+      <div class="prose body" set:html={body} />
+      <Changelog changes={changes} file={r.changelog} />
+    </div>
+    <aside class="rail" aria-label="About this plugin">
+      <dl class="facts">
+        <dt>Version</dt>
+        <dd><Version version={r.version} tier={r.tier} changes={changes} /></dd>
+        {
+          requires.length > 0 && (
+            <>
+              <dt>Requires</dt>
+              <dd>
+                <ul class="plain">
+                  {requires.map((need) => (
+                    <li set:html={need} />
+                  ))}
+                </ul>
+              </dd>
+            </>
+          )
+        }
+        {
+          r.license && (
+            <>
+              <dt>Licence</dt>
+              <dd>
+                <a class="out" href={github(r.license.file, false)}>
+                  {r.license.id}
+                </a>
+              </dd>
+            </>
+          )
+        }
+        <dt>Source</dt>
+        <dd><a class="out" href={github(`${r.path}/`)}><code>{r.path}/</code></a></dd>
+      </dl>
+      <Toc label={`Contents of ${r.name}`} headings={toc} changelog={toc.length > 0 && hasSection(changes)} />
+    </aside>
+  </div>
+
+  <Pager
+    label="Roam plugins"
+    all={{ href: href('#roam'), name: 'All Roam plugins' }}
+    prev={prev && { href: roamHref(prev.folder), name: prev.name }}
+    next={next && { href: roamHref(next.folder), name: next.name }}
+  />
+</Base>
+
+<script>
+  import '../../client/toc.ts';
+</script>

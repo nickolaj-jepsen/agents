@@ -1,7 +1,7 @@
 /**
  * The repo's content as collections, read from the sources by `tools/build/content.ts`, the
  * model the README generator reads too: the plugins (an app's package.json and README), skills,
- * bundles, docs, the discovery index (products.json) and the media manifests the recorders leave in each plugin's `media/`.
+ * bundles, Pi Roam plugins, docs, the discovery index (products.json) and the media manifests the recorders leave in each plugin's `media/`.
  * One loader per collection; each reads the model whole and keeps its part. Nothing here fails a
  * build for missing media: it is warned about, and the pages show what there is.
  */
@@ -11,7 +11,15 @@ import type { Loader } from "astro/loaders";
 import { type Content, loadContent, repoRoot } from "../../../../tools/build/content.ts";
 import { put } from "./sync.ts";
 
-export type Part = "plugins" | "skills" | "bundles" | "categories" | "docs" | "site" | "files";
+export type Part =
+  | "plugins"
+  | "skills"
+  | "bundles"
+  | "roam"
+  | "categories"
+  | "docs"
+  | "site"
+  | "files";
 
 type Entries = Map<string, Record<string, unknown>>;
 
@@ -56,6 +64,7 @@ const parts: Record<Part, (c: Content) => Entries> = {
   plugins: (c) => new Map(c.plugins.map((p) => [p.name, { ...p }])),
   skills: (c) => new Map(c.skills.map((s) => [s.name, { ...s }])),
   bundles: (c) => new Map(c.bundles.map((b) => [b.name, { ...b }])),
+  roam: (c) => new Map(c.roam.map((r) => [r.folder, { ...r }])),
   // A category names its skills, in the order the home page lists them.
   categories: (c) =>
     new Map(
@@ -75,11 +84,12 @@ const sources = [
   /^plugins\/[^/]+\/media\/media(-vscode)?\.json$/,
   /^skills\//,
   /^bundles\//,
+  /^roam\/[^/]+\/(plugin\.json|README\.md|CHANGELOG\.md)$/,
   /^docs\/[^/]+\.md$/,
   /^products\.json$/,
 ];
 
-// Share one loaded model across all 7 collection loaders during a build and reload cycle.
+// Share one loaded model across all 8 collection loaders during a build and reload cycle.
 let cachedContent: Content | undefined;
 let warned = false;
 const loaders = new Set<() => Promise<void>>();
@@ -107,7 +117,7 @@ export function contentLoader(part: Part): Loader {
       await apply();
       if (!ctx.watcher || watching) return;
       watching = true;
-      const dirs = ["plugins", "skills", "bundles", "docs", "products.json"].map((d) =>
+      const dirs = ["plugins", "skills", "bundles", "roam", "docs", "products.json"].map((d) =>
         join(repoRoot, d),
       );
       ctx.watcher.add(dirs);

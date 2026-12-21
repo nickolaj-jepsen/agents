@@ -15,6 +15,7 @@ import {
   href,
   mediaUrl,
   pluginHref,
+  roamHref,
   REPO_URL as REPO,
   skillFileHref,
   skillFiles,
@@ -37,6 +38,7 @@ let known = {
   plugins: new Set<string>(),
   skills: new Set<string>(),
   docs: new Set<string>(),
+  roam: new Set<string>(),
   /** The skill files with a page of their own, as repo paths. */
   files: new Set<string>(),
 };
@@ -47,6 +49,7 @@ async function readKnown(): Promise<void> {
     plugins: new Set(c.plugins.map((p) => p.name)),
     skills: new Set(c.skills.map((s) => s.name)),
     docs: new Set(c.docs.map((d) => d.slug)),
+    roam: new Set(c.roam.map((r) => r.folder)),
     files: new Set(files.map((f) => `skills/${f.skill}/${f.path}`)),
   };
 }
@@ -65,6 +68,8 @@ export function resolveLink(target: string, from: string, image = false): string
   if (m && known.skills.has(m[1]!)) return skillHref(m[1]!) + hash;
   m = /^skills\/([^/]+)\/(.+)$/.exec(resolved);
   if (m && known.files.has(resolved)) return skillFileHref(m[1]!, m[2]!) + hash;
+  m = /^roam\/([^/]+)(?:\/README\.md)?$/.exec(resolved);
+  if (m && known.roam.has(m[1]!)) return roamHref(m[1]!) + hash;
   m = /^docs\/([^/_][^/]*)\.md$/.exec(resolved);
   if (m && known.docs.has(m[1]!)) return docHref(m[1]!) + hash;
   if (resolved === "README.md" || resolved === ".") return href() + hash;

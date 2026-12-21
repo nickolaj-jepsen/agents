@@ -10,20 +10,22 @@ import type {
   Content,
   Doc,
   Plugin,
+  RoamPlugin,
   Section,
   Skill,
 } from "../../../../tools/build/content.ts";
 import { servedAt } from "./media.ts";
 
-export type { Bundle, Content, Doc, Plugin, Section, Skill };
+export type { Bundle, Content, Doc, Plugin, RoamPlugin, Section, Skill };
 
 /** The model, put together from its collections, in the order the loaders keep them. */
 export async function content(): Promise<Content> {
-  const [site, plugins, skills, bundles, categories, docs] = await Promise.all([
+  const [site, plugins, skills, bundles, roam, categories, docs] = await Promise.all([
     getEntry("site", "site"),
     getCollection("plugins"),
     getCollection("skills"),
     getCollection("bundles"),
+    getCollection("roam"),
     getCollection("categories"),
     getCollection("docs"),
   ]);
@@ -36,6 +38,7 @@ export async function content(): Promise<Content> {
     plugins: sorted(plugins),
     skills: all,
     bundles: sorted(bundles),
+    roam: sorted(roam),
     categories: sorted(categories).map((c): Category => ({
       ...c,
       skills: c.skills.map((n) => byName.get(n)!),
@@ -79,6 +82,7 @@ export const skillHref = (name: string) => href(`skills/${name}/`);
 /** The page of one of a skill's files, its path under the skill's folder kept whole. */
 export const skillFileHref = (name: string, path: string) => href(`skills/${name}/${path}/`);
 export const bundleHref = (name: string) => href(`bundles/${name}/`);
+export const roamHref = (folder: string) => href(`roam/${folder}/`);
 export const docHref = (slug: string) => href(`dev/${slug}/`);
 
 /** A repo path on GitHub: `tree` for a folder (trailing slash or none given), else `blob`. */
@@ -98,7 +102,7 @@ export function harnesses(p: Plugin): Harness[] {
 }
 
 /** The body less a first paragraph that only repeats the tagline. */
-export function bodyAfterTagline(p: Plugin): string {
+export function bodyAfterTagline(p: { body: string; tagline: string }): string {
   const squash = (s: string) => s.replace(/\s+/g, " ").trim();
   const [first, ...rest] = p.body.split(/\n\s*\n/);
   return first !== undefined && squash(first) === squash(p.tagline) ? rest.join("\n\n") : p.body;

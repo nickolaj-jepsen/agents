@@ -12,7 +12,7 @@ interface Props {
   title?: string;
   description: string;
   /** Nav entry marked current. */
-  nav?: 'plugins' | 'skills' | 'dev';
+  nav?: 'plugins' | 'roam' | 'skills' | 'dev';
   noindex?: boolean;
   /** Class on <main>. */
   mainClass?: string;
@@ -54,6 +54,7 @@ const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
         <a class="brand" href={href()} aria-label="agents, home"><span class="bar" aria-hidden="true"></span>agents</a>
         <nav class="nav" aria-label="Site">
           <a href={href('#plugins')} aria-current={here('plugins')}>plugins</a>
+          <a href={href('#roam')} aria-current={here('roam')}>roam</a>
           <a href={href('#skills')} aria-current={here('skills')}>skills</a>
           <a href={href('dev/')} aria-current={here('dev')}>dev</a>
           <a href={REPO_URL}>github</a>
