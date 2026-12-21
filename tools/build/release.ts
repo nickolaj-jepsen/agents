@@ -3,7 +3,8 @@
  *
  * A release is a version bump merged to main: CI publishes a unit whose version differs from the
  * one `dist` holds (see plan.ts). This command makes the bump. It writes the new version into
- * `plugins/<name>/package.json` or `skills/<name>/SKILL.md`, turns the unit's `## [Unreleased]`
+ * `plugins/<name>/package.json`, `skills/<name>/SKILL.md` or, for `roam-<name>`,
+ * `roam/<name>/plugin.json`, turns the unit's `## [Unreleased]`
  * changelog section into `## [<version>] - <date>` under a new empty one, and commits both as
  * `release(<name>): <version>`. It tags nothing and pushes nothing: CI tags what it publishes.
  *
@@ -29,6 +30,7 @@ import {
   distFolder,
   licensed,
   readLedger,
+  roamFiles,
   sameTree,
   skillFiles,
   treeAt,
@@ -70,7 +72,9 @@ export function release(
 ): ReleaseResult {
   const unit = findUnit(root, name);
   if (!unit)
-    throw new Error(`unknown unit \`${name}\`: no plugins/${name} plugin or skills/${name} skill`);
+    throw new Error(
+      `unknown unit \`${name}\`: no plugins/${name} plugin or skills/${name} skill (a Roam plugin is \`roam-<folder>\`)`,
+    );
 
   const dirty = git.status(root);
   if (dirty.length > 0)
@@ -119,7 +123,7 @@ export function release(
 
 export type StatusRow = {
   name: string;
-  kind: "plugin" | "skill";
+  kind: Unit["kind"];
   version: string;
   /** Lines under `[Unreleased]`. */
   notes: number;
@@ -136,8 +140,10 @@ export type StatusRow = {
 
 /** A unit's content as dist would hold it, or undefined for a plugin that is not built. */
 function contentOf(root: string, unit: Unit) {
-  if (unit.kind === "skill")
-    return licensed(root, treeOf(join(root, unit.folder), skillFiles(root, unit.folder)));
+  if (unit.kind !== "plugin") {
+    const files = (unit.kind === "roam" ? roamFiles : skillFiles)(root, unit.folder);
+    return licensed(root, treeOf(join(root, unit.folder), files));
+  }
   const dir = join(root, unit.folder, "dist");
   if (!existsSync(dir)) return undefined;
   // The README and the changelog as a build made now would copy them, not as `dist/` has them: a

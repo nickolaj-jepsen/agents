@@ -2,7 +2,7 @@
  * `node plan.ts [--remote origin] [--json <file>] [--summary <file>]`: what a push of this commit to
  * main releases.
  *
- * A unit (a plugin, or a skill) is released when its version here differs from the one `dist`
+ * A unit (a plugin, a skill or a Pi Roam plugin) is released when its version here differs from the one `dist`
  * records for it in `releases.json`: a merged version bump is the whole release. The plan compares
  * against `dist`, not against the push, so a publish that failed is planned again by the next run.
  *
@@ -32,8 +32,8 @@ import { compareSemver, isPlain, isPrerelease, tagName, type Tier, tierOf } from
 
 export type PlannedUnit = {
   name: string;
-  kind: "plugin" | "skill";
-  /** The folder in the repo, `plugins/<name>` or `skills/<name>`. */
+  kind: Unit["kind"];
+  /** The folder in the repo, `plugins/<name>`, `skills/<name>` or `roam/<name>`. */
   folder: string;
   version: string;
   /** The version dist holds now; absent for a unit dist has never held. */

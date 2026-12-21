@@ -100,6 +100,25 @@ export type Skill = {
   lines: number;
 };
 
+/** A Pi Roam plugin (`roam/<folder>`), read from the files Roam itself reads: it has no frontmatter. */
+export type RoamPlugin = {
+  /** Its folder under `roam/`, which names its page. */
+  folder: string;
+  /** The name Roam knows it by, `fireproof.<short>`. */
+  name: string;
+  title: string;
+  license?: License;
+  version: string;
+  tagline: string;
+  tier: Tier;
+  changelog: string;
+  changes: Section[];
+  install: string;
+  /** Its README, less the `# Title` Roam asks for. */
+  body: string;
+  path: string;
+};
+
 export type Category = { slug: string; title: string; blurb?: string; skills: Skill[] };
 
 /** A named set of skills installed together (bundles.ts), with the ways to install it. */
@@ -125,6 +144,7 @@ export type Content = {
   plugins: Plugin[];
   skills: Skill[];
   bundles: Bundle[];
+  roam: RoamPlugin[];
   categories: Category[];
   docs: Doc[];
 };
@@ -180,6 +200,9 @@ export const SKILLS_SOURCE = `'${SKILLS_REPO}#dist'`;
 
 /** Adds the marketplace once per machine; a plugin's Claude install runs it first. */
 export const MARKETPLACE_ADD = "claude plugin marketplace add nickolaj-jepsen/agents";
+
+/** Installs every Roam plugin here at its released version: Roam takes a git source whole. */
+export const ROAM_INSTALL = `pi-roam plugin install git:github.com/${SKILLS_REPO}@dist`;
 
 export { repoRoot };
 
@@ -412,6 +435,43 @@ function loadSkills(root: string): Skill[] {
   });
 }
 
+function loadRoam(root: string): RoamPlugin[] {
+  const repo = repoLicense(root);
+  return Object.entries(readProducts(root).roam)
+    .map(([folder, { dir: path }]): RoamPlugin => {
+      const file = join(root, path, "plugin.json");
+      const manifest = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      const { name, title, description } = manifest;
+      for (const [key, value] of Object.entries({ name, title, description }))
+        if (typeof value !== "string" || value === "")
+          throw new Error(`${file}: \`${key}\` must be a non-empty string`);
+      const readme = readFileSync(join(root, path, "README.md"), "utf8");
+      if (!readme.startsWith(`# ${title}\n`))
+        throw new Error(`${path}/README.md: must start with "# ${title}", the manifest's title`);
+      const pluginVersion = version(file, manifest.version, "`version`");
+      const license = licenseOf(root, path, repo);
+      return {
+        folder,
+        name: name as string,
+        title: title as string,
+        ...(license ? { license } : {}),
+        version: pluginVersion,
+        tagline: description as string,
+        tier: tierOf(pluginVersion),
+        changelog: `${path}/CHANGELOG.md`,
+        changes: readChanges(join(root, path, "CHANGELOG.md")),
+        install: ROAM_INSTALL,
+        body: readme.slice(readme.indexOf("\n")).trim(),
+        path,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.tier === "unfinished") - Number(b.tier === "unfinished") ||
+        a.name.localeCompare(b.name),
+    );
+}
+
 function loadDocs(root: string): Doc[] {
   const dir = join(root, "docs");
   if (!existsSync(dir)) return [];
@@ -487,6 +547,7 @@ export function loadContent(root: string = repoRoot): Content {
     plugins,
     skills,
     bundles,
+    roam: loadRoam(root),
     categories,
     docs: loadDocs(root),
   };

@@ -59,7 +59,11 @@ export function write(root: string, file: string, text: string): void {
   mkdirSync(dirname(join(root, file)), { recursive: true });
   writeFileSync(join(root, file), text);
   // A file that makes or changes a unit's discovery facts keeps the fixture's index current.
-  if (/^(plugins\/[^/]+\/package\.json|skills\/[^/]+\/SKILL\.md|bundles\/[^/]+\/.*)$/.test(file))
+  if (
+    /^(plugins\/[^/]+\/package\.json|skills\/[^/]+\/SKILL\.md|bundles\/[^/]+\/.*|roam\/[^/]+\/plugin\.json)$/.test(
+      file,
+    )
+  )
     reindex(root);
 }
 
@@ -121,6 +125,21 @@ Do the thing.
   write(root, `skills/${name}/SKILL.md`, text);
   write(root, `skills/${name}/CHANGELOG.md`, firstChangelog(version, "2026-11-01", ["First."]));
   return text;
+}
+
+/** A Pi Roam plugin at a version, with a test it does not publish: the unit `roam-<folder>`. */
+export function roamPlugin(root: string, folder: string, version: string): void {
+  const manifest = {
+    name: `acme.${folder}`,
+    version,
+    title: folder,
+    description: "A test plugin.",
+  };
+  write(root, `roam/${folder}/plugin.json`, JSON.stringify(manifest, null, 2) + "\n");
+  write(root, `roam/${folder}/README.md`, `# ${folder}\n\nWhat it is for.\n`);
+  write(root, `roam/${folder}/server.ts`, "export default {};\n");
+  write(root, `roam/${folder}/test/server.test.ts`, "// a test\n");
+  write(root, `roam/${folder}/CHANGELOG.md`, firstChangelog(version, "2026-11-01", ["First."]));
 }
 
 /** A bundle that names its skills. */

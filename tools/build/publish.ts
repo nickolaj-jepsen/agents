@@ -4,7 +4,8 @@
  *
  * `dist` is what the marketplace, the skills CLI and a pi install read: `<name>/` per plugin (the
  * folder `nix build .#<name>` made, here `<built>/<name>`), `skills/<name>/` per skill (what git
- * tracks in the skill's folder, less its changelog), each with the repo's `LICENSE` when it has no
+ * tracks in the skill's folder, less its changelog), `roam/<name>/` per Pi Roam plugin (its source,
+ * less its tests) with a `package.json` at the root that makes the branch their repository, each with the repo's `LICENSE` when it has no
  * licence of its own, `skills/.claude-plugin/plugin.json` (the
  * `skills` plugin Claude Code installs), `bundles/<name>/` per bundle (its skills, copied from
  * `skills/` as dist holds them once this run's skills are in, with a Claude plugin and a pi
@@ -44,6 +45,7 @@ import {
   hasLicense,
   readLedger,
   renderLedger,
+  roamFiles,
   skillFiles,
   skillsVersion,
 } from "./dist.ts";
@@ -111,6 +113,23 @@ function bundleManifests(bundle: PlannedBundle): Record<string, string> {
     }),
   };
 }
+
+/**
+ * dist as a Pi Roam plugin repository: Roam installs a git source whole, so this lists where the
+ * plugins are. Its plugins' own `package.json` files at the root's other folders are not Roam's.
+ */
+const roamManifest =
+  JSON.stringify(
+    {
+      name: "agents-roam",
+      private: true,
+      type: "module",
+      peerDependencies: { "@earendil-works/pi-roam": "*" },
+      chord: { plugins: ["roam/*"] },
+    },
+    null,
+    2,
+  ) + "\n";
 
 /**
  * Copies files as new ones that keep only their executable bit: a build comes out of the nix store
@@ -209,7 +228,9 @@ export function publish(plan: Plan, options: PublishOptions): PublishResult {
       if (unit.kind === "plugin" && !existsSync(from))
         throw new Error(`${unit.name}: no build at ${from}`);
       const files =
-        unit.kind === "plugin" ? filesUnder(from) : skillFiles(options.root, unit.folder);
+        unit.kind === "plugin"
+          ? filesUnder(from)
+          : (unit.kind === "roam" ? roamFiles : skillFiles)(options.root, unit.folder);
       copyFiles(from, join(work, target), files);
       // A unit is installed alone from here, so the repo's licence goes with one that has none.
       const licence = join(options.root, LICENSE_FILE);
@@ -262,6 +283,9 @@ export function publish(plan: Plan, options: PublishOptions): PublishResult {
       mkdirSync(join(work, "skills/.claude-plugin"), { recursive: true });
       writeFileSync(join(work, "skills/.claude-plugin/plugin.json"), skillsManifest(ledger));
     } else remove("skills");
+    if (Object.values(ledger).some((unit) => unit.kind === "roam"))
+      writeFileSync(join(work, "package.json"), roamManifest);
+    else for (const path of ["package.json", "roam"]) remove(path);
     writeFileSync(join(work, LEDGER_FILE), renderLedger(ledger));
 
     run(["add", "-A"]);

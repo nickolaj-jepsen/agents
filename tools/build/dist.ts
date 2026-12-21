@@ -1,5 +1,6 @@
 // What the `dist` branch holds, and what a unit would put there. `dist` is the record of what is
-// released: one folder per plugin, `skills/<name>/` per skill, and `releases.json`, which names each
+// released: one folder per plugin, `skills/<name>/` per skill, `roam/<name>/` per Pi Roam plugin, and
+// `releases.json`, which names each
 // unit's version. No imports beyond node and `git.ts`, so the publish script runs it with plain node.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { versionOf } from "./version.ts";
 export const DIST_BRANCH = "dist";
 export const LEDGER_FILE = "releases.json";
 
-export type Kind = "plugin" | "skill" | "bundle";
+export type Kind = "plugin" | "skill" | "bundle" | "roam";
 
 export type Released = {
   kind: Kind;
@@ -23,9 +24,15 @@ export type Released = {
 /** `releases.json` on dist: every released unit by name. */
 export type Ledger = Record<string, Released>;
 
-/** Where a unit's folder is on dist: `<name>/`, `skills/<name>/` or `bundles/<name>/`. */
-export const distFolder = (unit: { name: string; kind: Kind }): string =>
-  unit.kind === "plugin" ? unit.name : `${unit.kind}s/${unit.name}`;
+/**
+ * Where a unit's folder is on dist: `<name>/`, `skills/<name>/`, `bundles/<name>/`, or `roam/<name>/`
+ * for the Roam plugin released as `roam-<name>`.
+ */
+export function distFolder(unit: { name: string; kind: Kind }): string {
+  if (unit.kind === "plugin") return unit.name;
+  if (unit.kind === "roam") return `roam/${unit.name.replace(/^roam-/, "")}`;
+  return `${unit.kind}s/${unit.name}`;
+}
 
 /**
  * The ledger at a ref, or undefined when the ref holds none: no `dist` branch yet, or one from
@@ -125,14 +132,23 @@ export function filesUnder(dir: string, base = dir): string[] {
  * copies a skill's whole folder to the person who installs it, so the changelog stays on main and
  * its notes go into the GitHub Release.
  */
-export function skillFiles(root: string, folder: string): string[] {
-  return git(root, ["ls-files", "-z", "--", `${folder}/`])
+export const skillFiles = (root: string, folder: string): string[] =>
+  tracked(root, folder).filter((path) => path !== "CHANGELOG.md");
+
+/** The files git tracks in a folder, relative to it. */
+const tracked = (root: string, folder: string): string[] =>
+  git(root, ["ls-files", "-z", "--", `${folder}/`])
     .split("\0")
     .filter((path) => path !== "")
     .map((path) => path.slice(folder.length + 1))
-    .filter((path) => path !== "CHANGELOG.md")
     .sort();
-}
+
+/**
+ * The files a Pi Roam plugin publishes: what git tracks in its folder, less its tests. Roam builds it
+ * from this source, and shows its changelog when it offers an update.
+ */
+export const roamFiles = (root: string, folder: string): string[] =>
+  tracked(root, folder).filter((path) => !path.startsWith("test/"));
 
 /**
  * The files of a plugin's build, less what the mod engine lays beside it when it loads a mod from

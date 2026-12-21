@@ -11,6 +11,7 @@ import {
   plugin,
   reindex,
   repo,
+  roamPlugin,
   skill,
   write,
 } from "./fixtures.ts";
@@ -417,5 +418,35 @@ describe("publish bundles", () => {
 
     expect(files(w.remote).filter((f) => f.startsWith("bundles/"))).toEqual([]);
     expect(ledgerOf(w.remote).grill).toBeUndefined();
+  });
+});
+
+describe("publish Roam plugins", () => {
+  it("publishes the source less its tests, and makes dist their repository while it holds one", () => {
+    const w = world();
+    start(w);
+    roamPlugin(w.root, "oidc", "0.1.0");
+    commit(w.root, "add a Roam plugin");
+    const plan = planRelease(w.root, ledgerOf(w.remote));
+    expect(plan.problems).toEqual([]);
+    const result = publish(plan, w.options);
+    expect(result.tags).toEqual(["roam-oidc--v0.1.0"]);
+    expect(files(w.remote).filter((path) => path.startsWith("roam/"))).toEqual([
+      "roam/oidc/CHANGELOG.md",
+      "roam/oidc/README.md",
+      "roam/oidc/plugin.json",
+      "roam/oidc/server.ts",
+    ]);
+    expect(JSON.parse(show(w.remote, "package.json"))).toMatchObject({
+      type: "module",
+      chord: { plugins: ["roam/*"] },
+    });
+
+    rmSync(join(w.root, "roam"), { recursive: true });
+    reindex(w.root);
+    commit(w.root, "drop it");
+    publish(planRelease(w.root, ledgerOf(w.remote)), w.options);
+    expect(files(w.remote).filter((path) => /^(roam\/|package\.json$)/.test(path))).toEqual([]);
+    expect(files(w.remote)).toContain("answer/register.js");
   });
 });

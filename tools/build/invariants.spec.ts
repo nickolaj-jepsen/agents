@@ -45,6 +45,7 @@ describe("one-liners", () => {
       ...content.plugins.map((p) => [`${p.path}/package.json description`, p.tagline] as const),
       ...content.skills.map((s) => [`${s.path}/SKILL.md metadata.summary`, s.summary] as const),
       ...content.bundles.map((b) => [`${b.path}/README.md tagline`, b.tagline] as const),
+      ...content.roam.map((r) => [`${r.path}/plugin.json description`, r.tagline] as const),
     ];
     const wrong = lines.flatMap(([where, line]) =>
       lineProblems(line).map((problem) => `${where} ${problem}: ${line}`),

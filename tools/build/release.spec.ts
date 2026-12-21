@@ -4,7 +4,18 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadContent } from "./content.ts";
 import { shippedDocs } from "./docs.ts";
-import { bare, cleanup, commit, folder, note, plugin, repo, skill, write } from "./fixtures.ts";
+import {
+  bare,
+  cleanup,
+  commit,
+  folder,
+  note,
+  plugin,
+  repo,
+  roamPlugin,
+  skill,
+  write,
+} from "./fixtures.ts";
 import { git } from "./git.ts";
 import { planRelease } from "./plan.ts";
 import { publish } from "./publish.ts";
@@ -108,6 +119,18 @@ describe("release", () => {
     );
     expect(git(root, ["log", "-1", "--format=%s"])).toBe("release(grill-me): 0.1.1");
     expect(loadContent(root).skills.find((s) => s.name === "grill-me")?.version).toBe("0.1.1");
+  });
+
+  it("bumps a Roam plugin in its plugin.json, by its release name", () => {
+    const root = repo();
+    roamPlugin(root, "oidc", "0.1.0");
+    const changelog = readFileSync(join(root, "roam/oidc/CHANGELOG.md"), "utf8");
+    note(root, "roam/oidc/CHANGELOG.md", changelog, "Something new.");
+    commit(root, "start");
+    expect(release(root, "roam-oidc", "minor").version).toBe("0.2.0");
+    expect(JSON.parse(readFileSync(join(root, "roam/oidc/plugin.json"), "utf8")).version).toBe(
+      "0.2.0",
+    );
   });
 
   it("refuses an unknown unit, a dirty tree and a version that does not go up", () => {

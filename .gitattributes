@@ -2,4 +2,5 @@
 # agents in separate worktrees add to the same one.
 apps/*/CHANGELOG.md merge=union
 plugins/*/CHANGELOG.md merge=union
+roam/*/CHANGELOG.md merge=union
 skills/*/CHANGELOG.md merge=union
