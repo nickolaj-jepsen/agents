@@ -41,12 +41,12 @@
         name = "agents";
       });
 
-    # The same shell plus the Claude Code the repo pins: the gate's `test:claude` and `e2e` tasks,
-    # `pnpm drive`, and `CLAUDE_BIN` for anything that starts a session. `nix develop .#full`.
+    # The same shell plus `CLAUDE_BIN`, the Claude Code the repo pins, for the gate's `test:claude`
+    # and `e2e` tasks, `pnpm drive`, and anything else that starts a session. It is not on `PATH`,
+    # so `claude` stays the developer's own. `nix develop .#full`.
     devShells.full = pkgs.mkShell (base
       // {
         name = "agents-full";
-        packages = base.packages ++ [pkgs.claude-code];
         CLAUDE_BIN = pkgs.lib.getExe pkgs.claude-code;
       });
   };
