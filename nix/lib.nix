@@ -111,5 +111,45 @@ in {
           else throw "products.json: the skill ${name} is in ${builtins.toJSON s.dir}, not skills/${name}"
         ))
       products.skills;
+
+    # The Pi Roam plugins, by folder name under `roam/`.
+    roam = map (id "Roam plugin") (lib.attrNames products.roam);
+
+    # The packaged Pi Roam at the build a consumer pins: `manifest` is the parsed
+    # https://dl.earendil.com/pi-roam/stable/manifest.json.
+    piRoamFor = {
+      pkgs,
+      manifest,
+    }:
+      pkgs.callPackage ./pi-roam/package.nix {inherit manifest;};
+
+    # The named Roam plugins as one repository folder, to link into a Pi's `plugins/`. Roam builds a
+    # plugin from its source as it starts, so this is source, handed out once it type-checks and
+    # passes `pi-roam plugin check` and its tests against the `pi-roam` that will run it: a bump
+    # that breaks a plugin fails the build.
+    roamFor = {
+      pkgs,
+      pi-roam,
+      plugins,
+    }: let
+      unknown = lib.subtractLists self.lib.roam plugins;
+      folder = name: ../roam + "/${name}";
+    in
+      if plugins == [] || unknown != []
+      then throw "lib.roamFor: asked for ${builtins.toJSON plugins} of ${builtins.toJSON self.lib.roam}"
+      else
+        pkgs.runCommand "agents-roam" {
+          nativeBuildInputs = [(pkgs.callPackage ./pi-roam/tool.nix {inherit pi-roam;})];
+          src = lib.fileset.toSource {
+            root = ../roam;
+            fileset = lib.fileset.unions ([../roam/package.json ../roam/tsconfig.json] ++ map folder plugins);
+          };
+        } ''
+          export HOME="$TMPDIR" NODE_OPTIONS="--import=${./pi-roam/sandbox-root.mjs}"
+          roam assemble "$src" repository ${lib.escapeShellArgs plugins}
+          roam verify repository
+          rm -rf repository/node_modules repository/tsconfig.json repository/*/test
+          mv repository $out
+        '';
   };
 }

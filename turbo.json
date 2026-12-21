@@ -401,7 +401,7 @@
     // Not part of `check`: the one task that needs nix. `nix flake check` builds every plugin
     // (`checks.<name>`, and each Claude half as `lib.pluginsFor` checks it), so it keys on the nix
     // files, the lockfile and the hash that pins it, the discovery index (products.json) and the
-    // sources nix builds from: the plugins, the apps (the updater among them), the kits, the shared runtime packages and the build tool, less what only tests and
+    // sources nix builds from: the plugins, the Pi Roam plugins with their tests and the Roam they run in, the apps (the updater among them), the kits, the shared runtime packages and the build tool, less what only tests and
     // recordings read. A stale `nix/pnpm-deps.hash` fails it;
     // `nix run .#update-deps-hash` rewrites it. CI runs it when this key misses (see
     // .github/workflows/ci.yml).
@@ -425,6 +425,9 @@
         "packages/ui/components/*/**",
         "packages/runtime/*/**",
         "tools/build/**",
+        "tools/roam/**",
+        "nix/pi-roam/**",
+        "roam/**",
         "!apps/site/**",
         "!packages/ui/catalog/**",
         "!**/e2e/**",

@@ -13,6 +13,7 @@
     "gate:all": "pnpm gate && pnpm gate:nix && pnpm gate:pages",
     "hooks": "git config core.hooksPath .githooks",
     "release": "node tools/build/release.ts",
+    "roam": "nix run .#roam --",
     "test": "turbo run test"
   },
   "devDependencies": {

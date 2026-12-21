@@ -13,6 +13,7 @@
         ./nix/plugins.nix
         ./nix/updates.nix
         ./nix/herdr-ui.nix
+        ./nix/roam.nix
         ./nix/media.nix
         ./nix/shells.nix
         ./nix/formatter.nix
