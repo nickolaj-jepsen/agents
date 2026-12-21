@@ -1,6 +1,6 @@
 # Releases
 
-How a plugin or a skill is released, how its changelog is kept, and what CI publishes to the `dist` branch.
+How a plugin, a skill or a Pi Roam plugin is released, how its changelog is kept, and what CI publishes to the `dist` branch.
 
 ## Release a plugin or skill
 
@@ -13,7 +13,7 @@ A release is a version bump merged to `main`. Nothing else publishes: a change w
 | `1.0.0` and up | A release.                                                                                            |
 | `1.3.0-rc.1`   | Refused. There is one channel, and Claude Code hands every user any version that differs from theirs. |
 
-The version is `version` in `plugins/<name>/package.json` (the build writes it into both the Claude and the pi manifest, so the `claude` object carries none) or `metadata.version` in `skills/<name>/SKILL.md`. There is no flag beside it: the loader refuses `status`.
+The version is `version` in `plugins/<name>/package.json` (the build writes it into both the Claude and the pi manifest, so the `claude` object carries none), `metadata.version` in `skills/<name>/SKILL.md`, or `version` in `roam/<name>/plugin.json`, whose unit is named `roam-<name>`. There is no flag beside it: the loader refuses `status`.
 
 **Write the changelog as you go.** Each unit keeps a `CHANGELOG.md` in [Keep a Changelog](https://keepachangelog.com) form with flat bullets. A change someone using the unit will notice adds a line under `## [Unreleased]`, in the same commit, saying what changed for them and not what the commit did. A breaking change goes first, as `- **Breaking:** ...`. Two branches that each add a line both keep theirs (`.gitattributes` merges these files as a union).
 
@@ -40,7 +40,7 @@ A version is published once. To undo a release, revert the change and release a 
 
 ## What CI publishes
 
-The `dist` branch is what an install reads, and the record of what is released: `<name>/` per plugin (its nix build), `skills/<name>/` per skill (what git tracks in its folder, less its changelog), `skills/.claude-plugin/plugin.json` (the `skills` plugin) and `releases.json`, which names each unit's version, the commit of `main` it was built from and the day.
+The `dist` branch is what an install reads, and the record of what is released: `<name>/` per plugin (its nix build), `skills/<name>/` per skill (what git tracks in its folder, less its changelog), `roam/<name>/` per [Roam plugin](roam.md#release-it) (its source, less its tests) with a `package.json` at the root that makes the branch their repository, `skills/.claude-plugin/plugin.json` (the `skills` plugin) and `releases.json`, which names each unit's version, the commit of `main` it was built from and the day.
 
 The bundles are written after the skills, from `dist`'s own `skills/`; see [bundles](authoring.md#bundle-skills).
 

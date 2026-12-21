@@ -6,6 +6,7 @@ Setup and navigation for working on this repo. Task-specific guides are linked b
 
 - [Workspace map](workspace.md): where things live and who owns what.
 - [Authoring](authoring.md): change or add a plugin, a skill or a bundle; one-liners, READMEs and import boundaries.
+- [Roam plugins](roam.md): add, check and release a plugin for Pi Roam.
 - [Testing and CI](testing.md): the turbo tasks, the gate, what each task's cache is keyed on, and previewing the site.
 - [Releases](releases.md): version bumps, changelogs and what CI publishes.
 - [Nix](nix.md): build, publish and use the plugins with nix; the binary cache and the flake's outputs.
