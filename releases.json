@@ -263,6 +263,12 @@
     "source": "38ce0caa6b1c1d1f102b7abb79b37d7861505ab6",
     "date": "2026-12-17"
   },
+  "roam-oidc": {
+    "kind": "roam",
+    "version": "0.1.0",
+    "source": "d22d64bade1b1908b761e40fde5feafebb8c54d4",
+    "date": "2026-12-22"
+  },
   "run-handoff": {
     "kind": "skill",
     "version": "0.3.0",

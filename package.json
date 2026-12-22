@@ -1,0 +1,13 @@
+{
+  "name": "agents-roam",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "*"
+  },
+  "chord": {
+    "plugins": [
+      "roam/*"
+    ]
+  }
+}
