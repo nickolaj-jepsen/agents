@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The Claude Code notes say that the hint line under the prompt takes a button, and when a pane opened from it gets the keyboard.
 - The offline manuals are Claude Code's mod and plugin docs as of 2.1.352 and pi 1.10.0's extension docs.
 
 ## [0.3.1] - 2026-12-15

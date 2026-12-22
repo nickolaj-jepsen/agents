@@ -100,7 +100,7 @@ When the owner cannot be asked, apply the safe findings and leave each of the ow
 ## 5. Apply and prove
 
 - One lever per commit, safest first. After each local change, take the same three numbers again.
-- For CI changes, ask before the push that proves them, and use a branch. A cache change takes two runs: the first fills it and the second shows the hit. Read both with `ci_history.py --branch <branch>`.
+- For CI changes, ask before the push that proves them, and use a branch. A cache change takes two runs: the first fills it and the second shows the hit. Read both with `ci_history.py --branch <branch> --workflow <name>`: without `--workflow` it leaves out a workflow with fewer than three runs.
 - **Prove the gate still goes red.** After a change to a cache, a selection, the job layout or the required checks, break one thing on the branch for each check that moved (a failing test, a lint error, a type error), watch that check fail, and revert. A faster green from a check that never ran is the worst outcome this skill can produce.
 - A check that newly fails means the change was wrong or uncovered a real failure: report it. `continue-on-error`, `|| true`, a blanket retry or a dropped check is the owner's decision, never a fix.
 

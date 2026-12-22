@@ -16,7 +16,7 @@ The user has a hunch or a complaint about how their agents have been working, an
 
 ## Evidence
 
-`python3 <skill-dir>/scripts/sessions.py` (substitute this skill directory's absolute path) reads Claude Code, its work profile, pi, and Antigravity (`agy` and `agy-app`) transcripts, read-only. `--help` has every flag. Each call scans every session, so it takes seconds to a minute. A pi-agents agent's turns live in pi-agents' own store, which the reader doesn't read yet, so it sees the spawn and result messages but not the agent's conversation.
+`python3 <skill-dir>/scripts/sessions.py` (substitute this skill directory's absolute path) reads Claude Code, its work profile, pi, and Antigravity (`agy` and `agy-app`) transcripts, read-only. `--help` has every flag. Each call scans every session, `--since` or not, so it takes from under a minute to several: give it a long timeout or run it in the background. A pi-agents agent's turns live in pi-agents' own store, which the reader doesn't read yet, so it sees the spawn and result messages but not the agent's conversation.
 
 - `runs <matchers> [--since DATE] [--show IDS|all]`: a signal header, then one line per run of a skill, tool or command. `--show` prints runs condensed.
 - `work --path SUBSTR [--mention REGEX]`: your typed turns in the recent sessions that edited or discussed something. It shows what was decided and why, and the complaints already made.

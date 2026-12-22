@@ -38,7 +38,7 @@ An item is **integrated** when its commits are on the integration branch and its
    - An item in flight alone in its repository builds in the integration worktree, where the installs and build caches already are. Items in flight together each get their own worktree, prepared as Context says.
    - Build an item yourself, on its branch like any other, only when the change is smaller than its brief.
    - Set one deadline alarm for the items dispatched together (see your harness reference), at Context's deadline.
-2. **Wait.** Record each dispatch in the ledger, then end your turn on one line of status: what is in flight, since when, and what comes next. A report or an alarm starts the next turn.
+2. **Wait.** Record each dispatch in the ledger, then end your turn on one line of status: what is in flight, since when, and what comes next. A report or an alarm starts the next turn. Where your harness reference says no alarm can, wait the way it describes instead.
 3. **Check each report yourself,** on the item's branch rebased onto the integration tip: the item's check, then the repo's standard checks. A worker's "it passes" is a claim. When the tip moved after the worker's rebase, rebase again yourself if it is trivial, and send it back if it conflicts.
    - Run them in the background with output to a file, and grep the file for failures.
    - One full suite at a time on the machine. Overlapping suites fail on timeouts that look like bugs.

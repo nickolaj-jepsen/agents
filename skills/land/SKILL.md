@@ -50,7 +50,7 @@ The request (the words after `/land`, or what the user asked for) can name the e
 
 1. **Resolve the target and its mode** (see Modes).
 2. **Preflight** from plumbing: `wt list --json <target>` for a worktree, `git branch --show-current` for the root, `git log <default>..HEAD` (root main: `git fetch origin <default>` then `git log origin/<default>..<default>` and `git rev-list --left-right --count <default>...origin/<default>`), and for the PR endings `gh pr view --json number,state,isDraft,url`. Refuse and stop on the entry states below.
-3. **Shape commits** (see Commits) when the tree is dirty, before anything else in every mode and for every ending. In a worktree this means committing on its branch first: `wt land` lands only commits, and the session-exit close would sweep anything left uncommitted into a `Wt-Wip` commit. In root main they go straight onto `<default>`.
+3. **Shape commits** (see Commits) when the tree is dirty, before anything else in every mode and for every ending. In a worktree this means committing on its branch first: `wt land` lands only commits, and refuses uncommitted changes. In root main they go straight onto `<default>`.
 4. **Fold fixups** if any subject starts with `fixup!` or `squash!`: `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <merge-base>`. In root main only over unpushed commits.
 5. **Run the repo's checks** (see Checks).
 6. **Gate** (see Gate), unless the request named the ending (see Ending from the request). Otherwise nothing is landed before the user answers.
@@ -85,9 +85,19 @@ Nothing is landed until you answer.
 
 ## Checks
 
-- Run whatever the repo documents in `AGENTS.md`. Here that is `just fmt` and `just build [host]` for the host that changed.
+- Run whatever the repo documents in `AGENTS.md`.
 - If nothing is documented, run the test command you can see and say which one you ran.
 - Checks run on the tree that will land: after commit shaping, and again after any revision.
+- When the base has commits the branch lacks (`git rev-list --count <branch>..<base>` is not 0), that tree is the rebased one, not the branch tip, and `wt land --dry-run` only says what would happen. The base is `<default>`, or `origin/<default>` for a PR from a branch never pushed. Check the candidate in a detached worktree, which moves no branch:
+
+  ```bash
+  candidate=$(mktemp -d)/candidate
+  git worktree add --detach "$candidate" <branch>
+  git -C "$candidate" rebase --no-update-refs <base>   # rebase.updateRefs would move branches; on a conflict, `rebase --abort` and say so at the gate
+  (cd "$candidate" && <the repo's checks>)            # install its dependencies first when they need any
+  git worktree remove --force "$candidate"
+  ```
+
 - Report each check as the command plus its outcome; never write ✓ for "probably fine".
 - Keep a red check's full log at `/tmp/land/<branch>-<check>.log` and quote its first failing line.
 
@@ -112,7 +122,7 @@ Nothing is landed until you answer.
 | PR merged on green | `wt land --green <target> --title … --body-file …` | open it, then merge with `--rebase` once checks pass     |
 
 - In root main, the PR endings add `--branch <type>/<slug>`, named from the title (`feat/zed-open-paths`). `wt` moves the unpushed commits onto that new branch, switches the root to it at the same commit (no file moves), resets local `<default>` to `origin/<default>`, then lands it as a root branch.
-- A worktree closes after every ending, or is left for the session-exit close while this session is inside it. Don't close or delete it yourself.
+- A worktree closes after every ending, unless this session is inside it. It then stays open, and `wt` prints the commands that close it from outside: report them, and don't close or delete it yourself.
 - A root branch:
   - `land local` leaves the root on `<default>` with the branch deleted.
   - Through a PR, the root stays on the branch until the PR merges. Once `--green` sees the merge, `wt` switches the root to `<default>`, fast-forwards it to origin's and deletes the branch. When GitHub auto-merges later, rerunning `wt land --green` does that cleanup.
@@ -126,8 +136,8 @@ Nothing is landed until you answer.
 
 Never re-implement a refusal `wt` already makes: `wt land` is the authority on landing, and its line is reported verbatim.
 
-- Already landed, nothing dirty: a worktree (`wt list --json` shows `landed: true`) stops with "already on `<default>`; the worktree closes when this session ends"; root main with a clean tree stops with "nothing to commit".
-- Mid-rebase, merge or bisect, or a detached HEAD: stop with the exact finish-or-abort command. A rebase `wt land` paused resumes with `wt land --continue` (or `--abort`), from the root without a target.
+- Already landed, nothing dirty: a worktree (`wt list --json` shows `landed: true`) stops with "already on `<default>`; `wt close <name>` from outside it closes the worktree"; root main with a clean tree stops with "nothing to commit".
+- Mid-rebase, merge or bisect, or a detached HEAD: stop with the exact finish-or-abort command. A rebase `wt land` paused resumes with `wt land --continue <name>` for a worktree, and without a name, from the root, for a root branch. `--abort` in its place puts the branch back.
 - Root branch while `<default>` is checked out in a worktree, or the root holding a `gh stack`: `wt` refuses. Report it and offer the PR endings, or landing from a worktree.
 - A branch checked out nowhere: `wt` refuses; it needs a worktree (`wt new <branch>`) or the root.
 - Root main behind `origin/<default>`: show it in the gate's `base` line. `commit` doesn't care; never rebase `<default>` onto origin yourself.
@@ -172,5 +182,5 @@ Never re-implement a refusal `wt` already makes: `wt land` is the authority on l
 ## Non-goals
 
 - Don't push the default branch: no ending does. A push is the user's separate ask.
-- Don't close, drop or delete the worktree or the root's branch: `wt land` and the session-exit close own that.
+- Don't close, drop or delete the worktree or the root's branch: `wt land` closes what it can, and the rest is the user's `wt close` or `wt clean`.
 - Don't commit work you can't explain.

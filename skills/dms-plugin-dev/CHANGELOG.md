@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Drops the steps for `agent-hub`, a plugin that is no longer there to run.
+
 ## [0.1.2] - 2026-12-15
 
 - Stopping the sandbox can no longer skip one of its processes.

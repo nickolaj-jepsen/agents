@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Images go to `onboard/assets/` and a generated flake to `onboard/devshell/`, the same folders in every step.
+
 ## [0.2.0] - 2026-12-01
 
 - Writes to `.agents/store/` in the checkout the session started in, creating it when it is missing, without the `agent-notes` command; from another worktree it uses that folder's absolute path.

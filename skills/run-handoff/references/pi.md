@@ -15,8 +15,8 @@
 - One `agent_spawn` call per item, with a single entry: the brief as `job`, the `profile`, a `name` (`i1`, `i2`) and the `cwd` of its worktree. Its report arrives on its own, as a message that starts a turn.
 - Every job stands alone, because an agent can't see your conversation. Spawn one level deep, with `spawn` left off, so a job that needs splitting comes back as a report.
 - `agent_send` continues an agent by name, and a finished one keeps its conversation. With `mode: "interrupt"` it stops the current work first. `agent_stop` ends the agent and leaves its shell processes to you.
-- `agent_wait` with `names` and a short `timeout` is for a turn that has to combine results, and a result it returns doesn't arrive as a message as well. `agent_status` is for a turn that needs the state. To wait, end the turn.
+- `agent_wait` with `names` and a short `timeout` is for a turn that has to combine results, and a result it returns doesn't arrive as a message as well. `agent_status` is for a turn that needs the state. To wait with no deadline running, end the turn.
 - A profile's `maxTurns` caps its agent. A capped worker that returns nothing is a `PARTIAL`: read git for what it left.
 - An agent belongs to the session that spawned it. After a session reset, recover from the branch and the ledger.
 - Delegate bounded work: one item, one repair, one check run, one review. A task of a few tool calls stays yours.
-- **Deadline alarm:** `bg_run` with `sleep <seconds>; echo "deadline <item>"`. Its exit starts a turn. Stop it when the item reports.
+- **Deadline alarm:** nothing here can wake you at a time: a `bg_run` task that ends starts no turn. So while a deadline runs, keep the turn open and wait with `agent_wait` on the names in flight, its `timeout` a few minutes and never past the deadline. It returns when all of them have answered or the time is up, with the results so far and who is still working. Handle what came back, then wait again. An item still working at its deadline is the alarm.

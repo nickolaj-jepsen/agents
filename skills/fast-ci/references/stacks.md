@@ -25,7 +25,7 @@ Other providers have the same parts under other names: GitLab `interruptible`, `
 ## Task runners (turbo, nx)
 
 - **Ask it why.** `turbo run <task> --dry=json` gives each task's cache status and inputs without running it; `--summarize` writes each task's time and whether it hit. A CI log folds a task's output into a group printed when the task ends, so the log gives when tasks finished and not how long each took.
-- **Inputs.** A file a task reads by path from another package, an environment variable, a tool installed outside the lockfile: undeclared, each is a pass replayed for a change. A `globalDependencies` entry, or the root config itself, that changes often re-runs everything.
+- **Inputs.** A file a task reads by path from another package, an environment variable, a tool installed outside the lockfile: undeclared, each is a pass replayed for a change. A `globalDependencies` entry, or the root config itself, that changes often re-runs everything. A package's own `turbo.json` is in the key of each of its tasks, whatever their `inputs` say: an edit to one task there re-runs the others and what depends on them. Count that one cold run in the price of a cache-key fix.
 - **Outputs.** A task whose `outputs` leave out a file passes on a miss and fails on a hit.
 - **Workers.** turbo runs 10 tasks at once by default, each a runner that may take every core. Cap one layer.
 - **Affected only.** `turbo run <task> --affected`, `nx affected -t <task>`. Both need the base commit in the clone.

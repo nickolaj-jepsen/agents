@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- pi: a worker that hangs is caught at its deadline. The alarm it relied on never woke the lead, which now waits with `agent_wait` instead.
 - Gives each review one reviewer. Only a security review adds a second on the same diff.
 - pi: the final review runs on `expert`, and a run gets four experts instead of two.
 - pi: an item whose repair fails goes to a worker on GPT-6.2 Sol before an expert.

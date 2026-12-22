@@ -39,28 +39,9 @@ bash $S shot open
 
 Read the log first: a QML error names its file and line. Then read the screenshot, since a plugin can load cleanly and still draw wrong. After a QML edit, run `up` again; there is no reload.
 
-## agent-hub
-
-```bash
-HUB=$(nix build --no-link --print-out-paths .#agent-hub)/bin/agent-hub
-bash $S up --plugin modules/desktop/dms/agent-hub/plugin=agentHub
-bash $S bg hub "$HUB" daemon
-bash $S bg demo "$HUB" demo        # fake sessions in every state
-bash $S ipc widget toggle agentHub
-```
-
-`docs/agent-hub.md` has what the popout's keys do.
-
-For a real agent behind the plugin, keep its config dir inside the sandbox, or it registers with your live hub. Copy its settings and link only its login, so a token refresh reaches the real file:
-
-```bash
-bash $S run sh -c 'mkdir -p "$HOME/.claude/sessions"; install -m 644 "$REAL_HOME/.claude/settings.json" "$HOME/.claude/settings.json"; ln -s "$REAL_HOME/.claude/.credentials.json" "$HOME/.claude/"'
-bash $S run sh -c 'CLAUDE_CONFIG_DIR="$HOME/.claude" tmux -L sandbox new-session -d -s agent claude'
-```
-
 ## Traps
 
-- Files a plugin's Nix build adds are missing from the working tree. agent-hub's `icons/claude.svg` is one: a `Cannot open` on it means nothing here.
+- Files a plugin's Nix build adds are missing from the working tree, so a `Cannot open` on one of them means nothing here.
 - Without `niri`, focus goes to sway's rules, so check anything about clicking a layer surface for keys on your real compositor too.
 - A popout opened with `ipc` takes the keyboard; the plugin only sees `key` while it is open.
 - `wtype` waits for the seat: `key` right after `up` can land before a surface has focus. Take a `shot` when a key seems ignored.
