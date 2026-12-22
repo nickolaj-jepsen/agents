@@ -41,6 +41,12 @@ const FROM_B = `**Q1. Which one?**
 - **C.** Drop it.
 - **D.** Wait.`;
 
+const WRITE_ONLY = `**Q1. Which licence?**
+
+---
+
+**Q2. Which name?**`;
+
 const NUMBERED = `Ways to close the gap:
 
 1. **Accept it:** the smallest change.
@@ -142,9 +148,27 @@ describe("a key on the round", () => {
     expect(keyAction("x", answered)).toBeUndefined();
   });
 
-  test("off the review, enter, f and s are no keys of the round's", () => {
+  test("on a question enter fills the reply, and with none does nothing", () => {
+    expect(keyAction("enter", at(ROUND))).toBeUndefined();
+    expect(keyAction("enter", at(ROUND, [{ do: "pick", entry: 1 }]))).toEqual({ kind: "fill" });
+  });
+
+  test("enter opens a write-in that is the only row, until it has words", () => {
+    expect(keyAction("enter", at(WRITE_ONLY))).toEqual({ kind: "pick", step: 0, entry: 0 });
+    const written: Action[] = [{ do: "write", text: "MIT" }];
+    // The write goes on to the next question, which is still to be written.
+    expect(keyAction("enter", at(WRITE_ONLY, written))).toEqual({
+      kind: "pick",
+      step: 1,
+      entry: 0,
+    });
+    expect(keyAction("enter", at(WRITE_ONLY, [...written, { do: "go", step: 0 }]))).toEqual({
+      kind: "fill",
+    });
+  });
+
+  test("off the review, f and s are no keys of the round's", () => {
     const v = at(ROUND, [{ do: "pick", entry: 1 }]);
-    expect(keyAction("enter", v)).toBeUndefined();
     expect(keyAction("s", v)).toBeUndefined();
   });
 });

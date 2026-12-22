@@ -113,8 +113,13 @@ const live = atom({ plugin: "answer", key: "live" } as const, "", { shape: "live
  * stood at a rewind, past a compaction. Every write says so, as one without it would stop the
  * value coming back; `claude plugin validate` reads the atom at the call, so each has its own.
  */
-const keepCurrent = ($: EngineInterface, change: (value: Current | null) => Current | null) =>
-  update($, current, change, { lasts: "transcript" });
+const keepCurrent = async (
+  $: EngineInterface,
+  change: (value: Current | null) => Current | null,
+) => {
+  latest = await update($, current, change, { lasts: "transcript" });
+  return latest;
+};
 
 /** Writes the round set aside so that it comes back with the conversation, as `keepCurrent`. */
 const keepAside = ($: EngineInterface, change: (value: AsideRound | null) => AsideRound | null) =>
@@ -142,6 +147,25 @@ const queue = (work: () => unknown) => {
 
 /** The band's id for `$.ui.focus`, known once it has drawn. */
 let band: string | undefined;
+/** The band says a question waits below: Enter brings it into view before it does anything else. */
+let isBelow = false;
+/**
+ * `current` as last written, undefined before that. A key at the prompt has 50 ms to be answered:
+ * a hook that waits for the state on a busy machine is aborted, and the key goes on as text.
+ */
+let latest: Current | null | undefined;
+/** The round whose keys the prompt hands on to its cards. */
+const handedTo = () =>
+  latest?.hasKeys === "prompt" && !latest.writer && !isGuideHidden ? latest.transcript : undefined;
+/**
+ * The last key, if it was handed on: answered past the 50 ms, it reaches the prompt as well, as an
+ * edit or a send, which then is no typing.
+ */
+let handedLast: string | undefined;
+/** What the prompt holds while it is a card's field, as last seen, for a key to take at once. */
+let fieldText = "";
+/** The guide is off the screen, so the prompt keeps the keys it would hand on to the cards. */
+let isGuideHidden = false;
 
 /** When a note was last asked for; the press that picked its answer moves the ring just after. */
 let askedAt = 0;
@@ -187,7 +211,7 @@ const focus = async ($: EngineInterface, key: string) =>
 
 /** Only a focus that moved into the band says it holds the keyboard; nothing reports it leaving. */
 async function keysHeld($: EngineInterface) {
-  await edit($, (c) => (c && !c.hasKeys ? { ...c, hasKeys: true } : c));
+  await edit($, (c) => (c && c.hasKeys !== true ? { ...c, hasKeys: true } : c));
 }
 
 /**
@@ -243,6 +267,12 @@ async function takeTyped($: EngineInterface, inPlace = false) {
   if (!inPlace) await update($, live, () => "");
 }
 
+/** The prompt, a card's field, holds `text`: the card's row shows it. */
+async function showField($: EngineInterface, text: string) {
+  fieldText = text;
+  await update($, live, () => text);
+}
+
 /** The prompt is a card's field: on a terminal a write-in or a note is typed there. */
 const isPromptField = (c: Current | null) => c?.writer?.surface === "terminal";
 
@@ -268,13 +298,18 @@ async function writeInPrompt(
     return {
       ...over(was, stepForm(was.held, { do: "go", step: index })),
       editing: field,
-      writer: { from, surface: "terminal", draft: { text: draft.text, cursor: draft.cursor } },
+      writer: {
+        from,
+        surface: "terminal",
+        draft: { text: draft.text, cursor: draft.cursor },
+        hadKeys: Boolean(was.hasKeys),
+      },
       hasKeys: false,
     };
   });
   if (!c || !isOpened) return;
   const saved = savedField(c);
-  await update($, live, () => saved);
+  await showField($, saved);
   const { isFilled } = await $.prompt.fill({ text: saved, mode: "replace" });
   if (!isFilled) {
     await edit($, (was) => ({ ...was, writer: undefined, editing: null }));
@@ -334,6 +369,8 @@ async function holdAsk($: EngineInterface, c: Current, text: string) {
   if (!words) return;
   const box = await $.prompt.read();
   await $.prompt.fill({ text: placeReply(box.text, words), mode: "replace" });
+  // It is for the person to send: Enter must be the prompt's.
+  await edit($, (was) => (was.hasKeys === "prompt" ? { ...was, hasKeys: false } : was));
 }
 
 /** Sends a question about the shown item; the round stays open for its answers. */
@@ -813,9 +850,10 @@ async function finishWriting($: EngineInterface, id: string, text?: string, isSh
       ...over(was, held),
       writer: undefined,
       editing: null,
+      // The engine gives a band no keyboard it does not hold, so the prompt hands the keys on.
+      hasKeys: was.writer?.hadKeys ? "prompt" : was.hasKeys,
     };
   });
-  // The keys stay with the prompt: the engine gives a band none that it does not hold.
   if (isShown && surface === "terminal" && c?.transcript === id && !c.writer) {
     if (c.view.isReview) await revealReview($, id, c);
     // The answer is saved whether or not its card can be brought into view.
@@ -995,6 +1033,26 @@ async function roundKey($: EngineInterface, id: string, key: string) {
       if (action.kind === "top") return toTop($, id, "terminal");
       return replyToRound($, id, "terminal", action.kind, SENT_BY_KEY);
   }
+}
+
+/**
+ * The key of the cards that `e` is while the prompt hands them on, as `keyAction` names it; none
+ * for a key that stays the prompt's, which takes the keyboard back as it is typed.
+ */
+function cardKey(e: { key: string; ctrl?: true; shift?: true; meta?: true }): string | undefined {
+  if (e.ctrl || e.meta) return undefined;
+  if (e.key === "return") return e.shift ? undefined : "enter";
+  if (e.key === "escape") return "escape";
+  return /^[a-z1-9?]$/i.test(e.key) ? e.key.toLowerCase() : undefined;
+}
+
+/** A key the prompt hands on to the cards: Escape gives the prompt its keys back. */
+async function handedKey($: EngineInterface, id: string, key: string) {
+  const c = await read($, current);
+  if (c?.transcript !== id || c.hasKeys !== "prompt" || c.writer) return;
+  if (key === "escape") return edit($, (was) => ({ ...was, hasKeys: false }));
+  if (key === "enter" && isBelow) return moveRound($, id, "terminal", (view) => view.step);
+  return roundKey($, id, key);
 }
 
 /** `text` with line `line` replaced: a one-line field's part of a longer text. */
@@ -1179,6 +1237,7 @@ export const register: Register = (on) => {
   // start, on a resume, a fork or a rewind: it comes back folded and unfocused, its cards reseated.
   on("state.set", { plugin: "answer", key: "current" }, async ($, e, next) => {
     const was = next.origin.plugin === "engine" ? restored(e.value?.value) : null;
+    if (next.origin.plugin === "engine") latest = was;
     if (!was) return next(e);
     const set = await next({ ...e, value: { ...e.value, shape: CURRENT_SHAPE, value: was } });
     await reseat($, was.transcript, was.round).catch((error) => complain($, error));
@@ -1238,6 +1297,10 @@ export const register: Register = (on) => {
   // and any other sets the round aside for `/answer`, answered or not. `send`
   // puts the round back if the engine refuses its submit.
   on("prompt.submit", async ($, e, next) => {
+    if (e.origin.kind === "composer" && handedLast === "return") {
+      handedLast = undefined;
+      return { drop: "that Enter was for the question cards" };
+    }
     let c = PERSON.has(e.origin.kind) ? await read($, current) : null;
     if (!c) return next(e);
     if (isPromptField(c) && c.transcript) {
@@ -1259,7 +1322,15 @@ export const register: Register = (on) => {
           );
           return sent;
         }
-        $.clock.after(50, () => queue(() => savePrompt($, id, text)));
+        const draft = c.writer?.draft;
+        $.clock.after(50, () =>
+          queue(async () => {
+            await savePrompt($, id, text);
+            // Its key saved it already, and the draft went in before the dropped text came back.
+            if (draft && (await $.prompt.read()).text === text)
+              await $.prompt.fill({ ...draft, mode: "replace" });
+          }),
+        );
         return { drop: "it is saved on the question card instead" };
       }
       await closeField($, id);
@@ -1408,6 +1479,7 @@ export const register: Register = (on) => {
   // the terminal is wide, and a round of questions reads better over the prompt. This is the
   // plugin's own row of the band; `AbovePromptList` gives it the band to itself while open.
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
+    if (e.surface === "terminal") isGuideHidden = e.props.hasSurvey || e.props.isCollapsed;
     if (e.props.hasSurvey) return next(e);
     const typing = await read($, live);
     const c = withTyped(fresh(await read($, current)), typing);
@@ -1418,6 +1490,10 @@ export const register: Register = (on) => {
       if (!c.transcript) return next(e);
       const columns = columnsOf(e);
       const id = c.transcript;
+      isBelow =
+        e.props.view?.isScrolledBack === true &&
+        e.viewport?.rows !== undefined &&
+        roundRows(c.held.form.items, columns) <= e.viewport.rows - 7;
       if (isPromptField(c) && c.editing)
         return writingBar(els, columns, {
           field: c.editing,
@@ -1435,11 +1511,7 @@ export const register: Register = (on) => {
             ? roundKey($, id, "enter")
             : moveRound($, id, "terminal", (view) => view.step),
         (key) => roundKey($, id, key),
-        e.props.view?.isScrolledBack &&
-          e.viewport?.rows !== undefined &&
-          roundRows(c.held.form.items, columns) <= e.viewport.rows - 7
-          ? () => revealRoundFoot($, id)
-          : undefined,
+        isBelow ? () => revealRoundFoot($, id) : undefined,
         typing !== "",
       );
     }
@@ -1499,7 +1571,7 @@ export const register: Register = (on) => {
     if (e.origin.kind !== "plugin") {
       await edit($, (c) => (c?.hasKeys ? { ...c, hasKeys: false } : c));
       const c = await read($, current);
-      if (isPromptField(c)) await update($, live, () => e.text);
+      if (isPromptField(c)) await showField($, e.text);
       else if (c) await showTyped($, c, e.text);
     }
     return next(e);
@@ -1508,10 +1580,21 @@ export const register: Register = (on) => {
   // While the prompt is a card's field, the card's row shows what is typed; while it holds answers
   // to the round, its cards show them.
   on("prompt.edit", async ($, e, next) => {
+    const isLate = handedLast !== undefined && e.inputText === handedLast;
+    handedLast = undefined;
+    if (isLate) return { text: e.text, cursor: e.cursor };
     const c = await read($, current);
     if (!c) return next(e);
     if (!isPromptField(c)) {
+      // A held key read several times at once is an edit, not keys: still moves.
+      const to = handedTo();
+      if (to && /^(?:jj+|kk+)$/.test(e.inputText)) {
+        for (const key of e.inputText) queue(() => handedKey($, to, key));
+        return { text: e.text, cursor: e.cursor };
+      }
       const edited = await next(e);
+      // What is typed there says the prompt has the keys.
+      if (c.hasKeys) await edit($, (was) => ({ ...was, hasKeys: false }));
       await showTyped($, c, edited.text);
       return edited;
     }
@@ -1523,21 +1606,41 @@ export const register: Register = (on) => {
         queue(async () => {
           const { text } = await $.prompt.read();
           await $.prompt.fill({ text: `${inputText}${text}`, mode: "replace" });
-          await update($, live, () => `${inputText}${text}`);
+          await showField($, `${inputText}${text}`);
         }),
       );
       return { text: "", cursor: 0 };
     }
     const edited = await next(e);
-    await update($, live, () => edited.text);
+    await showField($, edited.text);
     return edited;
   }).catch((_$, e, next) => (next.called ? undefined : next(e)));
 
-  // Enter saves the field and Escape cancels it; every other key is the prompt's, so its editing,
-  // history and pickers work as ever.
-  on("ui.key", { component: "Prompt" }, async ($, e, next) => {
-    if (e.action !== "chat:submit" && e.action !== "chat:cancel") return next(e);
+  // Enter on a question. The closing row's is its button's own press: only the key says that a
+  // press on a question's position is no click, which brings the card into view.
+  on("ui.key", { component: "AbovePrompt", key: "return" }, async ($, e, next) => {
+    if (e.plugin !== PLUGIN || e.ctrl || e.meta || e.shift || isBelow) return next(e);
     const c = await read($, current);
+    const id = c?.transcript;
+    if (!id || !c.hasKeys || c.writer || c.view.isReview) return next(e);
+    queue(() => roundKey($, id, "enter"));
+    return {};
+  }).catch((_$, e, next) => next(e));
+
+  // While the prompt is a field, Enter saves it and Escape cancels it; every other key is the
+  // prompt's, so its editing, history and pickers work as ever. After it, the cards' keys go on to
+  // the cards if they opened it.
+  on("ui.key", { component: "Prompt" }, async ($, e, next) => {
+    const to = handedTo();
+    const key = to && cardKey(e);
+    handedLast = key ? e.key : undefined;
+    if (to && key) {
+      queue(() => handedKey($, to, key));
+      return {};
+    }
+    if (e.action !== "chat:submit" && e.action !== "chat:cancel") return next(e);
+    const atKey = fieldText;
+    const c = latest === undefined ? await read($, current) : latest;
     const id = c?.transcript;
     if (!id || !isPromptField(c)) return next(e);
     if (e.action === "chat:cancel") {
@@ -1546,11 +1649,14 @@ export const register: Register = (on) => {
       return {};
     }
     // The prompt reads a backslash before Enter as a new line.
-    const { text, cursor } = await $.prompt.read();
-    if (text[cursor - 1] === "\\") return next(e);
+    if (atKey.includes("\\")) {
+      const { text, cursor } = await $.prompt.read();
+      if (text[cursor - 1] === "\\") return next(e);
+    }
     // A question is the person's message, which the prompt sends; one that reads as a command isn't.
-    if (c.editing === ASK && text.trim() && !text.startsWith("/")) return next(e);
-    queue(() => savePrompt($, id));
+    if (c.editing === ASK && atKey.trim() && !atKey.startsWith("/")) return next(e);
+    // Answered too late the key is a send as well, which has emptied the prompt.
+    queue(async () => savePrompt($, id, (await $.prompt.read()).text || atKey));
     return {};
   }).catch((_$, e, next) => next(e));
 };

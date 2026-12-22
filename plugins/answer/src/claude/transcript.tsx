@@ -4,6 +4,7 @@ import type { Current, Editing } from "./types.d.ts";
 
 /** Digits answering the first nine rows of a terminal card by position. */
 const POSITIONS = "123456789";
+import { isOpenWriteIn } from "../lib/keys";
 import { typedCaption, writingCaption } from "../lib/offer";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/gui.tsx";
@@ -356,18 +357,17 @@ export function controlBar(
   /** The parts of one row, a cell apart. */
   const row = (parts: Span[][]) =>
     line(parts.flatMap((part, i) => (i ? [span(" "), ...part] : part)));
-  /** A hint the row drops, the last one first, where the band has no room for it. */
+  /** A hint the row leaves out where the band has no room for it; the first ones go in first. */
   const spare = new Set<Span[]>();
   const optional = (part: Span[]) => {
     spare.add(part);
     return part;
   };
   const fitted = (parts: Span[][]) => {
-    let kept = parts;
-    const dropped = parts.filter((part) => spare.has(part));
-    while (dropped.length && cellWidth(textOf(row(kept))) > columns) {
-      const last = dropped.pop();
-      kept = kept.filter((part) => part !== last);
+    let kept = parts.filter((part) => !spare.has(part));
+    for (const part of spare) {
+      const wider = parts.filter((one) => one === part || kept.includes(one));
+      if (cellWidth(textOf(row(wider))) <= columns) kept = wider;
     }
     return kept;
   };
@@ -421,6 +421,11 @@ export function controlBar(
   // `ctrl+x tab`, not from a click: until a move into the band proves otherwise, the row names
   // the chord instead of promising keys it cannot hear.
   if (!current.hasKeys) return painted([here, hint("alt+a", "for the keys")]);
+  // The band's own keyboard goes with Escape or a click; the keys the prompt hands on, with Escape.
+  const holder =
+    current.hasKeys === "prompt"
+      ? hint("esc", "prompt")
+      : [span("keys here", { role: "dim" as const })];
   if (view.isReview)
     // The last step offers the reply; with none yet, Enter goes back to the first question.
     return painted([
@@ -431,19 +436,20 @@ export function controlBar(
       ...(view.rest ? [optional(hint("y", `take ${view.rest}`))] : []),
       hint("n", "note"),
       hint("r", "back"),
-      [span("keys here", { role: "dim" })],
+      holder,
     ]);
   return painted([
     here,
     hint("jk", "move"),
     ...(picks ? [hint(picks, "pick")] : []),
-    hint(write, "write"),
+    hint(item && isOpenWriteIn(item) ? "enter" : write, "write"),
     hint("n", "note"),
+    ...(view.reply && !(item && isOpenWriteIn(item)) ? [optional(hint("enter", "fill"))] : []),
     ...(view.review[view.step]?.isAnswered ? [optional(hint("x", "clear"))] : []),
     ...(item && takesMany(item) ? [optional(hint("y", "take"))] : []),
     optional(hint("?", "ask")),
     hint("r", "review"),
-    [span("keys here", { role: "dim" })],
+    holder,
   ]);
 }
 

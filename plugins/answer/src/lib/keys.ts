@@ -4,7 +4,7 @@
  */
 
 import { digitChoice } from "@agents/kit-card/contract.ts";
-import type { View } from "./forms.ts";
+import type { ItemView, View } from "./forms.ts";
 
 /** What a press on a round's cards, or a key on them, does. */
 export type RoundAction =
@@ -15,6 +15,10 @@ export type RoundAction =
   | { kind: "top" }
   | { kind: "fill" | "send" | "review" | "acceptRest" | "release" | "focus" };
 
+/** Whether a question's only row is its write-in, and it is still empty: Enter opens it. */
+export const isOpenWriteIn = (item: ItemView) =>
+  item.entries.length === 1 && item.entries[0]?.kind === "write" && !item.written;
+
 /**
  * What `key` does on the round `view` shows; nothing for a key it doesn't take. `key` is the
  * character typed, or `"escape"` and `"enter"` for those keys.
@@ -22,7 +26,9 @@ export type RoundAction =
  * `j` and `k` move, `r` goes to the review and back, `n` opens the shown step's note. On the
  * review Enter fills the prompt (with nothing answered it goes to the top), `f` fills and `s`
  * sends, and `y` takes the recommendations left. On a question `?` asks the agent about it, `x`
- * clears its answer and `y` takes a recommendation of several; otherwise they are letters. A letter, in either case, picks the entry it keys, and a digit the entry at
+ * clears its answer and `y` takes a recommendation of several; otherwise they are letters. Enter
+ * there opens an empty write-in that is the question's only row, and else fills the prompt once
+ * there is a reply. A letter, in either case, picks the entry it keys, and a digit the entry at
  * that place, the write-in included.
  */
 export function keyAction(key: string, view: View): RoundAction | undefined {
@@ -38,6 +44,10 @@ export function keyAction(key: string, view: View): RoundAction | undefined {
   }
   const { item } = view;
   if (!item) return undefined;
+  if (key === "enter") {
+    if (isOpenWriteIn(item)) return { kind: "pick", step: view.step, entry: 0 };
+    return view.reply ? { kind: "fill" } : undefined;
+  }
   if (key === "?") return { kind: "ask", step: view.step };
   if (view.review[view.step]?.isAnswered && key === "x") return { kind: "clear", step: view.step };
   if (item.accepts.includes(",") && key === "y") return { kind: "accept", step: view.step };

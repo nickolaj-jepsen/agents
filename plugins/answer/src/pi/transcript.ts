@@ -25,7 +25,7 @@ import { tokens, widthCap } from "@agents/kit-core/tokens.ts";
 import { prose } from "@agents/kit-prose/terminal.ts";
 import { CARD_INSET, cardRows, rail, sectionsOf } from "../lib/card.ts";
 import { type Held, view, viewOf } from "../lib/forms.ts";
-import { keyAction, type RoundAction } from "../lib/keys.ts";
+import { isOpenWriteIn, keyAction, type RoundAction } from "../lib/keys.ts";
 import { type Field, typedCaption, writingCaption } from "../lib/offer.ts";
 
 export type { RoundAction } from "../lib/keys.ts";
@@ -382,10 +382,16 @@ export class AnswerGuide implements Component, Focusable {
             "pick",
           ),
         );
+      const isOpen = isOpenWriteIn(item);
       if (write)
         hints.push(
-          action(write, "Write", { kind: "pick", step: v.step, entry: letters.indexOf(write) }),
+          action(isOpen ? "enter" : write, "Write", {
+            kind: "pick",
+            step: v.step,
+            entry: letters.indexOf(write),
+          }),
         );
+      if (v.reply && !isOpen) hints.push(action("enter", "Fill", { kind: "fill" }));
     } else {
       // The last step offers the reply; with none yet, Enter goes back to the first question.
       hints.push({

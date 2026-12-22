@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- `Enter` on a question fills the prompt with the answers so far, as it does on the closing row.
+- `Enter` on a question that takes only your own words opens its write-in.
+- Claude Code: after a write-in or note you opened with a key, saved or cancelled, the cards keep the keys, as in pi. `Esc` gives them to the prompt. Before, you had to press `Alt+a` again.
+- Claude Code: on a busy machine, `Enter` no longer saves a write-in or note as empty.
+- Claude Code: typing in the prompt takes the keys back from the cards, and the row above the prompt says so.
+
 ## [0.7.0] - 2026-12-22
 
 - Answer from the prompt: type `1a 2b 3 yes, but only on main`, and in a terminal the cards fill in as you type. `Enter` sends the answers as the usual reply, with any text after a blank line under them.

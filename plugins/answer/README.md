@@ -60,6 +60,7 @@ To use the keys below, give the cards the keyboard first: in Claude Code press `
 | `n`                        | Add or edit a note; on the closing row, the round's note         |
 | `?`                        | Ask about the question; the round stays open                     |
 | `r`                        | Go to the closing row or back to the question                    |
+| `Enter`                    | Fill the prompt; open a write-in that is the only choice         |
 | `Enter` on the closing row | Fill the prompt; with nothing answered, go to the first question |
 | `f` on the closing row     | Fill the prompt without sending                                  |
 | `x`                        | Clear the answer and keep its note                               |
@@ -75,10 +76,11 @@ You type a write-in or a note in the prompt itself, with the keys you always use
 or press its key and start typing: the card shows the words as you type them, and the row above the
 prompt says which question they are for. `Enter` saves and `Esc` cancels; either way your draft comes
 back to the prompt and nothing is sent. A press on another control of the cards saves first. An
-answer may start with `/` or `!`: it is not run. In Claude Code, saving leaves the keyboard with the
-prompt, so press `Alt+a` again to go on with the keys; `Tab` takes a file from the `@` list, as
-`Enter` saves; and in vim mode `Esc` stays the prompt's, so click **Cancel**. In Claude Code,
-`/answer` or `Ctrl+x q` brings the current card into view, and leaves the keyboard where it is.
+answer may start with `/` or `!`: it is not run. If you opened the field with a key, the cards have
+the keys again after it; `Esc` gives them to the prompt. In Claude Code, `Tab` takes a file from the
+`@` list, as `Enter` saves; and in vim mode `Esc` stays the prompt's, so click **Cancel**. In Claude
+Code, `/answer` or `Ctrl+x q` brings the current card into view, and leaves the keyboard where it
+is.
 
 In pi, a write-in or note you have typed but not saved stays with its round: after `/reload`,
 **Resume editing** opens it again, and it is kept when a new round takes the cards' place. An answer
