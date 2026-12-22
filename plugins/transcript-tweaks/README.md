@@ -14,5 +14,6 @@ Install it and pi's transcript reads differently. There is nothing to run or pre
 ## Limits
 
 - pi only, and only in the session you started. Subagents keep pi's rendering.
-- `edit` and `write` results, failures and output that is still streaming keep pi's rendering.
+- `edit`, `write`, `ask_user_question` and `docfix` results, results with an image, failures and output
+  that is still streaming keep pi's rendering.
 - The rule is drawn, not written: `/copy`, `/export` and the model see the reply without it.

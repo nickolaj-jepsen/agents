@@ -11,8 +11,8 @@
  *
  * A mod loads plain JavaScript and only files beside it, which is why it is bundled: its source
  * may be TypeScript and may import the shared folder (`src/shared`) and the runtime packages
- * (`@agents/launch`, `@agents/notes`, `@agents/herdr`). What Herdr supplies (`herdr`, `gpui-kit`,
- * `gpui-base`, `fs/promises`) is never bundled. A mod with two entries shares one copy of what
+ * (`@agents/launch`, `@agents/notes`, `@agents/docfix`, `@agents/herdr`). What Herdr supplies
+ * (`herdr`, `gpui-kit`, `gpui-base`, `fs/promises`) is never bundled. A mod with two entries shares one copy of what
  * both import, as a chunk beside them, so module state stays one.
  *
  * Nothing is minified: the deployed files are what an agent reads when a mod misbehaves. Each

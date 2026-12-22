@@ -25,7 +25,7 @@ terminal, and shows a row per subagent. There is nothing to run, and outside Her
   `agents update <plugin> --session <terminal>` reloads the pi session there
   ([agents-updates](../../apps/agents-updates/README.md)).
 - In pi, `/herdr` says how many subagents the sidebar shows and whether Herdr answers.
-  `/herdr reconnect` tells it everything again at once.
+  `/herdr reconnect` retries at once what Herdr did not take, and tells it what has changed.
 
 If Herdr stops answering, the agent carries on, and the sidebar catches up with the next thing the
 bridge has to say. pi says so once and tries again every five seconds.
@@ -34,7 +34,9 @@ bridge has to say. pi says so once and tries again every five seconds.
 
 The bridge starts only when `HC_TERMINAL_ID` is set, which Herdr sets in every terminal it runs,
 and only in an interactive terminal session. It then checks that `hc --version` runs: in a container
-or over ssh the marker can be inherited where no client is installed, and there it stops.
+or over ssh the marker can be inherited where no client is installed, and there it stops. In Antigravity
+each hook runs on its own: it checks for `HC_TERMINAL_ID` alone, and a label that can't be set is
+dropped.
 
 Everything it tells Herdr is a label on the agent's own terminal, set with `hc label`. It starts no
 terminal and no process that stays. The keys, the values and their caps are in
@@ -48,7 +50,8 @@ so the two ends cannot drift.
 | `agents.session`  | The session's id, and the next one's after `/clear` or `/resume`.                                       | The session's id.                                                                                                           | The conversation id on `SessionStart` and resumed `PreInvocation` turns.                                                   |
 
 All are emptied when the session ends, and again when one starts, since an agent that was killed
-leaves its own behind. Nothing of `pi-agents` is imported.
+leaves its own behind. Antigravity has no hook for the end of a session: there `Stop` empties the
+question, and the other labels stay until the next session starts. Nothing of `pi-agents` is imported.
 
 Text from a model reaches a label only after its control characters, escape sequences and bidi
 overrides are replaced, and cut to a bound.

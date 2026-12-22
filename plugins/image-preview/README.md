@@ -43,9 +43,9 @@ links aren't supported or you're connected over SSH, the full path is there to c
 
 ## In Claude Desktop
 
-A file Claude reads, or sends you with `SendUserFile`, is drawn from its PNG bytes, up to 2 MiB of
-pictures together in one result; past that, or for a file that is not a PNG, you get the picture's
-name. There is no **Open original** and no `/images`, and links in replies and pasted pictures are
+A file Claude reads, or sends you with `SendUserFile`, is drawn from its PNG bytes, a JPEG once it is
+converted, up to 2 MiB of pictures together in one result. Past that, or for a file that is neither,
+you get the picture's name. There is no **Open original** and no `/images`, and links in replies and pasted pictures are
 not drawn there yet. This has not been looked at in Desktop by the owner.
 
 ## Configure

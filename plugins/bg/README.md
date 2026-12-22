@@ -72,7 +72,7 @@ stand in for the old one's.
 ### Follow the tasks from another package
 
 Every change is published on pi's shared event bus as one complete snapshot, so a package can follow
-this session's tasks without importing this one (Herdr's child terminals do):
+this session's tasks without importing this one:
 
 - `bg:state`, the snapshot, on every change and once at session start.
 - `bg:state:request`, answered with the current snapshot; the payload is ignored. A listener

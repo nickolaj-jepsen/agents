@@ -16,7 +16,7 @@ others. There is nothing to run. The session joins when it starts.
   sessions on this machine, by name, `name [shortid]`, session id or reply address.
   `notify_when_idle` asks for one notice when the target next goes idle or exits.
 - **A message that arrives while the agent is idle waits for your next prompt**, so it spends no
-  turn. A busy session is steered with it.
+  turn. One you had to approve starts a turn at once. A busy session is steered with it.
 - **A message from a session that skips permission prompts is held.** pi asks you before it is
   delivered, and a sender that does not say which mode it is in is held the same way. Nothing a peer
   sends can approve anything or change configuration.
@@ -25,7 +25,7 @@ others. There is nothing to run. The session joins when it starts.
 
 ## Limits
 
-- pi only, and only the session you started. Subagents don't join.
+- pi and [Antigravity](#in-antigravity) only, and only the session you started. Subagents don't join.
 - Same machine only, and Unix sockets only, so not on Windows.
 - Claude Code documents what messaging means and not how it travels. How this plugin talks to it
   was read out of Claude Code 2.1.331 and checked against 2.1.335 (a frame sent to a live

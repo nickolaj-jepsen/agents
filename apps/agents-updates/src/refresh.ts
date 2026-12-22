@@ -23,7 +23,7 @@
  *
  * Env (set by the consumer's wrappers):
  *
- *   AGENTS_HARNESS               pi | claude
+ *   AGENTS_HARNESS               pi | claude | agy
  *   AGENTS_PROFILE               the config root to manage (pi's agent dir, claude's config dir)
  *   AGENTS_BASELINE, AGENTS_CLI  the CLI's own env, passed straight through to `agents resolve`
  *   AGENTS_PLUGIN_ORDER          space separated plugin load order

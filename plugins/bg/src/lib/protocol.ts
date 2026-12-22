@@ -1,7 +1,6 @@
 /**
  * What this package publishes on pi's shared event bus, so that another
- * package can follow this session's background tasks without importing it
- * (Herdr's child terminals are one such consumer).
+ * package can follow this session's background tasks without importing it.
  *
  * Every change is one complete snapshot: a consumer holds no state of its own
  * and cannot drift. Finished tasks stay in the list until the session ends, so

@@ -3,7 +3,8 @@
 What a repository's notes store is and the steps taken over it: the link from a checkout to its store, the walk, the shelf it is listed as, a note's text, and the hand-off to an app. `plugins/notes` draws it in Claude Code and pi, and the Notes tab of `apps/herdr-ui` in Herdr; all three run these steps, so the safeguards are written once.
 
 ```ts
-import { createLinks, ensureAt, loadGroups, readBody, type Host } from "@agents/notes/gather.ts";
+import type { Host } from "@agents/host/contract.ts";
+import { createLinks, ensureAt, loadGroups, readBody } from "@agents/notes/gather.ts";
 import { age, notesOf, shelve } from "@agents/notes/shelf.ts";
 ```
 

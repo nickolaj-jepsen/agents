@@ -1,6 +1,6 @@
 # @agents/herdr
 
-What an agent tells Herdr through terminal labels, written once for both ends. `plugins/herdr-bridge` writes the labels from inside Claude Code and pi (`hc label <terminal> <key>=<value>`), and the mods of `apps/herdr-ui` read them off `terminal.labels`. Neither imports the other, so a change to a key, a version or a cap is one edit here. `apps/agents-updates` runs without dependencies and reads the session label with a copy of its own (`src/terminals.ts`): change that with `session.ts`.
+What an agent tells Herdr through terminal labels, written once for both ends. `plugins/herdr-bridge` writes the labels from inside Claude Code, pi and Antigravity (`hc label <terminal> <key>=<value>`), and the mods of `apps/herdr-ui` read them off `terminal.labels`. Neither imports the other, so a change to a key, a version or a cap is one edit here. `apps/agents-updates` runs without dependencies and reads the session label with a copy of its own (`src/terminals.ts`): change that with `session.ts`.
 
 ```ts
 import { ASK, CHILDREN, SESSION } from "@agents/herdr/labels.ts";

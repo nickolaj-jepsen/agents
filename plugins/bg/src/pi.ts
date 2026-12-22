@@ -13,8 +13,8 @@
  * Tasks belong to the session that started them: a shutdown (exit, `/new`,
  * `/reload`, a worktree move) kills them, ends their timers and stops their
  * waits, and a late exit reaches nothing. Every change is also published on
- * pi's event bus as one snapshot (`bg:state`), which is how Herdr's child
- * terminals follow them without this package knowing they exist.
+ * pi's event bus as one snapshot (`bg:state`), so another package can follow
+ * them without this one knowing it exists.
  */
 import { Type } from "typebox";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

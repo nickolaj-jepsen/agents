@@ -55,7 +55,8 @@ intact.
 - An agent files one only when it found the evidence in the current session. Reading a doc can show
   it a reminder, which files nothing.
 - A doc that covers code the agent is already changing is still updated with that change, not filed.
-- A second report of the same thing raises the suggestion's seen count instead of adding a row.
+- A report of the same thing from another session raises the suggestion's seen count instead of adding
+  a row. A repeat from the same session adds only its evidence.
 
 ## How it works
 

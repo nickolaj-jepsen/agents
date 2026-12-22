@@ -50,7 +50,7 @@ options, or whose title says to pick several, takes several: its marks are squar
 and **Take A, C** takes the recommended ones. A pick list's rows are lettered by place, with
 **Something else** last.
 
-To use the keys below, give the cards the keyboard first: in Claude Code press `Ctrl+x Tab` or `Ctrl+x q` (what `/answer` does), or bind
+To use the keys below, give the cards the keyboard first: in Claude Code press `Ctrl+x Tab`, or bind
 `Alt+a`; in pi press `Alt+a` or run `/answer`.
 
 | Key                        | Action                                                           |
@@ -61,7 +61,7 @@ To use the keys below, give the cards the keyboard first: in Claude Code press `
 | `?`                        | Ask about the question; the round stays open                     |
 | `r`                        | Go to the closing row or back to the question                    |
 | `Enter` on the closing row | Fill the prompt; with nothing answered, go to the first question |
-| `f`                        | Fill the prompt without sending                                  |
+| `f` on the closing row     | Fill the prompt without sending                                  |
 | `x`                        | Clear the answer and keep its note                               |
 | `y`                        | Take the recommended options, where several are recommended      |
 | `s` on the closing row     | Send the answers you have                                        |
@@ -78,7 +78,7 @@ back to the prompt and nothing is sent. A press on another control of the cards 
 answer may start with `/` or `!`: it is not run. In Claude Code, saving leaves the keyboard with the
 prompt, so press `Alt+a` again to go on with the keys; `Tab` takes a file from the `@` list, as
 `Enter` saves; and in vim mode `Esc` stays the prompt's, so click **Cancel**. In Claude Code,
-`/answer` brings the current card into view.
+`/answer` or `Ctrl+x q` brings the current card into view, and leaves the keyboard where it is.
 
 In pi, a write-in or note you have typed but not saved stays with its round: after `/reload`,
 **Resume editing** opens it again, and it is kept when a new round takes the cards' place. An answer
@@ -145,8 +145,8 @@ each question:
 Options and recommendation are optional. `(pick several)`, or "Select all that apply", makes a
 question take more than one option. These are all the shapes it recognises:
 
-- **Numbered questions:** `**Q1. …?**`, `Question 2:`, `## Q3 — …`, or a numbered list where at
-  least half the items ask (a question mark anywhere in the item, options or a recommendation), or
+- **Numbered questions:** `**Q1. …?**`, `Question 2:`, `## Q3 — …`, or a numbered list where
+  more than half the items ask (a question mark anywhere in the item, options or a recommendation), or
   that sits under a line such as "Decisions for you:".
 - **One question with lettered options** and a closing question, or a recommendation, or a question
   followed by "Recommended:" or "My recommended answer:". The reply is the answer alone, such as `B`

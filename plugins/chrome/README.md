@@ -14,11 +14,11 @@ the same from another window. There is nothing to run, and it needs only pi.
 - **The top border** names the session (`/name`), carries pi's `↑3` hint when the draft is scrolled
   and pi's working spinner in front of the label, and says `failed` when the last turn ended on an
   error. It keeps pi's retry, compaction and branch-summary message in the label's place.
-- **The border's readings**, on the right, are the share of the model's window the session has used
-  and the window itself, then the two chips that condense the transcript (tools, then thinking).
+- **The border's readings**, on the right, are the two chips that condense the transcript (tools, then
+  thinking), then the share of the model's window the session has used and the window itself.
   The context pill opens pi's session tree, which is where a full window gets navigated.
-- **The terminal title** is the label, the folder, how long the session has been going and, when it
-  wants you, the state word.
+- **The terminal title** is the label, the folder, how long it is since the agent last started,
+  settled or began or stopped waiting for you and, when it wants you, the state word.
 
 Nothing here is a new command. The session's own name, pi's session tree and the two condense
 toggles are reached through pi's own keybindings, so a click reads as one more press of the key that

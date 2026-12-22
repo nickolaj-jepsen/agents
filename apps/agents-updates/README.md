@@ -27,7 +27,7 @@ A build is the only backend: the snapshot is built with Nix against the nixpkgs 
 
 `agents update` copies the checkout's working tree — tracked files plus untracked files git does not ignore, read with `git ls-files`, nothing written to it — into a temporary directory, evaluates that copy as a flake, and builds only the halves you asked for plus (for a skill) the skills tree, or (for a UI artifact) the flake's own `packages.<system>.<name>`. One linkFarm holds the results, so a single `nix build --out-link` both builds and roots them.
 
-What a name is, is read from where its `package.json` is, with no flag to remember: `plugins/<name>/` with a `claude` or `pi` field is a plugin, and `apps/<name>/` with `"herdr": {"ui": true}` is Herdr's UI artifact — a folder of `mods/` and `layouts/` that the app loads from a writable config directory, not from a store path. A manifest in the other folder is neither, and a name that is both is refused.
+What a name is, is read from where its `package.json` is, with no flag to remember: `plugins/<name>/` with a `claude`, `pi` or `agy` field is a plugin, and `apps/<name>/` with `"herdr": {"ui": true}` is Herdr's UI artifact — a folder of `mods/` and `layouts/` that the app loads from a writable config directory, not from a store path. A manifest in the other folder is neither, and a name that is both is refused.
 
 The published tree must be self-contained. A symlink in the checkout is refused when it resolves outside the checkout, or at a path the snapshot does not carry (ignored by git, or not committed), because a store copy that still pointed into the checkout could change under a session later. A kept link is rewritten to the snapshot's own copy of the end of its chain, so `a -> b` and `b -> skills/x` cannot make the result depend on the order git listed them in.
 
@@ -100,9 +100,9 @@ A minimal consumer: `agents`'s flake exports the tool and the flake's own plugin
 ```nix
 let
   updates = agents.packages.${system}.agents-updates;
-  # Each plugin as a harness loads it: `pi` is its build (the folder pi loads) and `claude` its
-  # Claude half, validated and tested against the claude-code that runs it. A half the plugin
-  # does not have is null.
+  # Each plugin as a harness loads it: `pi` is its build (the folder pi loads), `agy` its
+  # Antigravity folder and `claude` its Claude half, validated and tested against the claude-code
+  # that runs it. A half the plugin does not have is null.
   plugins = agents.lib.pluginsFor {
     inherit pkgs;
     inherit (pkgs) claude-code;
@@ -110,7 +110,7 @@ let
   baseline = pkgs.writeText "agents-baseline.json" (builtins.toJSON {
     revision = agents.rev or "";
     # A build is written as its store path, a missing half as null.
-    plugins = builtins.mapAttrs (_: plugin: {inherit (plugin) pi claude;}) plugins;
+    plugins = builtins.mapAttrs (_: plugin: {inherit (plugin) pi claude agy;}) plugins;
     skills = agents.lib.skills;
     # Herdr's UI is a folder the app loads from its writable config dir; the deployer puts it there.
     ui = {herdr-ui = "''${agents.packages.''${system}.herdr-ui}";};
@@ -207,10 +207,10 @@ These are warnings: the tree is deployed either way, and the exit code is unchan
 
 ## Same-user live reload
 
-There is no reload API in either harness that another process can call, so `--live` is a best-effort request, and it never claims more than it knows:
+There is no reload API in any of the harnesses that another process can call, so `--live` is a best-effort request, and it never claims more than it knows:
 
-- **pi, installed bridge.** List the package in pi's `settings.packages` (`share/agents-updates/pi`), and set `AGENTS_UPDATES_ENABLED=1`, `AGENTS_REFRESH` (the package's `bin/agents-refresh`) and `AGENTS_PROFILE`. A session then advertises itself in `sessions/` with its pid and a request path; `agents update … --live pi` writes a request, and the bridge — when the session is idle — runs `AGENTS_REFRESH` and reloads its runtime, then acknowledges `applied` or `failed`. It runs only for its own user: the state directory is yours, and the bridge's command is a private name, so a peer message cannot trigger it. Without the bridge nothing happens; `--live` says so.
-- **Claude Code, a restart.** It resolves plugin paths and skills at launch, so `--live claude` reports unsupported and the output names the restart. A `SessionStart` hook can run `agents check` and report drift as a message.
+- **pi, installed bridge.** List the package in pi's `settings.packages` (`share/agents-updates/pi`), and set `AGENTS_UPDATES_ENABLED=1`, `AGENTS_REFRESH` (the package's `bin/agents-refresh`) and what the refresh reads from the session's environment: `AGENTS_HARNESS=pi`, `AGENTS_PROFILE` and `AGENTS_BASELINE`. Without one of those three every reload is acknowledged as `failed`. A session then advertises itself in `sessions/` with its pid and a request path; `agents update … --live pi` writes a request, and the bridge — when the session is idle — runs `AGENTS_REFRESH` and reloads its runtime, then acknowledges `applied` or `failed`. It runs only for its own user: the state directory is yours, and the bridge's command is a private name, so a peer message cannot trigger it. Without the bridge nothing happens; `--live` says so.
+- **Claude Code and Antigravity, a restart.** They resolve plugin paths and skills at launch, so `--live claude` and `--live agy` report unsupported and the output names the restart. In Claude Code a `SessionStart` hook can run `agents check` and report drift as a message.
 
 `--live pi` asks every running pi session of yours. `--session ID` asks one, and implies `--live pi`: `ID` is an id as `agents status` lists it, the start of one when only one running session begins that way, or the address of the Herdr terminal it runs in (see [below](#which-terminal-a-session-is-in)). `--session self` is the session the command runs inside, found by the `AGENTS_BRIDGE_TOKEN` its bridge exports to what it starts, so an agent can ask for its own session's reload; that session is busy while the agent's turn runs, so the request is `queued` and applied when the turn ends. A name that matches no running session, or several, requests nothing and says so; the publication has happened either way.
 
@@ -218,7 +218,7 @@ There is no reload API in either harness that another process can call, so `--li
 
 ### Which terminal a session is in
 
-A session with the [herdr-bridge](../../plugins/herdr-bridge/README.md) plugin labels its Herdr terminal with its id. Run inside Herdr, `agents status` reads those labels: a running pi session's line ends in its terminal's address (`pi 01a2… idle in t1mr`), and the Claude Code sessions, which advertise nothing in `sessions/`, are listed under their own heading with theirs. `--session` takes such an address in place of an id; one that holds Claude Code says that a restart is what updates it. A label is believed only while the terminal reports the app that wrote it, and only this machine's terminals are read. Outside a Herdr terminal (`HC_TERMINAL_ID` unset) `hc` is never run, since it could start a core.
+A session with the [herdr-bridge](../../plugins/herdr-bridge/README.md) plugin labels its Herdr terminal with its id. Run inside Herdr, `agents status` reads those labels: a running pi session's line ends in its terminal's address (`pi 01a2… idle in t1mr`), and the Claude Code and Antigravity sessions, which advertise nothing in `sessions/`, are listed with theirs, under a heading for each harness. `--session` takes such an address in place of an id; one that holds Claude Code says that a restart is what updates it. A label is believed only while the terminal reports the app that wrote it, and only this machine's terminals are read. Outside a Herdr terminal (`HC_TERMINAL_ID` unset) `hc` is never run, since it could start a core.
 
 ## Environment of the tool itself
 
@@ -234,4 +234,4 @@ nix flake check                                 # ...and `checks.agents-updates`
 
 The vitest specs need no nix, no store and no network: a fake `nix` on `PATH` turns the expression it receives into a fake store with the linkFarm shape the CLI reads back, the checkout is a real (small) git repository with a UI artifact in it, and the lock is the real `agents-flock` — the specs compile `agents-flock.c` once with the system compiler, so the cross-process, timeout, crash-release and signal cases run against the kernel. There is no fallback interpreter: a helper named by `AGENTS_FLOCK` that is not executable, or a compiler that fails, fails the suite with that reason instead of testing something else. The deployer's specs drive its transaction seams directly: a failed rename, a failed record write, a failed prune and a symlink that took a path over all have to leave the tree it found. Run one file directly with `pnpm --filter=@agents/updates exec vitest run src/ui.spec.ts` (or any other spec), and set `AGENTS_UPDATE_REAL_NIX=1` with a wrapper's `AGENTS_*` variables to evaluate the Claude half's expression with the real nix.
 
-`checks.agents-updates` runs `agents-updates-test.sh` against the installed package in the Nix sandbox: `bin/agents` and `bin/agents-refresh`, the pi package's layout, a publication, a reset, a lock held by another process (and one killed mid-update, and a negative timeout that fails at once), a Ctrl+C during a build (previous publication kept, snapshot removed, exit 130), the UI artifact deployed by `deploy-ui` fresh without `AGENTS_CLAUDE` and deployed again with no writes, and both refresh harnesses.
+`checks.agents-updates` runs `agents-updates-test.sh` against the installed package in the Nix sandbox: `bin/agents` and `bin/agents-refresh`, the pi package's layout, a publication, a reset, a lock held by another process (and one killed mid-update, and a negative timeout that fails at once), a Ctrl+C during a build (previous publication kept, snapshot removed, exit 130), the UI artifact deployed by `deploy-ui` fresh without `AGENTS_CLAUDE` and deployed again with no writes, and the refresh for each of the three harnesses.
