@@ -1545,7 +1545,7 @@ export default class Spaces extends View {
                   mod: "open-in",
                   kind: "popup",
                   width: 230,
-                  height: 230,
+                  height: 259,
                   props: {
                     machine: r.machine,
                     host: machine?.host ?? machine?.target ?? r.machine,

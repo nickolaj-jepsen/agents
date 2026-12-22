@@ -1,5 +1,5 @@
-// "Open in" for a checkout card: its PR or branch on GitHub, Sublime Merge, Zed, a new
-// shell tab there, or its path. Remote checkouts open in Zed over ssh; Sublime Merge
+// "Open in" for a checkout card: its PR or branch on GitHub, Sublime Merge, Proofread, Zed, a new
+// shell tab there, or its path. Remote checkouts open in Proofread and Zed over ssh; Sublime Merge
 // only reaches this computer's. On Windows VS Code and Explorer take their place: both reach a WSL
 // distribution, and VS Code an ssh host too.
 
@@ -8,6 +8,11 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, props, run, exec, closeOverlay, settings } from "herdr";
 import { baseOf, codeUrl, explorerPath } from "../../shared/platform.js";
 import { explore, openUrl, windowsWindow } from "../../shared/windows.js";
+
+// Proofread has no launcher that hands off: its command is the window, and runs until that closes.
+// So it starts in a session of its own, once the shell has seen that it is installed.
+const PROOFREAD = `command -v proofread >/dev/null || { echo "proofread is not installed" >&2; exit 127; }
+setsid -f proofread "$1" </dev/null >/dev/null 2>&1`;
 
 export default class OpenIn extends View {
   init() {
@@ -65,6 +70,8 @@ export default class OpenIn extends View {
         go: (cx) => this.launch("explorer", cx, () => explore(explorerPath(p.folder, distro))),
       },
     ];
+    // Zed and Proofread both take a folder on another machine as an ssh address.
+    const folderUrl = local ? p.folder : `ssh://${p.host}${p.folder}`;
     const linuxApps = [
       {
         id: "smerge",
@@ -78,6 +85,20 @@ export default class OpenIn extends View {
           ),
       },
       {
+        id: "proofread",
+        icon: "file-text",
+        label: "Proofread",
+        hint: local ? "" : "over ssh",
+        enabled: true,
+        go: (cx) =>
+          this.launch("proofread", cx, async () =>
+            ok(
+              await exec("sh", ["-c", PROOFREAD, "sh", folderUrl], { timeout: 15000 }),
+              "proofread",
+            ),
+          ),
+      },
+      {
         id: "zed",
         icon: "square-pen",
         label: "Zed",
@@ -85,12 +106,7 @@ export default class OpenIn extends View {
         enabled: true,
         go: (cx) =>
           this.launch("zed", cx, async () =>
-            ok(
-              await exec("zeditor", [local ? p.folder : `ssh://${p.host}${p.folder}`], {
-                timeout: 15000,
-              }),
-              "zeditor",
-            ),
+            ok(await exec("zeditor", [folderUrl], { timeout: 15000 }), "zeditor"),
           ),
       },
     ];
