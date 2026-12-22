@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.1] - 2026-12-22
+
+- `/answer` brings a round back after a different message even when you had answered none of it. Before, such a round was gone.
+- When new questions arrive over answers you had not sent, those answers are set aside: send the new round and `/answer` brings the earlier one back.
+- Claude Code: questions that arrive while you type a write-in or a note get their cards. Before, they were left as plain text.
+
 ## [0.6.0] - 2026-12-22
 
 - **Breaking:** needs Claude Code 2.1.352 or later.

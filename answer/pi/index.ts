@@ -1080,7 +1080,7 @@ function offer(held, text) {
 }
 /**
 * Whether a held round has something to lose: an answer, a per-item note or the round's own.
-* A round with none of them is one a send can drop without setting anything aside.
+* A round with none of them is set aside without a word, and a new round takes its place for good.
 */
 function hasWork(held) {
 	const { draft } = held;
@@ -1105,6 +1105,8 @@ const viewOf = (held, lettering) => held ? view(held.form, held.draft, lettering
 const offerNote = (answered, shortcut) => `${answered ? ` · ${answered} answered` : ""} · ${shortcut} or /answer`;
 /** What a send that sets the round aside says, counting the answers it keeps. */
 const asideNotice = (answered) => answered ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.` : "Answers set aside: /answer brings them back.";
+/** What a new round that takes an answered one's place says of the answers it had. */
+const replacedNotice = (answered) => `${answered ? `${answered} answer${answered === 1 ? "" : "s"}` : "Your notes"} set aside for the new questions: once those are sent, /answer brings ${answered === 1 ? "it" : "them"} back.`;
 /** What the prompt is taking, while it takes a write-in or a note instead of a message. */
 const writingCaption = (field, label) => field === "write" ? `Answer to ${label ?? "it"}` : `Note on ${label ?? "the round"}`;
 
@@ -3349,6 +3351,10 @@ function pi_default(pi) {
 		const incoming = offer(held, lastText);
 		if (!incoming || incoming === held) return;
 		const previous = held ? commitTyping(ctx, held) : null;
+		if (previous && hasWork(previous)) {
+			aside = previous;
+			ctx.ui.notify(replacedNotice(viewOf(previous)?.answered ?? 0), "info");
+		}
 		const anchor = place();
 		filled = void 0;
 		hold(ctx, {
@@ -3398,9 +3404,9 @@ function pi_default(pi) {
 		filled = void 0;
 		const round = submitted.sent ? submitted.round : commitTyping(ctx, submitted.round);
 		const answered = viewOf(round)?.answered ?? 0;
-		if (!submitted.sent && hasWork(round)) {
+		if (!submitted.sent) {
 			aside = round;
-			if (submitted.interactive) ctx.ui.notify(asideNotice(answered), "info");
+			if (submitted.interactive && hasWork(round)) ctx.ui.notify(asideNotice(answered), "info");
 		}
 		hold(ctx, null, submitted.sent ? {
 			...submitted.sent,

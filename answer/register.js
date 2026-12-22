@@ -1064,7 +1064,7 @@ function offer(held, text) {
 }
 /**
 * Whether a held round has something to lose: an answer, a per-item note or the round's own.
-* A round with none of them is one a send can drop without setting anything aside.
+* A round with none of them is set aside without a word, and a new round takes its place for good.
 */
 function hasWork(held) {
 	const { draft } = held;
@@ -1368,6 +1368,8 @@ function keyAction(key, view) {
 // src/lib/offer.ts
 /** What a send that sets the round aside says, counting the answers it keeps. */
 const asideNotice = (answered) => answered ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.` : "Answers set aside: /answer brings them back.";
+/** What a new round that takes an answered one's place says of the answers it had. */
+const replacedNotice = (answered) => `${answered ? `${answered} answer${answered === 1 ? "" : "s"}` : "Your notes"} set aside for the new questions: once those are sent, /answer brings ${answered === 1 ? "it" : "them"} back.`;
 /** What the prompt is taking, while it takes a write-in or a note instead of a message. */
 const writingCaption = (field, label) => field === "write" ? `Answer to ${label ?? "it"}` : `Note on ${label ?? "the round"}`;
 
@@ -3899,6 +3901,12 @@ const live = atom({
 const keepCurrent = ($, change) => update($, current, change, { lasts: "transcript" });
 /** Writes the round set aside so that it comes back with the conversation, as `keepCurrent`. */
 const keepAside = ($, change) => update($, aside, change, { lasts: "transcript" });
+/** Sets a round aside for `/answer`, in place of one set aside before. */
+const setAside = ($, c) => keepAside($, () => ({
+	...c.held,
+	transcript: c.transcript,
+	round: c.round
+}));
 /** Origins that are the person speaking; a task's notification or a peer's message isn't. */
 const PERSON = /* @__PURE__ */ new Set([
 	"composer",
@@ -4015,7 +4023,7 @@ async function writeInPrompt($, id, index, field, from) {
 * Ends a field in the prompt: `text` is saved, or with none the answer is left as it was, and the
 * person's draft goes back first. A prompt that can't take it keeps the field open.
 */
-async function finishInPrompt($, id, text) {
+async function finishInPrompt($, id, text, isShown = true) {
 	const c = await read$1($, current);
 	if (c?.transcript !== id || !isPromptField(c)) return;
 	const { text: own, cursor } = c.writer?.draft ?? {
@@ -4027,16 +4035,16 @@ async function finishInPrompt($, id, text) {
 		cursor,
 		mode: "replace"
 	});
-	if (isFilled) await finishWriting($, id, text);
+	if (isFilled) await finishWriting($, id, text, isShown);
 }
 /** Enter in the prompt, or Save: what it holds is the answer. */
 const savePrompt = async ($, id) => finishInPrompt($, id, (await $.prompt.read()).text);
 /** Another control pressed while the prompt is a field: what was typed is kept, if anything was. */
-async function leavePrompt($, id) {
+async function leavePrompt($, id, isShown = true) {
 	const c = await read$1($, current);
 	if (c?.transcript !== id || !isPromptField(c)) return;
 	const { text } = await $.prompt.read();
-	await finishInPrompt($, id, text === savedField(c) ? void 0 : text);
+	await finishInPrompt($, id, text === savedField(c) ? void 0 : text, isShown);
 }
 /** The ring's place on what is shown: the answer or the recommendation, or the review's button. */
 /** The Button of an answer: the kit keys a letter's Button from its `hit`. */
@@ -4390,7 +4398,8 @@ async function writeRound($, id, index, field, surface, from = index) {
 function savedField(c) {
 	return c.editing === NOTE ? c.view.item?.note ?? c.view.note : c.view.item?.written ?? "";
 }
-async function finishWriting($, id, text) {
+/** Ends a field: `text` is saved, or with none the answer stays; its card comes into view (`isShown`). */
+async function finishWriting($, id, text, isShown = true) {
 	const surface = (await read$1($, current))?.writer?.surface;
 	const c = await keepCurrent($, (was) => {
 		if (was?.transcript !== id) return was;
@@ -4412,7 +4421,7 @@ async function finishWriting($, id, text) {
 			editing: null
 		};
 	});
-	if (surface === "terminal" && c?.transcript === id && !c.writer) {
+	if (isShown && surface === "terminal" && c?.transcript === id && !c.writer) {
 		if (c.view.isReview) await revealReview($, id, c);
 		else await revealRound($, id, c.view.step).catch(() => void 0);
 	}
@@ -4718,11 +4727,24 @@ const register = (on) => {
 	});
 	on("turn.complete", async ($, e, next) => {
 		if (e.agentId !== void 0 || e.reason !== "answer") return next(e);
-		const previous = await read$1($, current);
-		if (previous?.writer) return next(e);
 		const incoming = offer(null, e.answer);
+		let previous = await read$1($, current);
+		if (previous?.writer) {
+			const id = previous.transcript;
+			if (!incoming || !id || formId(incoming.form) === previous.view.id) return next(e);
+			if (isPromptField(previous)) await leavePrompt($, id, false);
+			else await finishWriting($, id, typed?.field === previous.editing ? typed?.text : void 0, false);
+			previous = await read$1($, current);
+			if (previous?.writer) return next(e);
+		}
 		const seated = incoming ? await captureRound($, incoming, e.answer, e.turnId).catch((error) => complain($, error)) : void 0;
-		if (incoming && previous && previous.transcript !== seated?.id) await freezeRound($, previous);
+		if (incoming && previous) {
+			if (previous.transcript !== seated?.id) await freezeRound($, previous);
+			if (hasWork(previous.held) && formId(incoming.form) !== previous.view.id) {
+				await setAside($, previous);
+				$.ui.toast(replacedNotice(previous.view.answered));
+			}
+		}
 		await keepCurrent($, (c) => {
 			const held = offer(c?.held ?? null, e.answer);
 			if (!held) return null;
@@ -4756,14 +4778,8 @@ const register = (on) => {
 		const own = [c.view.reply, c.filled ?? ""].some((reply) => isReplyOf(text, reply));
 		if (own) await keepCurrent($, () => null);
 		else {
-			if (hasWork(c.held)) {
-				await keepAside($, () => ({
-					...c.held,
-					transcript: c.transcript,
-					round: c.round
-				}));
-				$.ui.toast(asideNotice(c.view.answered));
-			}
+			await setAside($, c);
+			if (hasWork(c.held)) $.ui.toast(asideNotice(c.view.answered));
 			await keepCurrent($, () => null);
 		}
 		const sent = await next(e);
