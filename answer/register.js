@@ -356,6 +356,8 @@ function yesNo(title, body) {
 // src/lib/parse/question.ts
 const MARKED = /\([^)]*\b(?:my recommendation|recommended|my pick)\b[^)]*\)/i;
 const MARKER = /\s*\((?:my recommendation|recommended|my pick)\)/gi;
+/** A title that says its options are not one or the other: "(pick several)", "select all that apply". */
+const SEVERAL = /\b(?:pick|choose|select)\s+(?:several|any(?:\s+(?:number|of\b|that\b)|\s*[).?:]|$)|all\s+that\s+apply|one\s+or\s+more)/i;
 /** The letter after `letter`. */
 const nextLetter = (letter) => String.fromCharCode(letter.charCodeAt(0) + 1);
 /** Adds an option printed as `words`, with the lines that continued it. */
@@ -455,6 +457,7 @@ function readQuestion(stem, lines, closing = [], listed) {
 		options: choices.options
 	};
 	if (recommended !== void 0) item.recommended = recommended;
+	if (keys.length > 1 && SEVERAL.test(stem.title)) item.several = true;
 	return keys.length ? {
 		...item,
 		...leanedOptions(choices, recommended ?? "", item.body)
@@ -747,6 +750,8 @@ function accepted(item) {
 	};
 	return { kind: "accept" };
 }
+/** The unanswered items that recommend something. */
+const restOf = (form, draft) => form.items.filter((item, i) => !draft.answers[i] && canAccept(item));
 /**
 * What the form offers for one item: its options, or with none its recommendation,
 * and a write-in. Beside options a recommendation is only said, never an entry of its own.
@@ -796,8 +801,8 @@ function record(form, draft, value) {
 	}
 	return withAnswer(draft, value);
 }
-/** A question whose recommendation names several options takes several: its picks add up. */
-const takesSeveral = (item) => item.recommendedOptions !== void 0;
+/** A question that says to pick several, or whose recommendation names several: its picks add up. */
+const takesSeveral = (item) => item.several === true || item.recommendedOptions !== void 0;
 /** Adds an option to the shown item's answer, or takes it out; the last one out clears it. */
 function toggle$1(form, draft, index) {
 	const answer = draft.answers[draft.step];
@@ -835,7 +840,8 @@ function setNote(form, draft, text) {
 * record until `write`), and where the item takes several adds the option or takes it out;
 * `choose` is a pick that, on the answer already chosen of an item that takes one, goes on;
 * `write` records text and goes on;
-* `accept` takes the item's recommendation, whatever it names; `next` goes on to the next item
+* `accept` takes the item's recommendation, whatever it names, and `acceptRest` that of every item
+* still unanswered; `next` goes on to the next item
 * unanswered; `move` goes `by` items, the review last; `flip` goes to the review, or from it
 * back to the item a move or a flip left. Throws for a word it doesn't know.
 */
@@ -878,6 +884,13 @@ function apply(form, draft, action) {
 		}
 		case "note": return setNote(form, draft, action.text ?? "");
 		case "accept": return item && canAccept(item) ? record(form, draft, accepted(item)) : draft;
+		case "acceptRest": return restOf(form, draft).length ? {
+			...draft,
+			answers: draft.answers.map((answer, i) => {
+				const open = form.items[i];
+				return answer || !open || !canAccept(open) ? answer : accepted(open);
+			})
+		} : draft;
 		case "next": return isReview(form, draft) ? draft : onward(form, draft);
 		case "go": return go(form, draft, action.step ?? step);
 		case "back": return go(form, draft, step - 1);
@@ -911,6 +924,7 @@ function said$1(item, answer) {
 	const recommended = recommendationText(item);
 	return recommendationChoice(recommended).tag === "Yes" ? "yes" : recommended;
 }
+/** What the reply says of a question that has only a note. */
 const NO_ANSWER = "no answer yet";
 /** A text's lines after the first, indented to sit under the first: one block in the reply. */
 const under = (text, indent) => text.split("\n").join(`\n${" ".repeat(indent)}`);
@@ -1035,6 +1049,7 @@ function view$5(form, draft, lettering = "unused") {
 		title: title(form),
 		count: form.items.length,
 		answered: draft.answers.filter(Boolean).length,
+		rest: restOf(form, draft).length,
 		step: draft.step,
 		isReview: isReview(form, draft),
 		item: itemView(form, draft, lettering),
@@ -1050,8 +1065,8 @@ function view$5(form, draft, lettering = "unused") {
 	};
 }
 /**
-* A turn ended on `text`. A new round replaces what was held and the same one keeps its
-* answers; a turn that asks nothing leaves it, since a turn a background task woke ends on
+* A turn ended on `text`. A new round replaces what was held, keeping the answers of the questions
+* it asks again, and the same one keeps all of them; a turn that asks nothing leaves it, since a turn a background task woke ends on
 * that task's news while the round still waits.
 */
 function offer(held, text) {
@@ -1059,8 +1074,28 @@ function offer(held, text) {
 	if (!form || held && formId(held.form) === formId(form)) return held;
 	return {
 		form,
-		draft: newDraft(form)
+		draft: held ? carried(held, form) : newDraft(form)
 	};
+}
+/** The draft of a new round, with the answers and notes of the questions `held` asked just so. */
+function carried(held, form) {
+	const draft = newDraft(form);
+	const was = held.form.items.map(canonical);
+	const from = form.items.map((item) => was.indexOf(canonical(item)));
+	if (held.form.kind !== form.kind || from.every((i) => i < 0)) return draft;
+	return {
+		...draft,
+		answers: from.map((i) => held.draft.answers[i] ?? null),
+		notes: from.map((i) => held.draft.notes[i] ?? ""),
+		note: held.draft.note
+	};
+}
+/** Whether a round that took `held`'s place left some of its answers or notes behind. */
+function isLeftBehind(held, now) {
+	if (!hasWork(held)) return false;
+	const kept = now.form.items.map(canonical);
+	const { answers, notes, note } = held.draft;
+	return note !== "" && note !== now.draft.note || held.form.items.some((item, i) => (answers[i] || notes[i]) && !kept.includes(canonical(item)));
 }
 /**
 * Whether a held round has something to lose: an answer, a per-item note or the round's own.
@@ -1102,6 +1137,19 @@ const placeReply = (draft, reply) => draft === "" ? reply : `${reply}${SEPARATOR
 function ownDraft(text, filled) {
 	if (!filled || !isReplyOf(text, filled)) return text;
 	return text.slice(filled.length).replace(/^\n{1,2}/, "");
+}
+
+// src/lib/held.ts
+const isRecord = (value) => typeof value === "object" && value !== null;
+/**
+* Whether `value` is a round: its form, and an answer and a note for each of its items. Another
+* version may have written it, so a round is known by what every version keeps and not by a tag.
+*/
+function isHeld(value) {
+	if (!isRecord(value) || !isRecord(value.form) || !isRecord(value.draft)) return false;
+	const { kind, items } = value.form;
+	const { answers, notes, step } = value.draft;
+	return (kind === "round" || kind === "picks") && Array.isArray(items) && items.length > 0 && items.every((item) => isRecord(item) && Array.isArray(item.options)) && Array.isArray(answers) && Array.isArray(notes) && answers.length === items.length && notes.length === items.length && typeof step === "number";
 }
 
 // ../../packages/ui/core/src/surfaces.ts
@@ -1301,6 +1349,8 @@ function lineOf(hit) {
 		line: 0
 	};
 }
+/** What the press that takes the recommendations left says. */
+const takeLabel = (count) => `Take ${count} recommended`;
 const cardFields = modelFields()([
 	"heading",
 	"choices",
@@ -1326,8 +1376,8 @@ function digitChoice(key) {
 *
 * `j` and `k` move, `r` goes to the review and back, `n` opens the shown step's note. On the
 * review Enter fills the prompt (with nothing answered it goes to the top), `f` fills and `s`
-* sends. `x` clears an answered question and `y` takes a recommendation of several; otherwise
-* they are letters. A letter, in either case, picks the entry it keys, and a digit the entry at
+* sends, and `y` takes the recommendations left. On a question `?` asks the agent about it, `x`
+* clears its answer and `y` takes a recommendation of several; otherwise they are letters. A letter, in either case, picks the entry it keys, and a digit the entry at
 * that place, the write-in included.
 */
 function keyAction(key, view) {
@@ -1345,9 +1395,14 @@ function keyAction(key, view) {
 		if (key === "enter") return view.reply ? { kind: "fill" } : { kind: "top" };
 		if (view.reply && key === "f") return { kind: "fill" };
 		if (view.reply && key === "s") return { kind: "send" };
+		if (view.rest && key === "y") return { kind: "acceptRest" };
 	}
 	const { item } = view;
 	if (!item) return void 0;
+	if (key === "?") return {
+		kind: "ask",
+		step: view.step
+	};
 	if (view.review[view.step]?.isAnswered && key === "x") return {
 		kind: "clear",
 		step: view.step
@@ -1371,7 +1426,259 @@ const asideNotice = (answered) => answered ? `${answered} answer${answered === 1
 /** What a new round that takes an answered one's place says of the answers it had. */
 const replacedNotice = (answered) => `${answered ? `${answered} answer${answered === 1 ? "" : "s"}` : "Your notes"} set aside for the new questions: once those are sent, /answer brings ${answered === 1 ? "it" : "them"} back.`;
 /** What the prompt is taking, while it takes a write-in or a note instead of a message. */
-const writingCaption = (field, label) => field === "write" ? `Answer to ${label ?? "it"}` : `Note on ${label ?? "the round"}`;
+const writingCaption = (field, label) => field === "write" ? `Answer to ${label ?? "it"}` : field === "ask" ? `Ask about ${label ?? "it"}` : `Note on ${label ?? "the round"}`;
+/** What Enter does while the prompt holds answers to the round's questions. */
+const typedCaption = (answered, count) => count === 1 ? "Enter sends your answer" : `Enter sends ${answered} of ${count} answers`;
+
+// src/lib/typed.ts
+/**
+* Answers typed in the prompt, `1a 2b 3 yes, but only on main`, read onto a round's cards. Pure, as
+* the rest of the core.
+*
+* What is read is sent as answers, so a message that only might be some is left alone. The text has
+* to open with a question's label and an answer to it: a key of the question's (`1a`, `1 a`), a yes
+* or a no, or words after a colon (`1: keep both`). A numbered list of things to do, `10:30 works`
+* and `3 things first` are messages. Once it has opened so, the labels after it are read more freely.
+*/
+/** Longer than answers get: a pasted file is not read on every key. */
+const LONGEST = 6e3;
+/** What may follow a key or a yes that has a space before it: "3 a day" is no pick of A. */
+const ENDS = new RegExp(String.raw`^(?:$|\s*[,.;:!)\n]|\s+(?:${"but|and|with|if|only|though|except|unless|plus|because|since|when|for|as"})\b|\s*[–—-]\s)`, "i");
+const KEYS = /^([a-h])((?:\s*(?:,|\+|&|\/|\band\b)\s*[a-h](?![\p{L}\p{N}'’]))*)(?![\p{L}\p{N}'’])/iu;
+const WORD = /^(yes|yep|yeah|no|nope|ok|okay|agreed)(?![\p{L}\p{N}'’])/iu;
+const YES = /^(?:yes|yep|yeah|ok|okay|agreed)$/i;
+/** The option keys a card shows for `item`: those printed, or in a pick list its rows' letters. */
+const keysOf = (item) => item.options.map((option, i) => option.key || String.fromCharCode(65 + i));
+/** The options `words` opens with the keys of, and how much of it they take. */
+function keysAt(item, words) {
+	const found = KEYS.exec(words);
+	if (!found) return null;
+	const keys = keysOf(item);
+	const indices = [found[1] ?? "", ...found[2]?.match(/[a-h](?![\p{L}])/giu) ?? []].map((key) => keys.indexOf(key.toUpperCase()));
+	if (indices[0] === -1) return null;
+	if (indices.includes(-1)) return {
+		indices: indices.slice(0, 1),
+		length: 1
+	};
+	return {
+		indices: [...new Set(indices)].sort((a, b) => a - b),
+		length: found[0].length
+	};
+}
+function labelAt(form, words) {
+	const found = /^(q(?:uestion)?\s*)?(\d{1,3})(?!\d)/i.exec(words);
+	if (!found) return null;
+	const [name, q, n = ""] = found;
+	const labels = form.items.map((item) => item.label);
+	const index = q || !labels.includes(n) ? labels.indexOf(`Q${n}`) : labels.indexOf(n);
+	const at = index < 0 && q ? labels.indexOf(n) : index;
+	const item = form.items[at];
+	if (!item) return null;
+	const after = words.slice(name.length);
+	const [mark = ""] = /^(?:\s*[:=](?!\d)\s*|[.)](?=\s)\s*|\s+[–—-]\s+|\s+)/.exec(after) ?? [];
+	const body = after.slice(mark.length);
+	const keys = keysAt(item, body);
+	const answer = keys?.length ?? WORD.exec(body)?.[0].length ?? 0;
+	const next = body.slice(answer);
+	const isSure = answer > 0 && (mark === "" && !!keys || mark !== "" && (ENDS.test(next) || !!labelAt(form, next.trimStart())?.isSure));
+	const isNamed = /[:=]/.test(mark) || !!q && mark.trim() !== "";
+	return isSure || mark ? {
+		index: at,
+		length: name.length + mark.length,
+		isSure,
+		isNamed
+	} : null;
+}
+/** Whether `words` are an answer and nothing more, so that any label may follow them. */
+function isWhole(item, words) {
+	const said = words.trim().replace(/[.,;!]+$/, "");
+	return (keysAt(item, said)?.length ?? WORD.exec(said)?.[0].length) === said.length;
+}
+/** Lines that hang under a first one, without the indent the reply gives them. */
+const flush = (text, indent) => text.split("\n").map((row, i) => i ? row.replace(new RegExp(`^ {0,${indent}}`), "") : row).join("\n").trim();
+const NOTE$1 = /(?:^|\n)[ \t]+Note:[ \t]*/;
+/** The words after a label as an answer: keys pick, with the rest of the words as the note. */
+function given(item, index, body) {
+	const [head = "", ...noted] = body.split(NOTE$1);
+	const said = flush(head, item.label.length + 2);
+	const written = noted.length ? { note: flush(noted.join("\n"), 10) } : {};
+	if (!said || said === "no answer yet") return {
+		index,
+		answer: null,
+		...written
+	};
+	const keys = keysAt(item, said);
+	if (keys) {
+		const more = said.slice(keys.length).replace(/^[\s,.;:!)–—-]+/, "");
+		const answer = takesSeveral(item) ? {
+			kind: "options",
+			indices: keys.indices
+		} : keys.indices.length === 1 ? {
+			kind: "option",
+			index: keys.indices[0] ?? 0
+		} : null;
+		if (!answer) return {
+			index,
+			answer: {
+				kind: "text",
+				text: said
+			},
+			...written
+		};
+		return {
+			index,
+			answer,
+			...written,
+			...more && !noted.length ? { note: more } : {}
+		};
+	}
+	return {
+		index,
+		answer: YES.test(said.replace(/[.!]+$/, "")) && !item.options.length && recommendationChoice(item.recommended ?? "").tag === "Yes" ? { kind: "accept" } : {
+			kind: "text",
+			text: said
+		},
+		...written
+	};
+}
+const OVERALL = /^Overall:\s*/;
+/** The labelled answers `text` is made of, or null when it is a message. */
+function labelled(form, text) {
+	const all = [];
+	const seen = /* @__PURE__ */ new Set();
+	const start = text.length - text.trimStart().length;
+	const first = labelAt(form, text.slice(start));
+	if (!first || !(first.isSure || first.isNamed)) return null;
+	let note;
+	let rest = "";
+	let label = first;
+	let at = start;
+	while (label) {
+		const { index } = label;
+		const item = form.items[index];
+		if (!item) return null;
+		seen.add(index);
+		const from = at + label.length;
+		const breaks = /\n[ \t]*\n\s*|\n[ \t]*|[,;]\s*|[ \t]+/g;
+		breaks.lastIndex = from;
+		let end = text.length;
+		let next = null;
+		for (let gap = breaks.exec(text); gap; gap = breaks.exec(text)) {
+			const after = gap.index + gap[0].length;
+			const words = text.slice(after);
+			const isLine = gap[0].includes("\n");
+			if (isLine && OVERALL.test(words)) {
+				const [said = "", ...more] = words.replace(OVERALL, "").split(/\n[ \t]*\n/);
+				note = flush(said, 9);
+				rest = more.join("\n\n");
+				end = gap.index;
+				break;
+			}
+			const found = labelAt(form, words);
+			if (found && !seen.has(found.index) && (found.isSure || found.isNamed && !/^[ \t]+$/.test(gap[0]) || isLine && !/\n[ \t]*\n/.test(gap[0]) || isWhole(item, text.slice(from, gap.index)))) {
+				next = found;
+				at = after;
+				end = gap.index;
+				break;
+			}
+			if (/\n[ \t]*\n/.test(gap[0]) && !/^[ \t]/.test(gap[0].slice(gap[0].lastIndexOf("\n") + 1))) {
+				rest = words;
+				end = gap.index;
+				break;
+			}
+		}
+		all.push(given(item, index, text.slice(from, end)));
+		label = next;
+	}
+	return {
+		all,
+		note,
+		rest
+	};
+}
+/** The answer to a lone question, which needs no label: `b`, `b, but later`, `yes`. */
+function lone(form, text) {
+	const [item] = form.items;
+	const said = text.trim();
+	if (!item || form.items.length !== 1 || !said) return null;
+	const [head = "", ...more] = said.split(/\n[ \t]*\n/);
+	const rest = more.join("\n\n");
+	const number = item.options.findIndex((option) => option.key === head.replace(/[.!)]$/, ""));
+	if (number >= 0 && /^\d/.test(head)) return {
+		all: [{
+			index: 0,
+			answer: {
+				kind: "option",
+				index: number
+			}
+		}],
+		note: void 0,
+		rest
+	};
+	const length = keysAt(item, head)?.length ?? WORD.exec(head)?.[0].length ?? 0;
+	if (!length || !ENDS.test(head.slice(length))) return null;
+	return {
+		all: [given(item, 0, head)],
+		note: void 0,
+		rest
+	};
+}
+/**
+* What `text` in the prompt answers of `held`'s round, or null for a message that is something else.
+* `isFilled`: the text started as the round's own reply, which says every answer there is, so one
+* taken out of it is taken back.
+*/
+function readTyped(held, text, isFilled = false) {
+	const { form } = held;
+	if (!text.trim() || text.length > LONGEST) return null;
+	const read = labelled(form, text) ?? lone(form, text);
+	if (!read) return null;
+	const base = isFilled ? {
+		...newDraft(form),
+		step: held.draft.step
+	} : held.draft;
+	const answers = [...base.answers];
+	const notes = [...base.notes];
+	for (const { index, answer, note } of read.all) {
+		if (answer || isFilled) answers[index] = answer;
+		if (note !== void 0) notes[index] = note;
+	}
+	const draft = {
+		...base,
+		answers,
+		notes,
+		note: read.note ?? base.note
+	};
+	const [only] = read.all;
+	return {
+		held: {
+			...held,
+			draft
+		},
+		indices: read.all.map(({ index }) => index),
+		rest: read.rest,
+		isAsking: read.all.length === 1 && only?.answer?.kind === "text" && only.answer.text.endsWith("?") && !only.note && !read.rest
+	};
+}
+/** The message typed answers are sent as: the round's reply, with what followed them under it. */
+const typedReply = ({ held, rest }) => [reply(held.form, held.draft), rest].filter(Boolean).join("\n\n");
+/** Whether `text` still opens with the reply a fill put there, and nothing was added to its answers. */
+const isAsFilled = (text, filled) => !!filled && (text === filled || text.startsWith(`${filled}\n\n`));
+/**
+* Whether `text` is the reply a fill put in the prompt, changed by hand: a line of it is still
+* there. Then it says every answer there is; typed anew, it adds to those on the cards.
+*/
+const isEditOf = (text, filled) => {
+	if (!filled) return false;
+	const rows = new Set(text.split("\n"));
+	return filled.split("\n").some((row) => row.trim() !== "" && rows.has(row));
+};
+/** How a question about a question names it. */
+const nameOf = (item) => item.unlabelled ? "your question" : item.label;
+/** A question back to the agent about one of its questions, as it is sent. */
+const aboutWords = (item, text) => `About ${nameOf(item)}: ${text.trim()}`;
+/** Whether a message only asks about the round, which stays open for its answers. */
+const isAbout = (held, text) => held.form.items.some((item) => text.startsWith(`About ${nameOf(item)}: `)) || !!readTyped(held, text)?.isAsking;
 
 // ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
@@ -1792,6 +2099,11 @@ function block(spans, width, options = {}) {
 	}
 	return rows.map((row, i) => line([...i ? hang : lead, ...row], options.hit));
 }
+/** A line with each of its spans marked as part of `hit`, where the row holds other things too. */
+const hitSpans = (spans, hit) => spans.map((s) => ({
+	...s,
+	hit
+}));
 /** `spans` cut to `width` cells, the last ending in `…` when they were longer. */
 function truncateSpans(spans, width) {
 	if (spansWidth(spans) <= width) return [...spans];
@@ -1901,23 +2213,42 @@ function choice$1(c, width) {
 	}) : []];
 }
 const NOTE_LABEL = "Note: ";
-/** The card's note after the pointer column and its label, or the invitation to add one. */
+/**
+* The card's note after the pointer column and its label, or the invitation to add one, with the
+* card's other control (`aside`) after it where the row has room.
+*/
 function note$1(n, width) {
 	const isLit = n.focused || n.hovered;
 	const style = controlStyle({
 		highlighted: isLit,
 		rest: "dim"
 	});
-	const room = width - cellWidth(CARD_INSET) - cellWidth(NOTE_LABEL);
+	const label = n.label ?? "Note: ";
+	const room = width - cellWidth(CARD_INSET) - cellWidth(label);
 	const words = isLit ? style : { role: n.value ? "text" : "dim" };
-	return clamp(n.value || "Add a note", room, { max: n.max }).map((text, i) => line([...i ? [span(CARD_INSET + " ".repeat(cellWidth(NOTE_LABEL)))] : [...pointerLead(n.focused), span(NOTE_LABEL, isLit ? style : { role: "dim" })], span(text, words)], n.hit));
+	const rows = clamp(n.value || (n.invitation ?? "Add a note"), room, { max: n.max }).map((text, i) => [...i ? [span(CARD_INSET + " ".repeat(cellWidth(label)))] : [...pointerLead(n.focused), span(label, isLit ? style : { role: "dim" })], span(text, words)]);
+	const { aside } = n;
+	const [first] = rows;
+	if (!(aside && !n.value && rows.length === 1 && first && spansWidth(first) + tokens.gutter + cellWidth(aside.text) <= width)) return rows.map((spans) => line(spans, n.hit));
+	return [line([
+		...n.hit ? hitSpans(first, n.hit) : first,
+		span(GAP),
+		span(aside.text, {
+			...controlStyle({
+				highlighted: aside.hovered,
+				rest: "dim"
+			}),
+			hit: aside.hit
+		})
+	])];
 }
 const FILL_LABEL = "Fill prompt";
 /**
 * The row after a round's last card: the pointer column, then how many questions have an
 * answer, which goes to the first question, and Fill prompt, a button whose key (Enter on this
-* step) is not printed. Fill takes the accent only when there is a reply to fill; once the round
-* is sent the row says so instead. With no room beside the count, Fill goes under it.
+* step) is not printed, then the press that takes the recommendations left. Fill takes the accent
+* only when there is a reply to fill; once the round is sent the row says so instead. A control
+* with no room beside the others goes under them.
 */
 function closing$1(c, width) {
 	const { hits } = c;
@@ -1938,12 +2269,17 @@ function closing$1(c, width) {
 		}),
 		hit: hits.fill
 	});
-	if (spansWidth(head) + tokens.gutter + cellWidth(FILL_LABEL) <= width) return [line([
-		...head,
-		span(GAP),
-		fill
-	])];
-	return [line(truncateSpans(head, width)), line(truncateSpans([span(CARD_INSET), fill], width))];
+	const take = c.take && hits.take ? [span(takeLabel(c.take), {
+		...controlStyle({ highlighted: c.hovered === "take" }),
+		hit: hits.take
+	})] : [];
+	const rows = [head];
+	for (const control of [fill, ...take]) {
+		const last = rows.at(-1) ?? [];
+		if (spansWidth(last) + tokens.gutter + cellWidth(control.text) <= width) last.push(span(GAP), control);
+		else rows.push([span(CARD_INSET), control]);
+	}
+	return rows.map((row) => line(truncateSpans(row, width)));
 }
 
 // src/lib/card.ts
@@ -1974,7 +2310,8 @@ function cardRows(view, step, state) {
 		const isNoting = state.writing?.field === "note";
 		const hits = live ? {
 			count: hit("round-count"),
-			fill: hit("round-fill")
+			fill: hit("round-fill"),
+			take: hit("round-take")
 		} : void 0;
 		return [{
 			kind: "closing",
@@ -1982,12 +2319,14 @@ function cardRows(view, step, state) {
 				answered: view.answered,
 				total: view.count,
 				focused: here && !isNoting,
-				hovered: hovered?.kind === "top" ? "count" : hovered?.kind === "fill" ? "fill" : void 0,
+				hovered: hovered?.kind === "top" ? "count" : hovered?.kind === "fill" ? "fill" : hovered?.kind === "acceptRest" ? "take" : void 0,
 				canFill: !!view.reply,
+				take: view.rest,
 				sent: state.sent,
 				hits: hits?.count && hits.fill ? {
 					count: hits.count,
-					fill: hits.fill
+					fill: hits.fill,
+					take: hits.take
 				} : void 0
 			}, state.width)
 		}, ...view.note || isNoting ? [{
@@ -2053,6 +2392,7 @@ function cardRows(view, step, state) {
 			text: entry.detail
 		});
 	});
+	const ask = hit("ask");
 	if (live || item.note) rows.push({
 		kind: "note",
 		lines: note$1({
@@ -2061,7 +2401,22 @@ function cardRows(view, step, state) {
 			value: writing?.field === "note" ? writing.text : item.note,
 			focused: writing?.field === "note",
 			hovered: hovered?.kind === "note" && hovered.step === step,
-			hit: hit("note")
+			hit: hit("note"),
+			aside: live && here && !writing && ask ? {
+				text: "Ask about it",
+				hovered: hovered?.kind === "ask" && hovered.step === step,
+				hit: ask
+			} : void 0
+		}, state.width)
+	});
+	if (writing?.field === "ask") rows.push({
+		kind: "ask",
+		lines: note$1({
+			active: here,
+			label: "Ask: ",
+			invitation: "What do you want to know?",
+			value: writing.text,
+			focused: true
 		}, state.width)
 	});
 	if (item.recommended) rows.push({
@@ -2599,7 +2954,7 @@ function note(g, n) {
 		key: `panel:${hit}`,
 		flexDirection: "column",
 		paddingX: across.inset
-	}, panel(g, {}, typed$1(g, "caption", "Note"), body));
+	}, panel(g, {}, typed$1(g, "caption", n.label?.replace(/:\s*$/, "") ?? "Note"), body));
 }
 /**
 * The steps of several questions as tabs: a done one marked with a tick, the others quiet
@@ -2686,6 +3041,10 @@ function closing(g, c) {
 		dimColor: !c.canFill || void 0,
 		label: "Fill prompt",
 		onPress: () => g.press(hits.fill)
+	}) : null, hits?.take && c.take && !c.sent ? control(g, {
+		key: "take",
+		label: takeLabel(c.take),
+		hit: hits.take
 	}) : null);
 }
 /** The nonempty parts of a card, a gap between them. */
@@ -3117,7 +3476,7 @@ const writingIn = (current, live) => current?.writer?.surface === "terminal" && 
 } : void 0;
 /**
 * A question's card in a terminal: the kit's lines behind the engine's quote rail, each control
-* a Button named by its row (`question-<n>-choose-<i>`, `-write`, `-note`, `-activate`).
+* a Button named by its row (`question-<n>-choose-<i>`, `-write`, `-note`, `-ask`, `-activate`).
 * @param columns The band's or pane's room in cells.
 */
 function questionCard(els, columns, held, index, current, actions, live = "") {
@@ -3160,7 +3519,7 @@ function questionCard(els, columns, held, index, current, actions, live = "") {
 	const rows = spaced([
 		block("heading"),
 		block("body"),
-		block("choice", "detail", "note"),
+		block("choice", "detail", "note", "ask"),
 		block("recommended"),
 		block("take")
 	]);
@@ -3168,6 +3527,7 @@ function questionCard(els, columns, held, index, current, actions, live = "") {
 		if (name === hit("activate")) return actions?.go(index);
 		if (name === hit("write")) return actions?.edit(index, "write");
 		if (name === hit("note")) return actions?.edit(index, "note");
+		if (name === hit("ask")) return actions?.edit(index, "ask");
 		if (name === hit("accept")) return actions?.accept(index);
 		const at = Number(name.slice(hit("choose-").length));
 		return item.entries[at]?.isChosen && !several ? actions?.clear(index) : actions?.pick(index, at);
@@ -3185,17 +3545,19 @@ function questionCard(els, columns, held, index, current, actions, live = "") {
 const CLOSING = {
 	count: "round-count",
 	fill: "round-fill",
+	take: "round-take",
 	note: "round-note"
 };
 /**
 * The row after the last card, the kit's: the count goes back to the first question, Fill prompt
-* puts the reply in the prompt, and the round's note stands under it once it has words.
+* puts the reply in the prompt, one press takes the recommendations left, and the round's note
+* stands under it once it has words.
 */
 function closingRow(els, columns, view, current, actions, sent, live = "") {
 	const width = widthCap("reading", columns);
 	const room = Math.max(1, width - 4);
 	const isActive = current?.view.isReview === true;
-	const press = (name) => name === CLOSING.count ? actions?.top() : name === CLOSING.fill ? actions?.fill() : actions?.edit(view.count, "note");
+	const press = (name) => name === CLOSING.count ? actions?.top() : name === CLOSING.fill ? actions?.fill() : name === CLOSING.take ? actions?.acceptRest() : actions?.edit(view.count, "note");
 	const rows = cardRows(view, view.count, {
 		...HOUSE,
 		width: room,
@@ -3223,7 +3585,7 @@ const spacer = (els) => paintLines(els, [blank()]);
 /** A passage of the reply the engine sets, as wide as the room. */
 const preamble = (els, columns, text) => paintLines(els, [markdown(text, 0, columns)], { width: columns });
 const ROUND_FOCUS = "round-current";
-const shortcuts = "abcdefghijklmnopqrstuvwxyz";
+const shortcuts = "abcdefghijklmnopqrstuvwxyz?";
 /**
 * An upper estimate of the rows the whole round takes in the transcript at `columns`, wrapped as
 * the cards wrap, with room for the closing row and the spacers. It only has to be sure of a
@@ -3239,7 +3601,7 @@ function roundRows(items, columns) {
 * keys back to the prompt, so while the band has the keys every letter is bound, and every digit
 * so a row answers by its place on screen.
 */
-function controlBar(els, current, columns, home, press, jump) {
+function controlBar(els, current, columns, home, press, jump, isTyped = false) {
 	const { view } = current;
 	const item = view.item;
 	const letters = item?.entries.flatMap((entry) => entry.kind !== "write" && isKey(entry.letter) ? [entry.letter] : []).sort() ?? [];
@@ -3265,7 +3627,8 @@ function controlBar(els, current, columns, home, press, jump) {
 		}
 		return kept;
 	};
-	const painted = (parts) => stack(els, paintLines(els, [row(fitted(parts))], {
+	const painted = (parts) => drawn(row(fitted(parts)));
+	const drawn = (words) => stack(els, paintLines(els, [words], {
 		press: (name) => name === "round-current" ? home() : name === "below" ? jump?.() : void 0,
 		autoFocus: ROUND_FOCUS
 	}), hotkeys(els, Array.from(`${shortcuts}${POSITIONS}`, (key) => ({
@@ -3277,6 +3640,20 @@ function controlBar(els, current, columns, home, press, jump) {
 		bold: true,
 		hit: ROUND_FOCUS
 	})];
+	if (isTyped && !current.hasKeys) {
+		const said = view.review.filter((row) => row.isAnswered).map((row) => `${view.count === 1 ? "" : `${row.label} `}${row.shown}`).join(" · ");
+		const spans = [
+			...here,
+			span(" "),
+			span(typedCaption(view.answered, view.count), {
+				role: "text",
+				bold: true
+			}),
+			span("  "),
+			span(said.replace(/\s+/g, " "), { role: "dim" })
+		];
+		return drawn(line(truncateSpans(spans, columns)));
+	}
 	if (jump) return painted([here, [span("A question waits below", {
 		role: "accent",
 		bold: true,
@@ -3291,6 +3668,7 @@ function controlBar(els, current, columns, home, press, jump) {
 		hint("jk", "move"),
 		[span(`enter ${view.reply ? "fill" : "first question"}`, { hit: ROUND_FOCUS })],
 		...view.reply ? [optional(hint("s", "send"))] : [],
+		...view.rest ? [optional(hint("y", `take ${view.rest}`))] : [],
 		hint("n", "note"),
 		hint("r", "back"),
 		[span("keys here", { role: "dim" })]
@@ -3303,6 +3681,7 @@ function controlBar(els, current, columns, home, press, jump) {
 		hint("n", "note"),
 		...view.review[view.step]?.isAnswered ? [optional(hint("x", "clear"))] : [],
 		...item && takesMany(item) ? [optional(hint("y", "take"))] : [],
+		optional(hint("?", "ask")),
 		hint("r", "review"),
 		[span("keys here", { role: "dim" })]
 	]);
@@ -3314,7 +3693,7 @@ function controlBar(els, current, columns, home, press, jump) {
 function writingBar(els, columns, o) {
 	const [row = blank()] = buttonRow([{
 		hotkey: "enter",
-		label: "Save",
+		label: o.field === "ask" ? "Send" : "Save",
 		hit: "keep",
 		isLit: true
 	}, {
@@ -3340,14 +3719,15 @@ function roundPress(actions, writing, count) {
 		if (name === "review") return actions.go(count);
 		if (name === "send") return actions.send();
 		if (name === "fill") return actions.fill();
+		if (name === "take") return actions.acceptRest();
 		if (name === "round-note") return actions.edit(count, "note");
 		const answer = /^review-answer-(\d+)$/.exec(name);
 		if (answer) return actions.go(Number(answer[1]));
-		const card = /^question-(\d+)-(choose|write|note|clear|accept)(?:-(\d+))?$/.exec(name);
+		const card = /^question-(\d+)-(choose|write|note|ask|clear|accept)(?:-(\d+))?$/.exec(name);
 		if (!card) return void 0;
 		const question = Number(card[1]);
 		if (card[2] === "choose") return actions.pick(question, Number(card[3]));
-		if (card[2] === "write" || card[2] === "note") return actions.edit(question, card[2]);
+		if (card[2] === "write" || card[2] === "note" || card[2] === "ask") return actions.edit(question, card[2]);
 		return card[2] === "clear" ? actions.clear(question) : actions.accept(question);
 	};
 }
@@ -3407,11 +3787,22 @@ function question$1(g, held, index, actions, writing, sent) {
 		text: `Note: ${item.note}`,
 		status: "dim"
 	}) : null;
+	const ask = mine?.field === "ask" ? note(fieldEvents(g, eventsOf(mine)), {
+		value: mine.value,
+		label: "Ask",
+		hit: mine.hit,
+		...mine.props
+	}) : null;
 	const controls = actions ? [
 		...mine?.field === "note" ? [] : [{
 			hotkey: "",
 			label: item.note ? "Edit note" : "Add note",
 			hit: `${prefix}-note`
+		}],
+		...mine?.field === "ask" ? [] : [{
+			hotkey: "",
+			label: "Ask about it",
+			hit: `${prefix}-ask`
 		}],
 		...answered && mine?.field !== "write" ? [{
 			hotkey: "",
@@ -3432,7 +3823,7 @@ function question$1(g, held, index, actions, writing, sent) {
 	}), item.body ? prose(g, { text: item.body }) : null, item.recommended ? prose(g, {
 		text: `**Recommended:** ${item.recommended}`,
 		isDim: true
-	}) : null), column(g, { gap: "sm" }, choices$2.length ? choices(g, choices$2) : null, write), mine?.field === "write" ? buttonRow$1(g, { rows: [mine.buttons] }) : written, note$2, mine?.field === "note" ? buttonRow$1(g, { rows: [mine.buttons] }) : null, buttonRow$1(g, { rows: [controls] }));
+	}) : null), column(g, { gap: "sm" }, choices$2.length ? choices(g, choices$2) : null, write), mine?.field === "write" ? buttonRow$1(g, { rows: [mine.buttons] }) : written, note$2, mine?.field === "note" ? buttonRow$1(g, { rows: [mine.buttons] }) : null, ask, ask && mine ? buttonRow$1(g, { rows: [mine.buttons] }) : null, buttonRow$1(g, { rows: [controls] }));
 }
 /**
 * The transcript's cards and reply controls. Where the host can jump to a card by key,
@@ -3451,6 +3842,11 @@ function nativeRound(g, held, current, actions, writing, sent = false, epilogue 
 		label: "Fill prompt",
 		hit: "fill"
 	}] : [];
+	const take = actions && view.rest ? [{
+		hotkey: "",
+		label: takeLabel(view.rest),
+		hit: "take"
+	}] : [];
 	const count = closing(g, {
 		answered: view.answered,
 		total: view.count,
@@ -3463,14 +3859,14 @@ function nativeRound(g, held, current, actions, writing, sent = false, epilogue 
 			text: `Round note: ${view.note}`,
 			status: "dim"
 		}) : null,
-		buttonRow$1(g, { rows: [reply] })
+		buttonRow$1(g, { rows: [[...reply, ...take]] })
 	] : [
 		count,
 		actions ? buttonRow$1(g, { rows: [[{
 			hotkey: "",
 			label: open ? "Hide review" : "Review answers",
 			hit: "review"
-		}]] }) : null,
+		}, ...take]] }) : null,
 		...open ? [
 			column(g, { gap: "sm" }, ...view.review.map((row, i) => summary(g, {
 				label: row.label,
@@ -3672,7 +4068,11 @@ function renderForm(c, base, handlers) {
 		value: view.note,
 		hit: handlers.noteHit,
 		invitation: "Add a note on the whole round"
-	}), buttonRow$1(g, { rows: [[act("send", "send", Boolean(view.reply)), act("fill", "fill the prompt")]] }));
+	}), buttonRow$1(g, { rows: [[
+		act("send", "send", Boolean(view.reply)),
+		act("fill", "fill the prompt"),
+		...view.rest ? [act("rest", takeLabel(view.rest))] : []
+	]] }));
 	const several = item.isSeveral;
 	const isChosen = item.entries.some((row) => row.isChosen);
 	const isNoteShown = isChosen || editing === "note" || !!item.note;
@@ -3862,6 +4262,7 @@ const singleLineEditor = (surface) => surface !== "terminal" && holds(surface, "
 const PLUGIN = "answer";
 const WRITE = "write";
 const NOTE = "note";
+const ASK = "ask";
 /**
 * A field's address; a key row button is already called `note`. An Input keeps what was typed
 * until it is drawn with another value, so each opening gets an address of its own: one opened
@@ -3871,15 +4272,17 @@ const hitOf = (field) => `${field}-field-${opened}`;
 /** The kit keys a field's Input from its hit; the terminal's Input is keyed alike. */
 const keyOf = (field) => `${field}:${hitOf(field)}`;
 let opened = 0;
+const CURRENT_SHAPE = "current-11";
+const ASIDE_SHAPE = "aside-1";
 const current = atom({
 	plugin: "answer",
 	key: "current"
-}, null, { shape: "current-11" });
+}, null, { shape: CURRENT_SHAPE });
 /** The round a send set aside, for `/answer` to bring back. */
 const aside = atom({
 	plugin: "answer",
 	key: "aside"
-}, null, { shape: "aside-1" });
+}, null, { shape: ASIDE_SHAPE });
 /**
 * Every round drawn in the transcript, by message. Not kept with the conversation: it grows with
 * each round, and the round to answer carries its own entry (`round`), which a restore puts back.
@@ -3888,7 +4291,15 @@ const transcript = atom({
 	plugin: "answer",
 	key: "transcript"
 }, {}, { shape: "transcript-1" });
-/** What the prompt holds while it is a card's field: the card's row shows it as it is typed. */
+/**
+* The rounds sent, by message: the last `SENT_KEPT` of them, each only its answers, so that a
+* resumed conversation draws them as it did. Every send writes them all again.
+*/
+const sentRounds = atom({
+	plugin: "answer",
+	key: "sent"
+}, {}, { shape: "sent-1" });
+/** What the prompt holds while it is a card's field, or answers: the cards show it as it is typed. */
 const live = atom({
 	plugin: "answer",
 	key: "live"
@@ -3945,6 +4356,7 @@ const over = (c, held) => {
 		isOpen: isSameForm ? c?.isOpen ?? false : false,
 		filled: isSameForm ? c?.filled ?? null : null,
 		filledRound: isSameForm ? c?.filledRound : void 0,
+		isTaken: isSameForm ? c?.isTaken : void 0,
 		transcript: isSameForm ? c?.transcript : void 0,
 		round: isSameForm ? c?.round : void 0,
 		writer: isSameItem ? c?.writer : void 0,
@@ -3971,6 +4383,64 @@ async function keysHeld($) {
 		...c,
 		hasKeys: true
 	} : c);
+}
+/**
+* The answers the prompt's text gives to the round, null for a message. The reply a fill put there
+* is not read while it stands as it was: the cards may have gone on from it.
+*/
+function typedOn(c, text) {
+	if (c.writer) return null;
+	if (!isAsFilled(text, c.filled)) return readTyped(c.held, text, !c.isTaken && isEditOf(text, c.filled));
+	const rest = ownDraft(text, c.filled);
+	return c.isTaken ? {
+		held: c.held,
+		rest,
+		isAsking: false
+	} : null;
+}
+/** The round as its cards show it: with the answers the prompt holds, `text` as `live` has it. */
+function withTyped(c, text) {
+	const answers = c && text ? typedOn(c, text) : null;
+	return c && answers ? {
+		...c,
+		held: answers.held,
+		view: viewOf(answers.held.form, answers.held.draft)
+	} : c;
+}
+/** The prompt changed: `live` holds its text while it is answers, and nothing while it is not. */
+async function showTyped($, c, text) {
+	const answers = typedOn(c, text);
+	const now = answers && !answers.isAsking ? text : "";
+	if (await read$1($, live) !== now) await update($, live, () => now);
+}
+/**
+* Moves the answers typed in the prompt onto the cards, for a press on a card: it changes the round,
+* and the prompt's answers would hide what it did. What followed them stays in the prompt.
+*
+* A fill hands the prompt the keyboard, and nothing gives it back to the cards. So a key on the
+* cards has `inPlace`: the answers stay in the prompt too, as `isTaken` says.
+*/
+async function takeTyped($, inPlace = false) {
+	const c = await read$1($, current);
+	if (!c || c.writer) return;
+	const { text } = await $.prompt.read();
+	const answers = typedOn(c, text);
+	if (!answers || answers.isAsking) return;
+	if (!inPlace) {
+		const { isFilled } = await $.prompt.fill({
+			text: answers.rest,
+			mode: "replace"
+		});
+		if (!isFilled) return;
+	}
+	const filled = inPlace ? text.slice(0, text.length - answers.rest.length).trimEnd() : null;
+	await edit($, (was) => was.view.id === c.view.id && !was.writer ? {
+		...over(was, answers.held),
+		filled,
+		filledRound: void 0,
+		isTaken: inPlace
+	} : was);
+	if (!inPlace) await update($, live, () => "");
 }
 /** The prompt is a card's field: on a terminal a write-in or a note is typed there. */
 const isPromptField = (c) => c?.writer?.surface === "terminal";
@@ -4035,16 +4505,63 @@ async function finishInPrompt($, id, text, isShown = true) {
 		cursor,
 		mode: "replace"
 	});
-	if (isFilled) await finishWriting($, id, text, isShown);
+	if (!isFilled) return;
+	await finishWriting($, id, text, isShown);
+	await update($, live, () => "");
 }
-/** Enter in the prompt, or Save: what it holds is the answer. */
-const savePrompt = async ($, id) => finishInPrompt($, id, (await $.prompt.read()).text);
-/** Another control pressed while the prompt is a field: what was typed is kept, if anything was. */
-async function leavePrompt($, id, isShown = true) {
+/** Enter in the prompt, or Save: what it holds is the answer, or the question to send. */
+async function savePrompt($, id, words) {
 	const c = await read$1($, current);
-	if (c?.transcript !== id || !isPromptField(c)) return;
-	const { text } = await $.prompt.read();
-	await finishInPrompt($, id, text === savedField(c) ? void 0 : text, isShown);
+	const text = words ?? (await $.prompt.read()).text;
+	if (c?.editing !== ASK) return finishInPrompt($, id, text);
+	await finishInPrompt($, id);
+	await sendAsk($, c, text);
+}
+/**
+* Ends the open field for something else, another control or a new round: what was typed is kept,
+* if anything was. A question not sent goes to the prompt, above the person's draft.
+*/
+async function closeField($, id, isShown = true) {
+	const c = await read$1($, current);
+	if (c?.transcript !== id || !c.writer) return;
+	let words = typed?.field === c.editing ? typed?.text : void 0;
+	if (isPromptField(c)) {
+		const { text } = await $.prompt.read();
+		words = text === savedField(c) ? void 0 : text;
+	}
+	const kept = c.editing === ASK ? void 0 : words;
+	if (isPromptField(c)) await finishInPrompt($, id, kept, isShown);
+	else await finishWriting($, id, kept, isShown);
+	if (c.editing === ASK && words?.trim()) await holdAsk($, c, words);
+}
+const aboutShown = (c, text) => {
+	const item = c.held.form.items[c.view.step];
+	return item && text.trim() ? aboutWords(item, text) : void 0;
+};
+/** Puts a question about the shown item in the prompt, for the person to send themselves. */
+async function holdAsk($, c, text) {
+	const words = aboutShown(c, text);
+	if (!words) return;
+	const box = await $.prompt.read();
+	await $.prompt.fill({
+		text: placeReply(box.text, words),
+		mode: "replace"
+	});
+}
+/** Sends a question about the shown item; the round stays open for its answers. */
+async function sendAsk($, c, text) {
+	const words = aboutShown(c, text);
+	if (!words) return;
+	if (await $.prompt.submit({
+		text: words,
+		consent: ASKED_BY_PRESS,
+		asUser: true
+	}).then((result) => !("drop" in result), (error) => {
+		complain($, error);
+		return false;
+	})) return;
+	await holdAsk($, c, text);
+	$.ui.toast("The question didn't send: it is in the prompt.");
 }
 /** The ring's place on what is shown: the answer or the recommendation, or the review's button. */
 /** The Button of an answer: the kit keys a letter's Button from its `hit`. */
@@ -4067,7 +4584,7 @@ async function move($, action) {
 /** Saves a field's typing as Enter there would; false when it couldn't be saved. */
 async function keepTyped($) {
 	const held = typed;
-	if (!held) return true;
+	if (!held || held.field === ASK) return true;
 	return Boolean(await step($, {
 		do: held.field,
 		text: held.text
@@ -4079,7 +4596,7 @@ async function leave($, to) {
 	if (c && await keepTyped($)) await move($, to(c.view.step));
 }
 /** Opens a field and hands it the ring: a note under its answer, or the write-in. */
-async function askAbout($, editing) {
+async function openField($, editing) {
 	typed = null;
 	opened++;
 	await edit($, (c) => ({
@@ -4109,7 +4626,7 @@ async function keepNote($, text) {
 * its row: Next is the way on. The write-in opens its field.
 */
 async function choose($, entry, index) {
-	if (entry.kind === "write") return askAbout($, WRITE);
+	if (entry.kind === "write") return openField($, WRITE);
 	const c = await read$1($, current);
 	if (!c) return;
 	if (typed?.field === NOTE && !await keepTyped($)) return;
@@ -4125,7 +4642,7 @@ async function choose($, entry, index) {
 	if (await step($, {
 		do: "pick",
 		entry: index
-	})) await askAbout($, NOTE);
+	})) await openField($, NOTE);
 }
 /** Takes the question's recommendation, whatever it names, and goes on. */
 async function accept($) {
@@ -4153,16 +4670,29 @@ async function close($) {
 /**
 * A round as it comes back with the conversation (a resume, a fork, a rewind): the fields that
 * belonged to the process that wrote it go, as no field, focus or fill of it is there any more.
+* Null for what is no round. A round of an earlier version is one: a release may change the tag on
+* what it keeps, and the answers in it are still the person's.
 */
-function restored(c) {
-	const { writer: _writer, ...kept } = c;
+function restored(was) {
+	const c = was;
+	if (!isHeld(c?.held)) return null;
+	const { held, filled, filledRound, transcript: id, round } = c;
 	return {
-		...kept,
+		held,
+		view: viewOf(held.form, held.draft),
 		editing: null,
 		hasKeys: false,
-		isOpen: false
+		isOpen: false,
+		filled: typeof filled === "string" && !c.isTaken ? filled : null,
+		...isHeld(filledRound) ? { filledRound } : {},
+		...typeof id === "string" ? { transcript: id } : {},
+		...isKeptRound(round) ? { round } : {}
 	};
 }
+const isKeptRound = (round) => {
+	const { source, preamble: lead } = round ?? {};
+	return typeof source === "string" && typeof lead === "string";
+};
 /**
 * Puts a restored round's entry back among the transcript's rounds, so its message draws its
 * cards again. Placed rows do not come back with a resume, so the message holds them all.
@@ -4218,17 +4748,20 @@ async function fill($, text) {
 	});
 	if (isFilled) {
 		typed = null;
+		await update($, live, () => "");
 		await edit($, (was) => !c || was.view.id !== c.view.id || was.transcript !== c.transcript ? was : {
 			...was,
 			isOpen: false,
 			editing: null,
 			filled: text,
 			filledRound: c.transcript ? c.held : void 0,
+			isTaken: void 0,
 			hasKeys: false
 		});
 	}
 	return isFilled;
 }
+const ASKED_BY_PRESS = "Sent a question about one of the answer cards";
 /** What the person did that sends the reply: the turn it starts is theirs (`isByPerson`). */
 const SENT_BY_PRESS = "Pressed Send on the answer card";
 const SENT_BY_KEY = "Pressed s on the answer card's review to send the answers";
@@ -4277,6 +4810,12 @@ async function recentMessages($, last) {
 	const messages = await $.session.messages({ last });
 	return "deny" in messages ? [] : messages;
 }
+/** What a round's message says around its cards. */
+const partsOf = (text) => ({
+	source: text.trim(),
+	preamble: text.replace(/\r\n?/g, "\n").split("\n").slice(0, startLines(text)[0]).join("\n").trimEnd(),
+	epilogue: tailOf(text)
+});
 /** Finds the message a turn's round is in and seats its cards; its id and entry. */
 async function captureRound($, held, answer, turnId) {
 	const message = (await recentMessages($, 24)).findLast((row) => row.role === "assistant" && row.text.trim() === answer.trim());
@@ -4284,7 +4823,6 @@ async function captureRound($, held, answer, turnId) {
 	const id = message.uuid ?? turnId;
 	const starts = startLines(message.text);
 	if (starts.length !== held.form.items.length) return;
-	const preamble = message.text.replace(/\r\n?/g, "\n").split("\n").slice(0, starts[0]).join("\n").trimEnd();
 	const placed = [];
 	if ((await $.session.surfaces()).includes("terminal")) for (let index = 0; index <= starts.length; index++) {
 		const row = await $.ui.place({ id: `round-${id}-${index}` });
@@ -4293,9 +4831,7 @@ async function captureRound($, held, answer, turnId) {
 	}
 	const anchors = placed.length === starts.length + 1 ? placed : [id];
 	const round = {
-		source: message.text.trim(),
-		preamble,
-		epilogue: tailOf(message.text),
+		...partsOf(message.text),
 		matchByText: !message.uuid
 	};
 	await update($, transcript, (rounds) => ({
@@ -4326,7 +4862,7 @@ async function findRound($, surface, requestId, text) {
 	};
 	const claimed = new Set(Array.from(transcriptRows).flatMap(([row, id]) => row.startsWith(`${surface}:`) ? [id] : []));
 	const match = Object.entries(rounds).findLast(([id, round]) => (surface !== "terminal" || round.matchByText) && !claimed.has(id) && round.source === source);
-	if (!match) return;
+	if (!match) return sentRound($, surface, requestId, text);
 	const [id, round] = match;
 	transcriptRows.set(key, id);
 	return {
@@ -4334,6 +4870,38 @@ async function findRound($, surface, requestId, text) {
 		round
 	};
 }
+/**
+* A round sent before this process: its answers as they were kept, on the form its message still
+* reads as. One an update reads otherwise stays the message it is.
+*/
+async function sentRound($, surface, requestId, text) {
+	const all = await read$1($, sentRounds);
+	const own = all[requestId];
+	if (!own && (surface === "terminal" || !Object.keys(all).length)) return;
+	const form = parse(text);
+	const asked = form && formId(form);
+	const [id, kept] = own ? [requestId, own] : Object.entries(all).findLast(([, was]) => was.form === asked) ?? [];
+	if (!form || !id || !kept || kept.form !== asked) return;
+	const frozen = {
+		form,
+		draft: kept.draft
+	};
+	if (!isHeld(frozen)) return;
+	return {
+		id,
+		round: {
+			...partsOf(text),
+			anchors: [id],
+			frozen,
+			sent: true
+		}
+	};
+}
+/** Keeps a sent round's answers with the conversation. */
+const keepSent = ($, id, { form, draft }) => update($, sentRounds, ({ [id]: _was, ...others }) => Object.fromEntries([...Object.entries(others), [id, {
+	form: formId(form),
+	draft
+}]].slice(-40)), { lasts: "transcript" });
 async function freezeRound($, c, submitted) {
 	const id = c.transcript;
 	if (!id) return;
@@ -4345,6 +4913,7 @@ async function freezeRound($, c, submitted) {
 			sent: submitted ? true : void 0
 		}
 	} : rounds);
+	if (submitted) await keepSent($, id, submitted);
 }
 async function revealRound($, id, index, block = "nearest") {
 	const round = (await read$1($, transcript))[id];
@@ -4396,6 +4965,7 @@ async function writeRound($, id, index, field, surface, from = index) {
 	});
 }
 function savedField(c) {
+	if (c.editing === ASK) return "";
 	return c.editing === NOTE ? c.view.item?.note ?? c.view.note : c.view.item?.written ?? "";
 }
 /** Ends a field: `text` is saved, or with none the answer stays; its card comes into view (`isShown`). */
@@ -4406,7 +4976,7 @@ async function finishWriting($, id, text, isShown = true) {
 		const field = was.editing;
 		const from = was.writer?.from;
 		if (!field || from === void 0) return was;
-		const draft = text === void 0 ? was.held : step$1(was.held, {
+		const draft = text === void 0 || field === ASK ? was.held : step$1(was.held, {
 			do: field,
 			text
 		});
@@ -4450,15 +5020,16 @@ async function replyToRound($, id, surface, action, consent) {
 function roundActions($, id, surface) {
 	const press = async (run) => {
 		if (surface === "terminal") {
-			await leavePrompt($, id);
+			await closeField($, id);
+			await takeTyped($);
 			await edit($, (was) => was.transcript === id && was.hasKeys ? {
 				...was,
 				hasKeys: false
 			} : was);
 		} else {
-			const c = await read$1($, current);
-			if (c?.transcript !== id) return;
-			if (c.writer) await finishWriting($, id, typed?.field === c.editing ? typed?.text : void 0);
+			if ((await read$1($, current))?.transcript !== id) return;
+			await closeField($, id);
+			await takeTyped($);
 		}
 		return run();
 	};
@@ -4485,6 +5056,7 @@ function roundActions($, id, surface) {
 		edit: open,
 		clear: (question) => press(() => changeRound($, id, question, { do: "clear" })),
 		accept: (question) => press(() => changeRound($, id, question, { do: "accept" })),
+		acceptRest: () => press(() => changeRound($, id, (view) => view.step, { do: "acceptRest" })),
 		fill: () => press(() => replyToRound($, id, surface, "fill")),
 		send: () => press(() => replyToRound($, id, surface, "send")),
 		top: () => press(() => toTop($, id, surface))
@@ -4525,7 +5097,20 @@ const toggleReview = ($, id, surface) => shiftRound($, id, { do: "flip" }, surfa
 async function roundKey($, id, key) {
 	const c = fresh(await read$1($, current));
 	if (c?.transcript !== id || c.writer) return;
-	const action = keyAction(key, c.view);
+	const action = keyAction(key, withTyped(c, await read$1($, live)).view);
+	const entry = action?.kind === "pick" ? c.view.item?.entries[action.entry] : void 0;
+	switch (action?.kind) {
+		case "pick":
+		case "clear":
+		case "accept":
+		case "acceptRest":
+			await takeTyped($, entry?.kind !== "write");
+			break;
+		case "note":
+		case "ask":
+		case "fill":
+		case "send": await takeTyped($);
+	}
 	switch (action?.kind) {
 		case "review": return toggleReview($, id);
 		case "move":
@@ -4535,8 +5120,9 @@ async function roundKey($, id, key) {
 				by: action.delta
 			});
 		case "note": return writeRound($, id, action.step, NOTE, "terminal");
+		case "ask": return writeRound($, id, action.step, ASK, "terminal");
 		case "pick":
-			if ((c.view.item?.entries[action.entry])?.kind === "write") return writeRound($, id, action.step, WRITE, "terminal");
+			if (entry?.kind === "write") return writeRound($, id, action.step, WRITE, "terminal");
 			return changeRound($, id, action.step, {
 				do: "pick",
 				entry: action.entry
@@ -4545,8 +5131,10 @@ async function roundKey($, id, key) {
 		case "accept": return changeRound($, id, action.step, { do: action.kind });
 		case "fill":
 		case "send":
+		case "acceptRest":
 		case "top":
 			if (!c.hasKeys) return;
+			if (action.kind === "acceptRest") return changeRound($, id, c.view.step, { do: "acceptRest" });
 			if (action.kind === "top") return toTop($, id, "terminal");
 			return replyToRound($, id, "terminal", action.kind, SENT_BY_KEY);
 	}
@@ -4566,6 +5154,12 @@ function writingOf($, c) {
 	const { view, editing, transcript: id, writer } = c;
 	if (!id || !writer || !editing || writer.surface === "terminal") return null;
 	const note = editing === NOTE;
+	const ask = editing === ASK;
+	const save = async (text) => {
+		if (!ask) return finishWriting($, id, text);
+		await finishWriting($, id);
+		await sendAsk($, c, text);
+	};
 	const saved = savedField(c);
 	const value = () => typed?.field === editing ? typed.text : saved;
 	const isSingleLine = singleLineEditor(writer.surface);
@@ -4590,9 +5184,9 @@ function writingOf($, c) {
 				text: joined(text, line)
 			};
 		},
-		onSubmit: (text, line) => finishWriting($, id, joined(text, line)),
+		onSubmit: (text, line) => save(joined(text, line)),
 		props: {
-			invitation: note ? isSingleLine ? "Type a note" : "Add a condition or follow-up" : "Type an answer",
+			invitation: ask ? "What do you want to know?" : note ? isSingleLine ? "Type a note" : "Add a condition or follow-up" : "Type an answer",
 			autoFocus: !isSingleLine,
 			lines,
 			rows: isSingleLine ? void 0 : 3
@@ -4600,7 +5194,7 @@ function writingOf($, c) {
 		buttons: [
 			{
 				hotkey: "",
-				label: "Save",
+				label: ask ? "Send" : "Save",
 				hit: "keep",
 				isLit: true
 			},
@@ -4616,7 +5210,7 @@ function writingOf($, c) {
 			}
 		],
 		act: {
-			keep: () => finishWriting($, id, value()),
+			keep: () => save(value()),
 			"add-line": addLine,
 			cancel: () => finishWriting($, id)
 		}
@@ -4631,6 +5225,7 @@ function roundBody(els, columns, held, current, index, actions, sent = false, ep
 const columnsOf = (e) => Math.max(1, Math.floor(e.props?.bodyColumns ?? e.viewport?.columns ?? 80));
 /** What each control of the graphical form does, by its `hit`. */
 async function pressForm($, hit) {
+	await takeTyped($);
 	const c = await read$1($, current);
 	if (!c) return;
 	const { view } = c;
@@ -4656,7 +5251,10 @@ async function pressForm($, hit) {
 		}));
 		case "accept": return accept($);
 		case "skip": return move($, { do: "skip" });
-		case "note": return askAbout($, NOTE);
+		case "note": return openField($, NOTE);
+		case "rest":
+			await step($, { do: "acceptRest" });
+			return;
 		case "fill":
 		case "send": {
 			const held = typed;
@@ -4704,13 +5302,14 @@ const register = (on) => {
 		plugin: "answer",
 		key: "current"
 	}, async ($, e, next) => {
-		const was = e.value?.shape === current.shape ? e.value.value : null;
-		if (next.origin.plugin !== "engine" || !was) return next(e);
+		const was = next.origin.plugin === "engine" ? restored(e.value?.value) : null;
+		if (!was) return next(e);
 		const set = await next({
 			...e,
 			value: {
 				...e.value,
-				value: restored(was)
+				shape: CURRENT_SHAPE,
+				value: was
 			}
 		});
 		await reseat($, was.transcript, was.round).catch((error) => complain($, error));
@@ -4720,9 +5319,17 @@ const register = (on) => {
 		plugin: "answer",
 		key: "aside"
 	}, async ($, e, next) => {
-		const was = e.value?.shape === aside.shape ? e.value.value : null;
-		const set = await next(e);
-		if (next.origin.plugin === "engine" && was) await reseat($, was.transcript, was.round).catch((error) => complain($, error));
+		const was = next.origin.plugin === "engine" && isHeld(e.value?.value) ? e.value.value : null;
+		if (!was) return next(e);
+		const set = await next({
+			...e,
+			value: {
+				...e.value,
+				shape: ASIDE_SHAPE,
+				value: was
+			}
+		});
+		if (isKeptRound(was.round)) await reseat($, was.transcript, was.round).catch((error) => complain($, error));
 		return set;
 	});
 	on("turn.complete", async ($, e, next) => {
@@ -4732,15 +5339,18 @@ const register = (on) => {
 		if (previous?.writer) {
 			const id = previous.transcript;
 			if (!incoming || !id || formId(incoming.form) === previous.view.id) return next(e);
-			if (isPromptField(previous)) await leavePrompt($, id, false);
-			else await finishWriting($, id, typed?.field === previous.editing ? typed?.text : void 0, false);
+			await closeField($, id, false);
 			previous = await read$1($, current);
 			if (previous?.writer) return next(e);
+		} else if (incoming && previous && formId(incoming.form) !== previous.view.id) {
+			await takeTyped($);
+			previous = await read$1($, current);
 		}
 		const seated = incoming ? await captureRound($, incoming, e.answer, e.turnId).catch((error) => complain($, error)) : void 0;
 		if (incoming && previous) {
 			if (previous.transcript !== seated?.id) await freezeRound($, previous);
-			if (hasWork(previous.held) && formId(incoming.form) !== previous.view.id) {
+			const now = offer(previous.held, e.answer);
+			if (now && now !== previous.held && isLeftBehind(previous.held, now)) {
 				await setAside($, previous);
 				$.ui.toast(replacedNotice(previous.view.answered));
 			}
@@ -4764,18 +5374,45 @@ const register = (on) => {
 			const id = c.transcript;
 			if (e.origin.kind === "composer") {
 				const { text } = e;
-				$.clock.after(50, () => queue(() => finishInPrompt($, id, text)));
+				const words = c.editing === ASK && !e.command ? aboutShown(c, text) : void 0;
+				if (words) {
+					const asked = c;
+					const sent = await next({
+						...e,
+						text: words
+					});
+					$.clock.after(50, () => queue(async () => {
+						await finishInPrompt($, id);
+						if ("drop" in sent) await holdAsk($, asked, text);
+					}));
+					return sent;
+				}
+				$.clock.after(50, () => queue(() => savePrompt($, id, text)));
 				return { drop: "it is saved on the question card instead" };
 			}
-			await leavePrompt($, id);
+			await closeField($, id);
 			c = await read$1($, current);
 			if (!c) return next(e);
 		}
 		if (c.transcript && c.writer && singleLineEditor(c.writer.surface) && e.origin.kind === "composer") return { drop: "Save or cancel the edit on the question card first" };
 		const text = e.text;
 		if (!text.trim()) return next(e);
-		if (c.transcript) await freezeRound($, c);
+		await update($, live, () => "");
 		const own = [c.view.reply, c.filled ?? ""].some((reply) => isReplyOf(text, reply));
+		if (!own && isAbout(c.held, text)) return next(e);
+		const was = c;
+		const answers = e.command ? null : typedOn(c, text);
+		if (answers) {
+			await keepCurrent($, () => null);
+			const sent = await next({
+				...e,
+				text: typedReply(answers)
+			});
+			if ("drop" in sent) await keepCurrent($, () => was);
+			else await freezeRound($, was, answers.held);
+			return sent;
+		}
+		if (c.transcript) await freezeRound($, c);
 		if (own) await keepCurrent($, () => null);
 		else {
 			await setAside($, c);
@@ -4805,7 +5442,7 @@ const register = (on) => {
 		if (!match) return next(e);
 		const { id, round } = match;
 		const c = await read$1($, current);
-		const active = c?.transcript === id ? c : null;
+		const active = c?.transcript === id ? withTyped(c, await read$1($, live)) : null;
 		const held = active?.held ?? round.frozen;
 		if (!held) return next(e);
 		const els = $.ui.resolve(e);
@@ -4834,7 +5471,7 @@ const register = (on) => {
 		const [id, round] = match;
 		const index = round.anchors.indexOf(e.requestId);
 		const c = await read$1($, current);
-		const active = c?.transcript === id ? c : null;
+		const active = c?.transcript === id ? withTyped(c, await read$1($, live)) : null;
 		const held = active?.held ?? round.frozen;
 		if (!held) return next(e);
 		const actions = active ? roundActions($, id, "terminal") : void 0;
@@ -4842,7 +5479,8 @@ const register = (on) => {
 	});
 	on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
 		if (e.props.hasSurvey) return next(e);
-		const c = fresh(await read$1($, current));
+		const typing = await read$1($, live);
+		const c = withTyped(fresh(await read$1($, current)), typing);
 		if (!c) return next(e);
 		band = e.requestId;
 		const els = $.ui.resolve(e);
@@ -4857,7 +5495,7 @@ const register = (on) => {
 				save: () => savePrompt($, id),
 				cancel: () => finishInPrompt($, id)
 			});
-			return controlBar(els, c, columns, () => c.view.isReview && c.hasKeys ? roundKey($, id, "enter") : moveRound($, id, "terminal", (view) => view.step), (key) => roundKey($, id, key), e.props.view?.isScrolledBack && e.viewport?.rows !== void 0 && roundRows(c.held.form.items, columns) <= e.viewport.rows - 7 ? () => revealRoundFoot($, id) : void 0);
+			return controlBar(els, c, columns, () => c.view.isReview && c.hasKeys ? roundKey($, id, "enter") : moveRound($, id, "terminal", (view) => view.step), (key) => roundKey($, id, key), e.props.view?.isScrolledBack && e.viewport?.rows !== void 0 && roundRows(c.held.form.items, columns) <= e.viewport.rows - 7 ? () => revealRoundFoot($, id) : void 0, typing !== "");
 		}
 		if (c.transcript && !c.isOpen) return next(e);
 		const g = guiOf(els, e, (hit) => pressForm($, hit));
@@ -4910,12 +5548,20 @@ const register = (on) => {
 				...c,
 				hasKeys: false
 			} : c);
-			if (isPromptField(await read$1($, current))) await update($, live, () => e.text);
+			const c = await read$1($, current);
+			if (isPromptField(c)) await update($, live, () => e.text);
+			else if (c) await showTyped($, c, e.text);
 		}
 		return next(e);
 	});
 	on("prompt.edit", async ($, e, next) => {
-		if (!isPromptField(await read$1($, current))) return next(e);
+		const c = await read$1($, current);
+		if (!c) return next(e);
+		if (!isPromptField(c)) {
+			const edited = await next(e);
+			await showTyped($, c, edited.text);
+			return edited;
+		}
 		if (e.text === "" && e.inputText.startsWith("!")) {
 			const { inputText } = e;
 			$.clock.after(0, () => queue(async () => {
@@ -4947,6 +5593,7 @@ const register = (on) => {
 		}
 		const { text, cursor } = await $.prompt.read();
 		if (text[cursor - 1] === "\\") return next(e);
+		if (c.editing === ASK && text.trim() && !text.startsWith("/")) return next(e);
 		queue(() => savePrompt($, id));
 		return {};
 	}).catch((_$, e, next) => next(e));
