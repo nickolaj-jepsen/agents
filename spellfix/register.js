@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code";
-import { S as tokens, _ as span, b as truncateSpans, c as seated, d as ctxOf, f as holds, g as line, h as escapeMarkdown, i as stack, l as notice$1, m as cellWidth, n as paintLines, o as ringKey, p as surfaces, r as ring, s as ringLanding, t as actionKey, u as can, v as spansWidth, x as meaningOf, y as textOf } from "./claude-CqLTsHaR.js";
+import { C as span, D as meaningOf, E as truncateSpans, O as tokens, S as moreText, T as textOf, _ as controlStyle, b as line, c as seated, d as can, f as ctxOf, g as cellWidth, h as capital, i as stack, l as emptyState, m as surfaces, n as paintLines, o as ringKey, p as holds, r as ring, s as ringLanding, t as actionKey, u as notice$1, v as escapeMarkdown, w as spansWidth, x as literal, y as inline } from "./claude-C3SdBDJ-.js";
 
 // ../../packages/ui/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
@@ -68,6 +68,27 @@ function typed(g, role, children, o = {}) {
 			isSized
 		})
 	}, children);
+}
+/**
+* What opens in place, set apart as one object: a filled well, set in by `tokens.gui.panel`, so
+* its words stay a step inside the fill and a control in it stays on it. A terminal draws the
+* same object as a rail (`panelLines`).
+* Use it for an editor, a note, a warning with its own actions and an opened row: whatever the
+* person opens or is asked about, not for a group of rows that is always there.
+* @param o `key` addresses it. `gap` is the step between its parts. @default "sm"
+*/
+function panel(g, o, ...parts) {
+	const { Box } = g.els;
+	return /* @__PURE__ */ h(Box, {
+		key: o.key,
+		flexDirection: "column",
+		rowGap: tokens.gui.space[o.gap ?? "sm"],
+		paddingX: tokens.gui.panel.x,
+		paddingY: tokens.gui.panel.y,
+		backgroundColor: tokens.gui.fill,
+		borderStyle: "round",
+		borderColor: "#00000000"
+	}, parts.filter(Boolean));
 }
 /**
 * One row of a list or a form: its line and `tokens.gui.row.pad` above and below, whether or not a Button is in it, its
@@ -186,8 +207,7 @@ function meaning(g, name, o = {}) {
 const statusMeaning = (status) => `state:${status}`;
 
 // ../../packages/ui/components/band/src/model.ts
-const capital$1 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-function view$2(model, surface) {
+function view$3(model, surface) {
 	if (holds(surface, "cells")) return {
 		mark: void 0,
 		text: model.text,
@@ -199,10 +219,10 @@ function view$2(model, surface) {
 		mark: model.mark ?? statusMeaning(model.status ?? "warning"),
 		text: model.words ?? model.text,
 		buttons: [{
-			label: capital$1(model.hint),
+			label: model.hint,
 			hit: model.hit
 		}, ...actions].map((b) => ({
-			label: capital$1(b.label),
+			label: capital(b.label),
 			hit: b.hit
 		})),
 		layout: actions.length === 0 || model.isOneLine ? "line" : "stacked"
@@ -217,7 +237,7 @@ function view$2(model, surface) {
 */
 function statusBand$1(g, b) {
 	const { Box, Button } = g.els;
-	const v = view$2(b, g.surface);
+	const v = view$3(b, g.surface);
 	const { across } = tokens.gui;
 	const isOneLine = Boolean(b.isOneLine);
 	const mark = v.mark ? meaning(g, v.mark) : null;
@@ -287,8 +307,6 @@ function statusBand({ text, hint, hit, width, status = "warning", hovered }) {
 */
 /** How a button's key is printed after its label: `↵` for Enter, else in brackets; nothing for none. */
 const shortcutOf = (b) => b.hit === void 0 || !b.hotkey ? b.hotkey : b.hotkey === "enter" ? tokens.glyph.enter : `[${b.hotkey}]`;
-/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
-const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /**
 * The buttons as a screen shows them. One button of a screen is lit, the first that asks, so a
 * screen never has two suggested actions; while Close asks, none is lit and every control is
@@ -312,7 +330,7 @@ function settle(rows, confirming = false) {
 	}));
 }
 /** What `settle`d buttons are drawn as on `surface`. */
-function view$1(model, surface) {
+function view$2(model, surface) {
 	const hasKeys = holds(surface, "hotkeys");
 	const isGui = surfaces[surface].drawing === "gui";
 	const rows = settle(model.rows, model.confirming).flatMap((row) => {
@@ -340,7 +358,7 @@ function view$1(model, surface) {
 
 // ../../packages/ui/components/buttons/src/gui.tsx
 /** Before the label of the chosen button. */
-const CHECK$1 = "✓";
+const CHECK$1 = tokens.glyph.done;
 /**
 * The buttons of a screen's footer: a row each, every row starting at the same edge, a Button
 * per action. The view model decides what is lit (one only), what is quiet while Close asks, and
@@ -353,7 +371,7 @@ const CHECK$1 = "✓";
 */
 function buttonRow$1(g, props) {
 	const { Box, Button } = g.els;
-	const drawn = view$1(props, g.surface);
+	const drawn = view$2(props, g.surface);
 	const lead = props.lead?.length ? spans(g, props.lead, { type: "caption" }) : null;
 	if (drawn.rows.length === 0 && !lead) return null;
 	const all = drawn.rows.length ? drawn.rows : [[]];
@@ -373,46 +391,6 @@ function buttonRow$1(g, props) {
 		onPress: () => g.press(b.hit)
 	})))));
 }
-
-// ../../packages/ui/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
 
 // ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
@@ -468,8 +446,27 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 	return rows;
 }
 
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
+
+// ../../packages/ui/components/card/src/contract.ts
+/**
+* The question card's contract: its model, what each drawing is given, and the intents a list of
+* choices sends back. No host imports.
+*/
+const cardFields = modelFields()([
+	"heading",
+	"choices",
+	"note",
+	"steps",
+	"summaries",
+	"closing",
+	"width"
+]);
+
 // ../../packages/ui/components/card/src/gui.tsx
-const { space, across, lead } = tokens.gui;
+const { space, across: across$1, lead } = tokens.gui;
 /** The column that leads a row of answers: the mark's icon and the key's Button. */
 const LEAD = lead + 2.2;
 /** The nonempty parts of a card, a gap between them. */
@@ -479,6 +476,258 @@ function sections(g, ...parts) {
 		flexDirection: "column",
 		rowGap: space.sm
 	}, parts.filter(Boolean));
+}
+
+// ../../packages/ui/components/list/src/model.ts
+/**
+* The list's view model: what each row and group is on a surface. Pure and plain: the graphical
+* drawing reads it, and so does the snapshot that holds it across surfaces. A terminal's rows
+* are its own lines (`terminal.ts`), so its view says only what they are marked with. No host
+* imports.
+*/
+/** What a row's `markHit` Button says a press steps the mark to. */
+const STEP_TEXT = {
+	open: "Choose",
+	chosen: "Set aside",
+	dropped: "Restore"
+};
+/** The longest an aside is, in cells, to scan as a column. */
+const COLUMN_MAX = 8;
+/** A count or a time: it starts with a digit and is short. */
+const isColumn = (aside) => /^\d/.test(aside) && [...aside].length <= COLUMN_MAX;
+const words = (text, fallback) => text ?? fallback;
+/** How a row is drawn on `surface`. */
+function rowView(r, l, isGui, isOpened) {
+	const mark = r.mark ?? "open";
+	const isDisabled = Boolean(r.disabled);
+	const lead = mark === "none" ? void 0 : isGui && r.icon ? { meaning: r.icon } : { mark };
+	const hasHit = isGui && r.hit !== void 0 && !isDisabled;
+	return {
+		text: r.text,
+		isLiteral: Boolean(r.literal),
+		isDim: isDisabled || mark === "dropped",
+		...lead ? { lead } : {},
+		...r.aside ? {
+			aside: r.aside,
+			...isGui ? { asideIn: isColumn(r.aside) ? "column" : "text" } : {}
+		} : {},
+		...hasHit ? { action: {
+			hit: r.hit,
+			label: isOpened ? words(l.closeAction, "Close") : words(r.action ?? l.action, "Open")
+		} } : {},
+		...isGui && r.markHit !== void 0 && !isDisabled && mark !== "none" ? { step: {
+			hit: r.markHit,
+			label: STEP_TEXT[mark]
+		} } : {},
+		isOpened,
+		...r.hit !== void 0 ? { hit: r.hit } : {}
+	};
+}
+/** What the list is on `surface`: rows with their leads and controls, groups capped. */
+function view$1(model, surface) {
+	const isGui = surfaces[surface].drawing === "gui";
+	const max = model.maxItems ?? tokens.gui.maxItems;
+	const opened = model.opened ?? {};
+	const isOpened = (r) => r.hit !== void 0 && opened[r.hit] !== void 0;
+	const groups = model.groups.map((g) => {
+		const capped = isGui && model.more && !model.more.isAll && g.rows.length > max;
+		const shown = capped ? g.rows.filter((r, n) => n < max || isOpened(r)) : g.rows;
+		const left = g.rows.length - shown.length;
+		return {
+			label: g.label,
+			isActive: Boolean(g.active),
+			isDone: Boolean(g.done),
+			...isGui && g.hit !== void 0 ? { action: {
+				hit: g.hit,
+				label: words(model.action, "Open")
+			} } : {},
+			actions: isGui ? (g.actions ?? []).flatMap((a) => a.hit ? [{
+				hit: a.hit,
+				label: capital(a.label)
+			}] : []) : [],
+			rows: shown.map((r) => rowView(r, model, isGui, isOpened(r))),
+			...capped && left > 0 && model.more ? { more: {
+				hit: model.more.hit,
+				label: `Show ${left} more`
+			} } : {}
+		};
+	});
+	return {
+		groups,
+		asideCells: Math.max(0, ...groups.flatMap((g) => g.rows.flatMap((r) => r.asideIn === "column" ? [[...r.aside ?? ""].length] : [])))
+	};
+}
+
+// ../../packages/ui/components/list/src/gui.tsx
+/**
+* The list on the graphical surfaces: groups under a `section` heading, rows of one height a
+* step apart, each led by an icon that says what it is.
+*/
+const { across } = tokens.gui;
+/** What each mark is called for a reader who cannot see its icon. */
+const MARK_TEXT = {
+	open: "Left alone",
+	chosen: "Chosen",
+	dropped: "Set aside"
+};
+/** A row's lead: its meaning, or the bare mark where it was given none. */
+function leadOf(g, r) {
+	if (!r.lead) return null;
+	const { Box } = g.els;
+	return /* @__PURE__ */ h(Box, {
+		key: "lead",
+		flexShrink: 0
+	}, "meaning" in r.lead ? meaning(g, r.lead.meaning) : icon(g, r.lead.mark, {
+		tone: r.lead.mark === "chosen" ? "accent" : "neutral",
+		alt: MARK_TEXT[r.lead.mark]
+	}));
+}
+/** A quiet Button at a row's or heading's edge. */
+function control(g, c, key = c.hit) {
+	const { Box, Button } = g.els;
+	return /* @__PURE__ */ h(Box, {
+		key: `c:${c.hit}`,
+		flexShrink: 0
+	}, /* @__PURE__ */ h(Button, {
+		key,
+		dimColor: true,
+		label: c.label,
+		onPress: () => g.press(c.hit)
+	}));
+}
+/**
+* One row: its lead beside the first line, the text (wrapped whole, or one line the surface cuts),
+* a count or time in the list's shared right-aligned column before the Button, which is at the far
+* edge. A word aside follows the text. Two Buttons would crowd the text of a narrow pane, so they
+* sit under it. A row opened in place gives its claim the panel's width: its lead, aside and
+* Button are a line of their own over it.
+* @param asideCells The width of the shared aside column, 0 where the list has none.
+*/
+function item(g, r, key, isCut, asideCells) {
+	const { Box, Text } = g.els;
+	const words = /* @__PURE__ */ h(Text, {
+		dimColor: r.isDim || void 0,
+		wrap: isCut ? "truncate-end" : void 0
+	}, spans(g, r.isLiteral ? literal(r.text) : inline(r.text)));
+	const isStacked = r.action !== void 0 && r.step !== void 0;
+	const single = isStacked ? null : r.action ?? r.step;
+	const under = isStacked ? /* @__PURE__ */ h(Box, {
+		key: "under",
+		flexDirection: "row",
+		flexWrap: "wrap",
+		columnGap: across.xs
+	}, control(g, r.action), control(g, r.step)) : null;
+	const column = asideCells > 0 ? /* @__PURE__ */ h(Box, {
+		key: "count",
+		flexShrink: 0,
+		minWidth: asideCells,
+		justifyContent: "flex-end"
+	}, r.asideIn === "column" ? /* @__PURE__ */ h(Text, typeProps("caption", { tabular: true }), r.aside) : null) : null;
+	if (r.isOpened) return /* @__PURE__ */ h(Box, {
+		key,
+		flexDirection: "column",
+		rowGap: tokens.gui.space.xs
+	}, rowOf(g, {
+		key: `${key}:head`,
+		justify: "space-between"
+	}, /* @__PURE__ */ h(Box, {
+		key: "who",
+		flexDirection: "row",
+		alignItems: "center",
+		columnGap: across.sm
+	}, leadOf(g, r), r.aside ? /* @__PURE__ */ h(Text, typeProps("caption", { tabular: true }), r.aside) : null), single ? control(g, single) : null), /* @__PURE__ */ h(Box, { key: "claim" }, words), under);
+	const follows = r.asideIn === "text" ? /* @__PURE__ */ h(Box, {
+		key: "aside",
+		flexShrink: 0
+	}, /* @__PURE__ */ h(Text, typeProps("caption"), r.aside)) : null;
+	return rowOf(g, {
+		key,
+		align: "start"
+	}, leadOf(g, r), /* @__PURE__ */ h(Box, {
+		key: "body",
+		flexDirection: "column",
+		flexGrow: 1,
+		flexShrink: 1,
+		rowGap: tokens.gui.space.xs
+	}, /* @__PURE__ */ h(Box, {
+		key: "line",
+		flexDirection: "row",
+		flexWrap: "nowrap",
+		alignItems: "flex-start",
+		columnGap: across.sm
+	}, /* @__PURE__ */ h(Box, {
+		key: "text",
+		flexShrink: 1,
+		flexGrow: follows ? 0 : 1
+	}, words), follows), under), column, single ? control(g, single) : null);
+}
+/** A group's heading: its label in the `section` role, its controls at the far edge. */
+function heading(g, group, key) {
+	const { Box, Text } = g.els;
+	const section = typeProps("section", { isSized: can(g, "textSize") });
+	const label = /* @__PURE__ */ h(Box, {
+		key: "label",
+		flexDirection: "row",
+		alignItems: "center",
+		columnGap: across.sm,
+		flexShrink: 1
+	}, /* @__PURE__ */ h(Text, {
+		...section,
+		...group.isActive ? roleProps("accent") : {},
+		dimColor: void 0
+	}, group.label), group.isDone ? meaning(g, "state:success", { alt: "Decided" }) : null);
+	if (!group.action && !group.actions.length) return label;
+	return rowOf(g, {
+		key,
+		justify: "space-between"
+	}, label, /* @__PURE__ */ h(Box, {
+		key: "actions",
+		flexDirection: "row",
+		flexWrap: "wrap",
+		columnGap: across.xs,
+		flexShrink: 0
+	}, group.action ? control(g, group.action) : null, group.actions.map((a) => control(g, a))));
+}
+/**
+* Groups of rows under a heading, a step apart. The host scrolls the pane, so there is no window,
+* no rails, no flat rows and no key. A row's text wraps whole, or with `lines: 1` is one line the
+* surface cuts at its edge, except an opened row's, which is shown whole in a panel with what
+* belongs to it. A group of more than `maxItems` rows shows that many, then `Show N more`.
+*/
+function list(g, l) {
+	const { Box } = g.els;
+	const v = view$1(l, g.surface);
+	const under = l.opened ?? {};
+	const inset = across.inset + (l.opened ? tokens.gui.panel.x : 0);
+	return /* @__PURE__ */ h(Box, {
+		flexDirection: "column",
+		rowGap: tokens.gui.space.md
+	}, v.groups.map((group, i) => /* @__PURE__ */ h(Box, {
+		key: `g${i}`,
+		flexDirection: "column",
+		rowGap: tokens.gui.row.gap
+	}, group.label ? /* @__PURE__ */ h(Box, {
+		key: "head",
+		paddingX: across.inset,
+		flexDirection: "column"
+	}, heading(g, group, `g${i}:head`)) : null, rows(g, { key: "rows" }, ...group.rows.map((r, n) => {
+		const key = `g${i}:r${n}`;
+		const row = item(g, r, key, l.lines === 1 && !r.isOpened, v.asideCells);
+		const open = r.hit === void 0 ? void 0 : under[r.hit];
+		return open ? /* @__PURE__ */ h(Box, {
+			key: `${key}:panel`,
+			paddingX: across.inset,
+			flexDirection: "column"
+		}, panel(g, { gap: "sm" }, row, open)) : /* @__PURE__ */ h(Box, {
+			key: `${key}:row`,
+			paddingX: inset,
+			flexDirection: "column"
+		}, row);
+	})), group.more ? /* @__PURE__ */ h(Box, {
+		key: "more",
+		paddingX: inset,
+		flexDirection: "row"
+	}, rowOf(g, {}, control(g, group.more, `g${i}:more:${group.more.hit}`))) : null)));
 }
 
 // ../../packages/ui/components/notice/src/model.ts
@@ -562,244 +811,41 @@ function notice(g, n) {
 	}, v.mark ? meaning(g, v.mark) : null, /* @__PURE__ */ h(Box, { flexShrink: 1 }, said(g, v, v.rows === "cut" ? "truncate-end" : void 0)))));
 }
 
-// src/claude/band.tsx
-const arrows = (change) => change.replace("→", " → ");
-/** The control that opens the picker, or closes it. */
-const TOGGLE = "spellfix";
-/**
-* The controls the keyboard steps through, in the order Tab takes them: the picks, the actions,
-* and the count line last.
-*/
-function focusOrder(v) {
-	const { picker: p } = v;
-	const toggle = p || !v.isBusy && v.count > 0 ? [TOGGLE] : [];
-	if (p) return [
-		...p.isAiDone && !p.ai ? [] : ["ai"],
-		...suggestionButtons(p).map((b) => b.hit),
-		...pickerActions(v, p).map((b) => b.hit),
-		...toggle
-	];
-	return [...isMarked(v) ? reportActions.map((b) => b.hit) : [], ...toggle];
-}
-/** The control that has the keyboard's focus: the one it moved to, else the first. */
-const focusOf = (v) => {
-	const order = focusOrder(v);
-	return v.focus !== null && order.includes(v.focus) ? v.focus : order[0];
+// ../../packages/ui/components/frame/src/contract.ts
+/** The capability each gated field needs. The rest of the model is for every surface. */
+const frameNeeds = {
+	width: "cells",
+	hostTitle: "cells:false",
+	head: "cells:false",
+	actions: "cells:false"
 };
-/**
-* What a control of the band does, by its `hit`: the keys the picker answers, or those of the
-* report and the auto-added notice, which share `8` for undo.
-*/
-function bandPress(v, a) {
-	return (hit) => {
-		if (hit === TOGGLE) return a.toggle();
-		if (hit === "ai") return a.pick("1");
-		if (hit === "skip") return a.pick("s");
-		if (hit === "all") return a.pick("a");
-		if (hit === "add") return a.pick("d");
-		if (hit === "undo") return v.picker ? a.pick("8") : a.answer("8");
-		if (hit === "dismiss") return a.answer("9");
-		const suggestion = /^s(\d+)$/.exec(hit);
-		if (suggestion) return a.pick(String(Number(suggestion[1]) + 2));
-	};
-}
-/** The count line's words; a picker opened on a typo only Haiku found has no count. */
-const countText = (n) => n > 0 ? `${n} misspelled` : "A typo only Haiku found";
-const note = (text, status, isCut = false) => ({
-	text,
-	status,
-	isCut
-});
-/** Haiku's pick: its answer is a word to insert, until then it says what it waits for. */
-const aiButton = (p, label) => ({
-	hotkey: "1",
-	label,
-	hit: "ai",
-	isLiteral: p.isAiDone
-});
-const suggestionButtons = (p) => p.suggestions.map((s, i) => ({
-	hotkey: String(i + 2),
-	label: s,
-	hit: `s${i}`,
-	isLiteral: true
-}));
-const pickerActions = (v, p) => [
-	{
-		hotkey: "s",
-		label: "skip",
-		hit: "skip"
-	},
-	{
-		hotkey: "a",
-		label: p.wantsAll ? "waiting" : "fix all",
-		hit: "all"
-	},
-	...v.hasPersonal && !p.isExtra ? [{
-		hotkey: "d",
-		label: "add word",
-		hit: "add"
-	}] : [],
-	...v.added.length > 0 ? [{
-		hotkey: "8",
-		label: "undo add",
-		hit: "undo"
-	}] : []
-];
-const reportActions = [{
-	hotkey: "8",
-	label: "undo",
-	hit: "undo"
-}, {
-	hotkey: "9",
-	label: "dismiss",
-	hit: "dismiss"
-}];
-const addedNote = (words) => `Added ${words.join(", ")} to the dictionary`;
-/** What the picker says under its buttons: what fix all would change, and the words added. */
-const pickerNotes = (v, p) => [...p.summary.length > 0 ? [note(`Fix all changes ${p.summary.map(arrows).join(", ")}`, "dim", true)] : [], ...v.added.length > 0 ? [note(addedNote(v.added), "dim")] : []];
-/** What the band says once the picker is closed: the report of fix all and the words added. */
-const reportNotes = (v) => [...v.report ? [note(`Fixed ${v.report.changes.map(arrows).join(", ")}`, "text")] : [], ...v.added.length > 0 ? [note(addedNote(v.added), "text")] : []];
-const isMarked = (v) => v.report !== null || v.added.length > 0;
-/** The typo in its context, standing out in the role of what it is. */
-const context = (p, lead, trail, isUnderlined) => [
-	span(lead, { role: "dim" }),
-	span(p.word, {
-		role: p.isExtra ? "warning" : "error",
-		bold: true,
-		underline: isUnderlined || void 0
-	}),
-	span(trail, { role: "dim" })
-];
-/**
-* The band in the terminal: the kit's lines painted as one block, every control a plain Button.
-* The keys sit on buttons that draw nothing, and so does the engine's focus ring while the band
-* holds the keys (the ring's seat), so the band draws the keyboard's focus itself (`ui.key`
-* moves it). Null when there is nothing to say.
-* @param width The band's room in cells.
-*/
-function terminalBand(els, v, a, width) {
-	const press = bandPress(v, a);
-	const focus = v.focus === null ? void 0 : focusOf(v);
-	const { picker: p, count: n } = v;
-	const status = (hint, width) => ({
-		text: countText(n),
-		hint: `${hint} ctrl+q`,
-		hit: TOGGLE,
-		status: "warning",
-		width,
-		hovered: focus === TOGGLE
-	});
-	const marked = (buttons) => buttons.map((b) => ({
-		...b,
-		hovered: b.hit === focus
-	}));
-	const notes = (list) => list.flatMap((x) => notice$1({
-		text: x.text,
-		width,
-		status: x.status
-	}));
-	/** `buttons` are every key the band binds, drawn or not. */
-	const painted = (lines, buttons) => stack(els, ring(els, a.enter, buttons.map((b) => ({
-		key: b.hotkey,
-		press: () => press(b.hit)
-	})), { isBand: true }), paintLines(els, lines, {
-		press,
-		width
-	}));
-	if (p) {
-		const waiting = p.wantsAi ? "waiting" : "checking";
-		const buttons = [
-			aiButton(p, `${p.isAiDone ? p.ai ?? "" : waiting} (Haiku)`),
-			...suggestionButtons(p),
-			...pickerActions(v, p)
-		];
-		const isMute = p.isAiDone && !p.ai;
-		const lead = isMute ? [span("Haiku has no suggestion", { role: "dim" })] : [];
-		return painted([
-			...statusBand(status("close", width)),
-			...notice$1({
-				text: context(p, `…${p.before}`, `${p.after}…`, true),
-				width,
-				status: "text"
-			}),
-			...buttonRow(marked(isMute ? buttons.slice(1) : buttons), width, {
-				wrap: true,
-				lead
-			}),
-			...notes(pickerNotes(v, p))
-		], buttons);
-	}
-	const isMarkedNow = isMarked(v);
-	const head = v.isBusy ? notice$1({
-		text: "Checking spelling",
-		width,
-		status: "dim"
-	}) : n > 0 ? statusBand(status("review", width)) : [];
-	if (head.length === 0 && !isMarkedNow) return null;
-	return painted([
-		...head,
-		...notes(reportNotes(v)),
-		...isMarkedNow ? buttonRow(marked(reportActions), width, { wrap: true }) : []
-	], isMarkedNow ? reportActions : []);
-}
-/**
-* The band on the desktop app and VS Code: the count line (its button opens, then closes, the
-* picker) with the picker or the report under it.
-*/
-function guiBand(g, v) {
-	const { picker: p, count: n } = v;
-	const head = (hint) => statusBand$1(g, {
-		text: countText(n),
-		hint,
-		hit: TOGGLE,
-		status: "warning"
-	});
-	const notes = (list) => list.map((x) => notice(g, {
-		text: x.text,
-		status: x.status,
-		isCut: x.isCut
-	}));
-	if (p) {
-		const ai = [];
-		if (p.ai || !p.isAiDone) ai.push(aiButton(p, p.isAiDone ? p.ai ?? "" : p.wantsAi ? "waiting" : "checking"));
-		const lead = [span(ai.length > 0 ? "Haiku" : "Haiku has no suggestion", { role: "dim" })];
-		return sections(g, head("close"), notice(g, {
-			text: context(p, p.lead, p.trail, false),
-			status: "text"
-		}), buttonRow$1(g, {
-			rows: [ai],
-			lead
-		}), buttonRow$1(g, { rows: [suggestionButtons(p)] }), ...notes(pickerNotes(v, p)), buttonRow$1(g, { rows: [pickerActions(v, p)] }));
-	}
-	const marked = isMarked(v);
-	return sections(g, v.isBusy ? notice(g, {
-		text: "Checking spelling",
-		status: "pending"
-	}) : n > 0 ? head("review") : null, ...notes(reportNotes(v)), marked ? buttonRow$1(g, { rows: [reportActions] }) : null);
-}
+const frameFields = modelFields()([
+	"title",
+	"caption",
+	"end",
+	"close",
+	"body",
+	"footer",
+	"notice",
+	"width",
+	"hostTitle",
+	"head",
+	"actions"
+]);
 
-// ../../packages/ui/core/src/paint/host.tsx
-/** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
-const isGui = (e) => e.surface !== "terminal";
-/**
-* The context of a `gui.tsx` function, from the event's resolved elements. Call it only where
-* `isGui(e)` holds.
-* @param els What `$.ui.resolve(e)` answered.
-* @param events What a control does: `press` with its `hit`, `input` and `submit` with a field's text.
-* The one reducer a mod wires for both surfaces. A bare function is `press` alone; events left out do nothing.
-*/
-const guiOf = (els, e, events = {}) => ({
-	...ctxOf(e.surface, typeof events === "function" ? { press: events } : events),
-	els
-});
-/**
-* The one door through which a mod draws by surface itself: a terminal screen laid out to the
-* cell beside a graphical one built from the kit's `gui.tsx`. Only the chosen drawing runs.
-*/
-function forSurface(e, drawings) {
-	if (!isGui(e)) return drawings.tui();
-	return (drawings[e.surface] ?? drawings.gui)();
-}
+// ../../packages/ui/components/sheet/src/contract.ts
+/** The sheet's contract: its model and what each drawing is given. No host imports. */
+/** The capability each gated field needs: a frame's, and the cells `foot` and `isDense` are set in. */
+const sheetNeeds = {
+	...frameNeeds,
+	foot: "cells",
+	isDense: "cells"
+};
+const sheetFields = modelFields()([
+	...frameFields.filter((k) => k !== "end"),
+	"foot",
+	"isDense"
+]);
 
 // src/lib/spellfix.ts
 const CHECK = `You check spelling in a draft message a developer is about to send to a coding assistant. The draft may be in English or Danish, or mix both; never translate.
@@ -809,8 +855,8 @@ A spell checker flagged the words marked ⟦like this⟧. Give each distinct fla
 <word text="Jepsen" verdict="correct"/> when it is a real word, name, product or technical term spelled as intended.
 <word text="xqzt" verdict="unsure"/> when you can't tell.
 
-Then give one line per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). "word" is the typo exactly as written in the draft, and nth counts that word's occurrences in the draft from 1:
-<extra word="recieve" nth="1">receive</extra>
+Then give one line per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). "word" is the typo exactly as written in the draft, nth counts that word's occurrences in the draft from 1, and context is a short 2–5 word verbatim snippet from the draft containing "word":
+<extra word="form" nth="2" context="sent form home">from</extra>
 
 Rules:
 - Spelling only: never grammar, style, punctuation or wording.
@@ -827,7 +873,7 @@ A spell checker flagged the words marked ⟦like this⟧. Answer with a JSON obj
 - verdict "correct" when it is a real word, name, product or technical term spelled as intended: "fix" is "".
 - verdict "unsure" when you can't tell: "fix" is "".
 
-"extras" has one entry per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). {"word": the typo exactly as written in the draft, "nth": that word's occurrence in the draft counted from 1, "fix": the word they meant}.
+"extras" has one entry per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). {"word": the typo exactly as written in the draft, "nth": that word's occurrence in the draft counted from 1, "context": a short 2–5 word verbatim snippet from the draft containing "word" (e.g. "sent form home"), "fix": the word they meant}.
 
 Rules:
 - Spelling only: never grammar, style, punctuation or wording.
@@ -872,11 +918,13 @@ const REPLY_SCHEMA = {
 				required: [
 					"word",
 					"nth",
+					"context",
 					"fix"
 				],
 				properties: {
 					word: { type: "string" },
 					nth: { type: "integer" },
+					context: { type: "string" },
 					fix: { type: "string" }
 				}
 			}
@@ -994,13 +1042,17 @@ function parseReply(reply, text, distinct) {
 			word: fix.trim()
 		} : kind === "correct" ? { kind } : { kind: "unsure" });
 	}
-	for (const m of reply.matchAll(/<extra word="([^"]+)" nth="(\d+)">([^<]+)<\/extra>/g)) {
-		const [, word = "", nth = "", fix = ""] = m;
-		if (isSafeFix(word, fix)) found.push({
-			word,
-			nth: Number(nth),
-			fix: fix.trim()
-		});
+	for (const m of reply.matchAll(/<extra word="([^"]+)" nth="(\d+)"(?:\s+context="([^"]*)")?>([^<]+)<\/extra>/g)) {
+		const [, word = "", nth = "", context = "", fix = ""] = m;
+		if (isSafeFix(word, fix)) {
+			const ctx = context.trim();
+			found.push({
+				word,
+				nth: Number(nth),
+				fix: fix.trim(),
+				...ctx ? { context: ctx } : {}
+			});
+		}
 	}
 	return {
 		verdicts,
@@ -1024,13 +1076,17 @@ function editDistance(a, b) {
 	}
 	return d[a.length][b.length];
 }
+/** Folds Danish ASCII digraphs so `foer`→`før`, `gaa`→`gå` and `kaere`→`kære` count as close spellings. */
+function foldDigraphs(s) {
+	return s.replace(/ae/g, "æ").replace(/oe/g, "ø").replace(/aa/g, "å");
+}
 /**
 * Whether `fix` could be the word `word` was a typo of: a typo is a character or two off (a third of the word at most), so a
 * reply that swaps a correct word for another one is not offered as a fix.
 */
 function isTypoOf(word, fix) {
 	const [a, b] = [word.toLowerCase(), fix.trim().toLowerCase()];
-	return editDistance(a, b) <= Math.max(1, Math.floor(a.length / 3));
+	return Math.min(editDistance(a, b), editDistance(foldDigraphs(a), foldDigraphs(b))) <= Math.max(1, Math.floor(a.length / 3));
 }
 const SCRIPTS = [
 	"Latin",
@@ -1110,10 +1166,12 @@ function parseJsonReply(reply, text, distinct) {
 	for (const x of extras.slice(0, 500)) {
 		if (!isRecord(x) || typeof x.word !== "string" || !isSafeFix(x.word, x.fix)) continue;
 		if (!Number.isInteger(x.nth)) continue;
+		const context = typeof x.context === "string" ? x.context.trim() : "";
 		found.push({
 			word: x.word,
 			nth: x.nth,
-			fix: x.fix
+			fix: x.fix,
+			...context ? { context } : {}
 		});
 	}
 	return {
@@ -1122,21 +1180,99 @@ function parseJsonReply(reply, text, distinct) {
 	};
 }
 /**
-* `word`'s nth whole-word occurrence in `text`, counting code too, as the model does; undefined
-* when that lands in code, a URL, a command, a mention or a flag. Unlike `candidates`, a word in
-* a slashed token (`dense/consice`) counts.
+* `text` collapsed to single spaces between non-whitespace runs, with each character's original
+* offset in `text` so a snippet match maps back to the exact range.
 */
-function locate(text, word, nth) {
-	if (!WORD.test(word) || nth < 1) return void 0;
-	const at = [...text.matchAll(new RegExp(`(?<![\\p{L}'’])${word}(?![\\p{L}'’])`, "gu"))][nth - 1];
-	if (at === void 0) return void 0;
-	const end = at.index + word.length;
-	const tok = [...maskCode(text).matchAll(/\S+/g)].find((t) => t.index <= at.index && end <= t.index + t[0].length);
-	if (!tok || /^[/@-]|:\/\//.test(tok[0])) return void 0;
+function normalizeWithOffsets(text) {
+	let norm = "";
+	const offsets = [];
+	let inSpace = false;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (/\s/.test(ch)) {
+			if (norm.length > 0 && !inSpace) {
+				norm += " ";
+				offsets.push(i);
+				inSpace = true;
+			}
+		} else {
+			norm += ch;
+			offsets.push(i);
+			inSpace = false;
+		}
+	}
 	return {
+		norm,
+		offsets
+	};
+}
+/**
+* `word`'s occurrence in `text`, anchored by `context` when given and otherwise by 1-based `nth`
+* (counting code too, as the model does). Returns undefined when the chosen occurrence lands in
+* code, a URL, a command, a mention or a flag, or when a context snippet fails to match among
+* multiple occurrences. Unlike `candidates`, a word in a slashed token (`dense/consice`) counts.
+*/
+function locate(text, word, nth, context) {
+	if (!WORD.test(word) || nth < 1) return void 0;
+	const raw = [...text.matchAll(new RegExp(`(?<![\\p{L}'’])${word}(?![\\p{L}'’])`, "gu"))].map((m, i) => ({
 		word,
-		start: at.index,
-		end
+		start: m.index,
+		end: m.index + word.length,
+		rawIndex: i + 1
+	}));
+	if (raw.length === 0) return void 0;
+	const maskedTokens = [...maskCode(text).matchAll(/\S+/g)];
+	const isAllowed = (m) => {
+		const tok = maskedTokens.find((t) => t.index <= m.start && m.end <= t.index + t[0].length);
+		return Boolean(tok && !/^[/@-]|:\/\//.test(tok[0]));
+	};
+	const ctx = context?.trim().replace(/\s+/g, " ");
+	if (ctx) {
+		const { norm, offsets } = normalizeWithOffsets(text);
+		const matches = raw.filter((m) => {
+			let from = norm.indexOf(ctx);
+			while (from >= 0) {
+				const to = from + ctx.length;
+				const origStart = offsets[from];
+				const origEnd = offsets[to - 1] + 1;
+				if (origStart <= m.start && m.end <= origEnd) return true;
+				from = norm.indexOf(ctx, from + 1);
+			}
+			return false;
+		});
+		const allowed = matches.filter(isAllowed);
+		if (allowed.length === 1) {
+			const only = allowed[0];
+			return {
+				word: only.word,
+				start: only.start,
+				end: only.end
+			};
+		}
+		if (allowed.length > 1) {
+			const picked = allowed.find((m) => m.rawIndex === nth) ?? allowed[nth - 1];
+			return picked ? {
+				word: picked.word,
+				start: picked.start,
+				end: picked.end
+			} : void 0;
+		}
+		if (matches.length === 0 && raw.length === 1 && isAllowed(raw[0])) {
+			const only = raw[0];
+			return {
+				word: only.word,
+				start: only.start,
+				end: only.end
+			};
+		}
+		return;
+	}
+	const at = raw[nth - 1];
+	if (!at || !isAllowed(at)) return void 0;
+	return {
+		word: at.word,
+		start: at.start,
+		end: at.end
 	};
 }
 /**
@@ -1145,8 +1281,8 @@ function locate(text, word, nth) {
 */
 function placeExtras(text, found, flagged) {
 	const extras = [];
-	for (const { word, nth, fix } of found) {
-		const at = locate(text, word, nth);
+	for (const { word, nth, fix, context } of found) {
+		const at = locate(text, word, nth, context);
 		if (!at || fix.trim() === word || flagged.some((f) => f.start === at.start)) continue;
 		if (!extras.some((x) => x.start === at.start)) extras.push({
 			...at,
@@ -1155,27 +1291,541 @@ function placeExtras(text, found, flagged) {
 	}
 	return extras;
 }
-/** `m` past an edit that replaced start..end with `delta` more characters; undefined when the edit touched it. */
-function shift(m, start, end, delta) {
-	if (m.end <= start) return m;
-	if (m.start >= end) return {
-		...m,
-		start: m.start + delta,
-		end: m.end + delta
-	};
-}
-function isExtra(m) {
-	return "fix" in m;
-}
-/** `misses` with the `extras` that overlap none of them, in draft order. */
-function withExtras(misses, extras) {
-	const found = [...misses];
-	for (const x of extras) if (!found.some((m) => m.start < x.end && x.start < m.end)) found.push(x);
-	return found.sort((a, b) => a.start - b.start);
-}
 function nearest(found, cursor) {
 	const distance = (m) => cursor < m.start ? m.start - cursor : Math.max(0, cursor - m.end);
 	return found.reduce((best, m) => !best || distance(m) < distance(best) ? m : best, void 0);
+}
+/**
+* `text` with every splice applied, the offsets all taken from `text`. Where two overlap the
+* one that starts first wins and the other is dropped, and the surviving ones are then applied
+* from the last offset to the first so each still points where it did.
+*/
+function applyEdits(text, splices) {
+	const kept = [];
+	let end = -1;
+	for (const s of [...splices].sort((a, b) => a.start - b.start)) {
+		if (s.start < end) continue;
+		kept.push(s);
+		end = s.end;
+	}
+	let out = text;
+	for (const s of kept.reverse()) out = `${out.slice(0, s.start)}${s.text}${out.slice(s.end)}`;
+	return out;
+}
+
+// src/lib/review.ts
+/** Findings one review shows at most, however tall the terminal. */
+const MAX_FINDINGS = 9;
+/** Cells the window's markers and the progress line are set in by, under a finding's text. */
+const HANG = cellWidth(tokens.glyph.pointer) + 1;
+/** What the review's controls press, by the hit a span or a Button carries. */
+const REVIEW_HIT = {
+	applyAll: "review:apply-all",
+	toggle: "review:toggle",
+	keep: "review:keep"
+};
+/** Stable key for a finding, used to preserve user toggle overrides across refreshes. */
+function findingKey(f) {
+	return f.kind === "real word" ? `${f.word}@${f.offsets[0].start}` : f.word;
+}
+/** Applies explicit user toggle overrides without overwriting default states of other findings. */
+function applyOverrides(findings, overrides) {
+	for (const f of findings) {
+		const set = overrides[findingKey(f)];
+		if (set !== void 0) f.checked = set;
+	}
+	return findings;
+}
+/** The hit that focuses finding `i`. */
+const rowHit = (i) => `review:row:${i}`;
+/** The hit that toggles finding `i`, on its mark. */
+const markHit = (i) => `review:mark:${i}`;
+/** The finding a row hit names, or undefined for another hit. */
+function rowOfHit(hit) {
+	const m = /^review:row:(\d+)$/.exec(hit ?? "");
+	return m ? Number(m[1]) : void 0;
+}
+/** The finding a mark hit names, or undefined for another hit. */
+function markOfHit(hit) {
+	const m = /^review:mark:(\d+)$/.exec(hit ?? "");
+	return m ? Number(m[1]) : void 0;
+}
+/**
+* The row the window starts on: as it was, moved only as far as keeping finding `index` in view
+* needs. A window is whole findings, so it never cuts a finding in two.
+*/
+function reviewWindow(index, count, height, previous = 0) {
+	const rows = Math.max(1, Math.min(9, height));
+	const max = Math.max(0, count - rows);
+	let top = Math.max(0, Math.min(max, previous));
+	if (index - top >= rows) top = index - rows + 1;
+	if (index < top) top = index;
+	top = Math.max(0, Math.min(max, top));
+	return {
+		top,
+		above: top,
+		below: Math.max(0, count - top - rows),
+		rows
+	};
+}
+/**
+* What the review says besides its findings: what it is waiting on, whether the model failed,
+* and the words this answer will add on Apply. Undefined when it has nothing to say, so the row is saved.
+*/
+function reviewNotice(view, width) {
+	const notes = [];
+	if (view.isChecking) notes.push("asking the model…");
+	if (view.isPendingAll) notes.push("waiting for the model…");
+	if (view.aiError) notes.push(`model: ${view.aiError}`);
+	if (view.pendingAdd.length) notes.push(`will learn: ${view.pendingAdd.join(", ")}`);
+	if (notes.length === 0) return void 0;
+	return notice$1({
+		text: notes.join(" · "),
+		status: "dim",
+		width
+	})[0];
+}
+/** What the review offers: the batch apply on Enter first, then toggle and keep. */
+function reviewButtons(view, hover, options) {
+	const focused = view.findings[view.index];
+	const checkedCount = view.findings.filter((f) => f.checked && f.fix !== null).length;
+	const canLearnOnly = checkedCount === 0 && view.pendingAdd.length > 0;
+	const buttons = [];
+	const mainLabel = view.isPendingAll ? "Waiting…" : view.isChecking && checkedCount === 0 ? "Apply when ready" : checkedCount > 0 ? `Apply ${checkedCount}` : canLearnOnly ? "Learn" : void 0;
+	if (mainLabel !== void 0) buttons.push({
+		label: mainLabel,
+		hotkey: "enter",
+		hit: REVIEW_HIT.applyAll,
+		isLit: true,
+		essential: true
+	});
+	if (view.findings.length > 0) {
+		buttons.push({
+			label: "Toggle",
+			hotkey: options?.toggleKey ?? "space",
+			hit: REVIEW_HIT.toggle,
+			essential: true
+		});
+		if (view.hasPersonal && focused && focused.kind !== "real word") buttons.push({
+			label: "Keep word",
+			hotkey: "d",
+			hit: REVIEW_HIT.keep
+		});
+	}
+	buttons.push({
+		label: "close",
+		hotkey: "esc"
+	});
+	return [buttons.map((b) => b.hit !== void 0 && b.hit === hover ? {
+		...b,
+		hovered: true
+	} : b)];
+}
+/** The kit's window marker, counting whole findings past either edge. */
+function windowLine(above, below) {
+	const parts = [];
+	if (above) parts.push(moreText(tokens.glyph.more.up, above));
+	if (below) parts.push(moreText(tokens.glyph.more.down, below));
+	return line([span(" ".repeat(HANG)), span(parts.join(" ".repeat(tokens.gutter)), { role: "dim" })]);
+}
+/**
+* One-line-per-finding batch review body for compact sites like Claude Code's `AbovePrompt`.
+* Shows `❯ ■ old → new  …context…`, omitting `[typo]` on ordinary typos so unusual kinds stand out.
+*/
+function compactReviewBody(view, width, maxRows) {
+	if (view.findings.length === 0) {
+		const words = view.isChecking ? "Checking for misspellings…" : "No misspellings left.";
+		return view.isChecking ? notice$1({
+			text: words,
+			status: "pending",
+			width
+		}) : emptyState({
+			text: words,
+			width
+		});
+	}
+	const room = Math.max(1, maxRows);
+	const showWindow = view.findings.length > room && room >= 2;
+	const listRows = showWindow ? room - 1 : room;
+	const { top, above, below, rows } = reviewWindow(view.index, view.findings.length, listRows, view.top);
+	const body = [];
+	for (let i = top; i < Math.min(view.findings.length, top + rows); i++) body.push(compactFindingLine(view, i, width));
+	if (showWindow && (above || below)) body.push(windowLine(above, below));
+	return body;
+}
+const COMPACT_CONTEXT = 18;
+/** A single compact finding row: pointer, mark, change, optional non-typo tag/count, and brief context. */
+function compactFindingLine(view, index, width) {
+	const finding = view.findings[index];
+	const focused = index === view.index;
+	const row = rowHit(index);
+	const isHovered = view.hover === row || view.hover === markHit(index);
+	const pointer = focused ? span(tokens.glyph.pointer, {
+		role: "text",
+		bold: true,
+		hit: row
+	}) : span(" ".repeat(cellWidth(tokens.glyph.pointer)), { hit: row });
+	const mark = {
+		text: finding.checked ? tokens.glyph.multi.on : tokens.glyph.multi.off,
+		...finding.checked ? {
+			role: "accent",
+			bold: true
+		} : { role: "dim" },
+		hit: markHit(index)
+	};
+	const boldStyle = controlStyle({
+		highlighted: focused || isHovered,
+		rest: "text"
+	});
+	const change = finding.fix === null ? [span(finding.word, {
+		role: "warning",
+		underline: true,
+		bold: boldStyle.bold,
+		hit: row
+	})] : [
+		span(finding.word, {
+			role: "error",
+			bold: boldStyle.bold,
+			hit: row
+		}),
+		span(" → ", {
+			role: "dim",
+			hit: row
+		}),
+		span(finding.fix, {
+			role: "success",
+			bold: boldStyle.bold,
+			hit: row
+		})
+	];
+	const tags = [];
+	if (finding.kind !== "typo") tags.push(span(` [${finding.kind}]`, {
+		role: "dim",
+		hit: row
+	}));
+	if (finding.offsets.length > 1) tags.push(span(` ×${finding.offsets.length}`, {
+		role: "dim",
+		hit: row
+	}));
+	const at = finding.offsets[0];
+	const lead = view.text.slice(Math.max(0, at.start - COMPACT_CONTEXT), at.start).replace(/\s+/g, " ");
+	const tail = view.text.slice(at.end, Math.min(view.text.length, at.end + COMPACT_CONTEXT)).replace(/\s+/g, " ");
+	const snippet = `${at.start > COMPACT_CONTEXT ? "…" : ""}${lead}${finding.word}${tail}${at.end + COMPACT_CONTEXT < view.text.length ? "…" : ""}`;
+	return line(truncateSpans([
+		pointer,
+		span(" ", { hit: row }),
+		mark,
+		span(" ", { hit: row }),
+		...change,
+		...tags,
+		span(`  ${snippet}`, {
+			role: "dim",
+			hit: row
+		})
+	], width));
+}
+/**
+* The findings from hunspell's misses and the model's extras, each at its first occurrence in the
+* draft. A fix that only changes case is a casing slip; an extra is a real word the model caught.
+*/
+function toFindings(misses, extras, verdicts) {
+	const byWord = /* @__PURE__ */ new Map();
+	for (const m of misses) {
+		const seen = byWord.get(m.word);
+		if (seen) seen.push(m);
+		else byWord.set(m.word, [m]);
+	}
+	const findings = [];
+	for (const [word, offsets] of byWord) {
+		const verdict = verdicts.get(word);
+		const fix = verdict?.kind === "fix" ? verdict.word : null;
+		const kind = verdict?.kind === "unsure" ? "unsure" : fix && fix.toLowerCase() === word.toLowerCase() ? "casing" : "typo";
+		findings.push({
+			word,
+			fix,
+			kind,
+			offsets,
+			checked: kind === "typo"
+		});
+	}
+	for (const extra of extras) findings.push({
+		word: extra.word,
+		fix: extra.fix,
+		kind: "real word",
+		offsets: [{
+			word: extra.word,
+			start: extra.start,
+			end: extra.end
+		}],
+		checked: true
+	});
+	return findings.sort((a, b) => a.offsets[0].start - b.offsets[0].start);
+}
+
+// src/claude/band.tsx
+const arrows = (change) => change.replace("→", " → ");
+/** The control that opens the review, or closes it. */
+const TOGGLE = "spellfix";
+const UNDO = "undo";
+const DISMISS = "dismiss";
+const keepRowHit = (i) => `review:keep:${i}`;
+const keepRowOfHit = (hit) => {
+	const m = /^review:keep:(\d+)$/.exec(hit);
+	return m ? Number(m[1]) : void 0;
+};
+const toReviewView = (v, r, height, hover) => ({
+	text: r.text,
+	findings: r.findings,
+	index: r.index,
+	top: r.top,
+	height,
+	isChecking: r.isChecking,
+	isPendingAll: r.isPendingAll,
+	aiError: r.aiError,
+	pendingAdd: r.pendingAdd,
+	hasPersonal: v.hasPersonal,
+	hover
+});
+const checkedCountOf = (r) => r.findings.filter((f) => f.checked && f.fix !== null).length;
+const headerText = (v) => {
+	const r = v.review;
+	if (r) {
+		if (r.findings.length === 0) return r.pendingAdd.length > 0 ? `${r.pendingAdd.length} to learn` : r.isChecking ? "Checking spelling" : "No misspellings";
+		return `${checkedCountOf(r)} to apply · ${r.findings.length} found`;
+	}
+	if (v.ready !== null && v.ready > 0) return v.ready === 1 ? "1 fix ready" : `${v.ready} fixes ready`;
+	return `${v.count} misspelled`;
+};
+const hasOpenCount = (v) => !v.isBusy && (v.ready !== null && v.ready > 0 || v.ready === null && v.count > 0);
+/**
+* The controls the keyboard steps through, in Tab order.
+*/
+function focusOrder(v) {
+	const r = v.review;
+	if (r) return [...(reviewButtons(toReviewView(v, r, 4), void 0, { toggleKey: "space" })[0] ?? []).flatMap((b) => b.hit ? [b.hit] : []), TOGGLE];
+	const toggle = hasOpenCount(v) ? [TOGGLE] : [];
+	return [...v.report ? [UNDO, DISMISS] : [], ...toggle];
+}
+/** The control that has the keyboard's focus: the one it moved to, else the first. */
+const focusOf = (v) => {
+	const order = focusOrder(v);
+	return v.focus !== null && order.includes(v.focus) ? v.focus : order[0];
+};
+/** What a control of the band does, by its `hit`. */
+function bandPress(_v, a) {
+	return (hit) => {
+		if (hit === TOGGLE) return a.toggle();
+		if (hit === REVIEW_HIT.applyAll) return a.applyAll();
+		if (hit === REVIEW_HIT.toggle) return a.toggleFinding();
+		if (hit === REVIEW_HIT.keep) return a.keep();
+		if (hit === UNDO) return a.undo();
+		if (hit === DISMISS) return a.dismiss();
+		const keepIdx = keepRowOfHit(hit);
+		if (keepIdx !== void 0) return a.keep(keepIdx);
+		const mark = markOfHit(hit);
+		if (mark !== void 0) return a.toggleFinding(mark);
+		const row = rowOfHit(hit);
+		if (row !== void 0) return a.focusFinding(row);
+	};
+}
+const note = (text, status) => ({
+	text,
+	status
+});
+const reportActions = [{
+	hotkey: "",
+	label: "Undo",
+	hit: UNDO
+}, {
+	hotkey: "",
+	label: "Dismiss",
+	hit: DISMISS
+}];
+const reportNotes = (v) => {
+	const r = v.report;
+	if (!r) return [];
+	const notes = [];
+	if (r.changes.length > 0) notes.push(note(`Fixed ${r.changes.map(arrows).join(", ")}`, "text"));
+	if (r.learned.length > 0) notes.push(note(`Learned ${r.learned.join(", ")}`, "text"));
+	return notes;
+};
+/** Brief context round a finding for graphical rows (no ellipsis, word-boundary trimmed). */
+function guiSnippet(text, f) {
+	const at = f.offsets[0];
+	if (!at) return "";
+	const reach = 24;
+	const flat = (s) => s.replace(/\s+/g, " ");
+	let lead = flat(text.slice(Math.max(0, at.start - reach), at.start));
+	let trail = flat(text.slice(at.end, at.end + reach));
+	if (at.start > reach && /\S/.test(text.charAt(at.start - reach - 1))) lead = lead.replace(/^\S*/, "").replace(/^ /, "");
+	if (text.length > at.end + reach && /\S/.test(text.charAt(at.end + reach))) trail = trail.replace(/\S*$/, "").replace(/ $/, "");
+	return `${lead}${f.word}${trail}`.trim();
+}
+/**
+* The band in the terminal: the kit's lines painted as one block, every control a plain Button.
+* `ring` is drawn first so the engine's focus ring rests on its seat while the band holds keys.
+*/
+function terminalBand(els, v, a, width, maxRows = 10) {
+	const press = bandPress(v, a);
+	const focus = v.focus === null ? void 0 : focusOf(v);
+	const status = (hint) => ({
+		text: headerText(v),
+		hint: `${hint} ctrl+q`,
+		hit: TOGGLE,
+		status: "warning",
+		width,
+		hovered: focus === TOGGLE
+	});
+	const marked = (buttons) => buttons.map((b) => ({
+		...b,
+		hovered: b.hit !== void 0 && b.hit === focus
+	}));
+	const notes = (list) => list.flatMap((x) => notice$1({
+		text: x.text,
+		width,
+		status: x.status
+	}));
+	const painted = (lines, buttons) => stack(els, ring(els, a.enter, buttons.flatMap((b) => b.hotkey && b.hit ? [{
+		key: b.hotkey,
+		press: () => press(b.hit)
+	}] : []), { isBand: true }), paintLines(els, lines, {
+		press,
+		width
+	}));
+	const r = v.review;
+	if (r) {
+		const tempView = toReviewView(v, r, 4, focus);
+		const noticeLine = reviewNotice(tempView, width);
+		const buttons = reviewButtons(tempView, focus, { toggleKey: "space" })[0] ?? [];
+		const headerLines = statusBand(status("close"));
+		const footerLines = buttonRow(marked(buttons), width, { wrap: true });
+		const chrome = headerLines.length + footerLines.length;
+		const includeNotice = Boolean(noticeLine && maxRows >= chrome + 2);
+		const maxFindingRows = Math.max(0, maxRows - chrome - (includeNotice ? 1 : 0));
+		const rv = toReviewView(v, r, Math.max(1, maxFindingRows), focus);
+		return painted([
+			...headerLines,
+			...maxFindingRows > 0 ? compactReviewBody(rv, width, maxFindingRows) : [],
+			...includeNotice && noticeLine ? [noticeLine] : [],
+			...footerLines
+		], buttons);
+	}
+	const head = v.isBusy ? notice$1({
+		text: "Checking spelling",
+		width,
+		status: "dim"
+	}) : hasOpenCount(v) ? statusBand(status("review")) : [];
+	const hasReport = v.report !== null;
+	if (head.length === 0 && !hasReport) return null;
+	return painted([
+		...head,
+		...notes(reportNotes(v)),
+		...hasReport ? buttonRow(marked(reportActions), width, { wrap: true }) : []
+	], []);
+}
+/**
+* The band on the desktop app and VS Code: a status line (with one-click Apply N when prefetched),
+* or a native checklist review using `@agents/kit-list` with one lit Apply button.
+*/
+function guiBand(g, v) {
+	const head = (hint, actions) => statusBand$1(g, {
+		text: headerText(v),
+		hint,
+		hit: TOGGLE,
+		status: "warning",
+		...actions?.length ? { actions } : {}
+	});
+	const notes = (list) => list.map((x) => notice(g, {
+		text: x.text,
+		status: x.status
+	}));
+	const r = v.review;
+	if (r) {
+		const rows = r.findings.map((f, i) => {
+			const asideParts = [];
+			if (f.kind !== "typo") asideParts.push(f.kind);
+			if (f.offsets.length > 1) asideParts.push(`×${f.offsets.length}`);
+			const snippet = guiSnippet(r.text, f);
+			const change = f.fix !== null ? `${f.word} → ${f.fix}` : f.word;
+			const canKeep = f.fix === null && v.hasPersonal && f.kind !== "real word";
+			return {
+				mark: f.checked ? "chosen" : "open",
+				literal: true,
+				text: snippet ? `${change} — ${snippet}` : change,
+				...asideParts.length ? { aside: asideParts.join(" · ") } : {},
+				...canKeep ? {
+					hit: keepRowHit(i),
+					action: "Add word"
+				} : f.fix !== null ? {
+					hit: markHit(i),
+					action: f.checked ? "Skip" : "Include"
+				} : {}
+			};
+		});
+		const checkedCount = checkedCountOf(r);
+		const canLearnOnly = checkedCount === 0 && r.pendingAdd.length > 0;
+		const guiButtons = [];
+		const mainLabel = r.isPendingAll ? "Waiting" : r.isChecking && checkedCount === 0 ? "Apply when ready" : checkedCount > 0 ? `Apply ${checkedCount}` : canLearnOnly ? "Learn" : void 0;
+		if (mainLabel !== void 0) guiButtons.push({
+			hotkey: "",
+			label: mainLabel,
+			hit: REVIEW_HIT.applyAll,
+			isLit: true,
+			isLiteral: true
+		});
+		const statusNotes = [];
+		if (r.isChecking) statusNotes.push(notice(g, {
+			text: "Asking Haiku",
+			status: "pending"
+		}));
+		if (r.isPendingAll) statusNotes.push(notice(g, {
+			text: "Waiting for Haiku",
+			status: "pending"
+		}));
+		if (r.aiError) statusNotes.push(notice(g, {
+			text: `Haiku failed: ${r.aiError}`,
+			status: "warning"
+		}));
+		if (r.pendingAdd.length > 0) statusNotes.push(notice(g, {
+			text: `Will learn: ${r.pendingAdd.join(", ")}`,
+			status: "dim"
+		}));
+		return sections(g, head("close"), rows.length > 0 ? list(g, { groups: [{
+			label: "",
+			rows
+		}] }) : null, ...statusNotes, guiButtons.length > 0 ? buttonRow$1(g, { rows: [guiButtons] }) : null);
+	}
+	const readyActions = !v.isBusy && v.ready !== null && v.ready > 0 ? [{
+		hit: REVIEW_HIT.applyAll,
+		label: v.ready === 1 ? "Apply 1" : `Apply ${v.ready}`
+	}] : void 0;
+	return sections(g, v.isBusy ? notice(g, {
+		text: "Checking spelling",
+		status: "pending"
+	}) : hasOpenCount(v) ? head("review", readyActions) : null, ...notes(reportNotes(v)), v.report ? buttonRow$1(g, { rows: [reportActions] }) : null);
+}
+
+// ../../packages/ui/core/src/paint/host.tsx
+/** Whether the event's surface draws with native controls (Desktop, VS Code, mobile), not cells. */
+const isGui = (e) => e.surface !== "terminal";
+/**
+* The context of a `gui.tsx` function, from the event's resolved elements. Call it only where
+* `isGui(e)` holds.
+* @param els What `$.ui.resolve(e)` answered.
+* @param events What a control does: `press` with its `hit`, `input` and `submit` with a field's text.
+* The one reducer a mod wires for both surfaces. A bare function is `press` alone; events left out do nothing.
+*/
+const guiOf = (els, e, events = {}) => ({
+	...ctxOf(e.surface, typeof events === "function" ? { press: events } : events),
+	els
+});
+/**
+* The one door through which a mod draws by surface itself: a terminal screen laid out to the
+* cell beside a graphical one built from the kit's `gui.tsx`. Only the chosen drawing runs.
+*/
+function forSurface(e, drawings) {
+	if (!isGui(e)) return drawings.tui();
+	return (drawings[e.surface] ?? drawings.gui)();
 }
 
 // ../../packages/runtime/host/src/contract.ts
@@ -1195,6 +1845,8 @@ function platformOfUname(ran) {
 */
 /** How long hunspell may take for one call. */
 const HUNSPELL_MS = 5e3;
+/** How long a flagged draft stands unedited before the model check is prefetched. */
+const PREFETCH_DELAY_MS = 1500;
 function createWordState() {
 	return {
 		ignored: /* @__PURE__ */ new Set(),
@@ -1404,27 +2056,26 @@ function engineHost($) {
 // src/claude.tsx
 const ACTION = "app:toggleDiffNoiseFilter";
 const PLUGIN = "spellfix";
-const SUGGESTIONS = 5;
 const count = atom({
 	plugin: "spellfix",
 	key: "count"
 }, 0);
+const ready = atom({
+	plugin: "spellfix",
+	key: "ready"
+}, null, { shape: "ready-1" });
 const hasDraft = atom({
 	plugin: "spellfix",
 	key: "hasDraft"
 }, false);
-const picker = atom({
+const review = atom({
 	plugin: "spellfix",
-	key: "picker"
-}, null);
+	key: "review"
+}, null, { shape: "review-1" });
 const report = atom({
 	plugin: "spellfix",
 	key: "report"
-}, null);
-const added = atom({
-	plugin: "spellfix",
-	key: "added"
-}, []);
+}, null, { shape: "report-2" });
 const focus = atom({
 	plugin: "spellfix",
 	key: "focus"
@@ -1437,24 +2088,26 @@ let config = {
 	hunspell: "hunspell",
 	dictionaries: "en_US",
 	personal: "",
-	isJson: true
+	isJson: true,
+	prefetch: true
 };
 const state = createWordState();
-const { ignored } = state;
+const { ignored, unadded } = state;
 let isEventDriven = false;
 let seen = "";
 let written = "";
 let timer;
+let prefetchTimer;
 let checkId = 0;
+let isApplying = false;
+let lastReport;
 let batch;
 /** The elements the band's ring was drawn with last, for its keys. */
 let bandEls;
 /**
 * Whether the band holds the keyboard: the engine's ring landed on one of its controls, and
 * neither Escape, typing nor a landing on another plugin's control has taken the keys away
-* since. The engine's ring then rests on the band's seat, which draws nothing, and a key there
-* names this plugin. One read before the ring is seated names none, and another mod's band hears
-* it too: only the row the ring last landed on takes it.
+* since.
 */
 let hasBandKeys = false;
 function readConfig(options) {
@@ -1462,11 +2115,16 @@ function readConfig(options) {
 		const value = options[key];
 		return typeof value === "string" && value !== "" ? value : fallback;
 	};
+	const flag = (key, fallback) => {
+		const value = options[key];
+		return typeof value === "boolean" ? value : fallback;
+	};
 	return {
 		hunspell: text("hunspell", "hunspell"),
 		dictionaries: text("dictionaries", "en_US"),
 		personal: text("personalDictionary", ""),
-		isJson: text("replies", "json") === "json"
+		isJson: text("replies", "json") === "json",
+		prefetch: flag("prefetch", true)
 	};
 }
 /** The word layer over the engine's processes and files, with this mod's own configuration. */
@@ -1478,45 +2136,63 @@ function wordsOf($) {
 		say: (message) => void $.ui.toast(message)
 	}, state);
 }
-/** hunspell's misses plus the batch's extras for `text`, in draft order. */
-async function allMisses($, text) {
-	const extras = batch?.text === text ? batch.result?.extras ?? [] : [];
-	return withExtras(await wordsOf($).findMisses(text), extras);
-}
-/** Haiku's fix for `m` from the batch, if it has landed and has one. */
-function fixFor(m) {
-	if (isExtra(m)) return m.fix;
-	const v = batch?.result?.verdicts.get(m.word);
-	return v?.kind === "fix" ? v.word : null;
-}
-function summarize(found) {
-	return found.flatMap((m) => {
-		const fix = fixFor(m);
-		return fix ? [`${m.word}→${fix}${isExtra(m) ? "?" : ""}`] : [];
+/** Builds visible findings and staged auto-learn words from hunspell misses and a model result. */
+function buildFindings(flagged, result, overrides = {}) {
+	const verdicts = result?.verdicts ?? /* @__PURE__ */ new Map();
+	const extras = (result?.extras ?? []).filter((x) => !ignored.has(x.word));
+	const findings = toFindings(flagged, extras, verdicts).filter((f) => {
+		if (ignored.has(f.word)) return false;
+		return !(verdicts.get(f.word)?.kind === "correct" && !unadded.has(f.word));
 	});
+	applyOverrides(findings, overrides);
+	return {
+		findings,
+		pendingAdd: config.personal && result ? wordsToAdd(state, verdicts) : []
+	};
 }
-async function suggest($, word) {
-	return wordsOf($).suggest(word, SUGGESTIONS);
+function defaultReadyCount(flagged, result) {
+	if (result.aiError) return null;
+	const { findings } = buildFindings(flagged, result);
+	const fixCount = findings.filter((f) => f.checked && f.fix !== null).length;
+	if (fixCount > 0) return fixCount;
+	return findings.length === 0 ? 0 : null;
 }
-/** Keeps the batch on the draft through a fix the picker made to `text`. */
-function noteSplice(text, m, replacement) {
-	if (batch?.text !== text) return;
-	const delta = replacement.length - (m.end - m.start);
-	batch.text = `${text.slice(0, m.start)}${replacement}${text.slice(m.end)}`;
-	if (!batch.result) batch.edits.push({
-		start: m.start,
-		end: m.end,
-		delta
-	});
-	else batch.result.extras = batch.result.extras.flatMap((x) => shift(x, m.start, m.end, delta) ?? []);
+function nearestIndex(findings, cursor) {
+	if (findings.length === 0) return 0;
+	const firstOffsets = findings.flatMap((f) => f.offsets[0] ? [f.offsets[0]] : []);
+	const target = nearest(firstOffsets, cursor);
+	if (!target) return 0;
+	const idx = findings.findIndex((f) => f.offsets[0]?.start === target.start);
+	return Math.max(0, idx);
+}
+/** Applies splices to `box` while preserving cursor position relative to surrounding text. */
+function applyBoxEdits(box, splices) {
+	const kept = [];
+	let end = -1;
+	for (const s of [...splices].sort((a, b) => a.start - b.start)) {
+		if (s.start < end) continue;
+		kept.push(s);
+		end = s.end;
+	}
+	let cursor = box.cursor;
+	for (const s of kept) {
+		const delta = s.text.length - (s.end - s.start);
+		if (cursor >= s.end) cursor += delta;
+		else if (cursor > s.start) cursor = Math.min(cursor, s.start + s.text.length);
+	}
+	return {
+		text: applyEdits(box.text, kept),
+		cursor: Math.max(0, cursor)
+	};
+}
+function cancelPrefetch() {
+	prefetchTimer?.cancel();
+	prefetchTimer = void 0;
 }
 /** Starts the batch for `text` unless one for it is already out or in. */
 function ensureBatch($, text) {
 	if (batch?.text === text) return batch;
-	const b = {
-		text,
-		edits: []
-	};
+	const b = { text };
 	batch = b;
 	runBatch($, b, text);
 	return b;
@@ -1533,57 +2209,87 @@ async function runBatch($, b, text) {
 		maxTokens: replyBudget(distinct.size) * (config.isJson ? 2 : 1),
 		timeoutMs: 2e4,
 		...config.isJson ? { schema: REPLY_SCHEMA } : {}
-	});
-	if (!r.isAnswered) $.ui.toast(`spellfix: Haiku failed: ${r.reason}`);
-	const answer = await words.readAnswer(r.isAnswered ? r.text : "", text, flagged, config.isJson);
-	const { verdicts } = answer;
-	let extras = answer.extras;
-	for (const e of b.edits) extras = extras.flatMap((x) => shift(x, e.start, e.end, e.delta) ?? []);
-	b.result = {
-		verdicts,
-		extras
-	};
-	if (batch === b) await landed($, b);
+	}).catch((error) => ({
+		isAnswered: false,
+		reason: String(error)
+	}));
+	if (!r.isAnswered) {
+		$.ui.toast(`spellfix: Haiku failed: ${r.reason}`);
+		b.result = {
+			verdicts: /* @__PURE__ */ new Map(),
+			extras: [],
+			aiError: "no answer"
+		};
+	} else {
+		const answer = await words.readAnswer(r.text, text, flagged, config.isJson);
+		b.result = {
+			verdicts: answer.verdicts,
+			extras: answer.extras
+		};
+	}
+	if (batch === b) await landed($, b, flagged);
 }
-/** Acts on a batch's answers: adds the words it calls correct and brings the picker up to date. */
-async function landed($, b) {
-	const correct = wordsToAdd(state, b.result.verdicts);
-	if (await wordsOf($).addWords(correct)) await update($, added, (words) => [.../* @__PURE__ */ new Set([...words, ...correct])]);
+/** Acts on a batch's answers without writing to the personal dictionary (deferred to Apply). */
+async function landed($, b, flagged) {
 	const { text, cursor } = await $.prompt.read();
 	if (text !== b.text) {
 		await update($, isBusy, () => false);
 		return;
 	}
+	const result = b.result;
+	const readyCount = defaultReadyCount(flagged, result);
+	if (await read($, ready) !== readyCount) await update($, ready, () => readyCount);
 	if (await read($, isBusy)) {
 		await update($, isBusy, () => false);
-		const found = await allMisses($, text);
-		const target = nearest(found, cursor);
-		if (target) await show($, text, target);
-		else $.ui.toast(correct.length ? "No misspellings left" : "No misspellings");
+		const { findings, pendingAdd } = buildFindings(flagged, result);
+		if (findings.length > 0 || pendingAdd.length > 0) await openReview($, text, cursor, findings, pendingAdd, false, result.aiError);
+		else $.ui.toast("No misspellings");
 		return;
 	}
-	const p = await read($, picker);
-	if (!p) return;
-	if (correct.includes(p.word) && !p.isExtra) {
-		await advance($, text, p.start);
+	const r = await read($, review);
+	if (!r || r.text !== text) return;
+	const focusWord = r.findings[r.index]?.word;
+	const { findings, pendingAdd } = buildFindings(flagged, result, r.overrides);
+	if (findings.length === 0 && pendingAdd.length === 0) {
+		await closeReview($);
+		$.ui.toast("No misspellings");
 		return;
 	}
-	const found = await allMisses($, text);
-	const answered = {
-		...p,
-		ai: fixFor(found.find((m) => m.start === p.start) ?? p),
-		isAiDone: true,
-		wantsAi: false,
-		wantsAll: false,
-		summary: summarize(found)
+	const nextIndex = focusWord === void 0 ? 0 : Math.max(0, findings.findIndex((f) => f.word === focusWord));
+	const updated = {
+		...r,
+		findings,
+		pendingAdd,
+		index: Math.min(nextIndex, Math.max(0, findings.length - 1)),
+		isChecking: false,
+		aiError: result.aiError
 	};
-	await update($, picker, () => answered);
-	if (p.wantsAll) await applyAllLate($);
-	else if (p.wantsAi && answered.ai) await applyLate($, answered, answered.ai);
+	await update($, review, () => updated);
+	if (r.isPendingAll) await applyChecked($);
+}
+async function openReview($, text, cursor, findings, pendingAdd, isChecking, aiError) {
+	const shown = {
+		text,
+		findings,
+		index: nearestIndex(findings, cursor),
+		top: 0,
+		isChecking,
+		isPendingAll: false,
+		...aiError ? { aiError } : {},
+		pendingAdd,
+		overrides: {}
+	};
+	await update($, review, () => shown);
+}
+async function closeReview($) {
+	if (await read($, review)) await update($, review, () => null);
+}
+async function dismiss($) {
+	if (await read($, report)) await update($, report, () => null);
 }
 /**
 * Takes in a draft the host raised no event for: what the edit and change hooks do when it did.
-* A draft this mod filled in itself keeps its picker and report, as a plugin-origin change does.
+* A draft this mod filled in itself keeps its report, as a plugin-origin change does.
 */
 async function watchDraft($) {
 	if (isEventDriven) return;
@@ -1592,32 +2298,53 @@ async function watchDraft($) {
 	if (box.text === "") forgetDraft(state);
 	seen = box.text;
 	if (box.text !== written) $.clock.after(0, async () => {
-		await closePicker($);
+		await closeReview($);
 		await dismiss($);
+		await update($, ready, () => null);
 	});
 	scheduleCheck($, box);
 }
 function scheduleCheck($, box) {
 	timer?.cancel();
+	cancelPrefetch();
 	timer = $.clock.after(300, () => void refreshCount($, box));
 }
 async function refreshCount($, box) {
 	const id = ++checkId;
-	const n = (await wordsOf($).findMisses(box.text)).filter((m) => m.end !== box.cursor).length;
+	const misses = (await wordsOf($).findMisses(box.text)).filter((m) => m.end !== box.cursor);
 	if (id !== checkId) return;
+	const n = misses.length;
 	if (await read($, count) !== n) await update($, count, () => n);
 	const has = box.text.trim() !== "";
 	if (await read($, hasDraft) !== has) await update($, hasDraft, () => has);
-}
-/**
-* Opens the picker on the misspelled word at or nearest the cursor, starting the batch; with
-* none flagged, opens once the batch finds one. Closes it when open.
-*/
-async function togglePicker($) {
-	if (await read($, picker)) {
-		await closePicker($);
+	if (batch?.text === box.text && batch.result) {
+		const readyCount = defaultReadyCount(misses, batch.result);
+		if (await read($, ready) !== readyCount) await update($, ready, () => readyCount);
 		return;
 	}
+	if (await read($, ready) !== null) await update($, ready, () => null);
+	if (config.prefetch && n > 0 && !isShellDraft(box.text) && !await read($, review)) {
+		cancelPrefetch();
+		const targetText = box.text;
+		prefetchTimer = $.clock.after(PREFETCH_DELAY_MS, () => void startPrefetch($, targetText));
+	}
+}
+async function startPrefetch($, expectedText) {
+	prefetchTimer = void 0;
+	if (!config.prefetch || await read($, review)) return;
+	const { text } = await $.prompt.read();
+	if (text !== expectedText || isShellDraft(text) || batch?.text === text) return;
+	ensureBatch($, text);
+}
+/**
+* Opens the batch review (instant when prefetched), or closes it when already open.
+*/
+async function toggleReview($) {
+	if (await read($, review)) {
+		await closeReview($);
+		return;
+	}
+	cancelPrefetch();
 	const { text, cursor } = await $.prompt.read();
 	if (text.trim() === "") {
 		$.ui.toast("No misspellings");
@@ -1628,249 +2355,180 @@ async function togglePicker($) {
 		return;
 	}
 	const b = ensureBatch($, text);
-	const found = await allMisses($, text);
-	const target = nearest(found, cursor);
-	if (target) await show($, text, target);
+	const { findings, pendingAdd } = buildFindings(await wordsOf($).findMisses(text), b.result);
+	if (findings.length > 0 || pendingAdd.length > 0) await openReview($, text, cursor, findings, pendingAdd, !b.result, b.result?.aiError);
 	else if (!b.result) await update($, isBusy, () => true);
 	else $.ui.toast("No misspellings");
 }
-/** The words a graphical surface sets round `miss`, to wrap or cut as it likes: no more than a sentence or so each way. */
-function surround(text, miss) {
-	const reach = 80;
-	const flat = (s) => s.replace(/\s+/g, " ");
-	const lead = flat(text.slice(Math.max(0, miss.start - reach), miss.start));
-	const trail = flat(text.slice(miss.end, miss.end + reach));
-	const isCutBefore = miss.start > reach && /\S/.test(text.charAt(miss.start - reach - 1));
-	const isCutAfter = text.length > miss.end + reach && /\S/.test(text.charAt(miss.end + reach));
-	return [isCutBefore ? lead.replace(/^\S*/, "").replace(/^ /, "") : lead, isCutAfter ? trail.replace(/\S*$/, "").replace(/ $/, "") : trail];
+async function moveReview($, by) {
+	const r = await read($, review);
+	if (!r || r.findings.length === 0) return;
+	const index = (r.index + by + r.findings.length) % r.findings.length;
+	await update($, review, () => ({
+		...r,
+		index
+	}));
 }
-async function show($, text, miss) {
-	const suggestions = isExtra(miss) ? [] : await suggest($, miss.word);
-	const before = text.slice(Math.max(0, miss.start - 30), miss.start).replace(/\s+/g, " ");
-	const after = text.slice(miss.end, miss.end + 30).replace(/\s+/g, " ");
-	const [lead, trail] = surround(text, miss);
-	const isAiDone = batch?.text === text && batch.result !== void 0;
-	const shown = {
-		word: miss.word,
-		start: miss.start,
-		end: miss.end,
-		before,
-		after,
-		lead,
-		trail,
-		suggestions,
-		isExtra: isExtra(miss),
-		ai: isAiDone ? fixFor(miss) : null,
-		isAiDone,
-		wantsAi: false,
-		wantsAll: false,
-		summary: isAiDone ? summarize(await allMisses($, text)) : []
-	};
-	await update($, picker, () => shown);
+async function focusFinding($, index) {
+	const r = await read($, review);
+	if (!r || index < 0 || index >= r.findings.length) return;
+	await update($, review, () => ({
+		...r,
+		index
+	}));
 }
-/** Applies a pick made before its answer arrived; outside an edit, so the fill says where the cursor stays. */
-async function applyLate($, p, choice) {
-	const box = await $.prompt.read();
-	if (box.text.slice(p.start, p.end) !== p.word) return;
-	const fixed = splice(box, p, choice);
-	noteSplice(box.text, p, choice);
-	written = fixed.text;
-	await $.prompt.fill({
-		text: fixed.text,
-		cursor: fixed.cursor,
-		mode: "replace"
-	});
-	await advance($, fixed.text, p.start + choice.length);
-}
-async function closePicker($) {
-	if (await read($, picker)) await update($, picker, () => null);
-}
-/** Moves the picker to the next misspelled word at or after `from`, wrapping; closes it when none are left. */
-async function advance($, text, from) {
-	const found = await allMisses($, text);
-	const next = found.find((m) => m.start >= from) ?? found[0];
-	if (next) {
-		await show($, text, next);
-		return;
-	}
-	await closePicker($);
-	$.ui.toast("No misspellings left");
-}
-/** `p` replaced by `replacement` in `box`, the cursor kept on the same text. */
-function splice(box, p, replacement) {
-	const delta = replacement.length - (p.end - p.start);
-	const cursor = box.cursor >= p.end ? box.cursor + delta : Math.min(box.cursor, p.start + replacement.length);
-	return {
-		text: `${box.text.slice(0, p.start)}${replacement}${box.text.slice(p.end)}`,
-		cursor
-	};
-}
-/** Every fix the landed batch has, applied to `box` and reported for undo; undefined with none. */
-async function applyAll($, box) {
-	const fixes = (await allMisses($, box.text)).flatMap((m) => {
-		const fix = fixFor(m);
-		return fix ? [{
-			...m,
-			fix
-		}] : [];
-	});
-	await closePicker($);
-	if (fixes.length === 0) {
-		$.ui.toast("Nothing for Haiku to fix");
-		return;
-	}
-	let fixed = box;
-	for (const f of [...fixes].reverse()) {
-		noteSplice(fixed.text, f, f.fix);
-		fixed = splice(fixed, f, f.fix);
-	}
-	const done = {
-		original: box,
-		fixed: fixed.text,
-		changes: fixes.map((f) => `${f.word}→${f.fix}`)
-	};
-	await update($, report, () => done);
-	return fixed;
-}
-/** `a` pressed before the batch landed, applied now that it has. */
-async function applyAllLate($) {
-	const fixed = await applyAll($, await $.prompt.read());
-	if (fixed) {
-		written = fixed.text;
-		await $.prompt.fill({
-			text: fixed.text,
-			cursor: fixed.cursor,
-			mode: "replace"
-		});
-	}
-}
-/**
-* Answers one picker key against the draft in `box`: the box afterwards, or undefined when `key`
-* is not a picker key (the caller closes the picker).
-*/
-async function pick($, key, box) {
-	const p = await read($, picker);
-	if (!p || box.text.slice(p.start, p.end) !== p.word) return void 0;
-	if (key === "s" || key === "d" && !p.isExtra && config.personal) {
-		if (key === "d") await wordsOf($).addWords([p.word]);
-		else if (p.isExtra && batch?.result) batch.result.extras = batch.result.extras.filter((x) => x.start !== p.start);
-		else ignored.add(p.word);
-		await advance($, box.text, p.end);
-		return box;
-	}
-	if (key === "8") {
-		const words = await read($, added);
-		if (words.length === 0) return void 0;
-		await update($, added, () => []);
-		await wordsOf($).removeWords(words);
-		await advance($, box.text, p.start);
-		return box;
-	}
-	if (key === "a") {
-		if (p.isAiDone) return await applyAll($, box) ?? box;
-		const waiting = {
-			...p,
-			wantsAll: true
-		};
-		await update($, picker, () => waiting);
-		return box;
-	}
-	if (!/^[1-9]$/.test(key)) return void 0;
-	if (key === "1" && !p.isAiDone) {
-		const waiting = {
-			...p,
-			wantsAi: true
-		};
-		await update($, picker, () => waiting);
-		return box;
-	}
-	const choice = key === "1" ? p.ai : p.suggestions[Number(key) - 2];
-	if (!choice) return box;
-	const fixed = splice(box, p, choice);
-	noteSplice(box.text, p, choice);
-	await advance($, fixed.text, p.start + choice.length);
-	return fixed;
-}
-/** A picker key pressed on the band itself (a click, or its hotkey while the band holds the keys). */
-async function pickFromBand($, key) {
-	const box = await $.prompt.read();
-	const fixed = await pick($, key, box);
-	if (fixed && fixed.text !== box.text) {
-		written = fixed.text;
-		await $.prompt.fill({
-			text: fixed.text,
-			cursor: fixed.cursor,
-			mode: "replace"
-		});
-	}
-	if (fixed) scheduleCheck($, fixed);
-}
-/**
-* Answers a key while the fix-all report or auto-added notice shows, like a picker key: `8`
-* takes back the fix-all (while the draft is still exactly what it produced) and the auto-added
-* words, `9` dismisses. The box afterwards, or undefined for any other key.
-*/
-async function answerReport($, key, box) {
-	if (key !== "8" && key !== "9") return void 0;
-	const r = await read($, report);
-	const words = await read($, added);
-	if (!r && words.length === 0) return void 0;
-	await dismiss($);
-	if (key === "9") return box;
-	if (words.length) await wordsOf($).removeWords(words);
-	return r && box.text === r.fixed ? r.original : box;
-}
-/** A report key pressed on the band itself. */
-async function answerFromBand($, key) {
-	const box = await $.prompt.read();
-	const answered = await answerReport($, key, box);
-	if (answered && answered.text !== box.text) {
-		written = answered.text;
-		await $.prompt.fill({
-			text: answered.text,
-			cursor: answered.cursor,
-			mode: "replace"
-		});
-	}
-}
-/** Clears the fix-all report and the auto-added notice. */
-async function dismiss($) {
-	if (await read($, report)) await update($, report, () => null);
-	if ((await read($, added)).length) await update($, added, () => []);
-}
-/** Whether a plain `key` at the prompt answers the picker, the fix-all report or the auto-added notice. */
-async function answersKey($, key) {
-	const p = await read($, picker);
-	if (p) {
-		if ((await $.prompt.read()).text.slice(p.start, p.end) === p.word) {
-			if (key === "s" || key === "a") return true;
-			if (key === "d" && !p.isExtra && config.personal) return true;
-			if (/^[1-9]$/.test(key) && (key !== "8" || (await read($, added)).length > 0)) return true;
+async function toggleFinding($, targetIndex) {
+	const r = await read($, review);
+	if (!r) return;
+	const idx = targetIndex ?? r.index;
+	const target = r.findings[idx];
+	if (!target) return;
+	const checked = !target.checked;
+	const key = findingKey(target);
+	const findings = r.findings.map((f, i) => i === idx ? {
+		...f,
+		checked
+	} : f);
+	await update($, review, () => ({
+		...r,
+		index: idx,
+		findings,
+		overrides: {
+			...r.overrides,
+			[key]: checked
 		}
-	}
-	if (key !== "8" && key !== "9") return false;
-	return await read($, report) !== null || (await read($, added)).length > 0;
+	}));
 }
-/** A key that answers the picker or the report, in the order the keys came. */
-async function answerKey($, key) {
+async function keepFinding($, targetIndex) {
+	if (!config.personal) return;
+	const r = await read($, review);
+	if (!r) return;
+	const idx = targetIndex ?? r.index;
+	const target = r.findings[idx];
+	if (!target || target.kind === "real word") return;
+	if (await wordsOf($).addWords([target.word])) {
+		const prev = lastReport?.fixed === r.text ? lastReport : void 0;
+		lastReport = {
+			original: prev?.original ?? await $.prompt.read(),
+			fixed: r.text,
+			changes: prev?.changes ?? [],
+			learned: [.../* @__PURE__ */ new Set([...prev?.learned ?? [], target.word])]
+		};
+	}
+	const findings = r.findings.filter((f) => f.word !== target.word);
+	const pendingAdd = r.pendingAdd.filter((w) => w !== target.word);
+	if (findings.length === 0 && pendingAdd.length === 0) await closeReview($);
+	else {
+		const nextIndex = Math.max(0, Math.min(idx, findings.length - 1));
+		await update($, review, () => ({
+			...r,
+			findings,
+			pendingAdd,
+			index: nextIndex
+		}));
+	}
+	scheduleCheck($, await $.prompt.read());
+}
+/**
+* Applies every checked finding (and commits staged auto-learned words), or applies a prefetched
+* batch directly when invoked from the closed GUI band.
+*/
+async function applyChecked($) {
+	if (isApplying) return;
 	const box = await $.prompt.read();
-	const answered = await pick($, key, box) ?? await answerReport($, key, box);
-	if (!answered) return;
-	if (answered.text !== box.text) {
-		written = answered.text;
+	const r = await read($, review);
+	if (!r) {
+		if (batch?.text !== box.text || !batch.result) return;
+		const { findings, pendingAdd } = buildFindings(await wordsOf($).findMisses(box.text), batch.result);
+		await commitApply($, box, findings, pendingAdd);
+		return;
+	}
+	if (r.text !== box.text) {
+		await closeReview($);
+		return;
+	}
+	const hasEdits = r.findings.some((f) => f.checked && f.fix !== null);
+	if (r.isChecking && !hasEdits) {
+		await update($, review, () => ({
+			...r,
+			isPendingAll: true
+		}));
+		return;
+	}
+	if (!hasEdits && r.pendingAdd.length === 0) {
+		$.ui.toast("Nothing selected to apply");
+		return;
+	}
+	await commitApply($, box, r.findings, r.pendingAdd);
+}
+async function commitApply($, box, findings, pendingAdd) {
+	isApplying = true;
+	try {
+		const active = findings.filter((f) => f.checked && f.fix !== null);
+		const splices = active.flatMap((f) => f.offsets.map((o) => ({
+			start: o.start,
+			end: o.end,
+			text: f.fix
+		})));
+		const learned = [];
+		if (pendingAdd.length > 0 && config.personal) {
+			if (await wordsOf($).addWords(pendingAdd)) learned.push(...pendingAdd);
+		}
+		const fixedBox = splices.length > 0 ? applyBoxEdits(box, splices) : box;
+		const done = {
+			original: box,
+			fixed: fixedBox.text,
+			changes: active.map((f) => `${f.word}→${f.fix}`),
+			learned
+		};
+		await closeReview($);
+		if (fixedBox.text !== box.text || learned.length > 0) {
+			lastReport = done;
+			await update($, report, () => done);
+		}
+		if (fixedBox.text !== box.text) {
+			batch = void 0;
+			await update($, ready, () => null);
+			written = fixedBox.text;
+			await $.prompt.fill({
+				text: fixedBox.text,
+				cursor: fixedBox.cursor,
+				mode: "replace"
+			});
+		}
+		scheduleCheck($, fixedBox);
+	} finally {
+		isApplying = false;
+	}
+}
+/** Reverts the last applied draft replacement and removes any words it learned. */
+async function undoLast($) {
+	const r = await read($, report) ?? lastReport;
+	if (!r) return "spellfix: nothing to undo";
+	await dismiss($);
+	lastReport = void 0;
+	const parts = [];
+	if (r.learned.length > 0) {
+		await wordsOf($).removeWords(r.learned);
+		parts.push(`removed ${r.learned.join(", ")} from the dictionary`);
+	}
+	const box = await $.prompt.read();
+	if (r.fixed !== r.original.text && box.text === r.fixed) {
+		written = r.original.text;
 		await $.prompt.fill({
-			text: answered.text,
-			cursor: answered.cursor,
+			text: r.original.text,
+			cursor: r.original.cursor,
 			mode: "replace"
 		});
+		scheduleCheck($, r.original);
+		parts.unshift("reverted draft");
 	}
-	scheduleCheck($, answered);
+	return parts.length > 0 ? `spellfix: ${parts.join(" and ")}` : "spellfix: nothing to undo";
 }
-/** The work of the picker keys taken so far, one after the other. */
-let answering = Promise.resolve();
 /** A step of the band's focus through `focusOrder`, from where it is. */
 async function stepBand($, by) {
 	const order = focusOrder(await bandView($));
+	if (order.length === 0) return;
 	const held = await read($, focus);
 	const at = order.indexOf(held ?? "");
 	const target = order[((at < 0 ? by > 0 ? -1 : 0 : at) + by + order.length) % order.length];
@@ -1879,27 +2537,53 @@ async function stepBand($, by) {
 /** What the band draws from, read from the atoms. */
 async function bandView($) {
 	return {
-		picker: await read($, picker),
+		review: await read($, review),
 		report: await read($, report),
-		added: await read($, added),
 		isBusy: await read($, isBusy),
 		count: await read($, count),
+		ready: await read($, ready),
 		hasPersonal: Boolean(config.personal),
 		focus: await read($, focus)
 	};
 }
+/** The work of prompt keys taken while the review is open, queued in order. */
+let answering = Promise.resolve();
 const register = (on, options) => {
 	config = readConfig(options);
 	isEventDriven = false;
 	seen = "";
 	written = "";
+	on("session.start", async ($, e, next) => {
+		const started = await next(e);
+		await $.command.register({
+			name: "spellfix",
+			description: "Review draft spelling, or `undo` the last applied fix"
+		}).catch((error) => $.ui.log(`spellfix: /spellfix not registered: ${String(error)}`, { to: "debug" }));
+		return started;
+	});
+	on("command.run", { command: "spellfix" }, async ($, e) => {
+		const args = e.args.trim();
+		if (args === "undo") return { text: await undoLast($) };
+		if (args !== "") {
+			written = args;
+			await $.prompt.fill({
+				text: args,
+				cursor: args.length,
+				mode: "replace"
+			});
+			await toggleReview($);
+			return { text: "Opened spellfix review." };
+		}
+		return { text: "Use ctrl+q with a draft in the prompt, or /spellfix undo." };
+	});
 	on("prompt.edit", async ($, e, next) => {
 		isEventDriven = true;
 		hasBandKeys = false;
 		if (await read($, focus)) await update($, focus, () => null);
-		await closePicker($);
+		await closeReview($);
 		await dismiss($);
 		const edited = await next(e);
+		if (await read($, ready) !== null) await update($, ready, () => null);
 		scheduleCheck($, edited);
 		return edited;
 	});
@@ -1907,10 +2591,15 @@ const register = (on, options) => {
 		isEventDriven = true;
 		if (e.origin.kind !== "plugin") hasBandKeys = false;
 		if (e.origin.kind !== "plugin" && await read($, focus)) await update($, focus, () => null);
-		if (e.origin.kind === "clear") forgetDraft(state);
+		if (e.origin.kind === "clear") {
+			forgetDraft(state);
+			batch = void 0;
+			if (await read($, ready) !== null) await update($, ready, () => null);
+		}
 		if (!(e.origin.kind === "plugin" && e.origin.name === PLUGIN)) {
-			await closePicker($);
+			await closeReview($);
 			await dismiss($);
+			if (await read($, ready) !== null) await update($, ready, () => null);
 		}
 		scheduleCheck($, e);
 		return next(e);
@@ -1935,10 +2624,23 @@ const register = (on, options) => {
 		return next(seated(e));
 	});
 	on("ui.key", { component: "Prompt" }, async ($, e, next) => {
-		if (e.ctrl || e.meta || !await answersKey($, e.key)) return next(e);
+		if (e.ctrl || e.meta) return next(e);
+		const r = await read($, review);
+		if (!r) return next(e);
+		let action;
+		if (e.key === "return" && !e.shift) action = () => applyChecked($);
+		else if (e.key === "escape") action = () => closeReview($);
+		else if (e.key === "up") action = () => moveReview($, -1);
+		else if (e.key === "down") action = () => moveReview($, 1);
+		else if (e.key === " " || e.key === "space") action = () => toggleFinding($);
+		else if (e.key === "d" && config.personal) {
+			const focused = r.findings[r.index];
+			if (focused && focused.kind !== "real word") action = () => keepFinding($);
+		}
+		if (!action) return next(e);
 		hasBandKeys = false;
 		if (await read($, focus)) await update($, focus, () => null);
-		answering = answering.then(() => answerKey($, e.key)).catch(() => void 0);
+		answering = answering.then(action).catch(() => void 0);
 		return {};
 	}).catch((_$, e, next) => next(e));
 	on("ui.key", { component: "AbovePrompt" }, async ($, e, next) => {
@@ -1954,29 +2656,34 @@ const register = (on, options) => {
 		if (e.props.hasSurvey) return next(e);
 		const below = await next(e);
 		await watchDraft($);
-		const p = await read($, picker);
+		const r = await read($, review);
 		const done = await read($, report);
-		const words = await read($, added);
 		const busy = await read($, isBusy);
 		const n = await read($, count);
+		const readyVal = await read($, ready);
 		const draft = await read($, hasDraft);
-		const isQuiet = !p && !done && !busy && n === 0 && words.length === 0;
+		const isQuiet = !r && !done && !busy && !(readyVal !== null ? readyVal > 0 : n > 0);
 		if (isQuiet && !draft) return below;
 		const els = $.ui.resolve(e);
 		bandEls = els;
 		const view = await bandView($);
 		const actions = {
-			toggle: () => togglePicker($),
-			pick: (key) => pickFromBand($, key),
-			answer: (key) => answerFromBand($, key),
+			toggle: () => toggleReview($),
+			applyAll: () => applyChecked($),
+			toggleFinding: (idx) => toggleFinding($, idx),
+			keep: (idx) => keepFinding($, idx),
+			focusFinding: (idx) => focusFinding($, idx),
+			undo: () => undoLast($),
+			dismiss: () => dismiss($),
 			enter: async () => {
 				const now = await bandView($);
 				const held = now.focus === null ? void 0 : focusOf(now);
 				if (held !== void 0) return bandPress(now, actions)(held);
 			}
 		};
+		const roomRows = e.props.scroll.bodyRows > 0 ? Math.min(e.props.maxRows, e.props.scroll.bodyRows) : e.props.maxRows;
 		return forSurface(e, {
-			tui: () => stack(els, below, isQuiet ? null : terminalBand(els, view, actions, e.props.bodyColumns), actionKey(els, ACTION, actions.toggle)),
+			tui: () => stack(els, below, isQuiet ? null : terminalBand(els, view, actions, e.props.bodyColumns, roomRows), actionKey(els, ACTION, actions.toggle)),
 			gui: () => isQuiet ? below : stack(els, below, guiBand(guiOf(els, e, bandPress(view, actions)), view))
 		});
 	});

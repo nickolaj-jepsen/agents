@@ -453,6 +453,56 @@ function clamp(text, width, options = {}) {
 	while (lines.length < min) lines.push("");
 	return lines;
 }
+const INLINE = /`([^`\n]+)`|\*\*([^*\n]+?)\*\*|(?<!\w)__([^_\n]+?)__(?!\w)|(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])|(?<![\w_])_(?!\s)([^_\n]+?)(?<!\s)_(?![\w_])|\[([^\]\n]+)\]\([^)\s]+\)/g;
+/**
+* One paragraph of inline Markdown as spans in `style`: code takes the `code` role, bold and
+* italic their faces over the style, and a link keeps its words, underlined. Line ends become
+* spaces.
+*/
+function inline(text, style = {}) {
+	const spans = [];
+	const flat = text.replace(/\r\n?/g, "\n").split("\n").join(" ");
+	let at = 0;
+	for (const m of flat.matchAll(INLINE)) {
+		const start = m.index ?? 0;
+		if (start > at) spans.push({
+			...style,
+			text: flat.slice(at, start)
+		});
+		const [, code, bold, underscored, italic, slanted, link] = m;
+		if (code !== void 0) spans.push({
+			text: code,
+			role: "code"
+		});
+		else if (bold !== void 0 || underscored !== void 0) spans.push({
+			...style,
+			text: bold ?? underscored ?? "",
+			bold: true
+		});
+		else if (italic !== void 0 || slanted !== void 0) spans.push({
+			...style,
+			text: italic ?? slanted ?? "",
+			italic: true
+		});
+		else spans.push({
+			...style,
+			text: link ?? "",
+			role: "link",
+			underline: true
+		});
+		at = start + m[0].length;
+	}
+	if (at < flat.length) spans.push({
+		...style,
+		text: flat.slice(at)
+	});
+	return spans;
+}
+/** Plain text as one span in `style`: what a person typed, which is not Markdown. */
+const literal = (text, style = {}) => [{
+	...style,
+	text
+}];
 const sameStyle = (a, b) => a.role === b.role && !a.bold === !b.bold && !a.italic === !b.italic && !a.underline === !b.underline && !a.inverse === !b.inverse && a.hit === b.hit;
 /** Spans in lines of at most `width` cells: greedy by word, a space at a break dropped. */
 function wrapSpans(spans, width) {
@@ -532,8 +582,24 @@ function truncateSpans(spans, width) {
 	});
 	return out;
 }
+/** What a window's marker says of the rows past its edge: `↓ 3 more`. */
+const moreText = (glyph, count) => `${glyph} ${count} more`;
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
+/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
+const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** Markdown's own characters in words that are only words. */
 const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
 
@@ -751,6 +817,16 @@ function notice({ text, width, status = "warning", isWrapped = false, isMoving =
 	})).map((row) => line([{
 		text: row,
 		role
+	}]));
+}
+/**
+* What a list says when there is nothing in it: dim words standing in for its rows, wrapped.
+* Say what is missing and, if it helps, what makes rows appear.
+*/
+function emptyState({ text, width }) {
+	return clamp(text, width).map((row) => line([{
+		text: row,
+		role: "dim"
 	}]));
 }
 
@@ -1124,4 +1200,4 @@ function stack(k, ...parts) {
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
 }
 
-export { tokens as S, span as _, SEAT as a, truncateSpans as b, seated as c, ctxOf as d, holds as f, line as g, escapeMarkdown as h, stack as i, notice as l, cellWidth as m, paintLines as n, ringKey as o, surfaces as p, ring as r, ringLanding as s, actionKey as t, can as u, spansWidth as v, meaningOf as x, textOf as y };
+export { span as C, meaningOf as D, truncateSpans as E, tokens as O, moreText as S, textOf as T, controlStyle as _, SEAT as a, line as b, seated as c, can as d, ctxOf as f, cellWidth as g, capital as h, stack as i, emptyState as l, surfaces as m, paintLines as n, ringKey as o, holds as p, ring as r, ringLanding as s, actionKey as t, notice as u, escapeMarkdown as v, spansWidth as w, literal as x, inline as y };

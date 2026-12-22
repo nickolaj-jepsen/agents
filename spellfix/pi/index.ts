@@ -700,6 +700,18 @@ const padding = (spans, width) => {
 const moreText = (glyph, count) => `${glyph} ${count} more`;
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
 
 // ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
@@ -826,46 +838,6 @@ const surfaces = {
 	}
 };
 
-// ../../packages/ui/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-
 // ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
@@ -963,6 +935,10 @@ function buttonRows(model, width) {
 		hover: model.hover
 	}));
 }
+
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
 
 // ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
@@ -1420,7 +1396,7 @@ function sheet(s) {
 		...s.body.map(row),
 		...s.notice ? [row(s.notice)] : [],
 		...(s.footer ?? []).map(row),
-		...s.foot === "none" ? [] : [line([edge(EDGE.bottomLeft + "─".repeat(Math.max(0, width - 2)) + EDGE.bottomRight)])]
+		...s.foot === "none" ? [] : [line([edge(EDGE.bottomLeft + tokens.glyph.rule.repeat(Math.max(0, width - 2)) + EDGE.bottomRight)])]
 	];
 }
 
@@ -1432,8 +1408,8 @@ A spell checker flagged the words marked ⟦like this⟧. Give each distinct fla
 <word text="Jepsen" verdict="correct"/> when it is a real word, name, product or technical term spelled as intended.
 <word text="xqzt" verdict="unsure"/> when you can't tell.
 
-Then give one line per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). "word" is the typo exactly as written in the draft, and nth counts that word's occurrences in the draft from 1:
-<extra word="recieve" nth="1">receive</extra>
+Then give one line per typo outside the marked words, which the spell checker can't see: a word joined to another by a slash ("dense/recieve"), or a correctly spelled word that is clearly not the one meant ("form" for "from"). "word" is the typo exactly as written in the draft, nth counts that word's occurrences in the draft from 1, and context is a short 2–5 word verbatim snippet from the draft containing "word":
+<extra word="form" nth="2" context="sent form home">from</extra>
 
 Rules:
 - Spelling only: never grammar, style, punctuation or wording.
@@ -1551,13 +1527,17 @@ function parseReply(reply, text, distinct) {
 			word: fix.trim()
 		} : kind === "correct" ? { kind } : { kind: "unsure" });
 	}
-	for (const m of reply.matchAll(/<extra word="([^"]+)" nth="(\d+)">([^<]+)<\/extra>/g)) {
-		const [, word = "", nth = "", fix = ""] = m;
-		if (isSafeFix(word, fix)) found.push({
-			word,
-			nth: Number(nth),
-			fix: fix.trim()
-		});
+	for (const m of reply.matchAll(/<extra word="([^"]+)" nth="(\d+)"(?:\s+context="([^"]*)")?>([^<]+)<\/extra>/g)) {
+		const [, word = "", nth = "", context = "", fix = ""] = m;
+		if (isSafeFix(word, fix)) {
+			const ctx = context.trim();
+			found.push({
+				word,
+				nth: Number(nth),
+				fix: fix.trim(),
+				...ctx ? { context: ctx } : {}
+			});
+		}
 	}
 	return {
 		verdicts,
@@ -1581,13 +1561,17 @@ function editDistance(a, b) {
 	}
 	return d[a.length][b.length];
 }
+/** Folds Danish ASCII digraphs so `foer`→`før`, `gaa`→`gå` and `kaere`→`kære` count as close spellings. */
+function foldDigraphs(s) {
+	return s.replace(/ae/g, "æ").replace(/oe/g, "ø").replace(/aa/g, "å");
+}
 /**
 * Whether `fix` could be the word `word` was a typo of: a typo is a character or two off (a third of the word at most), so a
 * reply that swaps a correct word for another one is not offered as a fix.
 */
 function isTypoOf(word, fix) {
 	const [a, b] = [word.toLowerCase(), fix.trim().toLowerCase()];
-	return editDistance(a, b) <= Math.max(1, Math.floor(a.length / 3));
+	return Math.min(editDistance(a, b), editDistance(foldDigraphs(a), foldDigraphs(b))) <= Math.max(1, Math.floor(a.length / 3));
 }
 const SCRIPTS = [
 	"Latin",
@@ -1667,10 +1651,12 @@ function parseJsonReply(reply, text, distinct) {
 	for (const x of extras.slice(0, 500)) {
 		if (!isRecord(x) || typeof x.word !== "string" || !isSafeFix(x.word, x.fix)) continue;
 		if (!Number.isInteger(x.nth)) continue;
+		const context = typeof x.context === "string" ? x.context.trim() : "";
 		found.push({
 			word: x.word,
 			nth: x.nth,
-			fix: x.fix
+			fix: x.fix,
+			...context ? { context } : {}
 		});
 	}
 	return {
@@ -1679,21 +1665,99 @@ function parseJsonReply(reply, text, distinct) {
 	};
 }
 /**
-* `word`'s nth whole-word occurrence in `text`, counting code too, as the model does; undefined
-* when that lands in code, a URL, a command, a mention or a flag. Unlike `candidates`, a word in
-* a slashed token (`dense/consice`) counts.
+* `text` collapsed to single spaces between non-whitespace runs, with each character's original
+* offset in `text` so a snippet match maps back to the exact range.
 */
-function locate(text, word, nth) {
-	if (!WORD.test(word) || nth < 1) return void 0;
-	const at = [...text.matchAll(new RegExp(`(?<![\\p{L}'’])${word}(?![\\p{L}'’])`, "gu"))][nth - 1];
-	if (at === void 0) return void 0;
-	const end = at.index + word.length;
-	const tok = [...maskCode(text).matchAll(/\S+/g)].find((t) => t.index <= at.index && end <= t.index + t[0].length);
-	if (!tok || /^[/@-]|:\/\//.test(tok[0])) return void 0;
+function normalizeWithOffsets(text) {
+	let norm = "";
+	const offsets = [];
+	let inSpace = false;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (/\s/.test(ch)) {
+			if (norm.length > 0 && !inSpace) {
+				norm += " ";
+				offsets.push(i);
+				inSpace = true;
+			}
+		} else {
+			norm += ch;
+			offsets.push(i);
+			inSpace = false;
+		}
+	}
 	return {
+		norm,
+		offsets
+	};
+}
+/**
+* `word`'s occurrence in `text`, anchored by `context` when given and otherwise by 1-based `nth`
+* (counting code too, as the model does). Returns undefined when the chosen occurrence lands in
+* code, a URL, a command, a mention or a flag, or when a context snippet fails to match among
+* multiple occurrences. Unlike `candidates`, a word in a slashed token (`dense/consice`) counts.
+*/
+function locate(text, word, nth, context) {
+	if (!WORD.test(word) || nth < 1) return void 0;
+	const raw = [...text.matchAll(new RegExp(`(?<![\\p{L}'’])${word}(?![\\p{L}'’])`, "gu"))].map((m, i) => ({
 		word,
-		start: at.index,
-		end
+		start: m.index,
+		end: m.index + word.length,
+		rawIndex: i + 1
+	}));
+	if (raw.length === 0) return void 0;
+	const maskedTokens = [...maskCode(text).matchAll(/\S+/g)];
+	const isAllowed = (m) => {
+		const tok = maskedTokens.find((t) => t.index <= m.start && m.end <= t.index + t[0].length);
+		return Boolean(tok && !/^[/@-]|:\/\//.test(tok[0]));
+	};
+	const ctx = context?.trim().replace(/\s+/g, " ");
+	if (ctx) {
+		const { norm, offsets } = normalizeWithOffsets(text);
+		const matches = raw.filter((m) => {
+			let from = norm.indexOf(ctx);
+			while (from >= 0) {
+				const to = from + ctx.length;
+				const origStart = offsets[from];
+				const origEnd = offsets[to - 1] + 1;
+				if (origStart <= m.start && m.end <= origEnd) return true;
+				from = norm.indexOf(ctx, from + 1);
+			}
+			return false;
+		});
+		const allowed = matches.filter(isAllowed);
+		if (allowed.length === 1) {
+			const only = allowed[0];
+			return {
+				word: only.word,
+				start: only.start,
+				end: only.end
+			};
+		}
+		if (allowed.length > 1) {
+			const picked = allowed.find((m) => m.rawIndex === nth) ?? allowed[nth - 1];
+			return picked ? {
+				word: picked.word,
+				start: picked.start,
+				end: picked.end
+			} : void 0;
+		}
+		if (matches.length === 0 && raw.length === 1 && isAllowed(raw[0])) {
+			const only = raw[0];
+			return {
+				word: only.word,
+				start: only.start,
+				end: only.end
+			};
+		}
+		return;
+	}
+	const at = raw[nth - 1];
+	if (!at || !isAllowed(at)) return void 0;
+	return {
+		word: at.word,
+		start: at.start,
+		end: at.end
 	};
 }
 /**
@@ -1702,8 +1766,8 @@ function locate(text, word, nth) {
 */
 function placeExtras(text, found, flagged) {
 	const extras = [];
-	for (const { word, nth, fix } of found) {
-		const at = locate(text, word, nth);
+	for (const { word, nth, fix, context } of found) {
+		const at = locate(text, word, nth, context);
 		if (!at || fix.trim() === word || flagged.some((f) => f.start === at.start)) continue;
 		if (!extras.some((x) => x.start === at.start)) extras.push({
 			...at,
@@ -1711,15 +1775,6 @@ function placeExtras(text, found, flagged) {
 		});
 	}
 	return extras;
-}
-/** `m` past an edit that replaced start..end with `delta` more characters; undefined when the edit touched it. */
-function shift(m, start, end, delta) {
-	if (m.end <= start) return m;
-	if (m.start >= end) return {
-		...m,
-		start: m.start + delta,
-		end: m.end + delta
-	};
 }
 /** `misses` with the `extras` that overlap none of them, in draft order. */
 function withExtras(misses, extras) {
@@ -1790,6 +1845,8 @@ function wordDiff(before, after) {
 */
 /** How long hunspell may take for one call. */
 const HUNSPELL_MS = 5e3;
+/** How long a flagged draft stands unedited before the model check is prefetched. */
+const PREFETCH_DELAY_MS = 1500;
 function createWordState() {
 	return {
 		ignored: /* @__PURE__ */ new Set(),
@@ -1953,12 +2010,22 @@ const CONTEXT = 28;
 const HANG = cellWidth(tokens.glyph.pointer) + 1;
 /** What the review's controls press, by the hit a span or a Button carries. */
 const REVIEW_HIT = {
-	apply: "review:apply",
 	applyAll: "review:apply-all",
 	toggle: "review:toggle",
-	keep: "review:keep",
-	undo: "review:undo"
+	keep: "review:keep"
 };
+/** Stable key for a finding, used to preserve user toggle overrides across refreshes. */
+function findingKey(f) {
+	return f.kind === "real word" ? `${f.word}@${f.offsets[0].start}` : f.word;
+}
+/** Applies explicit user toggle overrides without overwriting default states of other findings. */
+function applyOverrides(findings, overrides) {
+	for (const f of findings) {
+		const set = overrides[findingKey(f)];
+		if (set !== void 0) f.checked = set;
+	}
+	return findings;
+}
 /** The hit that focuses finding `i`. */
 const rowHit = (i) => `review:row:${i}`;
 /** The hit that toggles finding `i`, on its mark. */
@@ -2014,20 +2081,20 @@ function reviewCaption(view) {
 		bold: true
 	});
 	const count = view.findings.length;
-	if (count === 0) return [name];
+	if (count === 0) return view.pendingAdd.length > 0 ? [name, span(` · ${view.pendingAdd.length} to learn`, { role: "dim" })] : [name];
 	const checked = view.findings.filter((f) => f.checked && f.fix !== null).length;
 	return [name, span(` · ${checked} to apply · ${count} found`, { role: "dim" })];
 }
 /**
 * What the review says besides its findings: what it is waiting on, whether the model failed,
-* and the words this answer added. Undefined when it has nothing to say, so the row is saved.
+* and the words this answer will add on Apply. Undefined when it has nothing to say, so the row is saved.
 */
 function reviewNotice(view, width) {
 	const notes = [];
 	if (view.isChecking) notes.push("asking the model…");
 	if (view.isPendingAll) notes.push("waiting for the model…");
 	if (view.aiError) notes.push(`model: ${view.aiError}`);
-	if (view.added.length) notes.push(`added: ${view.added.join(", ")}`);
+	if (view.pendingAdd.length) notes.push(`will learn: ${view.pendingAdd.join(", ")}`);
 	if (notes.length === 0) return void 0;
 	return notice({
 		text: notes.join(" · "),
@@ -2035,40 +2102,31 @@ function reviewNotice(view, width) {
 		width
 	})[0];
 }
-/** What the review offers: the action on the focused finding first, the keys beside it. */
-function reviewButtons(view, hover) {
+/** What the review offers: the batch apply on Enter first, then toggle and keep. */
+function reviewButtons(view, hover, options) {
 	const focused = view.findings[view.index];
-	const checked = view.findings.some((f) => f.checked && f.fix !== null);
+	const checkedCount = view.findings.filter((f) => f.checked && f.fix !== null).length;
+	const canLearnOnly = checkedCount === 0 && view.pendingAdd.length > 0;
 	const buttons = [];
+	const mainLabel = view.isPendingAll ? "Waiting…" : view.isChecking && checkedCount === 0 ? "Apply when ready" : checkedCount > 0 ? `Apply ${checkedCount}` : canLearnOnly ? "Learn" : void 0;
+	if (mainLabel !== void 0) buttons.push({
+		label: mainLabel,
+		hotkey: "enter",
+		hit: REVIEW_HIT.applyAll,
+		isLit: true,
+		essential: true
+	});
 	if (view.findings.length > 0) {
 		buttons.push({
-			label: "Apply",
-			hotkey: "enter",
-			hit: REVIEW_HIT.apply,
-			isLit: true,
-			essential: true
-		});
-		if (checked) buttons.push({
-			label: "Apply all",
-			hotkey: "a",
-			hit: REVIEW_HIT.applyAll,
-			essential: true
-		});
-		buttons.push({
 			label: "Toggle",
-			hotkey: "space",
+			hotkey: options?.toggleKey ?? "space",
 			hit: REVIEW_HIT.toggle,
 			essential: true
 		});
-		if (focused && focused.kind !== "real word") buttons.push({
+		if (view.hasPersonal && focused && focused.kind !== "real word") buttons.push({
 			label: "Keep word",
 			hotkey: "d",
 			hit: REVIEW_HIT.keep
-		});
-		if (view.added.length > 0) buttons.push({
-			label: "Undo add",
-			hotkey: "u",
-			hit: REVIEW_HIT.undo
 		});
 	}
 	buttons.push({
@@ -2195,13 +2253,13 @@ function toFindings(misses, extras, verdicts) {
 	for (const [word, offsets] of byWord) {
 		const verdict = verdicts.get(word);
 		const fix = verdict?.kind === "fix" ? verdict.word : null;
-		const kind = fix && fix.toLowerCase() === word.toLowerCase() ? "casing" : "typo";
+		const kind = verdict?.kind === "unsure" ? "unsure" : fix && fix.toLowerCase() === word.toLowerCase() ? "casing" : "typo";
 		findings.push({
 			word,
 			fix,
-			kind: verdict?.kind === "unsure" ? "unsure" : kind,
+			kind,
 			offsets,
-			checked: true
+			checked: kind === "typo"
 		});
 	}
 	for (const extra of extras) findings.push({
@@ -2247,7 +2305,7 @@ const followEditor = (pi, use) => {
 * repeated: the message, the `error` and `aborted` stop reasons, and a call that throws.
 */
 /** Asks `model` once; never throws. A call that threw, ended `error` or was `aborted` is an `error`. */
-async function oneShot(registry, model, { system, prompt, options }) {
+async function oneShot(registry, model, { system, prompt, options, record }) {
 	try {
 		const reply = await registry.streamSimple(model, {
 			systemPrompt: system,
@@ -2260,6 +2318,7 @@ async function oneShot(registry, model, { system, prompt, options }) {
 				timestamp: Date.now()
 			}]
 		}, options).result();
+		if (record && reply.usage) recordUsage(record, reply);
 		const cost = reply.usage?.cost?.total ?? 0;
 		if (reply.stopReason === "error" || reply.stopReason === "aborted") return {
 			error: reply.errorMessage ?? reply.stopReason,
@@ -2276,13 +2335,25 @@ async function oneShot(registry, model, { system, prompt, options }) {
 		};
 	}
 }
+/** A session that is gone or cannot be written takes no record, and the answer stands. */
+function recordUsage({ pi, kind, note }, reply) {
+	try {
+		pi.appendUsage({
+			kind,
+			note,
+			provider: reply.provider,
+			model: reply.model,
+			usage: reply.usage
+		});
+	} catch {}
+}
 
 // src/pi/side-call.ts
 /** One model call made beside the conversation. */
 /** The default side model: the cheap workhorse. */
 const SIDE_MODEL = "opencode-go/deepseek-v4.1-flash";
 /** Asks the model once; never throws. */
-const sideCall = async (ctx, { system, prompt, model = SIDE_MODEL, ...options }) => {
+const sideCall = async (ctx, { system, prompt, model = SIDE_MODEL, record, ...options }) => {
 	const slash = model.indexOf("/");
 	const found = slash > 0 ? ctx.modelRegistry.find(model.slice(0, slash), model.slice(slash + 1)) : void 0;
 	if (!found) return {
@@ -2292,6 +2363,7 @@ const sideCall = async (ctx, { system, prompt, model = SIDE_MODEL, ...options })
 	return oneShot(ctx.modelRegistry, found, {
 		system,
 		prompt,
+		record,
 		options: {
 			...options,
 			temperature: 0,
@@ -2305,20 +2377,27 @@ const HUNSPELL = process.env.PI_SPELLFIX_HUNSPELL || "hunspell";
 const DICTIONARIES = process.env.PI_SPELLFIX_DICTS || "en_US";
 const PERSONAL = process.env.PI_SPELLFIX_PERSONAL || "";
 const MODEL = process.env.PI_SPELLFIX_MODEL || "anthropic/claude-haiku-5-5";
+const PREFETCH = ![
+	"0",
+	"false",
+	"no"
+].includes((process.env.PI_SPELLFIX_PREFETCH ?? "1").toLowerCase());
 /** The widget's key: the empty mark above the prompt the review stands on. While closed, none. */
 const WIDGET = "spellfix-review";
 const WORD_IN_TEXT = /[\p{L}]+(?:['’][\p{L}]+)*/gu;
 const ESCAPE = /\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b_[^\x07]*\x07/g;
 /**
 * Words skipped in the review (forgotten once the draft is submitted or cleared) and auto-added
-* words taken back with `u`: the model's "correct" leaves those flagged for this draft.
+* words taken back: the model's "correct" leaves those flagged for this draft.
 */
 const state = createWordState();
 const { ignored, unadded } = state;
-/** What the last answer added to the personal dictionary, for `/spellfix undo`. */
-let lastAdded = [];
+/** What the last Apply (or manual `d`) changed, for `/spellfix undo`. */
+let lastApplied;
 /** The live TUI session; the bridge's hooks act only while there is one. */
 let live;
+/** What records a check's usage in the session, so pi's cost counts it. */
+let usage;
 /** The prompt editor a publisher offered, when one did. */
 let bridge;
 /** The prompt editor that reported the latest edit. */
@@ -2330,6 +2409,8 @@ let editedText;
 /** The words the editor underlines: by word, not offset, so every occurrence is marked. */
 let underlined = /* @__PURE__ */ new Set();
 let timer;
+let prefetchTimer;
+let prefetchAbort;
 let checkId = 0;
 /**
 * Bumped on session start and shutdown: a ctx captured before the bump is unusable,
@@ -2337,11 +2418,9 @@ let checkId = 0;
 */
 let sessionGen = 0;
 let suspended = false;
-/**
-* The last model answer, kept for reopening the review on the same draft
-* without paying for it again; `text` follows the review's own fixes.
-*/
 let batch;
+/** A model call currently running for a draft, shared between prefetch and an open review. */
+let inFlight;
 function toast(ctx, message, level = "info") {
 	ctx.ui.notify(message, level);
 }
@@ -2357,11 +2436,45 @@ function wordsOf(gen, ctx) {
 		}
 	}, state);
 }
-/** The addition goes to `lastAdded` once a dictionary took the words, for `/spellfix undo`. */
+/** Writes words to the personal dictionary; answers whether a dictionary took them. */
 async function learnWords(gen, ctx, words) {
-	const isAdded = await wordsOf(gen, ctx).addWords(words);
-	if (isAdded) lastAdded = [.../* @__PURE__ */ new Set([...lastAdded, ...words])];
-	return isAdded;
+	return wordsOf(gen, ctx).addWords(words);
+}
+/** Stops any scheduled or running speculative prefetch. */
+function cancelPrefetch(nextText) {
+	if (prefetchTimer) {
+		clearTimeout(prefetchTimer);
+		prefetchTimer = void 0;
+	}
+	if (prefetchAbort && (nextText === void 0 || inFlight?.text !== nextText)) {
+		prefetchAbort.abort();
+		prefetchAbort = void 0;
+		inFlight = void 0;
+	}
+}
+/** Asks the model once for `text` and parses the answer; shares the call via `inFlight`. */
+function runModelCall(gen, ctx, text, flagged, signal) {
+	if (inFlight?.text === text) return inFlight.promise;
+	const promise = (async () => {
+		const reply = await askModel(gen, ctx, text, flagged, signal);
+		if (reply === void 0 || gen !== sessionGen) return void 0;
+		const result = await wordsOf(gen, ctx).readAnswer(reply, text, flagged, false);
+		if (gen !== sessionGen) return void 0;
+		batch = {
+			text,
+			...result
+		};
+		return result;
+	})();
+	const entry = {
+		text,
+		promise
+	};
+	inFlight = entry;
+	promise.finally(() => {
+		if (inFlight === entry) inFlight = void 0;
+	});
+	return promise;
 }
 /** The model's reply to a check of `text`, or nothing when it failed or the review was closed. */
 async function askModel(gen, ctx, text, flagged, signal) {
@@ -2372,7 +2485,12 @@ async function askModel(gen, ctx, text, flagged, signal) {
 		model: MODEL,
 		maxTokens: replyBudget(distinct.size),
 		timeoutMs: 2e4,
-		signal
+		signal,
+		record: usage && {
+			pi: usage,
+			kind: "spellfix",
+			note: "spelling check"
+		}
 	});
 	if ("text" in reply) return reply.text;
 	if (signal.aborted || gen !== sessionGen) return void 0;
@@ -2409,10 +2527,6 @@ function writeDraft(ui, text) {
 	if (draft) draft.replaceText(text);
 	else ui.setEditorText(text);
 }
-/** Hunspell's misses plus the cached model extras, in draft order. */
-async function allMisses(gen, ctx, text) {
-	return withExtras(await wordsOf(gen, ctx).findMisses(text), cachedExtras(text));
-}
 function styleWords(line, words, style) {
 	let out = "";
 	let last = 0;
@@ -2439,6 +2553,7 @@ function onEdit(draft) {
 	const text = draft.getText();
 	if (text === editedText) return;
 	editedText = text;
+	cancelPrefetch(text);
 	if (live) scheduleCheck(sessionGen, live);
 }
 /**
@@ -2460,9 +2575,11 @@ var Review = class {
 	top = 0;
 	checking = true;
 	closed = false;
+	applying = false;
 	pendingAll = false;
 	aiError;
-	added = /* @__PURE__ */ new Set();
+	pendingAdd = [];
+	overrides = {};
 	flagged = [];
 	/** Findings the window shows, as the last drawing had room for. */
 	height = 3;
@@ -2487,7 +2604,7 @@ var Review = class {
 	async start() {
 		this.flagged = await wordsOf(this.gen, this.ctx).findMisses(this.text);
 		if (!this.live) return;
-		this.findings = toFindings(this.flagged, [], /* @__PURE__ */ new Map());
+		this.findings = applyOverrides(toFindings(this.flagged, [], /* @__PURE__ */ new Map()), this.overrides);
 		this.focusNearest();
 		this.tui.requestRender();
 		if (batch?.text === this.text) this.restore(batch);
@@ -2511,125 +2628,90 @@ var Review = class {
 	clampIndex() {
 		this.index = Math.max(0, Math.min(this.index, this.findings.length - 1));
 	}
-	/** Replaces `before` with `text` in the batch cache, so a reopened review is current. */
-	keepBatch(before) {
-		if (batch?.text !== before) return;
-		batch.text = this.text;
-	}
 	repaint() {
 		this.tui.requestRender();
 	}
-	/** The model has answered or failed: a waiting "apply all" can run, and its adds are named. */
+	/** The model has answered or failed: a waiting Apply can run. */
 	settle() {
 		this.checking = false;
-		if (this.added.size) lastAdded = [.../* @__PURE__ */ new Set([...lastAdded, ...this.added])];
 		this.repaint();
 		if (this.pendingAll) {
 			this.pendingAll = false;
 			this.applyChecked();
 		}
 	}
-	/** Acts on a fresh answer, which may add words to the personal dictionary. */
-	async applyFresh(verdicts, extras) {
-		const correct = wordsToAdd(state, verdicts);
-		const isAdded = await learnWords(this.gen, this.ctx, correct);
-		if (!this.live) return;
-		if (isAdded) for (const word of correct) this.added.add(word);
-		this.fill(verdicts, extras);
-		this.settle();
-	}
-	/** Rebuilds the findings from the current answer, keeping every row's toggle and focus. */
+	/** Rebuilds the findings from the current answer, keeping explicit user toggles and focus. */
 	fill(verdicts, extras) {
-		const checked = new Map(this.findings.map((f) => [f.word, f.checked]));
 		const focus = this.findings[this.index]?.word;
 		const findings = toFindings(this.flagged, extras, verdicts).filter((f) => {
 			if (ignored.has(f.word)) return false;
 			return !(verdicts.get(f.word)?.kind === "correct" && !unadded.has(f.word));
 		});
-		for (const finding of findings) {
-			const was = checked.get(finding.word);
-			if (was !== void 0) finding.checked = was;
-		}
-		this.findings = findings;
+		this.findings = applyOverrides(findings, this.overrides);
 		this.index = Math.max(0, focus === void 0 ? 0 : Math.max(0, findings.findIndex((f) => f.word === focus)));
 	}
-	/** Applies a cached answer without adding anything to the personal dictionary again. */
+	/** Applies a cached or freshly received answer without mutating the personal dictionary yet. */
 	restore(result) {
-		this.fill(result.verdicts, cachedExtras(this.text));
+		this.pendingAdd = PERSONAL ? wordsToAdd(state, result.verdicts) : [];
+		this.fill(result.verdicts, result.extras.filter((x) => !ignored.has(x.word)));
 		this.settle();
 	}
-	/** The model's batch for the draft at open; fixes found for words already gone are ignored. */
+	/** The model's batch for the draft at open; reuses an in-flight prefetch when available. */
 	async runModel() {
 		const sent = this.text;
-		const reply = await askModel(this.gen, this.ctx, sent, this.flagged, this.abort.signal);
+		const result = await runModelCall(this.gen, this.ctx, sent, this.flagged, this.abort.signal);
 		if (!this.live) return;
-		if (reply === void 0) {
+		if (!result) {
 			this.aiError = "no answer";
 			this.settle();
 			return;
 		}
-		const { verdicts, extras } = await wordsOf(this.gen, this.ctx).readAnswer(reply, sent, this.flagged, false);
-		if (!this.live) return;
-		batch = {
-			text: sent,
-			verdicts,
-			extras
-		};
-		await this.applyFresh(verdicts, extras);
+		this.restore(result);
 	}
-	/** `finding`'s replacement at each of its occurrences. */
-	splices(finding) {
-		if (finding.fix === null) return [];
-		const fix = finding.fix;
-		return finding.offsets.map((o) => ({
+	/** Writes every checked finding into the draft, commits auto-learned words, and closes. */
+	async applyChecked() {
+		if (this.applying || this.closed) return;
+		const edits = this.findings.filter((f) => f.checked && f.fix !== null).flatMap((f) => f.offsets.map((o) => ({
 			start: o.start,
 			end: o.end,
-			text: fix
-		}));
-	}
-	/** Moves every other finding past an edit at `start`..`end` that changed by `delta`. */
-	shiftOthers(start, end, delta) {
-		for (const finding of this.findings) finding.offsets = finding.offsets.flatMap((o) => shift(o, start, end, delta) ?? []);
-		this.findings = this.findings.filter((f) => f.offsets.length > 0);
-		this.flagged = this.flagged.flatMap((m) => shift(m, start, end, delta) ?? []);
-	}
-	/** Writes one finding into the draft and takes it off the list. */
-	applyOne(finding) {
-		const before = this.text;
-		for (const s of this.splices(finding).sort((a, b) => b.start - a.start)) {
-			this.text = `${this.text.slice(0, s.start)}${s.text}${this.text.slice(s.end)}`;
-			this.shiftOthers(s.start, s.end, s.text.length - (s.end - s.start));
-		}
-		if (this.text === before) return;
-		this.keepBatch(before);
-		this.findings = this.findings.filter((f) => f !== finding);
-		this.clampIndex();
-		writeDraft(this.ui, this.text);
-		this.repaint();
-		if (this.findings.length === 0) this.close();
-	}
-	/** Writes every checked finding into the draft and closes. */
-	applyChecked() {
-		if (this.checking && this.findings.every((f) => f.fix === null)) {
+			text: f.fix
+		})));
+		if (this.checking && edits.length === 0) {
 			this.pendingAll = true;
 			this.repaint();
 			return;
 		}
-		const edits = this.findings.filter((f) => f.checked).flatMap((f) => this.splices(f));
-		if (edits.length === 0) {
-			toast(this.ctx, "No fixes from the model", "info");
+		if (edits.length === 0 && this.pendingAdd.length === 0) {
+			toast(this.ctx, "Nothing selected to apply", "info");
 			return;
 		}
+		this.applying = true;
 		const before = this.text;
-		this.text = applyEdits(before, edits);
-		this.keepBatch(before);
-		writeDraft(this.ui, this.text);
+		const after = edits.length > 0 ? applyEdits(before, edits) : before;
+		const learned = [];
+		if (this.pendingAdd.length > 0 && PERSONAL) {
+			const isAdded = await learnWords(this.gen, this.ctx, this.pendingAdd);
+			if (!this.live) return;
+			if (isAdded) learned.push(...this.pendingAdd);
+		}
+		if (after !== before) {
+			this.text = after;
+			batch = void 0;
+			writeDraft(this.ui, after);
+		}
+		if (after !== before || learned.length > 0) lastApplied = {
+			before,
+			after,
+			learned
+		};
+		if (after === before && learned.length > 0) toast(this.ctx, `spellfix: learned ${learned.join(", ")}`, "info");
 		this.close();
 	}
 	toggle() {
 		const finding = this.findings[this.index];
 		if (!finding) return;
 		finding.checked = !finding.checked;
+		this.overrides[findingKey(finding)] = finding.checked;
 		this.repaint();
 	}
 	/** Adds the focused word to the personal dictionary and takes its rows off the list. */
@@ -2640,35 +2722,23 @@ var Review = class {
 			toast(this.ctx, "spellfix: no personal dictionary configured", "warning");
 			return;
 		}
-		await learnWords(this.gen, this.ctx, [finding.word]);
+		const isAdded = await learnWords(this.gen, this.ctx, [finding.word]);
 		if (!this.live) return;
+		if (isAdded) lastApplied = {
+			before: lastApplied?.after === this.text ? lastApplied.before : this.text,
+			after: this.text,
+			learned: [.../* @__PURE__ */ new Set([...lastApplied?.learned ?? [], finding.word])]
+		};
 		this.findings = this.findings.filter((f) => f.word !== finding.word);
+		this.pendingAdd = this.pendingAdd.filter((w) => w !== finding.word);
 		this.clampIndex();
 		this.repaint();
-		if (this.findings.length === 0) this.close();
-	}
-	/** Takes this answer's auto-added words back out and puts their rows back. */
-	async undoAdd() {
-		if (this.added.size === 0) return;
-		const words = [...this.added];
-		this.added.clear();
-		lastAdded = lastAdded.filter((w) => !words.includes(w));
-		await wordsOf(this.gen, this.ctx).removeWords(words);
-		if (!this.live) return;
-		this.flagged = await wordsOf(this.gen, this.ctx).findMisses(this.text);
-		if (!this.live) return;
-		this.fill(batch?.verdicts ?? /* @__PURE__ */ new Map(), cachedExtras(this.text));
-		this.repaint();
+		if (this.findings.length === 0 && this.pendingAdd.length === 0) this.close();
 	}
 	move(by) {
 		if (this.findings.length === 0) return;
 		this.index = (this.index + by + this.findings.length) % this.findings.length;
 		this.repaint();
-	}
-	/** The focused finding's fix, as Enter and a press of Apply take it. */
-	applyFocused() {
-		const finding = this.findings[this.index];
-		if (finding) this.applyOne(finding);
 	}
 	/** What the drawing reads: the review's state, in the shape the kit's rows take. */
 	view() {
@@ -2681,7 +2751,8 @@ var Review = class {
 			isChecking: this.checking,
 			isPendingAll: this.pendingAll,
 			aiError: this.aiError,
-			added: [...this.added],
+			pendingAdd: this.pendingAdd,
+			hasPersonal: Boolean(PERSONAL),
 			hover: this.hover
 		};
 	}
@@ -2722,19 +2793,11 @@ var Review = class {
 			return;
 		}
 		if (matchesKey(data, Key.enter) || matchesKey(data, Key.return)) {
-			this.applyFocused();
-			return;
-		}
-		if (matchesKey(data, "a")) {
 			this.applyChecked();
 			return;
 		}
 		if (matchesKey(data, "d")) {
 			this.keep();
-			return;
-		}
-		if (matchesKey(data, "u")) {
-			this.undoAdd();
 			return;
 		}
 	}
@@ -2767,10 +2830,6 @@ var Review = class {
 			this.close();
 			return;
 		}
-		if (hit === REVIEW_HIT.apply) {
-			this.applyFocused();
-			return;
-		}
 		if (hit === REVIEW_HIT.applyAll) {
 			this.applyChecked();
 			return;
@@ -2781,10 +2840,6 @@ var Review = class {
 		}
 		if (hit === REVIEW_HIT.keep) {
 			this.keep();
-			return;
-		}
-		if (hit === REVIEW_HIT.undo) {
-			this.undoAdd();
 			return;
 		}
 		const mark = markOfHit(hit);
@@ -2838,18 +2893,36 @@ function scheduleCheck(gen, ctx) {
 		refreshUnderlines(gen, ctx);
 	}, 300);
 }
-/** Underlines the draft's misspellings. */
+/** Underlines the draft's misspellings and schedules speculative model prefetch when flagged. */
 async function refreshUnderlines(gen, ctx) {
 	if (gen !== sessionGen) return;
 	const id = ++checkId;
 	const text = draftText(ctx);
 	if (!text.trim() || isShellDraft(text)) {
+		cancelPrefetch();
 		setUnderlined([]);
 		return;
 	}
-	const misses = await allMisses(gen, ctx, text);
+	const hunspellMisses = await wordsOf(gen, ctx).findMisses(text);
 	if (id !== checkId || gen !== sessionGen) return;
-	setUnderlined(misses);
+	setUnderlined(withExtras(hunspellMisses, cachedExtras(text)));
+	if (PREFETCH && !suspended && hunspellMisses.length > 0 && batch?.text !== text && inFlight?.text !== text) {
+		if (prefetchTimer) clearTimeout(prefetchTimer);
+		prefetchTimer = setTimeout(() => {
+			prefetchTimer = void 0;
+			startPrefetch(gen, ctx, text, hunspellMisses);
+		}, PREFETCH_DELAY_MS);
+	}
+}
+/** Prefetches the model's answer in the background without mutating the personal dictionary. */
+async function startPrefetch(gen, ctx, text, flagged) {
+	if (!PREFETCH || suspended || gen !== sessionGen || draftText(ctx) !== text) return;
+	if (batch?.text === text || inFlight?.text === text) return;
+	const abort = new AbortController();
+	prefetchAbort = abort;
+	const result = await runModelCall(gen, ctx, text, flagged, abort.signal);
+	if (prefetchAbort === abort) prefetchAbort = void 0;
+	if (result && gen === sessionGen && !suspended && draftText(ctx) === text) setUnderlined(withExtras(flagged, result.extras.filter((x) => !ignored.has(x.word))));
 }
 async function openReview(ctx) {
 	if (ctx.mode !== "tui") {
@@ -2892,18 +2965,27 @@ async function openReview(ctx) {
 		if (gen === sessionGen) scheduleCheck(gen, ctx);
 	}
 }
-/** `/spellfix undo`: takes the last answer's auto-added words back out of the dictionary. */
-async function undoLastAdded(ctx) {
-	const words = lastAdded;
-	if (words.length === 0) {
+/** `/spellfix undo`: reverts the last applied draft fix and removes any words it learned. */
+async function undoLast(ctx) {
+	const last = lastApplied;
+	if (!last) {
 		toast(ctx, "spellfix: nothing to undo", "info");
 		return;
 	}
-	lastAdded = [];
-	await wordsOf(sessionGen, ctx).removeWords(words);
-	toast(ctx, `spellfix: removed ${words.join(", ")} from the dictionary`, "info");
+	lastApplied = void 0;
+	const parts = [];
+	if (last.before !== last.after && draftText(ctx) === last.after) {
+		writeDraft(ctx.ui, last.before);
+		parts.push("reverted draft");
+	}
+	if (last.learned.length > 0) {
+		await wordsOf(sessionGen, ctx).removeWords(last.learned);
+		parts.push(`removed ${last.learned.join(", ")} from the dictionary`);
+	}
+	toast(ctx, parts.length ? `spellfix: ${parts.join(" and ")}` : "spellfix: nothing to undo", "info");
 }
 function pi_default(pi) {
+	usage = pi;
 	followEditor(pi, (offered) => {
 		bridge = offered;
 		offered.add({
@@ -2917,9 +2999,9 @@ function pi_default(pi) {
 		handler: (ctx) => openReview(ctx)
 	});
 	pi.registerCommand("spellfix", {
-		description: "Review the draft's spelling, or `undo` the last words it learned",
+		description: "Review the draft's spelling, or `undo` the last applied fix and learned words",
 		handler: async (args, ctx) => {
-			if (args.trim() === "undo") return undoLastAdded(ctx);
+			if (args.trim() === "undo") return undoLast(ctx);
 			return openReview(ctx);
 		}
 	});
@@ -2930,10 +3012,12 @@ function pi_default(pi) {
 	pi.on("session_start", (_event, ctx) => {
 		sessionGen++;
 		const gen = sessionGen;
+		cancelPrefetch();
 		forgetDraft(state);
 		state.warned = false;
-		lastAdded = [];
+		lastApplied = void 0;
 		batch = void 0;
+		inFlight = void 0;
 		suspended = false;
 		if (ctx.mode !== "tui") return;
 		live = ctx;
@@ -2944,6 +3028,7 @@ function pi_default(pi) {
 		sessionGen++;
 		if (timer) clearTimeout(timer);
 		timer = void 0;
+		cancelPrefetch();
 		checkId++;
 		suspended = false;
 		live = void 0;
@@ -2951,10 +3036,11 @@ function pi_default(pi) {
 		editedText = void 0;
 		underlined = /* @__PURE__ */ new Set();
 		batch = void 0;
+		inFlight = void 0;
 	});
 	pi.on("input", () => {
 		forgetDraft(state);
-		lastAdded = [];
+		cancelPrefetch();
 	});
 }
 

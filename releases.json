@@ -283,9 +283,9 @@
   },
   "spellfix": {
     "kind": "plugin",
-    "version": "0.3.1",
-    "source": "fb0f7d63fa577cde2ba348572bc23486476137eb",
-    "date": "2026-12-15"
+    "version": "0.4.0",
+    "source": "8fc0436d8ec4d3bdc4e0da6fcb9ffd6521930de9",
+    "date": "2026-12-22"
   },
   "tour": {
     "kind": "skill",

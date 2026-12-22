@@ -19,15 +19,21 @@
     "personalDictionary": {
       "type": "string",
       "title": "Personal dictionary",
-      "description": "A word list file, made when it is missing, that the picker's add key writes to (hunspell -p) and where words Haiku calls correct are added; empty turns adding off",
+      "description": "A word list file, made when it is missing, that the add key writes to (hunspell -p) and where words Haiku calls correct are added on Apply; empty turns adding off",
       "default": ""
+    },
+    "prefetch": {
+      "type": "boolean",
+      "title": "Prefetch fixes",
+      "description": "Ask Haiku in the background after typing pauses when words are flagged, so fixes are ready when you open review",
+      "default": true
     }
   },
   "types": "./types.d.ts",
   "description": "Picks fixes for misspelled words in the prompt draft with hunspell and Haiku.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "license": "GPL-3.0-or-later",
   "engines": {
-    "claude-code": ">=2.1.337"
+    "claude-code": ">=2.1.352"
   }
 }

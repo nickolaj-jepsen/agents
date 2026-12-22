@@ -6,50 +6,66 @@ order: 3
 ---
 
 Checks the prompt you are writing before you send it. hunspell flags the words, and one Haiku call
-answers every flagged word: a fix for each, with the ones it calls correct added to your personal
-word list. It also finds real-word typos hunspell can't (`form` for `from`). You pick which fixes to
-take.
+prefetches fixes in the background after typing pauses: typos, real-word mistakes hunspell can't
+catch (`form` for `from`), and words to add to your personal word list once you apply. Open the
+review, glance over the pre-checked diff list, toggle off any exception, and press `Enter` to apply.
 
 ## Use
 
 ### Claude Code
 
-In the terminal, use the picker above the prompt.
+In the terminal, `ctrl+q` (or clicking the band) opens a compact batch review above the prompt.
+Each row shows a pre-checked diff (`old → new`). Pure casing slips (`claude` → `Claude`) and unsure
+words start unchecked so `Enter` applies clear typos only. Pressing `Enter` while Haiku is still
+checking queues the apply and writes it as soon as the reply arrives. After applying, the band shows
+**Undo** and **Dismiss** without capturing prompt digits, and `/spellfix undo` reverts the last
+applied fix and any words it learned even after dismissing the report.
 
-In Desktop or VS Code, click **Review** to pick a suggestion in context, skip it, or use **Fix
-all**. Fix all can be undone from its confirmation. **Add word** needs a personal dictionary.
+| Key     | What it does                                                   |
+| ------- | -------------------------------------------------------------- |
+| `enter` | Apply all checked fixes (and learn staged words), then close.  |
+| `space` | Toggle the focused row.                                        |
+| `↑` `↓` | Move between rows.                                             |
+| `d`     | Keep the focused word by adding it to the personal dictionary. |
+| `esc`   | Close without changing the draft or the personal dictionary.   |
+
+In Desktop or VS Code, when prefetch finishes the band shows **N fixes ready** with a one-click
+**Apply N** button and **Review** to open the native checklist. Click **Skip** or **Include** on any
+row, or **Apply N** to apply the checked fixes and commit any staged words.
 
 ### pi
 
 `ctrl+q`, `/spellfix` or `/spellcheck` opens the draft as a review: one row per decision, each the
 word as written and its replacement in green. The sheet stands on the rule over your prompt, so the
-draft it is reviewing stays in sight.
+draft it is reviewing stays in sight. Clear typos and real-word fixes start checked; pure casing
+slips and unsure words start unchecked. Words Haiku calls correct wait until you apply before they
+are written to the personal dictionary.
 
 | Key                | What it does                                                        |
 | ------------------ | ------------------------------------------------------------------- |
+| `enter`            | Apply all checked fixes (and learn staged words), then close.       |
 | `space`            | Toggle a row.                                                       |
-| `a`                | Write the checked rows into the draft and close.                    |
-| `enter`            | Apply just the focused row.                                         |
-| `esc`              | Change nothing.                                                     |
+| `esc`              | Close without changing the draft or the personal dictionary.        |
 | `↑` `↓` or `j` `k` | Move. `PageUp` and `PageDown` move a window; `Home` and `End` jump. |
 | `d`                | Keep a word by adding it to the personal dictionary.                |
-| `u`                | Take back the words this answer added.                              |
 
 Click a row to focus it, its mark to toggle it, or a button to act. **Close ×** in the top rule
-leaves the draft as it was. The window says how many findings are hidden. `/spellfix undo` takes the
-last answer's adds back once the review is closed.
+leaves the draft as it was. The window says how many findings are hidden. `/spellfix undo` reverts
+the last applied draft fix and removes the words it learned.
 
 ## Configure
 
 ### Claude Code
 
-To open the picker from any draft, bind `app:toggleDiffNoiseFilter` in the `Global` context of
+To open the review from any draft, bind `app:toggleDiffNoiseFilter` in the `Global` context of
 `~/.claude/keybindings.json`, for example to `ctrl+q`.
 
 ```bash
 claude plugin list                                # find the installed plugin ID
 claude plugin configure spellfix@nickolaj-jepsen    # inspect defaults and change settings
 ```
+
+Options include `hunspell`, `dictionaries`, `personalDictionary`, and `prefetch` (on by default).
 
 ### pi
 
@@ -61,6 +77,8 @@ Configuration is in the environment, so a pi install sets it once:
   learned in one is known to the other.
 - `PI_SPELLFIX_MODEL` (`anthropic/claude-haiku-5-5`): the model the review asks, as
   `provider/model`.
+- `PI_SPELLFIX_PREFETCH` (`1`): set to `0` or `false` to turn off background prefetch after typing
+  pauses.
 
 ## Limits
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0] - 2026-12-22
+
+- **Breaking:** needs Claude Code 2.1.352 or later.
+- **Breaking:** `Enter` in both Claude Code and pi now applies all checked fixes (and commits words Haiku called correct) instead of picking one suggestion at a time; pure casing slips and unsure words default unchecked so you opt in before applying.
+- Claude Code: replaced the word-by-word hunspell picker with a compact pre-checked batch diff review above the prompt (and a native checklist with one-click **Apply N** on Desktop and VS Code), added `/spellfix` (`/spellfix undo`), and stopped intercepting `8` and `9` in the prompt after applying fixes.
+- Speculative background prefetch asks Haiku after typing pauses when hunspell flags words, so fixes are ready when you open the review (`prefetch` option in Claude Code, `PI_SPELLFIX_PREFETCH` in pi).
+- Closing the review without applying no longer writes words Haiku called correct to the personal dictionary; `/spellfix undo` in both clients reverts both the last applied draft fix and any words it learned.
+- Context-anchored real-word fixes disambiguate repeated words reliably, and Danish digraph typos (`foer` → `før`, `gaa` → `gå`, `kaere` → `kære`) are accepted.
+- pi 1.8 and later: each spelling check's model call counts in the footer's cost and in `/session`.
+
 ## [0.3.1] - 2026-12-15
 
 - Claude Code: a draft that starts with `!` is a shell command and is no longer spellchecked: it shows no count, and ctrl+q says so instead of opening the picker. pi already skipped it.
