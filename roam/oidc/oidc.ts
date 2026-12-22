@@ -10,7 +10,7 @@ type Discovery = {
   readonly token_endpoint_auth_methods_supported?: readonly string[];
 };
 type Started = { readonly verifier: string; readonly nonce: string; readonly expiresAt: number };
-type Claims = Readonly<Record<string, unknown>>;
+export type Claims = Readonly<Record<string, unknown>> & { readonly sub: string };
 
 const LOGIN_MS = 10 * 60_000;
 const MAX_STARTED = 100;
@@ -39,11 +39,13 @@ export class Oidc {
     const nonce = random();
     this.#started.set(state, { verifier, nonce, expiresAt: Date.now() + LOGIN_MS });
     const to = new URL(authorization_endpoint);
+    const { owner, people, scopes = [] } = this.#settings;
+    const email = [owner?.claim, people?.claim].includes("email") ? ["email"] : [];
     const query = {
       response_type: "code",
       client_id: this.#settings.clientId,
       redirect_uri: this.#settings.redirectUri,
-      scope: this.#settings.owner.claim === "email" ? "openid profile email" : "openid profile",
+      scope: [...new Set(["openid", "profile", ...email, ...scopes])].join(" "),
       state,
       nonce,
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
@@ -53,8 +55,8 @@ export class Oidc {
     return { to: to.href, state };
   }
 
-  /** Ends the login `state` with its `code`: the owner's subject, or `undefined` for anyone else. */
-  async finish(state: string, code: string): Promise<string | undefined> {
+  /** Ends the login `state` with its `code`: what the provider says of whoever signed in. */
+  async finish(state: string, code: string): Promise<Claims> {
     const started = this.#started.get(state);
     this.#started.delete(state);
     if (started === undefined || started.expiresAt <= Date.now())
@@ -71,14 +73,7 @@ export class Oidc {
       typeof claims.sub === "string" &&
       claims.sub !== "";
     if (!valid) throw new Error("oidc: the ID token is not for this login");
-    return this.#isOwner(claims) ? (claims.sub as string) : undefined;
-  }
-
-  #isOwner(claims: Claims): boolean {
-    const { claim, value } = this.#settings.owner;
-    // Many providers let people type in any address, and say so here.
-    if (claim === "email" && claims.email_verified !== true) return false;
-    return Object.hasOwn(claims, claim) && claims[claim] === value;
+    return claims;
   }
 
   /**
@@ -128,6 +123,12 @@ export class Oidc {
         throw new Error("oidc: the discovery document names an endpoint without https");
     return found;
   }
+}
+
+/** The claim `name`, `undefined` for an address that nobody checked: many providers let people type in any. */
+export function claimOf(claims: Claims, name: string): unknown {
+  if (name === "email" && claims.email_verified !== true) return undefined;
+  return Object.hasOwn(claims, name) ? claims[name] : undefined;
 }
 
 /** As a form encodes it, which is how RFC 6749 (2.3.1) puts a client's id and secret in Basic. */

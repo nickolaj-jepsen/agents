@@ -4,8 +4,17 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import {
+  AllPeople,
+  BACKGROUND_CONTEXT as context,
+  type Ctx,
+  NO_THING,
+  type PiRoamPrincipal,
+  ShareList,
+} from "@earendil-works/pi-roam/v1";
+import { People, Things } from "@earendil-works/pi-roam/v1/server";
 import { type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { Access } from "../people.ts";
 
 const ISSUER = "https://idp.test/oidc";
 const PATH = "/_pi-roam/sign-in/idp/";
@@ -177,6 +186,170 @@ describe("a sign-in", () => {
   });
 });
 
+describe("people", () => {
+  const ROLES = {
+    owner: ["owners"],
+    admin: ["admins"],
+    editor: ["editors"],
+    participant: ["participants"],
+    viewer: ["viewers"],
+    member: ["members"],
+  };
+  const people = (roles: Record<string, string[]>, more = {}) => ({
+    idp: { ...KANIDM, people: { claim: "groups", roles, ...more } },
+  });
+  /** What Roam's Share rows call each group's role in Global. */
+  const shared = () =>
+    asOwner(async (ctx) => {
+      const workspace = await (await ctx.get(Things, {})).pi({}, ctx);
+      const share = await ctx.get(ShareList, { workspace, thing: NO_THING });
+      const watch = await share.list.watch(ctx);
+      await watch.stop();
+      return Object.fromEntries(
+        watch.value.rows
+          .filter(({ party }) => party.kind === "group")
+          .map((row) => [row.name, row.role]),
+      );
+    });
+  const everyone = () =>
+    asOwner(async (ctx) => {
+      const watch = await (await ctx.get(AllPeople, {})).list.watch(ctx);
+      await watch.stop();
+      return watch.value.rows;
+    });
+  const find = async (name: string) => (await everyone()).find((row) => row.name === name);
+  async function asOwner<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
+    const owner = await pi.host.root(
+      async (ctx) => (await ctx.get(People, {})).owner({}, ctx),
+      context,
+    );
+    return pi.host.root(fn, context, { principal: { kind: "person", ...owner } });
+  }
+  /** Signs `sub` in with `groups`: the status, and whether the token they got works. */
+  async function enter(sub: string, groups: unknown): Promise<{ status: number; token?: string }> {
+    claims = { sub, name: sub, preferred_username: sub, groups };
+    const { state } = await begin();
+    const answer = await post({ state, code: "code" });
+    if (answer.status !== 200) return { status: answer.status };
+    return { status: 200, ...((await answer.json()) as { token: string }) };
+  }
+  const works = async (token: string | undefined) =>
+    (await real(url("/_pi-roam/signed-in"), { headers: { authorization: `Bearer ${token}` } }))
+      .status === 200;
+  /** Waits until `ask` answers `want`: the file is followed in the background. */
+  async function eventually<T>(ask: () => Promise<T>, want: T): Promise<void> {
+    for (let tries = 0; tries < 200; tries++) {
+      try {
+        return assert.deepEqual(await ask(), want);
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+    assert.deepEqual(await ask(), want);
+  }
+
+  before(async () => {
+    await configure({}, served(PATH, 404));
+    await configure(people(ROLES), served(PATH));
+  });
+
+  it("gives each group its role in Global, and a member none", async () => {
+    for (const group of Object.values(ROLES).flat()) {
+      const { status, token } = await enter(`one-of-${group}`, [group, "unheard-of"]);
+      assert.equal(status, 200, group);
+      assert.ok(await works(token), group);
+      assert.equal((await find(`one-of-${group}`))?.owner, group === "owners", group);
+    }
+    assert.deepEqual(await shared(), {
+      admins: "admin",
+      editors: "editor",
+      participants: "participant",
+      viewers: "viewer",
+    });
+  });
+
+  it("keeps each of them apart from the machine's owner, and from a second sign-in's", async () => {
+    await enter("one-of-owners", "owners");
+    const rows = await everyone();
+    assert.equal(rows.filter(({ machineOwner }) => machineOwner).length, 1);
+    assert.equal(rows.filter(({ name }) => name === "one-of-owners").length, 1);
+    assert.equal(rows.find(({ name }) => name === "one-of-owners")?.machineOwner, false);
+  });
+
+  it("refuses whoever has no group that the file names", async () => {
+    for (const groups of [undefined, [], ["unheard-of"], [["owners"]], { owners: true }, 1])
+      assert.equal((await enter("stranger", groups)).status, 403, JSON.stringify(groups));
+    assert.equal(await find("stranger"), undefined);
+  });
+
+  it("follows a person's groups at each sign-in", async () => {
+    assert.equal((await enter("kim", ["owners", "viewers"])).status, 200);
+    assert.equal((await find("kim"))?.owner, true);
+    assert.equal((await enter("kim", ["viewers"])).status, 200);
+    assert.equal((await find("kim"))?.owner, false);
+  });
+
+  it("ends every sign-in of someone who lost their last group", async () => {
+    const { token } = await enter("lee", ["owners"]);
+    assert.ok(await works(token));
+    assert.equal((await enter("lee", ["unheard-of"])).status, 403);
+    assert.equal(await works(token), false);
+    assert.equal((await find("lee"))?.owner, false);
+  });
+
+  it("never lets who once was `owner` in as the machine's owner by a group", async () => {
+    assert.equal((await enter("ann", undefined)).status, 200);
+    const { owner: _, ...rest } = people(ROLES).idp;
+    await configure({ idp: rest }, async () => (await enter("ann", ["viewers"])).status === 403);
+    assert.equal((await enter("ann", ["owners"])).status, 403);
+    await configure(people(ROLES), async () => (await enter("ann", undefined)).status === 200);
+  });
+
+  it("sets the roles again when the file changes, also for those signed in", async () => {
+    const { token } = await enter("max", ["owners"]);
+    const roles = { editor: ["viewers"], viewer: ["owners"] };
+    await configure(people(roles), served(PATH));
+    await eventually(async () => (await find("max"))?.owner, false);
+    await eventually(shared, { viewers: "editor", owners: "viewer" });
+    assert.ok(await works(token));
+
+    await configure({ idp: KANIDM }, served(PATH));
+    await eventually(shared, {});
+    assert.equal(await works(token), false);
+    await configure(people(ROLES), served(PATH));
+    await eventually(async () => (await find("max"))?.owner, true);
+    await configure({}, served(PATH, 404));
+    await eventually(async () => (await find("max"))?.owner, false);
+  });
+
+  it("asks for the scopes the file adds", async () => {
+    const idp = { ...people(ROLES).idp, scopes: ["groups", "openid"] };
+    await configure(
+      { idp },
+      async () =>
+        (await served(PATH)()) &&
+        (await begin()).to.searchParams.get("scope") === "openid profile groups",
+    );
+  });
+
+  it("ends sign-ins that are older than the file allows, but not the machine owner's", async (t) => {
+    await configure(people(ROLES, { signInDays: 2 }), served(PATH));
+    const { token } = await enter("old", ["viewers"]);
+    const ann = await enter("ann", undefined);
+    const access = new Access(() => pi);
+    const { roles, claim } = people(ROLES).idp.people;
+    const settings = { ...KANIDM, people: { claim, roles, signInDays: 2 } };
+    await access.follow([{ name: "idp", settings }], context);
+    const now = Date.now();
+    await access.retireOnce(context);
+    assert.ok(await works(token));
+    t.mock.method(Date, "now", () => now + 2.1 * 24 * 60 * 60_000);
+    await access.retireOnce(context);
+    assert.equal(await works(token), false);
+    assert.ok(await works(ann.token));
+  });
+});
+
 describe("the file", () => {
   afterEach(() => {
     delete process.env.OIDC_TEST_SECRET;
@@ -233,10 +406,11 @@ describe("the file", () => {
         http: { ...KANIDM, redirectUri: at("http"), issuer: "http://idp.test" },
         elsewhere: { ...KANIDM, redirectUri: at("good") },
         owner: { ...KANIDM, redirectUri: at("owner") },
+        nobody: { ...KANIDM, redirectUri: at("nobody"), owner: undefined },
       },
       served("/_pi-roam/sign-in/good/"),
     );
-    for (const name of ["plain", "http", "elsewhere", "idp"])
+    for (const name of ["plain", "http", "elsewhere", "nobody", "idp"])
       assert.equal((await real(url(`/_pi-roam/sign-in/${name}/`))).status, 404, name);
     const head = await (await real(url("/"))).text();
     assert.match(head, /sign-in\/good\//);

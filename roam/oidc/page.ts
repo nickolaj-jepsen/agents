@@ -82,7 +82,7 @@ export function signInPage({ name, settings }: NamedProvider, nonce: string): st
   sessionStorage.removeItem(${js(STATE)});
   if (state === null || state !== back.get("state")) return fail("This sign-in was not started here.");
   const done = await post({ state, code: back.get("code") });
-  if (done?.refused) return fail("This Pi belongs to someone else.");
+  if (done?.refused) return fail("This account may not use this Pi.");
   if (!done?.token) return fail("Something went wrong.");
   localStorage.setItem(${js(SIGN_IN_STORAGE)}, done.token);
   const open = sessionStorage.getItem(${js(OPEN)});

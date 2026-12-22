@@ -1,5 +1,5 @@
 // The plugin's file, `fireproof.oidc.json`: what it may say, and which of its providers can run.
-import { bool, map, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
+import { arr, bool, int, map, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import {
   type ConfigEntryReport,
   type ConfigState,
@@ -9,18 +9,38 @@ import {
 import { SIGN_IN_PREFIX } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { oidcPlugin } from "./plugin.ts";
 
+/** What a value of the people's claim can give, the highest first. A member has no role until given one in Share. */
+export const LEVELS = ["owner", "admin", "editor", "participant", "viewer", "member"] as const;
+export type Level = (typeof LEVELS)[number];
+
+const Values = opt(arr(str({ min: 1, max: 200 })));
+const PeopleEntry = obj({
+  claim: str({ min: 1 }),
+  roles: obj({
+    owner: Values,
+    admin: Values,
+    editor: Values,
+    participant: Values,
+    viewer: Values,
+    member: Values,
+  }),
+  signInDays: opt(int({ min: 1, max: 400 })),
+});
 const Provider = obj({
   title: str({ min: 1, max: 60 }),
   issuer: str({ min: 1 }),
   clientId: str({ min: 1 }),
   clientSecret: opt(str({ min: 1 })),
   redirectUri: str({ min: 1 }),
-  owner: obj({ claim: str({ min: 1 }), value: str({ min: 1 }) }),
+  scopes: opt(arr(str({ min: 1 }))),
+  owner: opt(obj({ claim: str({ min: 1 }), value: str({ min: 1 }) })),
+  people: opt(PeopleEntry),
   autoRedirect: opt(bool()),
 });
 const File = obj({ $schema: opt(str()), providers: opt(map(Provider)) });
 
 export type ProviderSettings = Static<typeof Provider>;
+export type PeopleSettings = Static<typeof PeopleEntry>;
 export type NamedProvider = { readonly name: string; readonly settings: ProviderSettings };
 type FileValue = Static<typeof File>;
 
@@ -61,6 +81,9 @@ function problemOf(name: string, settings: ProviderSettings): string | undefined
     return `\`redirectUri\` must be this Pi's https address followed by ${pathOf(name)}`;
   if (settings.clientSecret !== undefined && !/^(!.|\$[A-Za-z_]\w*$)/.test(settings.clientSecret))
     return '`clientSecret` must be "$NAME" or "!command", never the secret itself';
+  const isNamed = LEVELS.some((level) => settings.people?.roles[level]?.length);
+  if (settings.owner === undefined && !isNamed)
+    return "nobody could sign in: it needs `owner`, or `people` with a value for some role";
   return undefined;
 }
 

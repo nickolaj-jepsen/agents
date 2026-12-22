@@ -3,5 +3,5 @@
   "name": "fireproof.oidc",
   "version": "0.1.0",
   "title": "OpenID Connect sign-in",
-  "description": "Signs a Pi's owner in with an OpenID Connect provider, such as Kanidm or Keycloak."
+  "description": "Signs a Pi's owner and others in with an OpenID Connect provider, with roles by group."
 }
