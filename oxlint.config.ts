@@ -355,7 +355,10 @@ export default {
       rules: { "no-restricted-imports": restrictedImports(TEST_APP) },
     },
     {
-      files: ["plugins/*/src/pi/**/{*.{spec,test,scenarios}.{ts,tsx},e2e/**,test/**}"],
+      files: [
+        "plugins/*/src/pi.{spec,test,scenarios}.{ts,tsx}",
+        "plugins/*/src/pi/**/{*.{spec,test,scenarios}.{ts,tsx},e2e/**,test/**}",
+      ],
       rules: { "no-restricted-imports": restrictedImports([ENGINE_BAN, ...TEST_APP], PI_PATHS) },
     },
     {

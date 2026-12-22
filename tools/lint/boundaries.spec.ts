@@ -444,6 +444,11 @@ describe("test files keep the host half's bans and take the testkit", () => {
   const PI_TUI = /Don't draw with pi-tui helpers/;
   it("rejects pi-tui drawing helpers and Type from pi-ai in a pi spec", () => {
     rejects(
+      "plugins/a/src/pi.spec.ts",
+      'import { truncateToWidth } from "@earendil-works/pi-tui";\ntruncateToWidth;\n',
+      PI_TUI,
+    );
+    rejects(
       "plugins/a/src/pi/x.spec.ts",
       'import { truncateToWidth } from "@earendil-works/pi-tui";\ntruncateToWidth;\n',
       PI_TUI,
