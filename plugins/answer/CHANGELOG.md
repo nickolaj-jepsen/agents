@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
 - Answer from the prompt: type `1a 2b 3 yes, but only on main`, and in a terminal the cards fill in as you type. `Enter` sends the answers as the usual reply, with any text after a blank line under them.
 - Ask about a question: **Ask about it** or `?` on a card sends `About Q5: …` as your message, and the round stays open with its answers.
 - **Take 5 recommended** at the end of the cards, or `y` there, accepts the recommendation of every question you have not answered.
