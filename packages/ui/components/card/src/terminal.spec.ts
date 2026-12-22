@@ -97,6 +97,26 @@ describe("the card's other parts", () => {
   });
 });
 
+describe("a note's second control", () => {
+  const aside = { text: "Ask about it", hit: "ask" };
+
+  test("stands after the invitation, each with its own hit, and gives way to a note", () => {
+    const [row] = note({ value: "", hit: "note", aside }, 60);
+    expect(textOf(row!)).toBe("  Note: Add a note  Ask about it");
+    expect(row!.hit).toBeUndefined();
+    expect(row!.spans.map((s) => s.hit)).toEqual(["note", "note", "note", undefined, "ask"]);
+    expect(note({ value: "Keep it", hit: "note", aside }, 60).map(textOf)).toEqual([
+      "  Note: Keep it",
+    ]);
+    expect(note({ value: "", hit: "note", aside }, 24).map(textOf)).toEqual(["  Note: Add a note"]);
+  });
+
+  test("a field of the card's own has its own label and invitation", () => {
+    const [row] = note({ value: "", label: "Ask: ", invitation: "What is unclear?" }, 60);
+    expect(textOf(row!)).toBe("  Ask: What is unclear?");
+  });
+});
+
 describe("a round's closing row", () => {
   const hits = { count: "count", fill: "fill" };
 
@@ -139,6 +159,23 @@ describe("a round's closing row", () => {
     expect(rows.map(textOf)).toEqual(["  3 of 3 answered ✓ Sent"]);
     expect(rows[0]!.spans.at(-1)).toMatchObject({ role: "success" });
     expect(rows[0]!.spans.some((s) => s.hit === "fill")).toBe(false);
+  });
+
+  test("the recommendations left are one more control, quiet, under the others where they don't fit", () => {
+    const left = { answered: 1, total: 6, take: 4, canFill: true };
+    const all = { ...hits, take: "take" };
+    const [row] = closing({ ...left, hits: all }, 60);
+    expect(textOf(row!)).toBe("  1 of 6 answered  Fill prompt  Take 4 recommended");
+    expect(row!.spans.at(-1)).toMatchObject({ role: "text", hit: "take" });
+    expect(closing({ ...left, hits: all }, 34).map(textOf)).toEqual([
+      "  1 of 6 answered  Fill prompt",
+      "  Take 4 recommended",
+    ]);
+    // Nothing left to take, or a caller that does not offer it.
+    expect(closing({ ...left, take: 0, hits: all }, 60).map(textOf)).toEqual([
+      "  1 of 6 answered  Fill prompt",
+    ]);
+    expect(closing({ ...left, hits }, 60)).toHaveLength(1);
   });
 
   test("with no room beside the count, Fill goes under it", () => {

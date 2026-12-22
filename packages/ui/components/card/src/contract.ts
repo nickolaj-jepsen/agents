@@ -90,6 +90,10 @@ export type Note = CardState & {
   /** Rows it may take. */
   max?: number;
   hit?: string;
+  /** What stands before its words in place of `Note: `, for another field of the card's. */
+  label?: string;
+  /** A second control after the invitation of an empty note, on a terminal. */
+  aside?: { text: string; hovered?: boolean; hit: string };
 } & FieldProps;
 
 export type Step = {
@@ -127,16 +131,19 @@ export type Closing = {
   /** The keyboard is on this step: the pointer stands on the row and the count is bold. */
   focused?: boolean;
   /** The control under the mouse. */
-  hovered?: "count" | "fill";
+  hovered?: "count" | "fill" | "take";
   /** There is a reply to fill the prompt with: Fill prompt is the suggested action. */
   canFill?: boolean;
+  /** Questions with no answer whose recommendation one press takes; none offers no such press. */
+  take?: number;
   /** The round was sent: the row says so. */
   sent?: boolean;
   /**
-   * The controls' ids: the count, which goes to the first question, and Fill prompt. Without
-   * them the row is only the count, for a round that can no longer be answered.
+   * The controls' ids: the count, which goes to the first question, Fill prompt, and the press
+   * that takes the recommendations left. Without them the row is only the count, for a round that
+   * can no longer be answered.
    */
-  hits?: { count: string; fill: string };
+  hits?: { count: string; fill: string; take?: string };
 };
 
 /**
@@ -154,6 +161,9 @@ export type Card = {
   /** The room in cells. */
   width: number;
 };
+
+/** What the press that takes the recommendations left says. */
+export const takeLabel = (count: number) => `Take ${count} recommended`;
 
 /** The capability each gated field needs. The rest of the model is for every surface. */
 export const cardNeeds = { width: "cells" } as const;

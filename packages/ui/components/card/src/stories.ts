@@ -152,10 +152,17 @@ export const cardStories: Story<CardModel, TerminalExt>[] = [
     component: card,
     state: "closing",
     about:
-      "The row after a round's last card: the count and Fill prompt, the round's note, and a sent round",
-    settings: "rail(closing({answered, total, focused, canFill, hits}), note), closing({sent})",
+      "The row after a round's last card: the count, Fill prompt and the recommendations left to take, the round's note, and a sent round",
+    settings:
+      "rail(closing({answered, total, focused, canFill, take, hits}), note), closing({sent})",
     model: {
-      closing: { answered: 2, total: 3, canFill: true, hits: { count: "count", fill: "fill" } },
+      closing: {
+        answered: 2,
+        total: 3,
+        canFill: true,
+        take: 1,
+        hits: { count: "count", fill: "fill", take: "take" },
+      },
       note: { value: "Ship the 東京 cluster last.", hit: "note" },
     },
   },

@@ -28,6 +28,7 @@ import {
   type Note,
   type Step,
   type Summary,
+  takeLabel,
 } from "./contract.ts";
 
 const { space, across, lead } = tokens.gui;
@@ -239,7 +240,7 @@ export function note(g: Gui, n: Note): JSX.Element {
     : typed(g, "body", n.value);
   return (
     <Box key={`panel:${hit}`} flexDirection="column" paddingX={across.inset}>
-      {panel(g, {}, typed(g, "caption", "Note"), body)}
+      {panel(g, {}, typed(g, "caption", n.label?.replace(/:\s*$/, "") ?? "Note"), body)}
     </Box>
   );
 }
@@ -347,6 +348,9 @@ export function closing(g: Gui, c: Closing): JSX.Element {
         onPress={() => g.press(hits.fill)}
       />
     ) : null,
+    hits?.take && c.take && !c.sent
+      ? control(g, { key: "take", label: takeLabel(c.take), hit: hits.take })
+      : null,
   );
 }
 

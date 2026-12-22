@@ -5,6 +5,7 @@ import {
   cellWidth,
   clamp,
   controlStyle,
+  hitSpans,
   inline,
   line,
   literal,
@@ -19,6 +20,7 @@ import {
 import { tokens } from "@agents/kit-core/tokens.ts";
 import {
   choiceHit,
+  takeLabel,
   type CardState,
   type Choice,
   type Closing,
@@ -101,23 +103,43 @@ export function choice(c: Choice, width: number): Line[] {
 
 export const NOTE_LABEL = "Note: ";
 
-/** The card's note after the pointer column and its label, or the invitation to add one. */
+/**
+ * The card's note after the pointer column and its label, or the invitation to add one, with the
+ * card's other control (`aside`) after it where the row has room.
+ */
 export function note(n: Note, width: number): Line[] {
   const isLit = n.focused || n.hovered;
   const style = controlStyle({ highlighted: isLit, rest: "dim" });
-  const room = width - cellWidth(CARD_INSET) - cellWidth(NOTE_LABEL);
+  const label = n.label ?? NOTE_LABEL;
+  const room = width - cellWidth(CARD_INSET) - cellWidth(label);
   const words: Style = isLit ? style : { role: n.value ? "text" : "dim" };
-  return clamp(n.value || "Add a note", room, { max: n.max }).map((text, i) =>
-    line(
-      [
-        ...(i
-          ? [span(CARD_INSET + " ".repeat(cellWidth(NOTE_LABEL)))]
-          : [...pointerLead(n.focused), span(NOTE_LABEL, isLit ? style : { role: "dim" })]),
-        span(text, words),
-      ],
-      n.hit,
-    ),
+  const rows = clamp(n.value || (n.invitation ?? "Add a note"), room, { max: n.max }).map(
+    (text, i) => [
+      ...(i
+        ? [span(CARD_INSET + " ".repeat(cellWidth(label)))]
+        : [...pointerLead(n.focused), span(label, isLit ? style : { role: "dim" })]),
+      span(text, words),
+    ],
   );
+  const { aside } = n;
+  const [first] = rows;
+  const isBeside =
+    aside &&
+    !n.value &&
+    rows.length === 1 &&
+    first &&
+    spansWidth(first) + tokens.gutter + cellWidth(aside.text) <= width;
+  if (!isBeside) return rows.map((spans) => line(spans, n.hit));
+  return [
+    line([
+      ...(n.hit ? hitSpans(first, n.hit) : first),
+      span(GAP),
+      span(aside.text, {
+        ...controlStyle({ highlighted: aside.hovered, rest: "dim" }),
+        hit: aside.hit,
+      }),
+    ]),
+  ];
 }
 
 const FILL_LABEL = "Fill prompt";
@@ -125,8 +147,9 @@ const FILL_LABEL = "Fill prompt";
 /**
  * The row after a round's last card: the pointer column, then how many questions have an
  * answer, which goes to the first question, and Fill prompt, a button whose key (Enter on this
- * step) is not printed. Fill takes the accent only when there is a reply to fill; once the round
- * is sent the row says so instead. With no room beside the count, Fill goes under it.
+ * step) is not printed, then the press that takes the recommendations left. Fill takes the accent
+ * only when there is a reply to fill; once the round is sent the row says so instead. A control
+ * with no room beside the others goes under them.
  */
 export function closing(c: Closing, width: number): Line[] {
   const { hits } = c;
@@ -144,9 +167,23 @@ export function closing(c: Closing, width: number): Line[] {
     ...controlStyle({ primary: c.canFill, highlighted: c.hovered === "fill" }),
     hit: hits.fill,
   });
-  if (spansWidth(head) + tokens.gutter + cellWidth(FILL_LABEL) <= width)
-    return [line([...head, span(GAP), fill])];
-  return [line(truncateSpans(head, width)), line(truncateSpans([span(CARD_INSET), fill], width))];
+  const take =
+    c.take && hits.take
+      ? [
+          span(takeLabel(c.take), {
+            ...controlStyle({ highlighted: c.hovered === "take" }),
+            hit: hits.take,
+          }),
+        ]
+      : [];
+  const rows = [head];
+  for (const control of [fill, ...take]) {
+    const last = rows.at(-1) ?? [];
+    if (spansWidth(last) + tokens.gutter + cellWidth(control.text) <= width)
+      last.push(span(GAP), control);
+    else rows.push([span(CARD_INSET), control]);
+  }
+  return rows.map((row) => line(truncateSpans(row, width)));
 }
 
 /**
