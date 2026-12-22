@@ -12,6 +12,11 @@ describe("the reply filled into the prompt", () => {
     }
   });
 
+  it("is still itself with the space a fill puts after a file's name", () => {
+    expect(isReplyOf(`${reply} `, reply)).toBe(true);
+    expect(ownDraft(`${reply} `, reply)).toBe("");
+  });
+
   it("replaces its own reply instead of stacking a second one", () => {
     for (const draft of ["", "keep me", "  keep  ", "\nkeep", "trailing\n", "  \n"]) {
       const once = placeReply(draft, reply);

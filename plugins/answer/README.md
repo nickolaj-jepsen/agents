@@ -77,10 +77,16 @@ or press its key and start typing: the card shows the words as you type them, an
 prompt says which question they are for. `Enter` saves and `Esc` cancels; either way your draft comes
 back to the prompt and nothing is sent. A press on another control of the cards saves first. An
 answer may start with `/` or `!`: it is not run. If you opened the field with a key, the cards have
-the keys again after it; `Esc` gives them to the prompt. In Claude Code, `Tab` takes a file from the
-`@` list, as `Enter` saves; and in vim mode `Esc` stays the prompt's, so click **Cancel**. In Claude
-Code, `/answer` or `Ctrl+x q` brings the current card into view, and leaves the keyboard where it
-is.
+the keys again after it; `Esc` gives them to the prompt. In Claude Code's vim mode `Esc` stays the
+prompt's, so click **Cancel**. In Claude Code, `/answer` or `Ctrl+x q` brings the current card into
+view, and leaves the keyboard where it is.
+
+An answer can name files. Type `@` and pick one from the list with `Tab` or `Enter`; in Claude Code
+the first `Enter` highlights a file and the next takes it. Claude Code attaches the files of a message
+only when you send it yourself, so **Send reply** and `s` put a reply that names a file in the prompt,
+and `Enter` there sends it. An image you paste in a write-in or note in Claude Code is saved as a file
+under your temporary folder (`claude-answer-…`), and the answer names that file. Save with `Enter`:
+nothing else can keep a pasted image. The plugin does not delete these files.
 
 In pi, a write-in or note you have typed but not saved stays with its round: after `/reload`,
 **Resume editing** opens it again, and it is kept when a new round takes the cards' place. An answer

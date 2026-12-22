@@ -258,7 +258,7 @@ export const typedReply = ({ held, rest }: Pick<Typed, "held" | "rest">) =>
 
 /** Whether `text` still opens with the reply a fill put there, and nothing was added to its answers. */
 export const isAsFilled = (text: string, filled: string | null | undefined) =>
-  !!filled && (text === filled || text.startsWith(`${filled}\n\n`));
+  !!filled && (text === filled || text === `${filled} ` || text.startsWith(`${filled}\n\n`));
 
 /**
  * Whether `text` is the reply a fill put in the prompt, changed by hand: a line of it is still

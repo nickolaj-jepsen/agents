@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { findText, gridLines, region, type Pattern, type Region } from "@agents/testkit/screen.ts";
 import { scenarios, type Scenario, type Step } from "@agents/testkit/scenario.ts";
 import type { Session } from "@agents/testkit/session.ts";
+import { RUN_DIR } from "@agents/testkit/setup.ts";
 import { fixtureScenarios, says } from "./fixture.ts";
 
 const keys = (...names: string[]): Step[] => names.map((press) => ({ press }));
@@ -135,6 +138,39 @@ const expectPrompt = (want: string) => async (session: Session) => {
   if (got !== want)
     throw new Error(`Expected prompt ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
 };
+
+/** Two PNGs of one pixel, a red and a blue one: what each pasted image became is told by its bytes. */
+const PIXELS = {
+  "red.png":
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+  "blue.png":
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
+};
+
+const filesToName: NonNullable<Scenario["setup"]> = (ctx) => {
+  ctx.write("notes-file.md", "remember the blue door\n");
+  for (const [name, data] of Object.entries(PIXELS))
+    writeFileSync(join(ctx.cwd, name), Buffer.from(data, "base64"));
+};
+
+/** Pastes an image as a terminal does a file dropped on it: by its path. */
+const pasteImage = (name: keyof typeof PIXELS, shown: string): Step[] => [
+  { run: (session) => session.paste(join(session.cwd, name)) },
+  { wait: shown },
+];
+
+/** The images saved with an answer, by name, are these, byte for byte. */
+const expectSaved =
+  (...names: (keyof typeof PIXELS)[]) =>
+  async (session: Session) => {
+    const folder = readdirSync(session.runDir).find((name) => name.startsWith("claude-answer-"));
+    const files = folder ? readdirSync(join(session.runDir, folder)).sort() : [];
+    const got = files.map((file) =>
+      readFileSync(join(session.runDir, folder ?? "", file)).toString("base64"),
+    );
+    if (got.join() !== names.map((name) => PIXELS[name]).join())
+      throw new Error(`Expected ${names.join(", ")} saved, got ${files.join(", ") || "none"}`);
+  };
 
 /**
  * The cards on screen down to the control bar, from row 1: once the cards fill the screen,
@@ -315,6 +351,61 @@ export default scenarios({
         { press: "Enter" },
         { run: expectPrompt("1: Yes, one repo\n2: MIT") },
         { wait: "alt+a for the keys" },
+      ],
+    },
+    files: {
+      about: "Enter takes a file from the list, and the reply attaches it, by Send too",
+      test: "steps",
+      setup: filesToName,
+      start: turn("two-q"),
+      size: [96, 34],
+      steps: [
+        ...round,
+        ...keys("Alt+a", "n"),
+        { wait: "Note on Q1" },
+        { type: "see @notes" },
+        { wait: "+ notes-file.md" },
+        { press: "Enter" },
+        { wait: "❯ + notes-file.md" },
+        { press: "Enter" },
+        { wait: /^❯\s*see @notes-file\.md/m },
+        { press: "Enter" },
+        { wait: /^Q1\/2 .*esc prompt/m },
+        { wait: "Note: see @notes-file.md" },
+        ...keys("r", "s"),
+        { wait: /^❯\s*Q1: no answer yet/m },
+        { press: "Enter" },
+        { wait: "Read notes-file.md" },
+        { wait: "Reply received." },
+      ],
+    },
+    "pasted-images": {
+      about:
+        "images pasted in a note are saved as files, each where it was, and sent with the reply",
+      test: "steps",
+      setup: filesToName,
+      start: { ...turn("two-q"), env: { TMPDIR: RUN_DIR } },
+      size: [140, 34],
+      steps: [
+        ...round,
+        ...keys("Alt+a", "n"),
+        { wait: "Note on Q1" },
+        ...pasteImage("red.png", "[Image #1]"),
+        // The second goes before the first, which the engine lists first all the same.
+        { press: "Home" },
+        ...pasteImage("blue.png", "[Image #2]"),
+        { press: "End" },
+        { type: ", as here" },
+        { press: "Enter" },
+        { wait: /^Q1\/2 .*esc prompt/m },
+        { wait: /Note: @\S+-2\.png\s/ },
+        { run: expectSaved("red.png", "blue.png") },
+        { press: "Enter" },
+        { wait: /^❯\s*Q1: no answer yet/m },
+        { press: "Enter" },
+        { wait: "Reply received." },
+        { wait: /Read \S*-2\.png/ },
+        { wait: /Read \S*-1\.png/ },
       ],
     },
     "enter-fill": {

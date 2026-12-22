@@ -16,6 +16,7 @@ import {
   type View,
 } from "./lib/forms";
 import { isReplyOf, ownDraft, placeReply } from "./lib/draft";
+import { hasImage, isMentioning, mentions, withImages, withoutImages } from "./lib/files";
 import { isHeld } from "./lib/held";
 import { keyAction } from "./lib/keys";
 import { asideNotice, replacedNotice, type Field } from "./lib/offer";
@@ -164,6 +165,11 @@ const handedTo = () =>
 let handedLast: string | undefined;
 /** What the prompt holds while it is a card's field, as last seen, for a key to take at once. */
 let fieldText = "";
+/**
+ * The list of files the prompt may show for a name being typed in it: `"open"` highlights none by
+ * itself, `"lit"` has one that Enter takes. None once a file is taken, or for other words.
+ */
+let fileList: "open" | "lit" | undefined;
 /** The guide is off the screen, so the prompt keeps the keys it would hand on to the cards. */
 let isGuideHidden = false;
 
@@ -252,9 +258,18 @@ async function takeTyped($: EngineInterface, inPlace = false) {
   const c = await read($, current);
   if (!c || c.writer) return;
   const { text } = await $.prompt.read();
-  const answers = typedOn(c, text);
+  let answers = typedOn(c, text);
   if (!answers || answers.isAsking) return;
   if (!inPlace) {
+    const { rest } = answers;
+    const said = text.slice(0, text.length - rest.length);
+    if (hasImage(said)) {
+      answers = typedOn(c, [withoutImages(said), rest].filter(Boolean).join("\n\n"));
+      if (!answers) return;
+      $.ui.toast(
+        "The pasted image was left out of the card: send your answers with Enter to keep one.",
+      );
+    }
     const { isFilled } = await $.prompt.fill({ text: answers.rest, mode: "replace" });
     if (!isFilled) return;
   }
@@ -268,8 +283,15 @@ async function takeTyped($: EngineInterface, inPlace = false) {
 }
 
 /** The prompt, a card's field, holds `text`: the card's row shows it. */
-async function showField($: EngineInterface, text: string) {
+async function showField($: EngineInterface, text: string, cursor = text.length, isTyped = false) {
   fieldText = text;
+  // For a path from the root, the home or here the prompt highlights the first by itself.
+  fileList =
+    isTyped && isMentioning(text, cursor)
+      ? /(?:^|\s)@"?[/~.][^\s]*$/.test(text.slice(0, cursor))
+        ? "lit"
+        : "open"
+      : undefined;
   await update($, live, () => text);
 }
 
@@ -289,6 +311,10 @@ async function writeInPrompt(
   from: number,
 ) {
   const draft = await $.prompt.read();
+  if (hasImage(draft.text)) {
+    $.ui.toast("Send or remove the pasted image in your prompt first: writing here would lose it.");
+    return;
+  }
   const settings = await $.config.list().catch(() => []);
   isVim = settings.some((row) => row.key === "editor" && row.value === "vim");
   let isOpened = false;
@@ -317,6 +343,69 @@ async function writeInPrompt(
   }
 }
 
+const IMAGE_LOST = "The pasted image was left out: only Enter in the field keeps one.";
+
+/** The files the images pasted in a field are saved to, while its Enter is still being sent. */
+async function savedImages(
+  $: EngineInterface,
+  attachments: readonly { type: string; id?: string }[] = [],
+): Promise<(string | undefined)[]> {
+  const none = () => undefined;
+  const variables = [
+    await $.env.get("CLAUDE_CODE_TMPDIR").catch(none),
+    await $.env.get("TMPDIR").catch(none),
+    await $.env.get("TEMP").catch(none),
+  ];
+  const root = (variables.find(Boolean) ?? "/tmp").replace(/[\\/]+$/, "");
+  const folder = `${root}/claude-answer-${(await $.session.id()).slice(0, 8)}`;
+  const stamp = (await $.clock.now()).toString(36);
+  const images = attachments.filter((item) => item.type === "image");
+  return Promise.all(
+    images.map(async ({ id }, i) => {
+      try {
+        if (!id) return undefined;
+        let base64 = "";
+        let type = "image/png";
+        for (let offset: number | undefined = 0; offset !== undefined;) {
+          const part = await $.prompt.media({ id, offset });
+          if (part.base64 === undefined) return undefined;
+          base64 += part.base64;
+          type = part.mediaType;
+          offset = part.next;
+        }
+        const path = `${folder}/${stamp}-${i + 1}.${type.replace(/^image\//, "").replace("jpeg", "jpg")}`;
+        await $.fs.write(path, { base64 });
+        return path;
+      } catch (error) {
+        complain($, error);
+        return undefined;
+      }
+    }),
+  );
+}
+
+/** A field's words with the images pasted in them as mentions of their files. */
+async function withPasted(
+  $: EngineInterface,
+  text: string,
+  attachments?: readonly { type: string; id?: string }[],
+) {
+  if (!hasImage(text) || !attachments?.length) return text;
+  const paths = await savedImages($, attachments);
+  if (paths.includes(undefined)) $.ui.toast("A pasted image could not be saved with the answer.");
+  return withImages(text, paths);
+}
+
+/** Whether `text` mentions a file that is there: the engine attaches those for the person alone. */
+async function namesFile($: EngineInterface, text: string) {
+  for (const path of mentions(text)) {
+    const home = path.startsWith("~/") ? await $.env.get("HOME").catch(() => undefined) : undefined;
+    const full = home ? `${home}${path.slice(1)}` : path;
+    if (await $.fs.exists(full).catch(() => false)) return true;
+  }
+  return false;
+}
+
 /**
  * Ends a field in the prompt: `text` is saved, or with none the answer is left as it was, and the
  * person's draft goes back first. A prompt that can't take it keeps the field open.
@@ -327,7 +416,8 @@ async function finishInPrompt($: EngineInterface, id: string, text?: string, isS
   const { text: own, cursor } = c.writer?.draft ?? { text: "", cursor: 0 };
   const { isFilled } = await $.prompt.fill({ text: own, cursor, mode: "replace" });
   if (!isFilled) return;
-  await finishWriting($, id, text, isShown);
+  if (text !== undefined && hasImage(text)) $.ui.toast(IMAGE_LOST);
+  await finishWriting($, id, text && withoutImages(text), isShown);
   await update($, live, () => "");
 }
 
@@ -338,6 +428,12 @@ async function savePrompt($: EngineInterface, id: string, words?: string) {
   if (c?.editing !== ASK) return finishInPrompt($, id, text);
   await finishInPrompt($, id);
   await sendAsk($, c, text);
+}
+
+/** Save, pressed: an image goes along only while the prompt is being sent, which a press cannot do. */
+async function pressSave($: EngineInterface, id: string) {
+  if (hasImage((await $.prompt.read()).text)) $.ui.toast("Press Enter to keep the pasted image.");
+  else await savePrompt($, id);
 }
 
 /**
@@ -373,10 +469,17 @@ async function holdAsk($: EngineInterface, c: Current, text: string) {
   await edit($, (was) => (was.hasKeys === "prompt" ? { ...was, hasKeys: false } : was));
 }
 
+const FILES_BY_ENTER = "Press Enter to send it: files go along only from the prompt.";
+
 /** Sends a question about the shown item; the round stays open for its answers. */
 async function sendAsk($: EngineInterface, c: Current, text: string) {
   const words = aboutShown(c, text);
   if (!words) return;
+  if (await namesFile($, words)) {
+    await holdAsk($, c, text);
+    $.ui.toast(FILES_BY_ENTER);
+    return;
+  }
   const isSent = await $.prompt.submit({ text: words, consent: ASKED_BY_PRESS, asUser: true }).then(
     (result) => !("drop" in result),
     (error) => {
@@ -563,8 +666,10 @@ async function toggle($: EngineInterface, settle = 60) {
 async function fill($: EngineInterface, text: string): Promise<boolean> {
   const c = await read($, current);
   const box = await $.prompt.read();
+  const draft = ownDraft(box.text, c?.filled ?? null);
   const { isFilled } = await $.prompt.fill({
-    text: placeReply(ownDraft(box.text, c?.filled ?? null), text),
+    // A caret right after a file's name opens the list of files, which takes the Enter that sends.
+    text: draft === "" && isMentioning(text, text.length) ? `${text} ` : placeReply(draft, text),
     mode: "replace",
   });
   if (isFilled) {
@@ -602,6 +707,10 @@ const SENT_BY_KEY = "Pressed s on the answer card's review to send the answers";
 async function send($: EngineInterface, text: string, consent = SENT_BY_PRESS): Promise<boolean> {
   const c = await read($, current);
   if (!c) return false;
+  if (await namesFile($, text)) {
+    if (await fill($, text)) $.ui.toast(FILES_BY_ENTER);
+    return false;
+  }
   const box = await $.prompt.read();
   const draft = ownDraft(box.text, c.filled);
   typed = null;
@@ -1323,9 +1432,10 @@ export const register: Register = (on) => {
           return sent;
         }
         const draft = c.writer?.draft;
+        const answer = await withPasted($, text, e.attachments);
         $.clock.after(50, () =>
           queue(async () => {
-            await savePrompt($, id, text);
+            await savePrompt($, id, answer);
             // Its key saved it already, and the draft went in before the dropped text came back.
             if (draft && (await $.prompt.read()).text === text)
               await $.prompt.fill({ ...draft, mode: "replace" });
@@ -1370,7 +1480,7 @@ export const register: Register = (on) => {
     }
     const sent = await next(e);
     if (own && !("drop" in sent)) {
-      const fromFill = c.filled && (text === c.filled || text.startsWith(`${c.filled}\n`));
+      const fromFill = c.filled && isReplyOf(text, c.filled);
       await freezeRound($, c, (fromFill ? c.filledRound : undefined) ?? c.held);
     }
     return sent;
@@ -1499,7 +1609,7 @@ export const register: Register = (on) => {
           field: c.editing,
           item: c.view.item,
           hasEscape: !isVim,
-          save: () => savePrompt($, id),
+          save: () => pressSave($, id),
           cancel: () => finishInPrompt($, id),
         });
       return controlBar(
@@ -1571,7 +1681,7 @@ export const register: Register = (on) => {
     if (e.origin.kind !== "plugin") {
       await edit($, (c) => (c?.hasKeys ? { ...c, hasKeys: false } : c));
       const c = await read($, current);
-      if (isPromptField(c)) await showField($, e.text);
+      if (isPromptField(c)) await showField($, e.text, e.cursor);
       else if (c) await showTyped($, c, e.text);
     }
     return next(e);
@@ -1612,7 +1722,7 @@ export const register: Register = (on) => {
       return { text: "", cursor: 0 };
     }
     const edited = await next(e);
-    await showField($, edited.text);
+    await showField($, edited.text, edited.cursor, true);
     return edited;
   }).catch((_$, e, next) => (next.called ? undefined : next(e)));
 
@@ -1638,6 +1748,8 @@ export const register: Register = (on) => {
       queue(() => handedKey($, to, key));
       return {};
     }
+    // The arrows highlight a file of the list.
+    if (fileList && (e.key === "up" || e.key === "down")) fileList = "lit";
     if (e.action !== "chat:submit" && e.action !== "chat:cancel") return next(e);
     const atKey = fieldText;
     const c = latest === undefined ? await read($, current) : latest;
@@ -1652,6 +1764,17 @@ export const register: Register = (on) => {
     if (atKey.includes("\\")) {
       const { text, cursor } = await $.prompt.read();
       if (text[cursor - 1] === "\\") return next(e);
+    }
+    // Not in what would run as a command, were the key to go on as a send.
+    if (!/^\s*[/!]/.test(atKey)) {
+      // The list of files highlights nothing by itself, and Enter would leave a name half typed:
+      // the first one highlights a file, the next takes it. With no list the key is a send.
+      if (fileList === "open") {
+        fileList = "lit";
+        return next({ ...e, action: "autocomplete:next" });
+      }
+      // A pasted image can be read only while the prompt is sent: `prompt.submit` saves it.
+      if (hasImage(atKey) || fileList === "lit") return next(e);
     }
     // A question is the person's message, which the prompt sends; one that reads as a command isn't.
     if (c.editing === ASK && atKey.trim() && !atKey.startsWith("/")) return next(e);

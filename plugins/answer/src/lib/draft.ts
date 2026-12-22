@@ -7,9 +7,12 @@
 /** What separates the reply from the person's own draft: one blank line. */
 const SEPARATOR = "\n\n";
 
-/** Whether the prompt's text carries `reply`: the text is the reply, or the reply above a draft. */
+/**
+ * Whether the prompt's text carries `reply`: the text is the reply, with the space a fill puts after
+ * a file's name, or the reply above a draft.
+ */
 export const isReplyOf = (text: string, reply: string) =>
-  reply !== "" && (text === reply || text.startsWith(`${reply}\n`));
+  reply !== "" && (text === reply || text === `${reply} ` || text.startsWith(`${reply}\n`));
 
 /**
  * The prompt's text with `reply` above what the person had typed. Only an untouched prompt is
@@ -24,5 +27,5 @@ export const placeReply = (draft: string, reply: string) =>
  */
 export function ownDraft(text: string, filled: string | null): string {
   if (!filled || !isReplyOf(text, filled)) return text;
-  return text.slice(filled.length).replace(/^\n{1,2}/, "");
+  return text.slice(filled.length).replace(/^(?: $|\n{1,2})/, "");
 }

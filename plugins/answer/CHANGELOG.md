@@ -7,6 +7,9 @@
 - Claude Code: after a write-in or note you opened with a key, saved or cancelled, the cards keep the keys, as in pi. `Esc` gives them to the prompt. Before, you had to press `Alt+a` again.
 - Claude Code: on a busy machine, `Enter` no longer saves a write-in or note as empty.
 - Claude Code: typing in the prompt takes the keys back from the cards, and the row above the prompt says so.
+- Claude Code: an image pasted in a write-in or note is sent with your reply. It is saved to your temporary folder and the answer names the file. Before, only the words `[Image #1]` were sent.
+- Claude Code: `Enter` takes a file from the `@` list in a write-in, a note or a question. Before, it saved the half-typed name.
+- Claude Code: **Send reply** and `s` put a reply that names a file in the prompt for you to send with `Enter`, which attaches the file. Before, only its name was sent.
 
 ## [0.7.0] - 2026-12-22
 
