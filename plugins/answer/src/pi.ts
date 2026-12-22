@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { contentText } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Component, TUI } from "@earendil-works/pi-tui";
+import { type Component, getKeybindings, matchesKey, type TUI } from "@earendil-works/pi-tui";
 import { isReplyOf, ownDraft, placeReply } from "./lib/draft.ts";
 import {
   type Action,
@@ -48,6 +48,29 @@ const focusedOf = (tui: TUI): Component | null =>
   "getFocusedComponent" in tui && typeof tui.getFocusedComponent === "function"
     ? ((tui.getFocusedComponent() as Component | null) ?? null)
     : null;
+
+/** What pi's prompt editor has beyond a component's, where the one in use has it. */
+type Prompt = {
+  isShowingAutocomplete?: () => boolean;
+  getLines?: () => string[];
+  getCursor?: () => { line: number; col: number };
+};
+
+/** Whether the prompt reads Enter as a new line: a backslash stands before the cursor. */
+function isContinued(prompt: Prompt): boolean {
+  const at = prompt.getCursor?.();
+  return !!at && prompt.getLines?.()[at.line]?.[at.col - 1] === "\\";
+}
+
+/** A card's field while the prompt writes it: what the person had in the prompt goes back after. */
+type Borrowed = Typing & {
+  draft: string;
+  /** What the field held when it opened: with that still in it, nothing was typed. */
+  initial: string;
+  prompt: Component | null;
+  /** The cards had the keys, and get them back. */
+  hadKeys: boolean;
+};
 
 const hasEditor = (ctx: ExtensionContext) => ctx.mode === "tui" && ctx.hasUI;
 
@@ -122,8 +145,11 @@ export default function (pi: ExtensionAPI) {
   let promptFocus: Component | null = null;
   let filled: { reply: string; round: Round } | undefined;
   let sending: { round: Round; reply: string } | undefined;
-  /** The text of a field a redraw took away, with the form and step it was typed into. */
+  /** The field the prompt is writing. */
+  let borrowed: Borrowed | undefined;
+  /** The text of a field a reload took away, with the form and step it was typed into. */
   let typing: Typed | undefined;
+  let stopKeys: (() => void) | undefined;
   /** What a submit was, until the user message that proves it went in exists. */
   let pending:
     | { round: Round; sent: Round | undefined; interactive: boolean; text: string }
@@ -144,25 +170,28 @@ export default function (pi: ExtensionAPI) {
 
   const formOf = (round: Round) => formId(round.form);
 
-  /** What a field at `kind` and `step` of `round` held when a redraw took it away. */
+  /** What a field at `kind` and `step` of `round` held when a reload took it away. */
   const keptAt = (round: Round, kind: Typing["kind"], step: number) =>
     typing && typing.form === formOf(round) && typing.kind === kind && typing.step === step
       ? typing.text
       : undefined;
 
-  /** Keeps what the guide's open field holds, before a redraw takes the component away. */
-  const keepTyping = () => {
-    const field = guide?.typed;
-    if (field) typing = field;
+  /** Ends the field, the person's draft back in the prompt; what was typed, if anything was. */
+  const returnPrompt = (ctx: ExtensionContext): Typed | undefined => {
+    if (!borrowed) return undefined;
+    const { form, kind, step, draft, initial } = borrowed;
+    const text = ctx.ui.getEditorText();
+    borrowed = undefined;
+    ctx.ui.setEditorText(draft);
+    return text === initial ? undefined : { form, kind, step, text };
   };
 
   /**
    * Gives an open field's text back to the round it was typed into, as an answer or a note. The
-   * field goes with it, so a round that replaces this one can never take its text.
+   * field ends with it, so a round that replaces this one can never take its text.
    */
-  const commitTyping = (round: Round): Round => {
-    const field = guide?.typed ?? typing;
-    guide?.forget();
+  const commitTyping = (ctx: ExtensionContext, round: Round): Round => {
+    const field = returnPrompt(ctx) ?? typing;
     typing = undefined;
     if (!field || field.form !== formOf(round)) return round;
     const written = stepForm(at(round, field.step), { do: field.kind, text: field.text });
@@ -179,8 +208,6 @@ export default function (pi: ExtensionAPI) {
       return;
     }
     if (shown === next && tui) return;
-    // The field goes with the component: its text goes into `typing`, to come back below.
-    keepTyping();
     release();
     guide = undefined;
     shown = next;
@@ -195,12 +222,16 @@ export default function (pi: ExtensionAPI) {
           () => held,
           (action) => act(ctx, action),
           () => {
-            if (made === guide && held) locate(held.draft.step, made.editing ? "nearest" : "start");
+            if (made === guide && held) locate(held.draft.step, borrowed ? "nearest" : "start");
+          },
+          {
+            writing: () => borrowed,
+            isKept: () => !!held && typing?.form === formOf(held),
+            save: () => finish(ctx, ctx.ui.getEditorText()),
+            cancel: () => finish(ctx),
           },
         );
         guide = made;
-        // A redraw that took the field away gives it back with the text it held.
-        reopen(ctx, made);
         return guide;
       }
       shown = signature(view);
@@ -260,7 +291,10 @@ export default function (pi: ExtensionAPI) {
 
   const restore = (ctx: ExtensionContext) => {
     if (!hasEditor(ctx)) return;
+    returnPrompt(ctx);
     release();
+    stopKeys?.();
+    stopKeys = ctx.ui.onTerminalInput((data) => promptKey(ctx, data));
     held = null;
     aside = null;
     filled = undefined;
@@ -301,11 +335,14 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", (_event, ctx) => restore(ctx));
   pi.on("session_compact", (_event, ctx) => refreshProjection(ctx));
   pi.on("session_tree", (_event, ctx) => restore(ctx));
-  pi.on("session_shutdown", () => {
+  pi.on("session_shutdown", (_event, ctx) => {
     if (!ctxOf) return;
-    // A reload or a quit takes the widget away: the field's text goes to the session with it.
-    keepTyping();
+    // A reload or a quit ends the field: its text goes to the session, the draft to the prompt.
+    const field = returnPrompt(ctx);
+    if (field) typing = field;
     save();
+    stopKeys?.();
+    stopKeys = undefined;
     ctxOf = undefined;
   });
 
@@ -326,7 +363,10 @@ export default function (pi: ExtensionAPI) {
           ? {
               round,
               active: held?.anchor === id,
-              field: held?.anchor === id ? guide?.activeField : undefined,
+              writing:
+                held?.anchor === id && borrowed && ctxOf
+                  ? { ...borrowed, text: ctxOf.ui.getEditorText() }
+                  : undefined,
             }
           : undefined;
       },
@@ -348,7 +388,7 @@ export default function (pi: ExtensionAPI) {
     const incoming = offer(held, lastText);
     if (!incoming || incoming === held) return;
     // A round that a new one replaces keeps what was typed into its open field.
-    const previous = held ? commitTyping(held) : null;
+    const previous = held ? commitTyping(ctx, held) : null;
     const anchor = place();
     filled = undefined;
     hold(ctx, { ...incoming, anchor }, previous ?? undefined);
@@ -356,10 +396,15 @@ export default function (pi: ExtensionAPI) {
   });
 
   // Extension-authored background input must not dismiss someone else's draft.
-  pi.on("input", (event) => {
+  pi.on("input", (event, ctx) => {
     if (event.source === "extension") {
       pending = undefined;
       return;
+    }
+    // A submit that didn't come by the Enter `promptKey` takes, such as a follow-up's key.
+    if (borrowed && event.source === "interactive") {
+      finish(ctx, event.text);
+      return { action: "handled" as const };
     }
     // A new user attempt supersedes a direct send that failed before becoming a message.
     sending = undefined;
@@ -397,7 +442,7 @@ export default function (pi: ExtensionAPI) {
     pending = undefined;
     if (!submitted || submitted.text !== text) return;
     filled = undefined;
-    const round = submitted.sent ? submitted.round : commitTyping(submitted.round);
+    const round = submitted.sent ? submitted.round : commitTyping(ctx, submitted.round);
     const answered = viewOf(round)?.answered ?? 0;
     if (!submitted.sent && hasWork(round)) {
       aside = round;
@@ -417,6 +462,7 @@ export default function (pi: ExtensionAPI) {
   const open = async (ctx: ExtensionContext) => {
     if (!hasEditor(ctx)) return;
     if (tui?.children.length === 0) draw(ctx);
+    if (borrowed) return;
     // A round a send set aside comes back when none is held, so alt+a works as /answer does.
     adopt(ctx);
     if (!held || !viewOf(held)) {
@@ -429,7 +475,13 @@ export default function (pi: ExtensionAPI) {
       hold(ctx, { ...held, anchor: place() });
       locate(held.draft.step);
     }
-    if (isTranscript() && guide) focusGuide();
+    if (!isTranscript() || !guide) return;
+    const kept = typing;
+    if (!kept || kept.form !== formOf(held)) return void focusGuide();
+    // A field typed into before a reload opens again with its text.
+    hold(ctx, at(held, kept.step));
+    focusGuide();
+    editText(ctx, kept.kind);
   };
 
   function advance(ctx: ExtensionContext, round: Round, action: Action, id?: string) {
@@ -443,7 +495,7 @@ export default function (pi: ExtensionAPI) {
 
   function focusGuide() {
     if (!tui || !guide || !held) return false;
-    if (!guide.editing && !locate(held.draft.step, "nearest")) return false;
+    if (!locate(held.draft.step, "nearest")) return false;
     if (!guide.focused) {
       promptFocus = focusedOf(tui);
       tui.setFocus(guide);
@@ -451,58 +503,76 @@ export default function (pi: ExtensionAPI) {
     return true;
   }
 
-  /** Gives a freshly made guide the field a redraw took away, with the text it held. */
-  function reopen(ctx: ExtensionContext, target: AnswerGuide) {
-    const round = held;
-    if (!round || !typing || typing.form !== formOf(round) || typing.step !== round.draft.step)
-      return;
-    const { kind, step } = typing;
-    if (kind === "write" && !viewOf(round)?.item) return;
-    openField(ctx, round, target, kind, step, typing.text, false);
+  /** Ends the field: `text` is saved, or with none the answer is left as it was. */
+  function finish(ctx: ExtensionContext, text?: string) {
+    const field = borrowed;
+    if (!field) return;
+    returnPrompt(ctx);
+    typing = undefined;
+    if (text !== undefined && held && formOf(held) === field.form)
+      advance(ctx, at(held, field.step), { do: field.kind, text });
+    if (field.hadKeys) focusGuide();
+    locate(held?.draft.step ?? field.step, "nearest");
+    tui?.requestRender();
   }
 
-  /** Opens a field on `round`'s `step` with the text it had, and keeps whatever is typed into it. */
-  function openField(
-    ctx: ExtensionContext,
-    round: Round,
-    target: AnswerGuide,
-    kind: Typing["kind"],
-    step: number,
-    text: string,
-    wasFocused: boolean,
-  ) {
-    const form = formOf(round);
-    target.edit(
-      { form, kind, step },
-      text,
-      (savedText) => {
-        // A guide that a redraw replaced already gave this text back to its own field.
-        if (guide !== target) return;
-        typing = undefined;
-        if (savedText !== undefined && held && formOf(held) === form)
-          advance(ctx, at(held, step), { do: kind, text: savedText });
-        if (!wasFocused) release();
-        locate(held?.draft.step ?? step, "nearest");
-      },
-      (typedText) => {
-        typing = { form, kind, step, text: typedText };
-      },
-    );
+  /**
+   * Enter saves the field the prompt writes and Escape cancels it, before pi reads either: its own
+   * Enter would run a `/command` or a `!command`. Every other key is the prompt's.
+   */
+  function promptKey(ctx: ExtensionContext, data: string) {
+    const field = borrowed;
+    // A changed renderer has a TUI of its own, which `draw` finds.
+    if (field && tui?.children.length === 0) draw(ctx);
+    // A dialog or a picker over the prompt has its own Enter and Escape.
+    if (!field || !tui || focusedOf(tui) !== field.prompt) return undefined;
+    const prompt = (field.prompt ?? {}) as Prompt;
+    const isListing = prompt.isShowingAutocomplete?.() ?? false;
+    const text = ctx.ui.getEditorText();
+    if (getKeybindings().matches(data, "tui.input.submit") && !isContinued(prompt)) {
+      // Enter takes the row of a file list. A list of commands is no part of an answer.
+      if (isListing && !text.startsWith("/")) return { data: "\t" };
+      finish(ctx, text);
+      return { consume: true };
+    }
+    if (matchesKey(data, "escape") && !isListing) {
+      finish(ctx);
+      return { consume: true };
+    }
+    // The card's row grows with what is typed: keep it in view.
+    queueMicrotask(() => {
+      if (borrowed === field && ctx.ui.getEditorText() !== text) locate(field.step, "nearest");
+    });
+    return undefined;
   }
 
-  function editText(ctx: ExtensionContext, field: Typing["kind"]) {
+  /** Lends the prompt to a card's field: the person types where they always do. */
+  function editText(ctx: ExtensionContext, kind: Typing["kind"]) {
+    // Another field a reload left unsaved keeps its text before this one opens.
+    if (held && typing && (typing.kind !== kind || typing.step !== held.draft.step)) {
+      const { step } = held.draft;
+      hold(ctx, at(commitTyping(ctx, held), step));
+    }
     const round = held;
     const v = viewOf(round);
-    const target = guide;
-    if (!round || !v || !target) return;
-    const wasFocused = target.focused;
-    if (!focusGuide()) return;
-    // What the field held before a redraw, else what the draft says about this step.
-    const prefill =
-      keptAt(round, field, v.step) ??
-      (field === "write" ? (v.item?.written ?? "") : (v.item?.note ?? v.note));
-    openField(ctx, round, target, field, v.step, prefill, wasFocused);
+    if (!round || !v || !guide || !tui) return;
+    const saved = kind === "write" ? (v.item?.written ?? "") : (v.item?.note ?? v.note);
+    const hadKeys = guide.focused;
+    release();
+    const draft = ctx.ui.getEditorText();
+    borrowed = {
+      form: formOf(round),
+      kind,
+      step: v.step,
+      draft,
+      initial: saved,
+      prompt: focusedOf(tui),
+      hadKeys,
+    };
+    ctx.ui.setEditorText(keptAt(round, kind, v.step) ?? saved);
+    typing = undefined;
     locate(v.step, "nearest");
+    tui.requestRender();
   }
 
   function submit(ctx: ExtensionContext, send: boolean) {
@@ -533,7 +603,29 @@ export default function (pi: ExtensionAPI) {
   }
 
   function act(ctx: ExtensionContext, action: RoundAction) {
-    if (!held || (guide?.editing && action.kind !== "focus")) return;
+    if (borrowed) {
+      const { kind, step } = borrowed;
+      const entry =
+        action.kind === "pick" && held
+          ? viewOf(at(held, action.step))?.item?.entries[action.entry]?.kind
+          : undefined;
+      const isSameField =
+        action.kind === kind || (kind === "write" && action.kind === "pick" && entry === "write");
+      // The row the prompt is already writing.
+      if (action.kind === "focus" || (isSameField && "step" in action && action.step === step))
+        return;
+      // Any other control keeps what was typed, if anything was.
+      const text = ctx.ui.getEditorText();
+      finish(ctx, text === borrowed.initial ? undefined : text);
+    }
+    if (!held) return;
+    // An answer given to the question replaces a write-in a reload left unsaved.
+    if (
+      typing?.kind === "write" &&
+      (action.kind === "pick" || action.kind === "clear" || action.kind === "accept") &&
+      typing.step === action.step
+    )
+      typing = undefined;
     const go = (step: number) => {
       if (held) hold(ctx, at(held, step));
     };

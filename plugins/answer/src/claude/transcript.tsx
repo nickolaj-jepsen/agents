@@ -4,8 +4,10 @@ import type { Current, Editing } from "./types.d.ts";
 
 /** Digits answering the first nine rows of a terminal card by position. */
 const POSITIONS = "123456789";
+import { writingCaption } from "../lib/offer";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/gui.tsx";
+import { buttonRow as buttonLines } from "@agents/kit-buttons/terminal.ts";
 import {
   choice as choiceGui,
   choices as choicesGui,
@@ -18,11 +20,12 @@ import { lineOf, type Choice, type FieldProps } from "@agents/kit-card/contract.
 import {
   blank,
   cellWidth,
-  clamp,
+  inline,
   line,
   slotLine,
   span,
   textOf,
+  truncateSpans,
   type Line,
   type Span,
 } from "@agents/kit-core/lines.ts";
@@ -140,6 +143,12 @@ const markdown = (text: string, indent: number, inner: number, isDim?: boolean) 
 const spaced = (blocks: Line[][]) =>
   blocks.filter((rows) => rows.length).flatMap((rows, i) => (i ? [blank(), ...rows] : rows));
 
+/** What the prompt is writing for the shown card, `live` being what it holds. */
+const writingIn = (current: Current | null, live: string) =>
+  current?.writer?.surface === "terminal" && current.editing
+    ? { field: current.editing, text: live }
+    : undefined;
+
 /**
  * A question's card in a terminal: the kit's lines behind the engine's quote rail, each control
  * a Button named by its row (`question-<n>-choose-<i>`, `-write`, `-note`, `-activate`).
@@ -152,6 +161,7 @@ export function questionCard(
   index: number,
   current: Current | null,
   actions?: RoundActions,
+  live = "",
 ): JSX.Element | null {
   const v = viewOf(held.form, { ...held.draft, step: index });
   const item = v.item;
@@ -171,6 +181,7 @@ export function questionCard(
     width: room,
     here: isActive,
     live: !!actions,
+    writing: isActive ? writingIn(current, live) : undefined,
     hit,
   });
   const lines = (row: CardRow): Line[] => {
@@ -231,12 +242,11 @@ export function closingRow(
   current: Current | null,
   actions: RoundActions | undefined,
   sent: boolean,
+  live = "",
 ) {
   const width = widthCap("reading", columns);
   const room = Math.max(1, width - 4);
   const isActive = current?.view.isReview === true;
-  const isNoting =
-    isActive && (current.writer ? current.editing === "note" : current.pending?.field === "note");
   const press = (name: string) =>
     name === CLOSING.count
       ? actions?.top()
@@ -250,7 +260,7 @@ export function closingRow(
     live: !!actions,
     // The closing row's controls are named as the painter names their Buttons.
     hit: (name) => name,
-    noting: isNoting,
+    writing: isActive ? writingIn(current, live) : undefined,
     sent,
   }).flatMap((row) => (row.kind === "closing" || row.kind === "note" ? row.lines : []));
   // The rail is a card's: answered once every question is, bright while the keyboard is here.
@@ -406,39 +416,35 @@ export function controlBar(
 }
 
 /**
- * The terminal's writer above the prompt: the question and, for a note, its answer, the engine's
- * field and Save and Cancel. `input` is the field, which stands alone on its rows.
+ * The row above the prompt while the prompt is a card's field: what it is writing, Save and
+ * Cancel, and the question, cut to what is left. As tall as the guide, so the prompt stays put.
  */
-export function writerBand(
+export function writingBar(
   els: Els,
   columns: number,
   o: {
-    caption: string;
-    answer?: string;
-    input: JSX.Element;
-    rows: number;
-    isWaiting: boolean;
-    chord: string;
+    field: NonNullable<Editing>;
+    item: View["item"];
+    /** Escape cancels; false where it is the prompt's own key (vim). */
+    hasEscape: boolean;
     save: () => unknown;
     cancel: () => unknown;
   },
 ) {
-  const one = (text: string) => clamp(text, Math.max(1, columns - 6), { max: 1 }).join("");
-  const rows: Line[] = [
-    line([span(one(o.caption), { role: "accent", bold: true })]),
-    ...(o.answer ? [line([span(one(o.answer), { role: "dim" })])] : []),
-    slotLine({ kind: "input", lead: [], width: columns, rows: o.rows }),
-    line([
-      span("Save", { role: "dim", hit: "keep" }),
-      span("  "),
-      span("Cancel", { role: "dim", hit: "cancel" }),
-      ...(o.isWaiting ? [span("  "), span(`Click field or ${o.chord}`, { role: "dim" })] : []),
-    ]),
-  ];
-  return paintLines(els, rows, {
+  const [row = blank()] = buttonLines(
+    [
+      { hotkey: "enter", label: "Save", hit: "keep", isLit: true },
+      { hotkey: o.hasEscape ? "esc" : "", label: "Cancel", hit: "cancel", essential: true },
+    ],
+    columns,
+    { lead: [span(writingCaption(o.field, o.item?.label), { role: "text", bold: true })] },
+  );
+  const title = o.item?.title
+    ? [span("  "), span(textOf(line(inline(o.item.title))), { role: "dim" })]
+    : [];
+  return paintLines(els, [line(truncateSpans([...row.spans, ...title], columns))], {
     press: (name) => (name === "keep" ? o.save() : o.cancel()),
     width: columns,
-    input: o.input,
   });
 }
 

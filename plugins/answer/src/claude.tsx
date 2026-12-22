@@ -26,7 +26,7 @@ import {
   spacer,
   ROUND_FOCUS,
   viewOf,
-  writerBand,
+  writingBar,
   type Els,
   type RoundActions,
   type Writing,
@@ -39,7 +39,7 @@ import { keyAddress, stack } from "@agents/kit-core/paint/claude.tsx";
 import { column, type Gui } from "@agents/kit-core/paint/gui.tsx";
 import { forSurface, guiOf, onlyOwnRows } from "@agents/kit-core/paint/host.tsx";
 import { prose as proseGui } from "@agents/kit-prose/gui.tsx";
-import { ctxOf, holds, surfaces } from "@agents/kit-core/surfaces.ts";
+import { holds, surfaces } from "@agents/kit-core/surfaces.ts";
 
 const singleLineEditor = (surface: RoundEditor["surface"]) =>
   surface !== "terminal" && holds(surface, "inputRows:1");
@@ -56,8 +56,6 @@ const hitOf = (field: typeof WRITE | typeof NOTE) => `${field}-field-${opened}`;
 /** The kit keys a field's Input from its hit; the terminal's Input is keyed alike. */
 const keyOf = (field: typeof WRITE | typeof NOTE) => `${field}:${hitOf(field)}`;
 let opened = 0;
-// What the row says focuses the band; the binding itself is in keybindings.json.
-const CHORD = "alt+a";
 
 // Bump the tag for incompatible changes: a reload keeps what the old code stored.
 const current = atom({ plugin: "answer", key: "current" } as const, null, {
@@ -76,6 +74,9 @@ const transcript = atom(
   {},
   { shape: "transcript-1" },
 );
+
+/** What the prompt holds while it is a card's field: the card's row shows it as it is typed. */
+const live = atom({ plugin: "answer", key: "live" } as const, "", { shape: "live-1" });
 
 /**
  * Writes the round so that it comes back with the conversation: on a resume or a fork, to what
@@ -97,6 +98,14 @@ const PERSON = new Set<string>(["composer", "bridge", "sdk", "slack-ping"]);
  * the item saves it first: a click must not lose what was typed.
  */
 let typed: { field: typeof WRITE | typeof NOTE; text: string } | null = null;
+/** Whether Escape is the prompt's own key, as in its vim mode: it then never cancels a field. */
+let isVim = false;
+/** What the prompt's keys asked of a field, one at a time: a key's hook has no time to do it. */
+let working: Promise<unknown> = Promise.resolve();
+const queue = (work: () => unknown) => {
+  working = working.then(work).catch(() => undefined);
+};
+
 /** The band's id for `$.ui.focus`, known once it has drawn. */
 let band: string | undefined;
 
@@ -124,7 +133,6 @@ const over = (c: Current | null, held: Held): Current => {
     round: isSameForm ? c?.round : undefined,
     writer: isSameItem ? c?.writer : undefined,
     hasKeys: isSameForm ? (c?.hasKeys ?? false) : false,
-    pending: isSameItem ? c?.pending : undefined,
   };
 };
 
@@ -147,25 +155,67 @@ async function keysHeld($: EngineInterface) {
   await edit($, (c) => (c && !c.hasKeys ? { ...c, hasKeys: true } : c));
 }
 
+/** The prompt is a card's field: on a terminal a write-in or a note is typed there. */
+const isPromptField = (c: Current | null) => c?.writer?.surface === "terminal";
+
 /**
- * A press in the transcript gives the prompt the keys. Keep the field visible but mark it as
- * waiting for focus again.
+ * Lends the prompt to a card's field: what the person had in it is kept with the round, and the
+ * prompt takes what the field holds. A click on a card leaves the keys with the prompt and a fill
+ * hands them to it, so the person can type at once.
  */
-async function pressElsewhere($: EngineInterface, id: string): Promise<boolean> {
-  let wasWriting = false;
-  await keepCurrent($, (was) => {
-    if (was?.transcript !== id) return was;
-    const writer = was.writer?.surface === "terminal" ? was.writer : undefined;
-    wasWriting = Boolean(writer && was.editing);
+async function writeInPrompt(
+  $: EngineInterface,
+  id: string,
+  index: number,
+  field: NonNullable<Editing>,
+  from: number,
+) {
+  const draft = await $.prompt.read();
+  const settings = await $.config.list().catch(() => []);
+  isVim = settings.some((row) => row.key === "editor" && row.value === "vim");
+  let isOpened = false;
+  const c = await keepCurrent($, (was) => {
+    isOpened = was?.transcript === id && !was.writer;
+    if (!was || !isOpened) return was;
     return {
-      ...was,
+      ...over(was, stepForm(was.held, { do: "go", step: index })),
+      editing: field,
+      writer: { from, surface: "terminal", draft: { text: draft.text, cursor: draft.cursor } },
       hasKeys: false,
-      writer: undefined,
-      editing: writer ? null : was.editing,
-      pending: writer && was.editing ? { from: writer.from, field: was.editing } : undefined,
     };
   });
-  return wasWriting;
+  if (!c || !isOpened) return;
+  const saved = savedField(c);
+  await update($, live, () => saved);
+  const { isFilled } = await $.prompt.fill({ text: saved, mode: "replace" });
+  if (!isFilled) {
+    await edit($, (was) => ({ ...was, writer: undefined, editing: null }));
+    $.ui.toast("The prompt can't take an answer now.");
+  }
+}
+
+/**
+ * Ends a field in the prompt: `text` is saved, or with none the answer is left as it was, and the
+ * person's draft goes back first. A prompt that can't take it keeps the field open.
+ */
+async function finishInPrompt($: EngineInterface, id: string, text?: string) {
+  const c = await read($, current);
+  if (c?.transcript !== id || !isPromptField(c)) return;
+  const { text: own, cursor } = c.writer?.draft ?? { text: "", cursor: 0 };
+  const { isFilled } = await $.prompt.fill({ text: own, cursor, mode: "replace" });
+  if (isFilled) await finishWriting($, id, text);
+}
+
+/** Enter in the prompt, or Save: what it holds is the answer. */
+const savePrompt = async ($: EngineInterface, id: string) =>
+  finishInPrompt($, id, (await $.prompt.read()).text);
+
+/** Another control pressed while the prompt is a field: what was typed is kept, if anything was. */
+async function leavePrompt($: EngineInterface, id: string) {
+  const c = await read($, current);
+  if (c?.transcript !== id || !isPromptField(c)) return;
+  const { text } = await $.prompt.read();
+  await finishInPrompt($, id, text === savedField(c) ? undefined : text);
 }
 
 /** The ring's place on what is shown: the answer or the recommendation, or the review's button. */
@@ -265,7 +315,7 @@ async function openForm($: EngineInterface) {
 /** Folds the form back to its row, the answers kept. */
 async function close($: EngineInterface) {
   typed = null;
-  await edit($, (was) => ({ ...was, isOpen: false, editing: null, pending: undefined }));
+  await edit($, (was) => ({ ...was, isOpen: false, editing: null }));
 }
 
 /**
@@ -274,7 +324,7 @@ async function close($: EngineInterface) {
  */
 function restored(c: Current): Current {
   // Left out, not set to `undefined`: the engine takes a restored value only as plain data.
-  const { writer: _writer, pending: _pending, ...kept } = c;
+  const { writer: _writer, ...kept } = c;
   return { ...kept, editing: null, hasKeys: false, isOpen: false };
 }
 
@@ -339,7 +389,6 @@ async function fill($: EngineInterface, text: string): Promise<boolean> {
             filledRound: c.transcript ? c.held : undefined,
             // Filling hands the prompt the keys; the guide must not keep promising them.
             hasKeys: false,
-            pending: undefined,
           },
     );
   }
@@ -533,25 +582,9 @@ async function writeRound(
   field: NonNullable<Editing>,
   surface: RoundEditor["surface"],
   from = index,
-  isPress = false,
 ) {
-  // Show the field without moving the transcript or taking the prompt's keys.
-  if (surface === "terminal" && isPress) {
-    typed = null;
-    opened++;
-    await keepCurrent($, (was) => {
-      if (was?.transcript !== id || was.writer) return was;
-      return {
-        ...over(was, stepForm(was.held, { do: "go", step: index })),
-        editing: null,
-        writer: undefined,
-        hasKeys: false,
-        pending: { from, field },
-      };
-    });
-    return;
-  }
-  const c = await keepCurrent($, (was) => {
+  if (surface === "terminal") return writeInPrompt($, id, index, field, from);
+  await keepCurrent($, (was) => {
     if (was?.transcript !== id || was.writer) return was;
     typed = null;
     opened++;
@@ -559,13 +592,8 @@ async function writeRound(
       ...over(was, stepForm(was.held, { do: "go", step: index })),
       editing: field,
       writer: { from, surface },
-      hasKeys: surface === "terminal" ? true : was.hasKeys,
-      pending: undefined,
     };
   });
-  if (surface === "terminal" && c?.transcript === id && c.writer) {
-    await focus($, keyOf(field));
-  }
 }
 
 function savedField(c: Current) {
@@ -573,12 +601,11 @@ function savedField(c: Current) {
 }
 
 async function finishWriting($: EngineInterface, id: string, text?: string) {
-  const before = await read($, current);
-  const surface = before?.writer?.surface ?? (before?.pending ? "terminal" : undefined);
+  const surface = (await read($, current))?.writer?.surface;
   const c = await keepCurrent($, (was) => {
     if (was?.transcript !== id) return was;
-    const field = was.editing ?? was.pending?.field;
-    const from = was.writer?.from ?? was.pending?.from;
+    const field = was.editing;
+    const from = was.writer?.from;
     if (!field || from === undefined) return was;
     const draft = text === undefined ? was.held : stepForm(was.held, { do: field, text });
     const held = stepForm(draft, { do: "go", step: from });
@@ -587,13 +614,13 @@ async function finishWriting($: EngineInterface, id: string, text?: string) {
       ...over(was, held),
       writer: undefined,
       editing: null,
-      pending: undefined,
     };
   });
+  // The keys stay with the prompt: the engine gives a band none that it does not hold.
   if (surface === "terminal" && c?.transcript === id && !c.writer) {
-    await focus($, ROUND_FOCUS);
     if (c.view.isReview) await revealReview($, id, c);
-    else await revealRound($, id, c.view.step);
+    // The answer is saved whether or not its card can be brought into view.
+    else await revealRound($, id, c.view.step).catch(() => undefined);
   }
 }
 
@@ -630,10 +657,13 @@ function roundActions(
   id: string,
   surface: RoundEditor["surface"],
 ): RoundActions {
-  // A transcript click that takes focus from the editor only parks the field.
   const press = async (run: () => unknown) => {
     if (surface === "terminal") {
-      if (await pressElsewhere($, id)) return;
+      await leavePrompt($, id);
+      // A press in the transcript gives the prompt the keys.
+      await edit($, (was) =>
+        was.transcript === id && was.hasKeys ? { ...was, hasKeys: false } : was,
+      );
     } else {
       const c = await read($, current);
       if (c?.transcript !== id) return;
@@ -645,8 +675,12 @@ function roundActions(
     }
     return run();
   };
-  const edit = (question: number, field: NonNullable<Editing>, from?: number) =>
-    press(() => writeRound($, id, question, field, surface, from ?? question, true));
+  const open = async (question: number, field: NonNullable<Editing>, from?: number) => {
+    const c = await read($, current);
+    // The row the prompt is already writing.
+    if (isPromptField(c) && c?.view.step === question && c.editing === field) return;
+    return press(() => writeRound($, id, question, field, surface, from ?? question));
+  };
   return {
     go: (index) =>
       press(async () => {
@@ -660,7 +694,7 @@ function roundActions(
             .catch(() => undefined);
       }),
     pick: (question, entry) => press(() => changeRound($, id, question, { do: "pick", entry })),
-    edit,
+    edit: open,
     clear: (question) => press(() => changeRound($, id, question, { do: "clear" })),
     accept: (question) => press(() => changeRound($, id, question, { do: "accept" })),
     fill: () => press(() => replyToRound($, id, surface, "fill")),
@@ -811,58 +845,6 @@ function writingOf($: EngineInterface, c: Current): Writing | null {
   };
 }
 
-/**
- * The terminal's writer, above the prompt: the field is the engine's, so it is drawn by the
- * band and not the transcript.
- */
-function writerOf(
-  $: EngineInterface,
-  els: ReturnType<EngineInterface["ui"]["resolve"]>,
-  columns: number,
-  c: Current,
-  maxRows: number,
-) {
-  const { view, editing, transcript: id, writer } = c;
-  if (!id || !writer || !editing) return null;
-  const { Input } = els;
-  const note = editing === NOTE;
-  const saved = savedField(c);
-  const value = () => (typed?.field === editing ? typed.text : saved);
-  const detail = view.item?.title ?? "Review answers";
-  const answer = view.review[view.step];
-  const hit = hitOf(editing);
-  const field = ctxOf("claude-terminal", {
-    input: (address, text) => {
-      if (address === hit) typed = { field: editing, text };
-    },
-    submit: (address, text) => {
-      if (address === hit) return finishWriting($, id, text);
-    },
-  });
-  return writerBand(els, columns, {
-    caption: view.item ? `${view.item.label}  ${detail}` : detail,
-    answer: answer?.isAnswered && note ? answer.shown : undefined,
-    input: (
-      <Input
-        key={keyOf(editing)}
-        label={note ? "Note" : "Answer"}
-        rows={Math.min(2, Math.max(1, maxRows - 4))}
-        autoFocus
-        value={value()}
-        placeholder={note ? "Add a condition or follow-up" : "Write your own answer"}
-        submitLabel="save"
-        onInput={(text) => field.input(hit, text)}
-        onSubmit={(text) => field.submit(hit, text)}
-      />
-    ),
-    rows: Math.min(2, Math.max(1, maxRows - 4)),
-    isWaiting: Boolean(c.pending),
-    chord: CHORD,
-    save: () => finishWriting($, id, value()),
-    cancel: () => finishWriting($, id),
-  });
-}
-
 function roundBody(
   els: Els,
   columns: number,
@@ -872,16 +854,18 @@ function roundBody(
   actions?: RoundActions,
   sent = false,
   epilogue = "",
+  typing = "",
 ) {
   if (index !== held.form.items.length)
-    return questionCard(els, columns, held, index, current, actions);
+    return questionCard(els, columns, held, index, current, actions, typing);
   const closing = closingRow(
     els,
     columns,
     viewOf(held.form, held.draft),
     current,
-    current?.writer ? undefined : actions,
+    actions,
     sent,
+    typing,
   );
   // What the message said after its questions comes before the row that closes them.
   return epilogue ? stack(els, preamble(els, columns, epilogue), spacer(els), closing) : closing;
@@ -1003,8 +987,21 @@ export const register: Register = (on) => {
   // and any other sets an answered round aside for `/answer` rather than dropping it. `send`
   // puts the round back if the engine refuses its submit.
   on("prompt.submit", async ($, e, next) => {
-    const c = PERSON.has(e.origin.kind) ? await read($, current) : null;
+    let c = PERSON.has(e.origin.kind) ? await read($, current) : null;
     if (!c) return next(e);
+    if (isPromptField(c) && c.transcript) {
+      const id = c.transcript;
+      // An Enter read with the text before it raises no `ui.key`, so it arrives here as a send.
+      // The engine puts a dropped prompt's text back: the draft goes in after that.
+      if (e.origin.kind === "composer") {
+        const { text } = e;
+        $.clock.after(50, () => queue(() => finishInPrompt($, id, text)));
+        return { drop: "it is saved on the question card instead" };
+      }
+      await leavePrompt($, id);
+      c = await read($, current);
+      if (!c) return next(e);
+    }
     // A one-line inline editor does not take focus automatically; the composer stays live.
     if (
       c.transcript &&
@@ -1013,25 +1010,6 @@ export const register: Register = (on) => {
       e.origin.kind === "composer"
     )
       return { drop: "Save or cancel the edit on the question card first" };
-    // A field asked for by a click waits for the keys the prompt has. The first Enter is kept
-    // back, with its draft still in the prompt, so it cannot send an ordinary message instead;
-    // a second Enter goes through, as the person then means it.
-    if (
-      e.origin.kind === "composer" &&
-      !e.command &&
-      c.transcript &&
-      c.pending &&
-      !c.pending.isWarned &&
-      e.text.trim()
-    ) {
-      await edit($, (was) =>
-        was?.pending ? { ...was, pending: { ...was.pending, isWarned: true } } : was,
-      );
-      $.ui.toast(
-        "An editor is waiting: click its field or press Alt+a. Send again to send your message.",
-      );
-      return { drop: "The note is still waiting" };
-    }
     const text = e.text;
     if (!text.trim()) return next(e);
     if (c.transcript) await freezeRound($, c);
@@ -1086,6 +1064,7 @@ export const register: Register = (on) => {
     if (!held) return next(e);
     const els = $.ui.resolve(e);
     const actions = active ? roundActions($, id, surface) : undefined;
+    const typing = isPromptField(active) ? await read($, live) : "";
     return forSurface(e, {
       tui: () => {
         const columns = columnsOf(e);
@@ -1105,6 +1084,7 @@ export const register: Register = (on) => {
               actions,
               !active && round.sent,
               round.epilogue,
+              typing,
             ),
           ]),
         );
@@ -1145,6 +1125,7 @@ export const register: Register = (on) => {
         actions,
         !active && round.sent,
         round.epilogue,
+        isPromptField(active) ? await read($, live) : "",
       ) ?? next(e)
     );
   });
@@ -1161,23 +1142,15 @@ export const register: Register = (on) => {
     if (e.surface === "terminal") {
       if (!c.transcript) return next(e);
       const columns = columnsOf(e);
-      if (c.writer?.surface === "terminal")
-        return writerOf($, els, columns, c, e.props.maxRows) ?? next(e);
       const id = c.transcript;
-      if (c.pending)
-        return (
-          writerOf(
-            $,
-            els,
-            columns,
-            {
-              ...c,
-              writer: { from: c.pending.from, surface: "terminal" },
-              editing: c.pending.field,
-            },
-            e.props.maxRows,
-          ) ?? next(e)
-        );
+      if (isPromptField(c) && c.editing)
+        return writingBar(els, columns, {
+          field: c.editing,
+          item: c.view.item,
+          hasEscape: !isVim,
+          save: () => savePrompt($, id),
+          cancel: () => finishInPrompt($, id),
+        });
       return controlBar(
         els,
         c,
@@ -1213,8 +1186,7 @@ export const register: Register = (on) => {
   // The open form has the band to itself: the other plugins' rows wait until it folds.
   on("ui.render", { component: "AbovePromptList", plugin: "*" }, async ($, e, next) => {
     const c = await read($, current);
-    if (e.props.hasSurvey || !(c?.isOpen || c?.pending || c?.writer?.surface === "terminal"))
-      return next(e);
+    if (e.props.hasSurvey || !(c?.isOpen || isPromptField(c))) return next(e);
     return next(onlyOwnRows(e, PLUGIN));
   });
 
@@ -1228,22 +1200,6 @@ export const register: Register = (on) => {
     };
     const c =
       e.component === "AbovePrompt" && e.origin.kind === "person" ? await read($, current) : null;
-    if (inBand && c?.pending && e.element === keyOf(c.pending.field)) {
-      const moved = await next(e);
-      if (!moved.deny)
-        await edit($, (was) =>
-          was.transcript === c.transcript && was.pending && e.element === keyOf(was.pending.field)
-            ? {
-                ...was,
-                writer: { from: was.pending.from, surface: "terminal" },
-                editing: was.pending.field,
-                pending: undefined,
-                hasKeys: true,
-              }
-            : was,
-        );
-      return moved;
-    }
     if (c?.transcript && !c.writer && e.element?.startsWith(keyAddress("")))
       return mark(await next({ ...e, element: ROUND_FOCUS }));
     if (!c?.isOpen || !c.view.item || !e.element) return mark(await next(e));
@@ -1264,8 +1220,50 @@ export const register: Register = (on) => {
 
   // A change the person makes in the prompt puts the keys there; the guide must stop claiming them.
   on("prompt.change", async ($, e, next) => {
-    if (e.origin.kind !== "plugin")
+    if (e.origin.kind !== "plugin") {
       await edit($, (c) => (c?.hasKeys ? { ...c, hasKeys: false } : c));
+      if (isPromptField(await read($, current))) await update($, live, () => e.text);
+    }
     return next(e);
   });
+
+  // While the prompt is a card's field, the card's row shows what is typed.
+  on("prompt.edit", async ($, e, next) => {
+    if (!isPromptField(await read($, current))) return next(e);
+    // A `!` typed into an empty prompt would turn on its shell mode and leave the text. One the
+    // mod fills in stays a character.
+    if (e.text === "" && e.inputText.startsWith("!")) {
+      const { inputText } = e;
+      $.clock.after(0, () =>
+        queue(async () => {
+          const { text } = await $.prompt.read();
+          await $.prompt.fill({ text: `${inputText}${text}`, mode: "replace" });
+          await update($, live, () => `${inputText}${text}`);
+        }),
+      );
+      return { text: "", cursor: 0 };
+    }
+    const edited = await next(e);
+    await update($, live, () => edited.text);
+    return edited;
+  }).catch((_$, e, next) => (next.called ? undefined : next(e)));
+
+  // Enter saves the field and Escape cancels it; every other key is the prompt's, so its editing,
+  // history and pickers work as ever.
+  on("ui.key", { component: "Prompt" }, async ($, e, next) => {
+    if (e.action !== "chat:submit" && e.action !== "chat:cancel") return next(e);
+    const c = await read($, current);
+    const id = c?.transcript;
+    if (!id || !isPromptField(c)) return next(e);
+    if (e.action === "chat:cancel") {
+      if (isVim || e.key !== "escape") return next(e);
+      queue(() => finishInPrompt($, id));
+      return {};
+    }
+    // The prompt reads a backslash before Enter as a new line.
+    const { text, cursor } = await $.prompt.read();
+    if (text[cursor - 1] === "\\") return next(e);
+    queue(() => savePrompt($, id));
+    return {};
+  }).catch((_$, e, next) => next(e));
 };

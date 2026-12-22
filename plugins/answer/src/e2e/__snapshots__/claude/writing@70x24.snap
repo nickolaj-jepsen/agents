@@ -1,0 +1,28 @@
+# answer/claude/writing 70x24 @0,14 (70x10)
+Note on Q1  Save ↵  Cancel [esc]  Use SQLite?                     [-]
+
+──────────────────────────────────────────────────────────────────────
+❯ 東京と大阪のデータベースを確認してから切り替えます。 Keep the
+  hosted instance until the migration is finished; then rotate its
+  credentials. The editor needs to wrap before the hint, even in a
+  very wide terminal. After verifying the restored checksums and
+  confirming that the new read endpoints are stable, switch traffic.
+──────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on
+--- styles
+1x10 .x2 2x4 . 3 .x9 3x5 .x2 3x11 .x21 3x3
+-
+4x70
+-
+-
+-
+-
+.x68 5
+4x70
+.x2 3x16
+--- legend
+1 bold
+2 fg=#d77757 bold
+3 fg=#a8a8a8
+4 fg=#888888
+5 inverse
