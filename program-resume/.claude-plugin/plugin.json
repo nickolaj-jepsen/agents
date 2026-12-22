@@ -4,10 +4,10 @@
     "name": "Nickolaj Jepsen"
   },
   "types": "./types.d.ts",
-  "description": "Tells the terminal how to bring a Claude Code session back after a restart (OSC 7577).",
-  "version": "0.0.1",
+  "description": "Lets your terminal bring a Claude Code session back after a restart, with the flags it had.",
+  "version": "0.0.2",
   "license": "GPL-3.0-or-later",
   "engines": {
-    "claude-code": ">=2.1.337"
+    "claude-code": ">=2.1.352"
   }
 }

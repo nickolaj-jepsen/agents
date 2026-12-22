@@ -1,5 +1,5 @@
 import { expect, mock, test } from "claude-code/testing";
-import { O as tokens, a as SEAT, n as paintLines, u as notice } from "./claude-C3SdBDJ-.js";
+import { O as tokens, a as SEAT, n as paintLines, u as notice } from "./claude-1T3iJ-rV.js";
 
 // ../../packages/ui/core/src/paint/checks.tsx
 /**
@@ -577,3 +577,72 @@ for (const surface of ["desktop", "vscode"]) {
 		await band.unmount();
 	});
 }
+/**
+* The footer, as far as this mod meets it: the notice it published, drawn as a control in the
+* footer's own name. An inline mod is loaded without this file's imports, so no kit draws it.
+*/
+const footerPlugin = {
+	name: "footer",
+	register(on) {
+		on("ui.render", { component: "PromptHint" }, async ($, e) => {
+			const { Box, Button, Text } = $.ui.resolve(e);
+			const { value } = await $.state.get({
+				plugin: "spellfix",
+				key: "footer"
+			});
+			return /* @__PURE__ */ h(Box, null, value ? /* @__PURE__ */ h(Button, {
+				key: "notice:spellfix",
+				label: value.text,
+				onPress: () => void 0
+			}, /* @__PURE__ */ h(Text, null, `${value.role}: ${value.text}`)) : null);
+		});
+	}
+};
+const HINT = {
+	plugin: "footer",
+	component: "PromptHint",
+	requestId: "footer",
+	props: {
+		isDraft: false,
+		isWorking: false,
+		hint: "? for shortcuts"
+	},
+	surface: "terminal",
+	viewport: {
+		columns: 160,
+		rows: 45
+	}
+};
+/** What the footer is told to draw, or undefined for nothing. */
+async function footerSays($) {
+	const hint = await $.ui.mount(HINT);
+	const found = await hint.find({
+		type: "Button",
+		key: "notice:spellfix"
+	});
+	await hint.unmount();
+	return found?.text;
+}
+test("the footer is told what the closed band says, a press on it opens the review, and the review is the band's", {
+	plugins: [footerPlugin],
+	options: { personalDictionary: "/personal.dic" }
+}, async ($, on) => {
+	const w = world(on);
+	expect(await footerSays($)).toBeUndefined();
+	await paste($, w, "a teh fox", 0, 600);
+	expect(await footerSays($)).toBe("warning: 1 misspelled");
+	await w.clock.advance(2e3);
+	expect(await footerSays($)).toBe("warning: 1 fix ready");
+	const hint = await $.ui.mount(HINT);
+	await hint.press({ key: "notice:spellfix" });
+	await hint.unmount();
+	expect(await footerSays($)).toBeUndefined();
+	const band = await $.ui.mount({
+		...BAND,
+		surface: "terminal"
+	});
+	expect(await band.find({ text: /1 to apply/ })).toBeDefined();
+	await band.press({ key: "spellfix" });
+	await band.unmount();
+	expect(await footerSays($)).toBe("warning: 1 fix ready");
+});

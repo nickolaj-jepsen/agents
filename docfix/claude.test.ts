@@ -1,5 +1,5 @@
 import { expect, mock, test } from "claude-code/testing";
-import { t as tokens } from "./tokens-BXQEE6ml.js";
+import { t as tokens } from "./tokens-A0f4lXU0.js";
 
 // ../../packages/ui/core/src/paint/checks.tsx
 /**
@@ -917,4 +917,73 @@ test("a pane whose file changed meanwhile keeps the other session's copy and say
 	expect(world.files.get(path)).toBe(theirs);
 	expect(world.fills).toHaveLength(0);
 	await ui.unmount();
+});
+/**
+* The footer, as far as this mod meets it: the notice it published, drawn as a control in the
+* footer's own name. An inline mod is loaded without this file's imports, so no kit draws it.
+*/
+const footerPlugin = {
+	name: "footer",
+	register(on) {
+		on("ui.render", { component: "PromptHint" }, async ($, e) => {
+			const { Box, Button, Text } = $.ui.resolve(e);
+			const { value } = await $.state.get({
+				plugin: "docfix",
+				key: "footer"
+			});
+			return /* @__PURE__ */ h(Box, null, value ? /* @__PURE__ */ h(Button, {
+				key: "notice:docfix",
+				label: value.text,
+				onPress: () => void 0
+			}, /* @__PURE__ */ h(Text, null, `${value.role}: ${value.text}`)) : null);
+		});
+	}
+};
+const HINT = {
+	plugin: "footer",
+	component: "PromptHint",
+	requestId: "footer",
+	props: {
+		isDraft: false,
+		isWorking: false,
+		hint: "? for shortcuts"
+	},
+	surface: "terminal",
+	viewport: {
+		columns: 160,
+		rows: 45
+	}
+};
+/** What the footer is told to draw, or undefined for nothing. */
+async function footerSays($) {
+	const hint = await $.ui.mount(HINT);
+	const found = await hint.find({
+		type: "Button",
+		key: "notice:docfix"
+	});
+	await hint.unmount();
+	return found?.text;
+}
+test("the footer is told the count, and a press on it opens the pane, or leaves an open one's choices", { plugins: [footerPlugin] }, async ($, on) => {
+	engine(on);
+	await $.session.start({
+		cwd: ROOT,
+		surface: "terminal",
+		isInteractive: true
+	});
+	expect(await footerSays($)).toBeUndefined();
+	await $.tool.call(SUGGEST);
+	expect(await footerSays($)).toBe("warning: docs 1");
+	const hint = await $.ui.mount(HINT);
+	await hint.press({ key: "notice:docfix" });
+	const pane = await $.ui.mount({
+		...PANE,
+		surface: "terminal"
+	});
+	await pane.press({ key: "kit-key-a" });
+	expect(await pane.find({ text: /Draft prompt/ })).toBeDefined();
+	await hint.press({ key: "notice:docfix" });
+	expect(await pane.find({ text: /Draft prompt/ })).toBeDefined();
+	await pane.unmount();
+	await hint.unmount();
 });

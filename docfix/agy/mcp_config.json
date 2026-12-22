@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "docfix": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec node \"${PLUGIN_ROOT:-.}/mcp.mjs\""
+      ]
+    }
+  }
+}

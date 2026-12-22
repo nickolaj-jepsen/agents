@@ -47,7 +47,8 @@ folder under `~/.claude/projects`. The plugin reads it and never moves it.
 When a turn writes notes, a line above the prompt names the newest, or says how many there are:
 `✓ Note written: plans/retry-after.md`. Click it to read the newest, or **Dismiss** it. Opening
 `/notes` clears it too. In pi the line is a widget for the mouse that names `/notes` for the
-keyboard.
+keyboard. In Claude Code with the [footer](../footer/README.md) plugin its row says `1 new note`
+instead, and a click there reads the newest.
 
 ## Configure
 
@@ -106,3 +107,8 @@ is. Opening `/notes` or dismissing the line starts the count again.
 In pi, `/notes` is the only owner of the notes experience. A plugin that draws a control for it in
 pi's frame invokes `/notes` instead of registering its own, so a click and a typed command open the
 same sidebar.
+
+## In Antigravity
+
+A `SessionStart` hook links `.agents/store` for the checkout and injects the store instructions when
+the folder is shared; a bundled `AGENTS.md` rule reinforces the convention.

@@ -205,8 +205,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -782,6 +782,23 @@ function paintLines(k, lines, { press: pressed, ctx, width = 0, input, indent: s
 function stack(k, ...parts) {
 	const { Box } = k;
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
+}
+
+// ../../packages/ui/core/src/paint/host.tsx
+/**
+* Leaves out the rows of `plugins` in an `AbovePromptList` event, for what they say is drawn
+* somewhere else. A row left out mounts none of its Buttons, so a key it binds is dead meanwhile.
+* @param e The event's input, with `props.rows`.
+*/
+function withoutRowsOf(e, plugins) {
+	const rows = e.props.rows.filter((r) => !plugins.has(r.plugin));
+	return {
+		...e,
+		props: {
+			...e.props,
+			rows
+		}
+	};
 }
 
 // ../../packages/runtime/status/src/format.ts
@@ -1800,6 +1817,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 	let provider = true;
 	let providerShort = false;
 	let statuses = true;
+	let notices = true;
 	let speed = true;
 	let cost = true;
 	let readings = true;
@@ -1819,6 +1837,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 				spans: modelText === input.model.text ? input.model.spans : void 0
 			},
 			effort ? input.effort : void 0,
+			...notices ? input.notices ?? [] : [],
 			...statuses ? input.statuses ?? [] : []
 		].filter((part) => part !== void 0);
 		const right = [
@@ -1859,6 +1878,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 			modelText = input.model.short ?? input.model.text;
 		},
 		() => pathShort = true,
+		() => notices = false,
 		() => branch = "glyph",
 		() => alarms = false,
 		() => {
@@ -1986,6 +2006,40 @@ const modelAlias = (model) => {
 	return alias.replace(/\s+/g, " ").trim() || modelName(model);
 };
 
+// ../../packages/runtime/status/src/notice.ts
+/**
+* What another plugin has to say in the footer's row: `docs 3`, `2 fixes ready`. In Claude Code the
+* plugin publishes it as its own `footer` value in `$.state`, null while it has nothing to say, and
+* goes on drawing its row above the prompt. The footer (`plugins/footer`) reads the value, draws it
+* as a control and leaves that row out while it does, so without the footer, or on a surface or a
+* width where it has no room, the row above the prompt stands. The two meet only here.
+*/
+/**
+* The control `plugin`'s notice is, by the key the footer draws it under. That plugin answers a
+* press on it (`ui.press`, matched to `FOOTER_PLUGIN`), so nothing is queued as a command.
+*/
+const noticeHit = (plugin) => `notice:${plugin}`;
+const ROLES = [
+	"dim",
+	"success",
+	"warning",
+	"error"
+];
+/** The part a published value draws; none for null, no words, or a shape this does not know. */
+function noticePart(plugin, value) {
+	if (typeof value !== "object" || value === null) return void 0;
+	const { text, role } = value;
+	const words = typeof text === "string" ? sanitizeLabel(text) : "";
+	if (!words) return void 0;
+	const id = noticeHit(plugin);
+	return {
+		id,
+		text: words,
+		role: ROLES.includes(role) ? role : "dim",
+		action: id
+	};
+}
+
 // ../../packages/runtime/status/src/readings.ts
 /** A fill at or above these is worth looking at. */
 const WARN_PCT = 60;
@@ -2099,7 +2153,7 @@ const modeWord = (mode) => {
 * | provider | the machine's profile badge, when one is configured, then the permission mode in Claude's glyph and colour unless it is `default` | `$CLAUDE_FOOTER_CONFIG`, `$.state` (`engine`, `mode`) |
 * | model (bold, dim) | the same, and nothing when the host has not said yet | `$.session.model()`, and `turn.step`'s `e.model` |
 * | effort chip (`⚡ medium`) | the same | `turn.step`'s `e.effort`; no other API reports it |
-* | extension statuses | absent | a mod cannot read another's status line |
+* | extension statuses | the notices of docfix, spellfix and notes, each a control | the `footer` value each publishes in `$.state` |
 * | cache alarm | `cache cold` when the prompt cache has expired, and the plan's rate-limit windows, when a machine configures a threshold | `$.session.usage().promptCache` and `.rateLimits`, `session.measure`'s |
 * | context (`42% / 200k`) | the same | `$.session.usage().context` |
 * | cost | the same, once something is spent | `$.session.usage().cost`, an estimate |
@@ -2132,6 +2186,8 @@ const HIT_OPEN = "path";
 const HIT_GIT = "branch";
 /** The checks' mark, a control of its own inside the branch block when it has an address to open. */
 const HIT_CHECKS = "checks";
+/** The plugins whose notice `row` has room for: their own rows above the prompt are left out. */
+const drawnNotices = (row, notices) => new Set(Object.keys(notices).filter((plugin) => row.regions.some((r) => r.id === noticeHit(plugin))));
 /**
 * The parts, in pi's order: what is answering on the left, then the readings, the checkout and its
 * branch on the right. The model keeps pi's own emphasis — bold, in the neutral role — and the
@@ -2142,7 +2198,8 @@ const HIT_CHECKS = "checks";
 * gets. No reading is passed for fast mode, because the mods API reports none: the shared words draw
 * it only where a host says the session is in it.
 */
-function footerParts(host, config = NEUTRAL_PLAN) {
+function footerParts(host, config = NEUTRAL_PLAN, published = {}) {
+	const notices = Object.entries(published).flatMap(([plugin, value]) => noticePart(plugin, value) ?? []);
 	const folder = host.cwd ? splitPath(host.cwd, host.home) : void 0;
 	const git = host.git ?? null;
 	const name = sanitizeLabel(host.model);
@@ -2196,6 +2253,7 @@ function footerParts(host, config = NEUTRAL_PLAN) {
 			action: HIT_MODEL
 		} } : {},
 		...effort ? { effort } : {},
+		...notices.length > 0 ? { notices } : {},
 		...plan.statuses.length > 0 ? { statuses: plan.statuses } : {},
 		...cache || plan.alarms.length > 0 ? { alarms: [...cache ? [cache] : [], ...plan.alarms] } : {},
 		...context ? { readings: [context] } : {},
@@ -2215,7 +2273,7 @@ function footerParts(host, config = NEUTRAL_PLAN) {
 	};
 }
 /** The row at `width` cells: its spans, and the cells each control sits on. */
-const footerRow = (host, width, config = NEUTRAL_PLAN) => layoutFooter(Math.max(1, width), footerParts(host, config), void 0, 0);
+const footerRow = (host, width, config = NEUTRAL_PLAN, notices = {}) => layoutFooter(Math.max(1, width), footerParts(host, config, notices), void 0, 0);
 
 // src/claude.tsx
 /**
@@ -2243,6 +2301,12 @@ let host = {
 	cwd: "",
 	home: ""
 };
+/** Replaces `host` through `mutate` and reports whether its serialized snapshot changed. */
+function updateHost(mutate) {
+	const before = JSON.stringify(host);
+	host = mutate(host);
+	return JSON.stringify(host) !== before;
+}
 /** The machine's own words: neutral until its document has been read. */
 let plan = NEUTRAL_PLAN;
 let timer;
@@ -2300,6 +2364,35 @@ const ENGINE_MODE = {
 	plugin: "engine",
 	key: "mode"
 };
+/**
+* What the plugins that publish a notice say now (`@agents/status/notice.ts`). Read while a site
+* draws, each read draws that site again when its plugin writes another. One entry per plugin,
+* spelled out: `claude plugin validate` lists what a mod reads by its literals, which `types.d.ts`
+* declares.
+*/
+async function readNotices($) {
+	const [docfix, spellfix, notes] = await Promise.all([
+		$.state.get({
+			plugin: "docfix",
+			key: "footer"
+		}),
+		$.state.get({
+			plugin: "spellfix",
+			key: "footer"
+		}),
+		$.state.get({
+			plugin: "notes",
+			key: "footer"
+		})
+	]);
+	return {
+		docfix: docfix.value,
+		spellfix: spellfix.value,
+		notes: notes.value
+	};
+}
+/** The cells the row has in the window an event measured. */
+const rowColumns = (viewport) => Math.max(20, (viewport?.columns ?? 120) - INDENT);
 /** Whether the prompt cache has lapsed; undefined (not false) before the first response. */
 const cacheCold = (cache) => cache === void 0 ? void 0 : !cache.isWarm;
 /**
@@ -2308,21 +2401,21 @@ const cacheCold = (cache) => cache === void 0 ? void 0 : !cache.isWarm;
 * carries and the call answers, so the first frame after startup has a checkout to draw.
 */
 async function loadEssentials($, seed) {
-	if (seed !== void 0 && seed !== "" && host.cwd === "") host = {
-		...host,
+	if (seed !== void 0 && seed !== "" && host.cwd === "") updateHost((prev) => ({
+		...prev,
 		cwd: seed
-	};
+	}));
 	const [model, cwd, home] = await Promise.all([
 		ask($, "session.model", () => $.session.model(), host.model),
 		ask($, "session.cwd", () => $.session.cwd(), host.cwd),
 		ask($, "env.get(HOME)", () => $.env.get("HOME").then((value) => value ?? host.home), host.home)
 	]);
-	host = {
-		...host,
+	updateHost((prev) => ({
+		...prev,
 		model: model.value,
 		cwd: cwd.value,
 		home: home.value
-	};
+	}));
 	ready = model.read && cwd.read;
 }
 /**
@@ -2334,12 +2427,14 @@ async function loadEssentials($, seed) {
 async function loadCwd($) {
 	const cwd = await ask($, "session.cwd", () => $.session.cwd(), host.cwd);
 	if (!cwd.read || cwd.value === "" || cwd.value === host.cwd) return;
-	const moved = withoutPr({
-		...host,
-		cwd: cwd.value
+	updateHost((prev) => {
+		const moved = withoutPr({
+			...prev,
+			cwd: cwd.value
+		});
+		delete moved.git;
+		return moved;
 	});
-	delete moved.git;
-	host = moved;
 	prMemory = void 0;
 }
 /**
@@ -2371,21 +2466,21 @@ async function loadReadings($) {
 	const value = usage.value;
 	const context = contextOf(value.context);
 	const limits = planWindows(value.rateLimits);
-	host = {
-		...host,
+	updateHost((prev) => ({
+		...prev,
 		context,
 		...value.cost ? { costUsd: value.cost.usd } : {},
 		limits,
 		cacheCold: cacheCold(value.promptCache)
-	};
+	}));
 }
 /** The permission mode, which the engine owns and a mod only reads. */
 async function loadMode($) {
 	const read = await ask($, "state(engine.mode)", () => $.state.get(ENGINE_MODE), void 0);
-	if (read.read && typeof read.value?.value === "string") host = {
-		...host,
+	if (read.read && typeof read.value?.value === "string") updateHost((prev) => ({
+		...prev,
 		mode: read.value.value
-	};
+	}));
 }
 /** The files under `.git`, as the engine reads them; one it refuses is a file that is not there. */
 const engineFiles = ($) => ({
@@ -2409,15 +2504,15 @@ async function loadGit($) {
 		dir: reading.gitDir
 	} : void 0;
 	if (reading.kind === "silent") return;
-	if (reading.kind === "repo") host = {
-		...host,
+	if (reading.kind === "repo") updateHost((prev) => ({
+		...prev,
 		git: reading.state
-	};
-	else {
-		const rest = { ...host };
+	}));
+	else updateHost((prev) => {
+		const rest = { ...prev };
 		delete rest.git;
-		host = rest;
-	}
+		return rest;
+	});
 }
 /**
 * The checkout as the watch reads it: its branch, and the commit its upstream holds once nothing is
@@ -2469,12 +2564,10 @@ function watchStep($, step, event) {
 }
 /** Puts the watch's checks in the row's readings, and asks for the frame when they differ. */
 async function showChecks($) {
-	const before = JSON.stringify(host);
-	host = watch?.checks ? {
-		...host,
+	if (updateHost((prev) => watch?.checks ? {
+		...prev,
 		checks: watch.checks
-	} : withoutChecks(host);
-	if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+	} : withoutChecks(prev))) await $.ui.invalidate("ui.render");
 }
 /** The snapshot without one of its readings: absent, not undefined, so a comparison sees no change. */
 const without = (snapshot, key) => {
@@ -2757,15 +2850,13 @@ const register = (on) => {
 		return next(e);
 	});
 	on("session.measure", async ($, e, next) => {
-		const before = JSON.stringify(host);
-		host = {
-			...host,
+		if (updateHost((prev) => ({
+			...prev,
 			context: contextOf(e.context),
 			...e.cost ? { costUsd: e.cost.usd } : {},
 			limits: planWindows(e.rateLimits),
 			cacheCold: cacheCold(e.promptCache)
-		};
-		if (JSON.stringify(host) !== before) await $.ui.invalidate("ui.render");
+		}))) await $.ui.invalidate("ui.render");
 		return next(e);
 	});
 	on("state.set", {
@@ -2789,11 +2880,20 @@ const register = (on) => {
 		await $.ui.invalidate("ui.render");
 		return written;
 	});
+	on("ui.render", {
+		component: "AbovePromptList",
+		plugin: "*"
+	}, async ($, e, next) => {
+		if (e.surface === "vscode" || e.props.hasSurvey) return next(e);
+		const notices = await readNotices($);
+		const row = footerRow(host, rowColumns(e.viewport), plan, notices);
+		return next(withoutRowsOf(e, drawnNotices(row, notices)));
+	});
 	on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
 		const els = $.ui.resolve(e);
 		if (!ready) await ensureHost($);
-		const columns = Math.max(20, (e.viewport?.columns ?? 120) - INDENT);
-		const row = footerRow(host, columns, plan);
+		const columns = rowColumns(e.viewport);
+		const row = footerRow(host, columns, plan, await readNotices($));
 		const theirs = await next(e);
 		return stack(els, theirs, paintLines(els, [{ spans: row.spans }], {
 			press: (hit) => runCanonical($, hit),

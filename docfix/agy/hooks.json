@@ -1,0 +1,23 @@
+{
+  "docfix": {
+    "PostToolUse": [
+      {
+        "matcher": "read_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hook.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}

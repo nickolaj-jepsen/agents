@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code";
-import { C as span, D as meaningOf, E as truncateSpans, O as tokens, S as moreText, T as textOf, _ as controlStyle, b as line, c as seated, d as can, f as ctxOf, g as cellWidth, h as capital, i as stack, l as emptyState, m as surfaces, n as paintLines, o as ringKey, p as holds, r as ring, s as ringLanding, t as actionKey, u as notice$1, v as escapeMarkdown, w as spansWidth, x as literal, y as inline } from "./claude-C3SdBDJ-.js";
+import { C as span, D as meaningOf, E as truncateSpans, O as tokens, S as moreText, T as textOf, _ as controlStyle, b as line, c as seated, d as can, f as ctxOf, g as cellWidth, h as capital, i as stack, l as emptyState, m as surfaces, n as paintLines, o as ringKey, p as holds, r as ring, s as ringLanding, t as actionKey, u as notice$1, v as escapeMarkdown, w as spansWidth, x as literal, y as inline } from "./claude-1T3iJ-rV.js";
 
 // ../../packages/ui/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
@@ -1563,6 +1563,8 @@ function toFindings(misses, extras, verdicts) {
 }
 
 // src/claude/band.tsx
+/** What the closed band says while ctrl+q waits on the batch. */
+const CHECKING = "Checking spelling";
 const arrows = (change) => change.replace("→", " → ");
 /** The control that opens the review, or closes it. */
 const TOGGLE = "spellfix";
@@ -1590,13 +1592,28 @@ const checkedCountOf = (r) => r.findings.filter((f) => f.checked && f.fix !== nu
 const headerText = (v) => {
 	const r = v.review;
 	if (r) {
-		if (r.findings.length === 0) return r.pendingAdd.length > 0 ? `${r.pendingAdd.length} to learn` : r.isChecking ? "Checking spelling" : "No misspellings";
+		if (r.findings.length === 0) return r.pendingAdd.length > 0 ? `${r.pendingAdd.length} to learn` : r.isChecking ? CHECKING : "No misspellings";
 		return `${checkedCountOf(r)} to apply · ${r.findings.length} found`;
 	}
 	if (v.ready !== null && v.ready > 0) return v.ready === 1 ? "1 fix ready" : `${v.ready} fixes ready`;
 	return `${v.count} misspelled`;
 };
 const hasOpenCount = (v) => !v.isBusy && (v.ready !== null && v.ready > 0 || v.ready === null && v.count > 0);
+/**
+* The closed band as the footer plugin draws it: its one line. A review and a report have controls
+* of their own, so while one is up there is no notice and the band stays above the prompt.
+*/
+function footerNotice(v) {
+	if (v.review || v.report) return null;
+	if (v.isBusy) return {
+		text: CHECKING,
+		role: "dim"
+	};
+	return hasOpenCount(v) ? {
+		text: headerText(v),
+		role: "warning"
+	} : null;
+}
 /**
 * The controls the keyboard steps through, in Tab order.
 */
@@ -1711,7 +1728,7 @@ function terminalBand(els, v, a, width, maxRows = 10) {
 		], buttons);
 	}
 	const head = v.isBusy ? notice$1({
-		text: "Checking spelling",
+		text: CHECKING,
 		width,
 		status: "dim"
 	}) : hasOpenCount(v) ? statusBand(status("review")) : [];
@@ -1800,7 +1817,7 @@ function guiBand(g, v) {
 		label: v.ready === 1 ? "Apply 1" : `Apply ${v.ready}`
 	}] : void 0;
 	return sections(g, v.isBusy ? notice(g, {
-		text: "Checking spelling",
+		text: CHECKING,
 		status: "pending"
 	}) : hasOpenCount(v) ? head("review", readyActions) : null, ...notes(reportNotes(v)), v.report ? buttonRow$1(g, { rows: [reportActions] }) : null);
 }
@@ -2053,6 +2070,15 @@ function engineHost($) {
 	};
 }
 
+// ../../packages/runtime/status/src/notice.ts
+/** The plugin that draws the notices, as a press on one names it. */
+const FOOTER_PLUGIN = "footer";
+/**
+* The control `plugin`'s notice is, by the key the footer draws it under. That plugin answers a
+* press on it (`ui.press`, matched to `FOOTER_PLUGIN`), so nothing is queued as a command.
+*/
+const noticeHit = (plugin) => `notice:${plugin}`;
+
 // src/claude.tsx
 const ACTION = "app:toggleDiffNoiseFilter";
 const PLUGIN = "spellfix";
@@ -2084,6 +2110,10 @@ const isBusy = atom({
 	plugin: "spellfix",
 	key: "isBusy"
 }, false);
+const footer = atom({
+	plugin: "spellfix",
+	key: "footer"
+}, null);
 let config = {
 	hunspell: "hunspell",
 	dictionaries: "en_US",
@@ -2233,14 +2263,13 @@ async function runBatch($, b, text) {
 async function landed($, b, flagged) {
 	const { text, cursor } = await $.prompt.read();
 	if (text !== b.text) {
-		await update($, isBusy, () => false);
+		await setBusy($, false);
 		return;
 	}
 	const result = b.result;
-	const readyCount = defaultReadyCount(flagged, result);
-	if (await read($, ready) !== readyCount) await update($, ready, () => readyCount);
+	await setReady($, defaultReadyCount(flagged, result));
 	if (await read($, isBusy)) {
-		await update($, isBusy, () => false);
+		await setBusy($, false);
 		const { findings, pendingAdd } = buildFindings(flagged, result);
 		if (findings.length > 0 || pendingAdd.length > 0) await openReview($, text, cursor, findings, pendingAdd, false, result.aiError);
 		else $.ui.toast("No misspellings");
@@ -2267,6 +2296,25 @@ async function landed($, b, flagged) {
 	await update($, review, () => updated);
 	if (r.isPendingAll) await applyChecked($);
 }
+/**
+* Brings the footer's notice up to what the closed band says. Run after every write of an atom that
+* `footerNotice` reads: the band is drawn from the same notice, so a frame has one or the other.
+*/
+async function publish($) {
+	const next = footerNotice(await bandView($));
+	const now = await read($, footer);
+	if (next?.text !== now?.text || next?.role !== now?.role) await update($, footer, () => next);
+}
+async function setReady($, n) {
+	if (await read($, ready) === n) return;
+	await update($, ready, () => n);
+	await publish($);
+}
+async function setBusy($, on) {
+	if (await read($, isBusy) === on) return;
+	await update($, isBusy, () => on);
+	await publish($);
+}
 async function openReview($, text, cursor, findings, pendingAdd, isChecking, aiError) {
 	const shown = {
 		text,
@@ -2280,12 +2328,17 @@ async function openReview($, text, cursor, findings, pendingAdd, isChecking, aiE
 		overrides: {}
 	};
 	await update($, review, () => shown);
+	await publish($);
 }
 async function closeReview($) {
-	if (await read($, review)) await update($, review, () => null);
+	if (!await read($, review)) return;
+	await update($, review, () => null);
+	await publish($);
 }
 async function dismiss($) {
-	if (await read($, report)) await update($, report, () => null);
+	if (!await read($, report)) return;
+	await update($, report, () => null);
+	await publish($);
 }
 /**
 * Takes in a draft the host raised no event for: what the edit and change hooks do when it did.
@@ -2300,7 +2353,7 @@ async function watchDraft($) {
 	if (box.text !== written) $.clock.after(0, async () => {
 		await closeReview($);
 		await dismiss($);
-		await update($, ready, () => null);
+		await setReady($, null);
 	});
 	scheduleCheck($, box);
 }
@@ -2314,15 +2367,17 @@ async function refreshCount($, box) {
 	const misses = (await wordsOf($).findMisses(box.text)).filter((m) => m.end !== box.cursor);
 	if (id !== checkId) return;
 	const n = misses.length;
-	if (await read($, count) !== n) await update($, count, () => n);
+	if (await read($, count) !== n) {
+		await update($, count, () => n);
+		await publish($);
+	}
 	const has = box.text.trim() !== "";
 	if (await read($, hasDraft) !== has) await update($, hasDraft, () => has);
 	if (batch?.text === box.text && batch.result) {
-		const readyCount = defaultReadyCount(misses, batch.result);
-		if (await read($, ready) !== readyCount) await update($, ready, () => readyCount);
+		await setReady($, defaultReadyCount(misses, batch.result));
 		return;
 	}
-	if (await read($, ready) !== null) await update($, ready, () => null);
+	await setReady($, null);
 	if (config.prefetch && n > 0 && !isShellDraft(box.text) && !await read($, review)) {
 		cancelPrefetch();
 		const targetText = box.text;
@@ -2357,7 +2412,7 @@ async function toggleReview($) {
 	const b = ensureBatch($, text);
 	const { findings, pendingAdd } = buildFindings(await wordsOf($).findMisses(text), b.result);
 	if (findings.length > 0 || pendingAdd.length > 0) await openReview($, text, cursor, findings, pendingAdd, !b.result, b.result?.aiError);
-	else if (!b.result) await update($, isBusy, () => true);
+	else if (!b.result) await setBusy($, true);
 	else $.ui.toast("No misspellings");
 }
 async function moveReview($, by) {
@@ -2485,10 +2540,11 @@ async function commitApply($, box, findings, pendingAdd) {
 		if (fixedBox.text !== box.text || learned.length > 0) {
 			lastReport = done;
 			await update($, report, () => done);
+			await publish($);
 		}
 		if (fixedBox.text !== box.text) {
 			batch = void 0;
-			await update($, ready, () => null);
+			await setReady($, null);
 			written = fixedBox.text;
 			await $.prompt.fill({
 				text: fixedBox.text,
@@ -2583,7 +2639,7 @@ const register = (on, options) => {
 		await closeReview($);
 		await dismiss($);
 		const edited = await next(e);
-		if (await read($, ready) !== null) await update($, ready, () => null);
+		await setReady($, null);
 		scheduleCheck($, edited);
 		return edited;
 	});
@@ -2594,12 +2650,12 @@ const register = (on, options) => {
 		if (e.origin.kind === "clear") {
 			forgetDraft(state);
 			batch = void 0;
-			if (await read($, ready) !== null) await update($, ready, () => null);
+			await setReady($, null);
 		}
 		if (!(e.origin.kind === "plugin" && e.origin.name === PLUGIN)) {
 			await closeReview($);
 			await dismiss($);
-			if (await read($, ready) !== null) await update($, ready, () => null);
+			await setReady($, null);
 		}
 		scheduleCheck($, e);
 		return next(e);
@@ -2652,17 +2708,27 @@ const register = (on, options) => {
 		if (!isMine || !ringKey(e, bandEls, (by) => stepBand($, by))) return next(e);
 		return {};
 	}).catch((_$, e, next) => next(e));
+	on("ui.press", {
+		plugin: FOOTER_PLUGIN,
+		element: noticeHit(PLUGIN)
+	}, async ($, e) => {
+		await toggleReview($);
+		return { element: e.element };
+	});
+	on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
+		const theirs = await next(e);
+		if (e.surface !== "terminal" || !await read($, footer)) return theirs;
+		const els = $.ui.resolve(e);
+		return stack(els, theirs, actionKey(els, ACTION, () => toggleReview($)));
+	});
 	on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
 		if (e.props.hasSurvey) return next(e);
 		const below = await next(e);
 		await watchDraft($);
 		const r = await read($, review);
 		const done = await read($, report);
-		const busy = await read($, isBusy);
-		const n = await read($, count);
-		const readyVal = await read($, ready);
 		const draft = await read($, hasDraft);
-		const isQuiet = !r && !done && !busy && !(readyVal !== null ? readyVal > 0 : n > 0);
+		const isQuiet = !r && !done && !await read($, footer);
 		if (isQuiet && !draft) return below;
 		const els = $.ui.resolve(e);
 		bandEls = els;

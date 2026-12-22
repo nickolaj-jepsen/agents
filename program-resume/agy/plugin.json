@@ -1,0 +1,6 @@
+{
+  "name": "program-resume",
+  "version": "0.0.2",
+  "description": "Lets your terminal bring a Claude Code session back after a restart, with the flags it had.",
+  "license": "GPL-3.0-or-later"
+}

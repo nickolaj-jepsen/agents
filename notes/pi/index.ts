@@ -95,8 +95,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -676,6 +676,42 @@ function scrolled(lines, scroll) {
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* What opens in place, set apart as one object: on a terminal, a rail down its left. A row
+* with nothing on it keeps the rail, so the panel reads as one.
+* @param tone The rail's colour role. @default "dim"
+*/
+function panelLines(lines, tone = "dim") {
+	const rail = span(tokens.glyph.rail, { role: tone });
+	const gap = span(" ".repeat(tokens.gutter));
+	return lines.map((l) => ({
+		...l,
+		spans: l.spans.length ? [
+			rail,
+			gap,
+			...l.spans
+		] : [rail]
+	}));
+}
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
+/**
+* The rail's colour: the success colour beside a card that has its answer, else bright beside
+* the keyboard's card and quiet beside every other.
+*/
+const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
+/** A line behind a card's rail, which still draws on a blank row. */
+const rail = (state, row) => panelLines([row], railRole(state))[0];
 
 // ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
@@ -1230,10 +1266,16 @@ var Sidebar = class {
 const REPLACEMENT = "�";
 const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g;
 /**
-* `text` with line ends as `\n` (`\r\n` and a lone `\r` both) and every other control character
-* (C0 but tab and newline, DEL, C1) as U+FFFD.
+* Characters that draw nothing or reorder what is around them: the bidi marks, embeddings,
+* overrides and isolates, the zero-width space and the word joiner. A zero-width joiner stays: an
+* emoji sequence needs it. `\uFEFF` is a byte-order mark, kept in a text and dropped from a title.
 */
-const clean = (text) => text.replace(/\r\n?/g, "\n").replace(CONTROL, "�");
+const HIDDEN = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069]/g;
+/**
+* `text` with line ends as `\n` (`\r\n` and a lone `\r` both) and every other control character
+* (C0 but tab and newline, DEL, C1) and every `HIDDEN` one as U+FFFD.
+*/
+const clean = (text) => text.replace(/\r\n?/g, "\n").replace(CONTROL, "�").replace(HIDDEN, "�");
 
 // ../../packages/runtime/launch/src/apps.ts
 /** The id of the app that opens a shell, which `terminal: true` apps are started in. */
@@ -1712,6 +1754,8 @@ function nothingTook(offered, way) {
 const LOOSE = "store";
 /** The label of the group for what the harness itself saved. */
 const MEMORY = "memory";
+/** The label of the group for Antigravity conversation artifacts. */
+const ARTIFACTS = "artifacts";
 /** Whether a walk goes into a folder: not a dot folder, which no note is in. */
 const isWalked = (folder) => !folder.startsWith(".");
 const kindOf = (path) => {
@@ -1757,25 +1801,34 @@ function shelve(root, entries) {
 	const latest = (group) => group.notes[0]?.at ?? -1;
 	return shelved.sort((a, b) => latest(b) - latest(a) || a.label.localeCompare(b.label));
 }
-/**
-* What the harness saved about the project, as one more group; none when it saved nothing.
-* @param root The memory folder's path on disk.
-*/
-function memoryGroup(root, entries) {
-	const notes = entries.filter((entry) => kindOf(entry.path) === "markdown").map((entry) => ({
-		id: `${MEMORY}:${clean(entry.path)}`,
+function readonlyGroup(label, root, entries, extra, filter) {
+	const notes = entries.filter((entry) => (!filter || filter(entry)) && kindOf(entry.path) === "markdown").map((entry) => ({
+		id: `${label}:${clean(entry.path)}`,
 		name: clean(entry.path),
 		file: `${root}/${entry.path}`,
 		kind: "markdown",
 		at: entry.mtimeMs
 	})).sort(newestFirst);
 	return notes.length ? {
-		label: MEMORY,
+		label,
 		notes,
 		artefacts: 0,
-		isMemory: true
+		...extra
 	} : void 0;
 }
+/**
+* What the harness saved about the project, as one more group; none when it saved nothing.
+* @param root The memory folder's path on disk.
+*/
+const memoryGroup = (root, entries) => readonlyGroup(MEMORY, root, entries, { isMemory: true });
+/**
+* Antigravity conversation artifacts as a read-only group; none when empty.
+* @param root The conversation's brain directory (`~/.gemini/antigravity-cli/brain/<id>`).
+*/
+const artifactsGroup = (root, entries) => readonlyGroup(ARTIFACTS, root, entries, { isArtifact: true }, (entry) => {
+	const parts = clean(entry.path).split("/").filter(Boolean);
+	return parts.length > 0 && !parts.some((p) => p.startsWith(".")) && parts[0] !== "scratch";
+});
 /** Every note of the groups, in the order they are listed. */
 const notesOf = (groups) => groups.flatMap((group) => group.notes);
 /** How long ago, in the fewest letters: `now`, `12m`, `5h`, `3d`. */
@@ -1794,7 +1847,7 @@ const artefactsLabel = (count) => count === 0 ? void 0 : count === 1 ? "1 artefa
 * @param within Whether a time is one this session wrote in (`duringTurns`): the store is shared
 *   by every worktree, so a note's time says whose it is. Every time when left out.
 */
-const written = (groups, since, within = () => true) => groups.filter((group) => !group.isMemory).flatMap((group) => group.notes).filter((note) => note.at > since && within(note.at)).sort(newestFirst);
+const written = (groups, since, within = () => true) => groups.filter((group) => !group.isMemory && !group.isArtifact).flatMap((group) => group.notes).filter((note) => note.at > since && within(note.at)).sort(newestFirst);
 /** What the band says about notes written this session; nothing when there are none. */
 function writtenLabel(notes, groups) {
 	const [newest] = notes;
@@ -2121,28 +2174,39 @@ const linkNotice = (e) => noticeText(e) ?? (e.state === "busy" ? "Another sessio
 const isSettled = (e) => e.state !== "busy" && e.state !== "failed";
 /** How long a folder whose link failed, was busy or timed out is left alone. */
 const BACKOFF_MS = 3e4;
+/**
+* How long an ask that has not ended is waited on. The script stops at `ENSURE_TIMEOUT_MS`, so one
+* still out past this never will: its task was cancelled (Herdr ends a closed view's tasks).
+*/
+const ASK_GONE_MS = 2 * ENSURE_TIMEOUT_MS;
 /** The links of a session, shared by both harnesses so they back off the same way. */
 function createLinks() {
 	const entries = /* @__PURE__ */ new Map();
 	return { get(cwd, { ensure, clock, fresh = false }) {
 		const prior = entries.get(cwd);
-		const next = (async () => {
-			const last = await prior?.catch(() => void 0);
-			if (last) {
-				if (isSettled(last.ensured)) return last;
-				if (!fresh && await clock() < last.until) return last;
+		const ask = { over: false };
+		ask.linked = (async () => {
+			try {
+				ask.since = await clock();
+				const last = prior?.over === false && prior.since !== void 0 && ask.since - prior.since > 2e4 ? void 0 : await prior?.linked.catch(() => void 0);
+				if (last) {
+					if (isSettled(last.ensured)) return last;
+					if (!fresh && await clock() < last.until) return last;
+				}
+				const ensured = await ensure(cwd).catch(() => ({
+					state: "failed",
+					detail: "the script did not run"
+				}));
+				return {
+					ensured,
+					until: isSettled(ensured) ? 0 : await clock() + BACKOFF_MS
+				};
+			} finally {
+				ask.over = true;
 			}
-			const ensured = await ensure(cwd).catch(() => ({
-				state: "failed",
-				detail: "the script did not run"
-			}));
-			return {
-				ensured,
-				until: isSettled(ensured) ? 0 : await clock() + BACKOFF_MS
-			};
 		})();
-		entries.set(cwd, next);
-		return next.then((linked) => linked.ensured);
+		entries.set(cwd, ask);
+		return ask.linked.then((linked) => linked.ensured);
 	} };
 }
 /**
@@ -2154,27 +2218,40 @@ async function shelfOf(host, e) {
 	return (await host.stat(`${e.root}/${LINK}`).catch(() => void 0))?.realPath;
 }
 /**
-* The groups the list shows: the store's folders, then the harness's memory when it saved any.
+* The groups the list shows: the store's folders, then the harness's memory and Antigravity
+* artifacts when present.
 * @param memoryDir Where the harness keeps its memory of the project; none for pi.
+* @param artifactsDir Antigravity's active conversation brain folder; none outside agy.
 */
-async function loadGroups(host, e, memoryDir) {
+async function loadGroups(host, e, memoryDir, artifactsDir) {
 	const dir = await shelfOf(host, e);
 	const groups = dir ? shelve(dir, await walk(host.list, dir)) : [];
 	if (memoryDir) {
 		const memory = memoryGroup(memoryDir, await walk(host.list, memoryDir, MEMORY_LIMITS));
 		if (memory) groups.push(memory);
 	}
+	if (artifactsDir) {
+		const artifacts = artifactsGroup(artifactsDir, await walk(host.list, artifactsDir, MEMORY_LIMITS));
+		if (artifacts) groups.push(artifacts);
+	}
 	return groups;
 }
-/** A note's text for the reader, or why it is not read here. */
-async function readBody(host, note) {
+/**
+* A note's text for the reader, or why it is not read here. `raw` also gives the file's own text,
+* which a write must compare with: `text` is cleaned for drawing.
+*/
+async function readBody(host, note, o = {}) {
 	const at = await host.stat(note.file).catch(() => void 0);
 	const bytes = at?.kind === "file" ? at.size : void 0;
 	if (bytes === void 0) return { problem: "This note is no longer in the store." };
 	const big = tooLarge(bytes);
 	if (big) return { problem: big };
 	try {
-		return { text: clean(await host.read(note.file)) };
+		const text = await host.read(note.file);
+		return o.raw ? {
+			text: clean(text),
+			raw: text
+		} : { text: clean(text) };
 	} catch (error) {
 		return { problem: clean(`Couldn't read this note: ${message(error)}`) };
 	}
@@ -2223,63 +2300,6 @@ function statusBand({ text, hint, hit, width, status = "warning", hovered }) {
 		role: "dim",
 		bold: hovered
 	})], hit)];
-}
-
-// ../../packages/ui/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP$2 = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/**
-* The rail's colour: the success colour beside a card that has its answer, else bright beside
-* the keyboard's card and quiet beside every other.
-*/
-const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-/** A line behind a card's rail, which still draws on a blank row. */
-function rail(state, row) {
-	const mark = span(tokens.glyph.rail, { role: railRole(state) });
-	return {
-		...row,
-		spans: row.spans.length ? [
-			mark,
-			span(GAP$2),
-			...row.spans
-		] : [mark]
-	};
 }
 
 // ../../packages/ui/components/buttons/src/model.ts
@@ -2366,6 +2386,10 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 	rows.push(line(spans));
 	return rows;
 }
+
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
 
 // ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
@@ -3559,7 +3583,8 @@ function bandOf(groups, since, within) {
 	const text = writtenLabel(notes, groups);
 	return text && notes[0] ? {
 		text,
-		newest: notes[0].id
+		newest: notes[0].id,
+		count: notes.length
 	} : void 0;
 }
 /**

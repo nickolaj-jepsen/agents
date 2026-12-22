@@ -100,6 +100,7 @@ const table = (arity, keep, names) => names.map((name) => [name, {
 }]);
 const FLAGS = new Map([
 	...table("flag", true, [
+		"--allow-account-switch",
 		"--allow-dangerously-skip-permissions",
 		"--ax-screen-reader",
 		"--bare",
@@ -387,9 +388,16 @@ const NO_SESSION = {
 	sent: null,
 	failed: null
 };
+/**
+* Fills in what a reload dropped. The events of a start overlap, and another may have learned the
+* process or the session while this one read: each is set only if it is still missing then.
+* `x ??= await y` looks before it waits, and would put nothing over what the other learned.
+*/
 async function recallState($) {
-	memo ??= await read($, memoAtom) ?? void 0;
-	live ??= await read($, liveAtom) ?? void 0;
+	if (memo && live) return;
+	const [keptMemo, keptLive] = [await read($, memoAtom), await read($, liveAtom)];
+	memo ??= keptMemo ?? void 0;
+	live ??= keptLive ?? void 0;
 }
 async function keepState($) {
 	const kept = {
@@ -587,14 +595,17 @@ const register = (on) => {
 			immediate: true,
 			isTerminalOnly: true
 		}).catch((error) => $.ui.log(`program-resume: /${COMMAND} not registered: ${String(error)}`, { to: "debug" }));
-		live ??= {
-			...NO_SESSION,
-			session: {
-				id: await $.session.id(),
-				cwd: e.cwd,
-				hasMessages: false
-			}
-		};
+		if (!live) {
+			const id = await $.session.id();
+			live ??= {
+				...NO_SESSION,
+				session: {
+					id,
+					cwd: e.cwd,
+					hasMessages: false
+				}
+			};
+		}
 		await syncRecord($);
 		return started;
 	});

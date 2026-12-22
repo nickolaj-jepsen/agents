@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.6] - 2026-12-22
+
+- **Breaking:** needs Claude Code 2.1.352 or later.
+- Claude Code: the count of open suggestions moves from the line above the prompt to the footer plugin's row when that plugin is installed; a click on it opens the pane.
+- Antigravity: exposes the `docfix` MCP tool and reminds the agent once per read git-tracked Markdown doc.
+
 ## [0.0.5] - 2026-12-15
 
 - pi: a suggestion another session changed since you read it is no longer overwritten or removed by an older copy; the write is refused and the agent is told to look again.

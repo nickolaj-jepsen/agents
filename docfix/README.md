@@ -10,7 +10,8 @@ code contradicts. With docfix the agent files a suggestion instead of editing a 
 its change. Run `/docfix` to review what has been filed and hand the ones you want back to the agent
 as a prompt.
 
-The number of suggestions waiting shows above the prompt in Claude Code and in the footer in pi.
+The number of suggestions waiting shows in the footer in pi. In Claude Code it shows above the prompt,
+or in the [footer](../footer/README.md) plugin's row when that is installed.
 
 ## Use
 
@@ -55,10 +56,17 @@ intact.
 - An agent files one only when it found the evidence in the current session. Reading a doc can show
   it a reminder, which files nothing.
 - A doc that covers code the agent is already changing is still updated with that change, not filed.
-- A second report of the same thing raises the suggestion's seen count instead of adding a row.
+- A report of the same thing from another session raises the suggestion's seen count instead of adding
+  a row. A repeat from the same session adds only its evidence.
 
 ## How it works
 
 Suggestions live in `.agents/store/docfix/` in the repository. With the
 [notes](../notes/README.md) plugin that store is shared by all the repository's checkouts, so every
 worktree sees the same queue.
+
+## In Antigravity
+
+A stdio MCP server exposes the `docfix` tool. Lifecycle hooks record unread git-tracked Markdown
+paths from `read_file` and `run_command` and inject the one-time reminder before the next model
+call.

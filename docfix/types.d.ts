@@ -23,6 +23,13 @@ export type Suggestion = {
 };
 /** What the person set a row to in /docfix; a row with none is skipped. */
 export type Choice = "apply" | "dismiss";
+/** The colour a notice wears, which is its band's. */
+export type FooterNoticeRole = "dim" | "success" | "warning" | "error";
+/** One notice: a few words, with no plugin's name before them. */
+export type FooterNotice = {
+  text: string;
+  role: FooterNoticeRole;
+};
 
 // src/claude/types.d.ts, less its imports.
 // The mod's state contract. Claude Code wants it self-contained: the build writes the types this
@@ -50,6 +57,8 @@ declare module "claude-code" {
     docfix: {
       /** The open queue as the pane last loaded it. */
       queue: Shaped<Suggestion[]>;
+      /** The open count for the footer plugin's row, or null; the band draws only while it is set. */
+      footer: FooterNotice | null;
       /** The key of the pane element holding the focus ring. */
       focused: string | null;
       /** What each row is set to; a row not in it is skipped. Closing the pane carries it out. */

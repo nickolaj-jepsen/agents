@@ -1,19 +1,8 @@
 import { atom, read, update } from "claude-code";
-import { t as tokens } from "./tokens-BXQEE6ml.js";
+import { t as tokens } from "./tokens-A0f4lXU0.js";
 
-// ../../packages/runtime/status/src/format.ts
-/**
-* What a status line says in words: a path as `~/a/b`, a coarse age, a token count, a cost, and a
-* line of text flattened. Pure, so a host's own tests can ask for a string instead of reading a
-* screen.
-*
-* `home` is handed in rather than read: a lib has no Node, and the session's own `$HOME` is what
-* decides whether a path is shown from `~`. Paths are the shell's, split on `/`.
-*/
-/** `text` on one line, whitespace collapsed. */
+// ../../packages/runtime/docfix/src/docfix.ts
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
-
-// src/lib/docfix.ts
 const TOOL_NAME = "docfix";
 const KINDS = [
 	"wrong",
@@ -471,6 +460,7 @@ function plan(call) {
 }
 /** The open suggestions as /docfix lists them: by doc, the most seen first. */
 const openQueue = (all) => all.filter((s) => s.status === "open").sort((a, b) => a.target.localeCompare(b.target) || seen(b) - seen(a) || b.updated.localeCompare(a.updated));
+const statusText = (open) => open > 0 ? `docs ${open}` : void 0;
 const dismiss = (s, now) => ({
 	...s,
 	status: "dismissed",
@@ -534,7 +524,7 @@ function platformOfUname(ran) {
 	return name === "Darwin" ? "mac" : name ? "linux" : void 0;
 }
 
-// src/lib/store.ts
+// ../../packages/runtime/docfix/src/store.ts
 /**
 * Where a checkout's suggestions live and the file IO on them, over a `Host`:
 * `<repo>/.agents/store/docfix/`, shared by every worktree of the repo when the notes plugin links
@@ -678,6 +668,15 @@ async function confineTarget(host, root, target) {
 		parts.pop();
 	}
 }
+
+// ../../packages/runtime/status/src/notice.ts
+/** The plugin that draws the notices, as a press on one names it. */
+const FOOTER_PLUGIN = "footer";
+/**
+* The control `plugin`'s notice is, by the key the footer draws it under. That plugin answers a
+* press on it (`ui.press`, matched to `FOOTER_PLUGIN`), so nothing is queued as a command.
+*/
+const noticeHit = (plugin) => `notice:${plugin}`;
 
 // src/lib/tool.ts
 /**
@@ -1303,6 +1302,44 @@ function scrolled(lines, scroll) {
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* What opens in place, set apart as one object: on a terminal, a rail down its left. A row
+* with nothing on it keeps the rail, so the panel reads as one.
+* @param tone The rail's colour role. @default "dim"
+*/
+function panelLines(lines, tone = "dim") {
+	const rail = span(tokens.glyph.rail, { role: tone });
+	const gap = span(" ".repeat(tokens.gutter));
+	return lines.map((l) => ({
+		...l,
+		spans: l.spans.length ? [
+			rail,
+			gap,
+			...l.spans
+		] : [rail]
+	}));
+}
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
+/**
+* The rail's colour: the success colour beside a card that has its answer, else bright beside
+* the keyboard's card and quiet beside every other.
+*/
+const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
+/** A line behind a card's rail, which still draws on a blank row. */
+const rail = (state, row) => panelLines([row], railRole(state))[0];
+/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
+const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** Markdown's own characters in words that are only words. */
 const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
 /**
@@ -1492,63 +1529,6 @@ function can(ctx, need) {
 	return holds(ctx.surface, need);
 }
 
-// ../../packages/ui/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP$3 = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/**
-* The rail's colour: the success colour beside a card that has its answer, else bright beside
-* the keyboard's card and quiet beside every other.
-*/
-const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-/** A line behind a card's rail, which still draws on a blank row. */
-function rail(state, row) {
-	const mark = span(tokens.glyph.rail, { role: railRole(state) });
-	return {
-		...row,
-		spans: row.spans.length ? [
-			mark,
-			span(GAP$3),
-			...row.spans
-		] : [mark]
-	};
-}
-
 // ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
@@ -1557,8 +1537,6 @@ function rail(state, row) {
 */
 /** How a button's key is printed after its label: `↵` for Enter, else in brackets; nothing for none. */
 const shortcutOf = (b) => b.hit === void 0 || !b.hotkey ? b.hotkey : b.hotkey === "enter" ? tokens.glyph.enter : `[${b.hotkey}]`;
-/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
-const capital$2 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /**
 * The buttons as a screen shows them. One button of a screen is lit, the first that asks, so a
 * screen never has two suggested actions; while Close asks, none is lit and every control is
@@ -1594,7 +1572,7 @@ function view$5(model, surface) {
 			}] : [];
 			const key = hasKeys ? shortcutOf(b) : "";
 			return [{
-				label: isGui && !b.isLiteral ? capital$2(b.label) : b.label,
+				label: isGui && !b.isLiteral ? capital(b.label) : b.label,
 				hit: b.hit,
 				...key ? { key } : {},
 				tone: b.isLit ? "lit" : b.isChosen && isGui && !model.confirming ? "chosen" : b.isQuiet ? "quiet" : isGui ? "quiet" : "plain"
@@ -1723,6 +1701,10 @@ function fields(all, width, options = {}) {
 		});
 	});
 }
+
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
 
 // ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
@@ -3206,15 +3188,16 @@ function statusBand$1({ text, hint, hit, width, status = "warning", hovered }) {
 const CHORD_PREFIX = "ctrl+x";
 /**
 * Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
-* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
-* The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself, and 2.1.352 `ctrl+x o` and `ctrl+x y`
+* too (allow once, always allow): none of them ever reaches a `ui.key` hook. The other letters
+* probed (`d`, `f`, `g`, `i`, `l`, `n`, `q`, `w`) arrive.
 */
 const CHORDS = {
 	answer: "q",
 	docfix: "d",
 	linear: "l",
 	notes: "n",
-	open: "o",
+	open: "f",
 	git: "g",
 	images: "i"
 };
@@ -3978,7 +3961,6 @@ function meaning(g, name, o = {}) {
 }
 
 // ../../packages/ui/components/band/src/model.ts
-const capital$1 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 function view$4(model, surface) {
 	if (holds(surface, "cells")) return {
 		mark: void 0,
@@ -3991,10 +3973,10 @@ function view$4(model, surface) {
 		mark: model.mark ?? statusMeaning(model.status ?? "warning"),
 		text: model.words ?? model.text,
 		buttons: [{
-			label: capital$1(model.hint),
+			label: model.hint,
 			hit: model.hit
 		}, ...actions].map((b) => ({
-			label: capital$1(b.label),
+			label: capital(b.label),
 			hit: b.hit
 		})),
 		layout: actions.length === 0 || model.isOneLine ? "line" : "stacked"
@@ -4054,7 +4036,7 @@ function statusBand(g, b) {
 
 // ../../packages/ui/components/buttons/src/gui.tsx
 /** Before the label of the chosen button. */
-const CHECK = "✓";
+const CHECK = tokens.glyph.done;
 /**
 * The buttons of a screen's footer: a row each, every row starting at the same edge, a Button
 * per action. The view model decides what is lit (one only), what is quiet while Close asks, and
@@ -4113,7 +4095,7 @@ function headingOf(g, s, key) {
 	}, /* @__PURE__ */ h(Button, {
 		key: action.hit,
 		dimColor: true,
-		label: capital$2(action.label),
+		label: capital(action.label),
 		onPress: () => g.press(action.hit)
 	})) : null);
 }
@@ -4351,7 +4333,6 @@ function rowView(r, l, isGui, isOpened) {
 		...r.hit !== void 0 ? { hit: r.hit } : {}
 	};
 }
-const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** What the list is on `surface`: rows with their leads and controls, groups capped. */
 function view$2(model, surface) {
 	const isGui = surfaces[surface].drawing === "gui";
@@ -4794,7 +4775,8 @@ function queuePane(g, v) {
 * reminder. What a call does to the queue is the core's (`../core/docfix.ts`), the one pi's half
 * runs.
 *
-* While any are open, a band above the prompt counts them; a click on it opens the pane.
+* While any are open, a band above the prompt counts them; a click on it opens the pane. The footer
+* plugin draws the count in its own row instead, where it is installed and has room for it.
 *
 * In the terminal the pane is the screen pi draws too (`../core/screen.ts`), painted by the kit
 * with its own focus: each suggestion is set to apply, dismiss or neither, and the main action
@@ -4811,6 +4793,11 @@ const queue = atom({
 	plugin: "docfix",
 	key: "queue"
 }, [], { shape: "queue-1" });
+/** The count as the footer plugin draws it (`@agents/status/notice.ts`). */
+const footer = atom({
+	plugin: "docfix",
+	key: "footer"
+}, null);
 const choices = atom({
 	plugin: "docfix",
 	key: "choices"
@@ -4880,6 +4867,11 @@ async function withReminder($, done, paths) {
 async function refresh($) {
 	const { open, dismissed } = await loadQueue(engineHost($), versions, await $.session.cwd());
 	await update($, queue, () => open);
+	const text = statusText(open.length);
+	await update($, footer, () => text === void 0 ? null : {
+		text,
+		role: "warning"
+	});
 	return {
 		open,
 		dismissed
@@ -5216,11 +5208,18 @@ const register = (on) => {
 		if (e.origin.kind !== "plugin") await holdKeys(paneKeys($), false);
 		return next(e);
 	});
+	on("ui.press", {
+		plugin: FOOTER_PLUGIN,
+		element: noticeHit("docfix")
+	}, async ($, e) => {
+		await showPane($);
+		return { element: e.element };
+	});
 	on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
 		if (e.props.hasSurvey) return next(e);
 		const below = await next(e);
 		const n = (await read($, queue)).length;
-		if (n === 0 || await isPaneUp($, PANE)) return below;
+		if (n === 0 || !await read($, footer) || await isPaneUp($, PANE)) return below;
 		const els = $.ui.resolve(e);
 		const open = () => openPane($);
 		const band = isGui(e) ? statusBand(guiOf(els, e, open), {

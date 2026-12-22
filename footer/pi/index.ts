@@ -426,8 +426,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -1020,6 +1020,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 	let provider = true;
 	let providerShort = false;
 	let statuses = true;
+	let notices = true;
 	let speed = true;
 	let cost = true;
 	let readings = true;
@@ -1039,6 +1040,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 				spans: modelText === input.model.text ? input.model.spans : void 0
 			},
 			effort ? input.effort : void 0,
+			...notices ? input.notices ?? [] : [],
 			...statuses ? input.statuses ?? [] : []
 		].filter((part) => part !== void 0);
 		const right = [
@@ -1079,6 +1081,7 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 			modelText = input.model.short ?? input.model.text;
 		},
 		() => pathShort = true,
+		() => notices = false,
 		() => branch = "glyph",
 		() => alarms = false,
 		() => {

@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code";
-import { A as span, B as holds, C as escapeMarkdown, D as literal, E as line, F as wrapSpans, I as meaningOf, L as tokens, M as textOf, N as truncate, O as moreText, P as truncateSpans, R as can, S as clamp, T as inline, V as surfaces, _ as ringLanding, a as probeArgv, b as block, c as readyChecks, d as ring, f as scrollPane, g as ringKey, h as isSeatRest, i as preferred, j as spansWidth, k as scrolled, l as keysHint, m as SEAT, n as choices, o as readConfig, p as stack, r as configPath, s as readProbe, t as DETACH, u as paintLines, v as seated, w as hitSpans, x as cellWidth, y as blank, z as ctxOf } from "./apps-DepqgHDw.js";
+import { A as moreText, B as tokens, C as clamp, D as inline, E as hitSpans, F as textOf, H as ctxOf, I as truncate, L as truncateSpans, M as scrolled, N as span, O as line, P as spansWidth, R as wrapSpans, S as cellWidth, T as escapeMarkdown, U as holds, V as can, W as surfaces, _ as ringLanding, a as probeArgv, b as block, c as readyChecks, d as ring, f as scrollPane, g as ringKey, h as isSeatRest, i as preferred, j as rail, k as literal, l as keysHint, m as SEAT, n as choices, o as readConfig, p as stack, r as configPath, s as readProbe, t as DETACH, u as paintLines, v as seated, w as controlStyle, x as capital, y as blank, z as meaningOf } from "./apps-Cv8SaVBR.js";
 
 // ../../packages/ui/core/src/manifest.ts
 /** A contract's model fields, checked against the model type: a field left out is an error. */
@@ -44,15 +44,16 @@ const frameFields = modelFields()([
 const CHORD_PREFIX = "ctrl+x";
 /**
 * Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
-* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
-* The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself, and 2.1.352 `ctrl+x o` and `ctrl+x y`
+* too (allow once, always allow): none of them ever reaches a `ui.key` hook. The other letters
+* probed (`d`, `f`, `g`, `i`, `l`, `n`, `q`, `w`) arrive.
 */
 const CHORDS = {
 	answer: "q",
 	docfix: "d",
 	linear: "l",
 	notes: "n",
-	open: "o",
+	open: "f",
 	git: "g",
 	images: "i"
 };
@@ -389,10 +390,16 @@ async function loadApps(host, times = {}) {
 const REPLACEMENT = "�";
 const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g;
 /**
-* `text` with line ends as `\n` (`\r\n` and a lone `\r` both) and every other control character
-* (C0 but tab and newline, DEL, C1) as U+FFFD.
+* Characters that draw nothing or reorder what is around them: the bidi marks, embeddings,
+* overrides and isolates, the zero-width space and the word joiner. A zero-width joiner stays: an
+* emoji sequence needs it. `\uFEFF` is a byte-order mark, kept in a text and dropped from a title.
 */
-const clean = (text) => text.replace(/\r\n?/g, "\n").replace(CONTROL, "�");
+const HIDDEN = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069]/g;
+/**
+* `text` with line ends as `\n` (`\r\n` and a lone `\r` both) and every other control character
+* (C0 but tab and newline, DEL, C1) and every `HIDDEN` one as U+FFFD.
+*/
+const clean = (text) => text.replace(/\r\n?/g, "\n").replace(CONTROL, "�").replace(HIDDEN, "�");
 
 // ../../packages/runtime/notes/src/hand.ts
 /**
@@ -452,6 +459,8 @@ function nothingTook(offered, way) {
 const LOOSE = "store";
 /** The label of the group for what the harness itself saved. */
 const MEMORY = "memory";
+/** The label of the group for Antigravity conversation artifacts. */
+const ARTIFACTS = "artifacts";
 /** Whether a walk goes into a folder: not a dot folder, which no note is in. */
 const isWalked = (folder) => !folder.startsWith(".");
 const kindOf = (path) => {
@@ -497,25 +506,34 @@ function shelve(root, entries) {
 	const latest = (group) => group.notes[0]?.at ?? -1;
 	return shelved.sort((a, b) => latest(b) - latest(a) || a.label.localeCompare(b.label));
 }
-/**
-* What the harness saved about the project, as one more group; none when it saved nothing.
-* @param root The memory folder's path on disk.
-*/
-function memoryGroup(root, entries) {
-	const notes = entries.filter((entry) => kindOf(entry.path) === "markdown").map((entry) => ({
-		id: `${MEMORY}:${clean(entry.path)}`,
+function readonlyGroup(label, root, entries, extra, filter) {
+	const notes = entries.filter((entry) => (!filter || filter(entry)) && kindOf(entry.path) === "markdown").map((entry) => ({
+		id: `${label}:${clean(entry.path)}`,
 		name: clean(entry.path),
 		file: `${root}/${entry.path}`,
 		kind: "markdown",
 		at: entry.mtimeMs
 	})).sort(newestFirst);
 	return notes.length ? {
-		label: MEMORY,
+		label,
 		notes,
 		artefacts: 0,
-		isMemory: true
+		...extra
 	} : void 0;
 }
+/**
+* What the harness saved about the project, as one more group; none when it saved nothing.
+* @param root The memory folder's path on disk.
+*/
+const memoryGroup = (root, entries) => readonlyGroup(MEMORY, root, entries, { isMemory: true });
+/**
+* Antigravity conversation artifacts as a read-only group; none when empty.
+* @param root The conversation's brain directory (`~/.gemini/antigravity-cli/brain/<id>`).
+*/
+const artifactsGroup = (root, entries) => readonlyGroup(ARTIFACTS, root, entries, { isArtifact: true }, (entry) => {
+	const parts = clean(entry.path).split("/").filter(Boolean);
+	return parts.length > 0 && !parts.some((p) => p.startsWith(".")) && parts[0] !== "scratch";
+});
 /** Every note of the groups, in the order they are listed. */
 const notesOf = (groups) => groups.flatMap((group) => group.notes);
 /** How long ago, in the fewest letters: `now`, `12m`, `5h`, `3d`. */
@@ -534,7 +552,7 @@ const artefactsLabel = (count) => count === 0 ? void 0 : count === 1 ? "1 artefa
 * @param within Whether a time is one this session wrote in (`duringTurns`): the store is shared
 *   by every worktree, so a note's time says whose it is. Every time when left out.
 */
-const written = (groups, since, within = () => true) => groups.filter((group) => !group.isMemory).flatMap((group) => group.notes).filter((note) => note.at > since && within(note.at)).sort(newestFirst);
+const written = (groups, since, within = () => true) => groups.filter((group) => !group.isMemory && !group.isArtifact).flatMap((group) => group.notes).filter((note) => note.at > since && within(note.at)).sort(newestFirst);
 /** What the band says about notes written this session; nothing when there are none. */
 function writtenLabel(notes, groups) {
 	const [newest] = notes;
@@ -885,28 +903,39 @@ const linkNotice = (e) => noticeText(e) ?? (e.state === "busy" ? "Another sessio
 const isSettled = (e) => e.state !== "busy" && e.state !== "failed";
 /** How long a folder whose link failed, was busy or timed out is left alone. */
 const BACKOFF_MS = 3e4;
+/**
+* How long an ask that has not ended is waited on. The script stops at `ENSURE_TIMEOUT_MS`, so one
+* still out past this never will: its task was cancelled (Herdr ends a closed view's tasks).
+*/
+const ASK_GONE_MS = 2 * ENSURE_TIMEOUT_MS;
 /** The links of a session, shared by both harnesses so they back off the same way. */
 function createLinks() {
 	const entries = /* @__PURE__ */ new Map();
 	return { get(cwd, { ensure, clock, fresh = false }) {
 		const prior = entries.get(cwd);
-		const next = (async () => {
-			const last = await prior?.catch(() => void 0);
-			if (last) {
-				if (isSettled(last.ensured)) return last;
-				if (!fresh && await clock() < last.until) return last;
+		const ask = { over: false };
+		ask.linked = (async () => {
+			try {
+				ask.since = await clock();
+				const last = prior?.over === false && prior.since !== void 0 && ask.since - prior.since > 2e4 ? void 0 : await prior?.linked.catch(() => void 0);
+				if (last) {
+					if (isSettled(last.ensured)) return last;
+					if (!fresh && await clock() < last.until) return last;
+				}
+				const ensured = await ensure(cwd).catch(() => ({
+					state: "failed",
+					detail: "the script did not run"
+				}));
+				return {
+					ensured,
+					until: isSettled(ensured) ? 0 : await clock() + BACKOFF_MS
+				};
+			} finally {
+				ask.over = true;
 			}
-			const ensured = await ensure(cwd).catch(() => ({
-				state: "failed",
-				detail: "the script did not run"
-			}));
-			return {
-				ensured,
-				until: isSettled(ensured) ? 0 : await clock() + BACKOFF_MS
-			};
 		})();
-		entries.set(cwd, next);
-		return next.then((linked) => linked.ensured);
+		entries.set(cwd, ask);
+		return ask.linked.then((linked) => linked.ensured);
 	} };
 }
 /**
@@ -931,27 +960,40 @@ function memoryDirOf(o) {
 	return config && o.main ? claudeMemoryDir(config, o.main) : void 0;
 }
 /**
-* The groups the list shows: the store's folders, then the harness's memory when it saved any.
+* The groups the list shows: the store's folders, then the harness's memory and Antigravity
+* artifacts when present.
 * @param memoryDir Where the harness keeps its memory of the project; none for pi.
+* @param artifactsDir Antigravity's active conversation brain folder; none outside agy.
 */
-async function loadGroups(host, e, memoryDir) {
+async function loadGroups(host, e, memoryDir, artifactsDir) {
 	const dir = await shelfOf(host, e);
 	const groups = dir ? shelve(dir, await walk(host.list, dir)) : [];
 	if (memoryDir) {
 		const memory = memoryGroup(memoryDir, await walk(host.list, memoryDir, MEMORY_LIMITS));
 		if (memory) groups.push(memory);
 	}
+	if (artifactsDir) {
+		const artifacts = artifactsGroup(artifactsDir, await walk(host.list, artifactsDir, MEMORY_LIMITS));
+		if (artifacts) groups.push(artifacts);
+	}
 	return groups;
 }
-/** A note's text for the reader, or why it is not read here. */
-async function readBody(host, note) {
+/**
+* A note's text for the reader, or why it is not read here. `raw` also gives the file's own text,
+* which a write must compare with: `text` is cleaned for drawing.
+*/
+async function readBody(host, note, o = {}) {
 	const at = await host.stat(note.file).catch(() => void 0);
 	const bytes = at?.kind === "file" ? at.size : void 0;
 	if (bytes === void 0) return { problem: "This note is no longer in the store." };
 	const big = tooLarge(bytes);
 	if (big) return { problem: big };
 	try {
-		return { text: clean(await host.read(note.file)) };
+		const text = await host.read(note.file);
+		return o.raw ? {
+			text: clean(text),
+			raw: text
+		} : { text: clean(text) };
 	} catch (error) {
 		return { problem: clean(`Couldn't read this note: ${message(error)}`) };
 	}
@@ -1002,59 +1044,6 @@ function statusBand$1({ text, hint, hit, width, status = "warning", hovered }) {
 	})], hit)];
 }
 
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP$2 = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/**
-* The rail's colour: the success colour beside a card that has its answer, else bright beside
-* the keyboard's card and quiet beside every other.
-*/
-const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-/** A line behind a card's rail, which still draws on a blank row. */
-function rail(state, row) {
-	const mark = span(tokens.glyph.rail, { role: railRole(state) });
-	return {
-		...row,
-		spans: row.spans.length ? [
-			mark,
-			span(GAP$2),
-			...row.spans
-		] : [mark]
-	};
-}
-
 // ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
@@ -1063,8 +1052,6 @@ function rail(state, row) {
 */
 /** How a button's key is printed after its label: `↵` for Enter, else in brackets; nothing for none. */
 const shortcutOf = (b) => b.hit === void 0 || !b.hotkey ? b.hotkey : b.hotkey === "enter" ? tokens.glyph.enter : `[${b.hotkey}]`;
-/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
-const capital$2 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /**
 * The buttons as a screen shows them. One button of a screen is lit, the first that asks, so a
 * screen never has two suggested actions; while Close asks, none is lit and every control is
@@ -1100,7 +1087,7 @@ function view$6(model, surface) {
 			}] : [];
 			const key = hasKeys ? shortcutOf(b) : "";
 			return [{
-				label: isGui && !b.isLiteral ? capital$2(b.label) : b.label,
+				label: isGui && !b.isLiteral ? capital(b.label) : b.label,
 				hit: b.hit,
 				...key ? { key } : {},
 				tone: b.isLit ? "lit" : b.isChosen && isGui && !model.confirming ? "chosen" : b.isQuiet ? "quiet" : isGui ? "quiet" : "plain"
@@ -1930,7 +1917,7 @@ function listOf(s, o, f, height) {
 }
 /** Rows the list has on a screen of `o`: what the caption, the notice and the buttons leave. */
 const listRoom = (s, f) => Math.max(1, f.body - noticeRows(s, f).length - saidRows(s, f).length);
-function footer(s, f, keys) {
+function footer$1(s, f, keys) {
 	const hovered = keys.map((k) => ({
 		...k,
 		hovered: k.hit !== void 0 && k.hit === s.hover
@@ -2005,7 +1992,7 @@ function drawList(s, o, f) {
 				...said
 			].map(inset),
 			...f.mode === "tiny" ? [] : [rule(o.width)],
-			footer(s, f, keys)
+			footer$1(s, f, keys)
 		],
 		zones: { list: [f.head + over.length, f.head + over.length + room] }
 	};
@@ -2113,7 +2100,7 @@ function drawReader(s, note, o, f) {
 			foot: [
 				...said.map(inset),
 				...f.mode === "tiny" ? [] : [rule(o.width)],
-				footer(s, f, keys)
+				footer$1(s, f, keys)
 			]
 		};
 		return {
@@ -2134,7 +2121,7 @@ function drawReader(s, note, o, f) {
 			...padTo(window.rows, rows),
 			...said.map(inset),
 			...f.mode === "tiny" ? [] : [rule(o.width)],
-			footer(s, f, keys)
+			footer$1(s, f, keys)
 		],
 		zones: { reader: [from, from + rows] }
 	};
@@ -2341,7 +2328,8 @@ function bandOf(groups, since, within) {
 	const text = writtenLabel(notes, groups);
 	return text && notes[0] ? {
 		text,
-		newest: notes[0].id
+		newest: notes[0].id,
+		count: notes.length
 	} : void 0;
 }
 /**
@@ -2444,6 +2432,15 @@ const markLooked = (session, at) => ({
 * the session's turns, and how many there are; nothing when there is none.
 */
 const news = (session, groups) => bandOf(groups, session.since, (at) => duringTurns(session.turns, at));
+
+// ../../packages/runtime/status/src/notice.ts
+/** The plugin that draws the notices, as a press on one names it. */
+const FOOTER_PLUGIN = "footer";
+/**
+* The control `plugin`'s notice is, by the key the footer draws it under. That plugin answers a
+* press on it (`ui.press`, matched to `FOOTER_PLUGIN`), so nothing is queued as a command.
+*/
+const noticeHit = (plugin) => `notice:${plugin}`;
 
 // ../../packages/ui/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
@@ -2682,7 +2679,6 @@ function meaning(g, name, o = {}) {
 }
 
 // ../../packages/ui/components/band/src/model.ts
-const capital$1 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 function view$5(model, surface) {
 	if (holds(surface, "cells")) return {
 		mark: void 0,
@@ -2695,10 +2691,10 @@ function view$5(model, surface) {
 		mark: model.mark ?? statusMeaning(model.status ?? "warning"),
 		text: model.words ?? model.text,
 		buttons: [{
-			label: capital$1(model.hint),
+			label: model.hint,
 			hit: model.hit
 		}, ...actions].map((b) => ({
-			label: capital$1(b.label),
+			label: capital(b.label),
 			hit: b.hit
 		})),
 		layout: actions.length === 0 || model.isOneLine ? "line" : "stacked"
@@ -2755,6 +2751,10 @@ function statusBand(g, b) {
 		columnGap: across.xs
 	}, buttons))));
 }
+
+// ../../packages/ui/components/buttons/src/gui.tsx
+/** Before the label of the chosen button. */
+const CHECK = tokens.glyph.done;
 
 // ../../packages/ui/components/frame/src/model.ts
 /**
@@ -2917,7 +2917,6 @@ function rowView(r, l, isGui, isOpened) {
 		...r.hit !== void 0 ? { hit: r.hit } : {}
 	};
 }
-const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** What the list is on `surface`: rows with their leads and controls, groups capped. */
 function view$3(model, surface) {
 	const isGui = surfaces[surface].drawing === "gui";
@@ -3425,7 +3424,12 @@ const view = atom({
 const band = atom({
 	plugin: "notes",
 	key: "band"
-}, null, { shape: "band-1" });
+}, null, { shape: "band-2" });
+/** The band in short, as the footer plugin draws it (`@agents/status/notice.ts`). */
+const footer = atom({
+	plugin: "notes",
+	key: "footer"
+}, null);
 const bandFocus = atom({
 	plugin: "notes",
 	key: "bandFocus"
@@ -3534,12 +3538,19 @@ async function loadShelf($, ensured) {
 async function showBand($, groups) {
 	const next = news(session, groups) ?? null;
 	const now = await read($, band);
-	if (next?.text !== now?.text || next?.newest !== now?.newest) await update($, band, () => next);
+	if (next?.text === now?.text && next?.newest === now?.newest) return;
+	await update($, band, () => next);
+	const text = next && (next.count === 1 ? "1 new note" : `${next.count} new notes`);
+	await update($, footer, () => text ? {
+		text,
+		role: "success"
+	} : null);
 }
 /** The person has looked: notes written so far are no news. */
 async function looked($) {
 	session = markLooked(session, await $.clock.now());
 	await update($, band, () => null);
+	await update($, footer, () => null);
 	await update($, bandFocus, () => null);
 }
 /** The width a pane is asked to open at, docked or inline; the surface caps it. */
@@ -3942,13 +3953,20 @@ const register = (on) => {
 		}
 		return next(e);
 	});
+	on("ui.press", {
+		plugin: FOOTER_PLUGIN,
+		element: noticeHit("notes")
+	}, async ($, e) => {
+		await pressBand($, BAND.read);
+		return { element: e.element };
+	});
 	on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
 		if (e.props.hasSurvey) return next(e);
 		const below = await next(e);
 		const shown = await read($, band);
 		const isFullNow = e.surface === "terminal" ? e.viewport?.isFullscreen : void 0;
 		if (isFullNow !== void 0) isFullscreen = isFullNow;
-		if (!shown || await isPaneUp($, PANE)) return below;
+		if (!shown || !await read($, footer) || await isPaneUp($, PANE)) return below;
 		const els = $.ui.resolve(e);
 		bandEls = els;
 		const pressed = (hit) => pressBand($, hit);

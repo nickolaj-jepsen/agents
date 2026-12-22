@@ -108,3 +108,15 @@ Taking the command back is the same sequence with `clear=1` in place of `argv` a
 the command's name first, set by whatever starts Claude Code on your behalf. The plugin removes it
 from the environment as it does the token, so a Claude Code started further down does not report it
 as its own.
+
+## In Antigravity
+
+Lifecycle hooks (`SessionStart` and the first `PreInvocation` of a turn) write an OSC 7577 report
+with `agy --resume <conversationId>` to `/dev/tty` once per conversation when `OSC7577_TOKEN` or
+`AGY_OSC7577_TOKEN` is set. Set `AGY_PROGRAM_RESUME_ARGV` (JSON array) to override the base command
+when launching through a wrapper. Because Antigravity does not strip `OSC7577_TOKEN` itself, a
+launcher wrapper can isolate it from tool commands:
+
+```sh
+AGY_OSC7577_TOKEN="$OSC7577_TOKEN" env -u OSC7577_TOKEN agy "$@"
+```

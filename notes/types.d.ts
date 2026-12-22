@@ -1,21 +1,39 @@
-// The mod's state contract. Claude Code wants it self-contained, so it restates the shapes
-// `@agents/notes/shelf.ts` and `lib/screen.ts` own; the module assigns the lib's values to these, so `tsc`
-// flags a drift.
-
+// The types src/claude/types.d.ts imports, and what they reach: written by the build from the plugin's own files.
+export type NoteKind = "markdown" | "html";
 export type Note = {
+  /** The note's own address in the list: its group and its path below the store. */
   id: string;
+  /** Its path below its group's folder. */
   name: string;
+  /** Its whole path on disk. */
   file: string;
-  kind: "markdown" | "html";
+  kind: NoteKind;
+  /** When it was last written. */
   at: number;
 };
-
 export type Group = {
+  /** The folder's name; `MEMORY` or `ARTIFACTS` for what the harness saved. */
   label: string;
+  /** Newest first. */
   notes: Note[];
+  /** How many of the folder's files are no notes. */
   artefacts: number;
+  /** The harness writes these, not the agent's skills: they are read, never moved. */
   isMemory?: boolean;
+  /** Antigravity conversation artifacts: read-only, excluded from store badge counts. */
+  isArtifact?: boolean;
 };
+/** The colour a notice wears, which is its band's. */
+export type FooterNoticeRole = "dim" | "success" | "warning" | "error";
+/** One notice: a few words, with no plugin's name before them. */
+export type FooterNotice = {
+  text: string;
+  role: FooterNoticeRole;
+};
+
+// src/claude/types.d.ts, less its imports.
+// The mod's state contract. Claude Code wants it self-contained: the build writes the types this
+// file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
 
 /** What the folder the session runs in has: a store, no repository, or a store that failed. */
 export type Place = "store" | "outside" | "none";
@@ -38,8 +56,8 @@ export type View = {
   said: string | null;
 };
 
-/** What the band above the prompt says, and the note its way in opens. */
-export type Band = { text: string; newest: string };
+/** What the band above the prompt says, the note its way in opens, and how many were written. */
+export type Band = { text: string; newest: string; count: number };
 
 declare module "claude-code" {
   interface PluginState {
@@ -48,6 +66,8 @@ declare module "claude-code" {
       view: Shaped<View>;
       /** Notes written since the person last looked; none while there are none. */
       band: Shaped<Band | null>;
+      /** The band in short for the footer plugin's row, or null while there is no band. */
+      footer: FooterNotice | null;
       /** The band's control the keyboard is on, once the band has it. */
       bandFocus: string | null;
       /** Whether a long group shows every note, not the first few (graphical surfaces). */

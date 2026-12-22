@@ -1,4 +1,11 @@
 // The types src/claude/types.d.ts imports, and what they reach: written by the build from the plugin's own files.
+/** The colour a notice wears, which is its band's. */
+export type FooterNoticeRole = "dim" | "success" | "warning" | "error";
+/** One notice: a few words, with no plugin's name before them. */
+export type FooterNotice = {
+  text: string;
+  role: FooterNoticeRole;
+};
 /**
  * Spellfix's logic that needs no engine: which words to check, the model's prompt and reply,
  * where its extras land, and the personal dictionary format. Plain ES with no Node or engine
@@ -56,6 +63,8 @@ declare module "claude-code" {
       review: Shaped<ReviewState | null>;
       report: Shaped<Report | null>;
       isBusy: boolean;
+      /** The closed band's one line for the footer plugin's row; null under a review or a report. */
+      footer: FooterNotice | null;
       focus: string | null;
     };
   }

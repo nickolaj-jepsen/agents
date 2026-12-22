@@ -1,0 +1,6 @@
+{
+  "name": "docfix",
+  "version": "0.0.6",
+  "description": "Lets agents file doc suggestions instead of editing docs outside their change, for you to review.",
+  "license": "GPL-3.0-or-later"
+}

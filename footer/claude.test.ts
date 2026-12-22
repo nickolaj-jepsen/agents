@@ -1548,3 +1548,117 @@ test("the host is asked which system it is once, however often the mark is press
 	expect(runs.filter((argv) => argv.includes("xdg-open"))).toHaveLength(3);
 	await ui.unmount();
 });
+/** The band as core hands it over once each plugin's row settled. */
+const bandOf = (columns, surface = "terminal") => ({
+	plugin: "footer",
+	component: "AbovePromptList",
+	requestId: "band",
+	props: {
+		hasSurvey: false,
+		isCollapsed: false,
+		isWorking: false,
+		maxRows: 10,
+		bodyColumns: columns - 4,
+		scroll: {
+			offset: 0,
+			bodyRows: 10
+		},
+		view: {},
+		rows: [
+			"docfix",
+			"spellfix",
+			"answer"
+		].map((plugin) => ({
+			plugin,
+			tree: {
+				type: "Text",
+				props: {},
+				children: [`${plugin}'s row`]
+			}
+		}))
+	},
+	surface,
+	viewport: {
+		columns,
+		rows: 45
+	}
+});
+test("a notice another plugin published is drawn, and that plugin's row above the prompt is left out while it is", async ($, on) => {
+	const { commands } = world(on);
+	const said = { docfix: {
+		text: "docs 2",
+		role: "warning"
+	} };
+	on("state.get", { key: "footer" }, (_$, e) => ({ value: {
+		value: said[e.plugin] ?? null,
+		version: 1
+	} }));
+	let stacked = [];
+	on("ui.render", {
+		component: "AbovePromptList",
+		plugin: "*"
+	}, (_$, e) => {
+		stacked = e.props.rows.map((r) => r.plugin);
+		return {
+			type: "Box",
+			props: {},
+			children: []
+		};
+	});
+	const rows = async (...at) => {
+		await (await $.ui.mount(bandOf(...at))).unmount();
+		return stacked;
+	};
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	for (const surface of ["terminal", "desktop"]) {
+		const ui = await $.ui.mount({
+			...HINT,
+			surface,
+			viewport: {
+				columns: 160,
+				rows: 45
+			}
+		});
+		expect(await ui.find({
+			type: "Text",
+			text: "docs 2"
+		})).toBeDefined();
+		await ui.press({ key: "notice:docfix" });
+		await ui.unmount();
+		expect(await rows(160, surface)).toEqual(["spellfix", "answer"]);
+	}
+	expect(commands).toEqual([]);
+	const narrow = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 30,
+			rows: 45
+		}
+	});
+	expect(await narrow.find({
+		type: "Text",
+		text: "docs 2"
+	})).toBeUndefined();
+	await narrow.unmount();
+	expect(await rows(30)).toEqual([
+		"docfix",
+		"spellfix",
+		"answer"
+	]);
+	expect(await rows(160, "vscode")).toEqual([
+		"docfix",
+		"spellfix",
+		"answer"
+	]);
+	said.docfix = null;
+	expect(await rows(160)).toEqual([
+		"docfix",
+		"spellfix",
+		"answer"
+	]);
+});

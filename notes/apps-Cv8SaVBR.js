@@ -262,8 +262,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -843,6 +843,44 @@ function scrolled(lines, scroll) {
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* What opens in place, set apart as one object: on a terminal, a rail down its left. A row
+* with nothing on it keeps the rail, so the panel reads as one.
+* @param tone The rail's colour role. @default "dim"
+*/
+function panelLines(lines, tone = "dim") {
+	const rail = span(tokens.glyph.rail, { role: tone });
+	const gap = span(" ".repeat(tokens.gutter));
+	return lines.map((l) => ({
+		...l,
+		spans: l.spans.length ? [
+			rail,
+			gap,
+			...l.spans
+		] : [rail]
+	}));
+}
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
+/**
+* The rail's colour: the success colour beside a card that has its answer, else bright beside
+* the keyboard's card and quiet beside every other.
+*/
+const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
+/** A line behind a card's rail, which still draws on a blank row. */
+const rail = (state, row) => panelLines([row], railRole(state))[0];
+/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
+const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** Markdown's own characters in words that are only words. */
 const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
 
@@ -1602,4 +1640,4 @@ const DETACH = [
 	"sh"
 ];
 
-export { span as A, holds as B, escapeMarkdown as C, literal as D, line as E, wrapSpans as F, meaningOf as I, tokens as L, textOf as M, truncate as N, moreText as O, truncateSpans as P, can as R, clamp as S, inline as T, surfaces as V, ringLanding as _, probeArgv as a, block as b, readyChecks as c, ring as d, scrollPane as f, ringKey as g, isSeatRest as h, preferred as i, spansWidth as j, scrolled as k, keysHint as l, SEAT as m, choices as n, readConfig as o, stack as p, configPath as r, readProbe as s, DETACH as t, paintLines as u, seated as v, hitSpans as w, cellWidth as x, blank as y, ctxOf as z };
+export { moreText as A, tokens as B, clamp as C, inline as D, hitSpans as E, textOf as F, ctxOf as H, truncate as I, truncateSpans as L, scrolled as M, span as N, line as O, spansWidth as P, wrapSpans as R, cellWidth as S, escapeMarkdown as T, holds as U, can as V, surfaces as W, ringLanding as _, probeArgv as a, block as b, readyChecks as c, ring as d, scrollPane as f, ringKey as g, isSeatRest as h, preferred as i, rail as j, literal as k, keysHint as l, SEAT as m, choices as n, readConfig as o, stack as p, configPath as r, readProbe as s, DETACH as t, paintLines as u, seated as v, controlStyle as w, capital as x, blank as y, meaningOf as z };
