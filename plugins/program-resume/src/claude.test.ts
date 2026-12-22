@@ -166,6 +166,27 @@ test("nothing is written until the session holds a message; then the resume comm
   );
 });
 
+test("events of a start that overlap do not wipe what each other learned", async ($, on) => {
+  const w = world(on);
+  // The first look at the kept state answers only once the process and the session are known.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let looks = 0;
+  on("state.get", { plugin: "program-resume" }, async (_, e, next) => {
+    const kept = await next(e);
+    if (looks++ === 0) await held;
+    return kept;
+  });
+  const asking = status($);
+  await start($);
+  await begin($, FIRST);
+  release();
+  await asking;
+  await prompt($, w, FIRST);
+  expect(w.reports).toHaveLength(1);
+  expect(argvOf(w.reports[0])).toEqual(["claude", "--resume", FIRST]);
+});
+
 test("the report is written once, however many rows follow", async ($, on) => {
   const w = world(on);
   await start($);

@@ -307,8 +307,14 @@ export default scenarios({
                 `the ${kind} was started without the token`,
               );
             // The log of everything Claude Code and the mod did: the report is in it, the token not.
-            const log = readFileSync(join(s.cwd, "debug.log"), "utf8");
-            assert.match(log, /program-resume: report written/);
+            // The mod logs the report once its write is done, a moment after the reply is on screen.
+            const read = () => readFileSync(join(s.cwd, "debug.log"), "utf8");
+            let log = read();
+            while (!log.includes("program-resume: report written")) {
+              if (Date.now() > deadline) throw new Error("the debug log never named the report");
+              await new Promise((r) => setTimeout(r, 100));
+              log = read();
+            }
             assert.ok(!log.includes(TOKEN), "the debug log holds the token");
           },
         },

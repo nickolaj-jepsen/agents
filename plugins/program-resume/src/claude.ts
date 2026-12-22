@@ -40,9 +40,16 @@ let taken: Pick<Memo, "token" | "exposed" | "stated"> | undefined;
 
 const NO_SESSION: Live = { session: null, sent: null, failed: null };
 
+/**
+ * Fills in what a reload dropped. The events of a start overlap, and another may have learned the
+ * process or the session while this one read: each is set only if it is still missing then.
+ * `x ??= await y` looks before it waits, and would put nothing over what the other learned.
+ */
 async function recallState($: EngineInterface): Promise<void> {
-  memo ??= (await read($, memoAtom)) ?? undefined;
-  live ??= (await read($, liveAtom)) ?? undefined;
+  if (memo && live) return;
+  const [keptMemo, keptLive] = [await read($, memoAtom), await read($, liveAtom)];
+  memo ??= keptMemo ?? undefined;
+  live ??= keptLive ?? undefined;
 }
 
 async function keepState($: EngineInterface): Promise<void> {
@@ -255,10 +262,11 @@ export const register: Register = (on) => {
       );
     // Turned on in a session already running, no `classic.SessionStart` says which it is: its
     // next prompt makes it resumable.
-    live ??= {
-      ...NO_SESSION,
-      session: { id: await $.session.id(), cwd: e.cwd, hasMessages: false },
-    };
+    if (!live) {
+      const id = await $.session.id();
+      // It may have come while the id was asked for, and it knows the transcript too.
+      live ??= { ...NO_SESSION, session: { id, cwd: e.cwd, hasMessages: false } };
+    }
     await syncRecord($);
     return started;
   });

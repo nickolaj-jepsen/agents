@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.352 or later.
+- Claude Code: a session is no longer now and then left unreported when two of its startup events overlapped.
 - A session started with `--allow-account-switch`, new in Claude Code 2.1.352, gets its resume command too.
 - Antigravity: reports `agy --resume <id>` via OSC 7577 once per conversation when a resume token is available.
 
