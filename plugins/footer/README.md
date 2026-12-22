@@ -107,7 +107,6 @@ A Claude Code mod is told less than a pi extension, so the Claude Code row is sh
 | pi's footer                                                     | Claude's hint row                   | from                                                                            |
 | --------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------- |
 | provider, dim                                                   | **absent**                          | a Claude mod is given no provider name                                          |
-| no permission mode                                              | `⏸ plan`, `⏵⏵ auto`, …, no control  | `$.state` (`engine`, `mode`), which a mod only reads                            |
 | the model, bold                                                 | the same                            | pi's model, or `$.session.model()`                                              |
 | effort chip `⚡ medium`                                         | the same                            | pi's thinking level, or `turn.step`'s `effort`                                  |
 | extension statuses                                              | docfix's, spellfix's and notes'     | the notice each of them publishes in `$.state`                                  |

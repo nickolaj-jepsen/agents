@@ -321,10 +321,8 @@ test("the row holds its words at 70 columns, and the desktop app draws it too", 
   }
 });
 
-test("a plan-mode session leads its row with `⏸ plan` in plan mode's colour, and an expired prompt cache says `cache cold`", async ($, on) => {
+test("an expired prompt cache says `cache cold`", async ($, on) => {
   world(on, { ...USAGE, promptCache: { isWarm: false, expiresAt: 1 } });
-  // The engine's own value, read as the settings spell it.
-  on("state.get", () => ({ value: { value: "plan", version: 1 } }));
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
 
   const ui = await $.ui.mount({
@@ -332,18 +330,12 @@ test("a plan-mode session leads its row with `⏸ plan` in plan mode's colour, a
     surface: "terminal",
     viewport: { columns: 160, rows: 45 },
   });
-  // The run of the mode's own words, not the row that holds it.
-  const mode = (await ui.findAll({ type: "Text", text: "⏸ plan" })).find(
-    (t) => t.text === "⏸ plan",
-  );
-  expect(mode?.props).toMatchObject({ color: "planMode" });
   expect(await ui.find({ type: "Text", text: "cache cold" })).toBeDefined();
   await ui.unmount();
 });
 
-test("a default-mode session with a warm cache says neither word", async ($, on) => {
+test("a warm cache says nothing", async ($, on) => {
   world(on, { ...USAGE, promptCache: { isWarm: true, expiresAt: 1_000_000 } });
-  on("state.get", () => ({ value: { value: "default", version: 1 } }));
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
 
   const ui = await $.ui.mount({
@@ -352,7 +344,7 @@ test("a default-mode session with a warm cache says neither word", async ($, on)
     viewport: { columns: 160, rows: 45 },
   });
   expect(await ui.find({ type: "Text", text: MODEL })).toBeDefined();
-  expect(await ui.find({ type: "Text", text: /cache cold|plan|default/ })).toBeUndefined();
+  expect(await ui.find({ type: "Text", text: /cache cold/ })).toBeUndefined();
   await ui.unmount();
 });
 

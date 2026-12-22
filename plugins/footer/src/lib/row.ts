@@ -6,7 +6,7 @@
  *
  * | pi | here | from |
  * | --- | --- | --- |
- * | provider | the machine's profile badge, when one is configured, then the permission mode in Claude's glyph and colour unless it is `default` | `$CLAUDE_FOOTER_CONFIG`, `$.state` (`engine`, `mode`) |
+ * | provider | the machine's profile badge, when one is configured | `$CLAUDE_FOOTER_CONFIG` |
  * | model (bold, dim) | the same, and nothing when the host has not said yet | `$.session.model()`, and `turn.step`'s `e.model` |
  * | effort chip (`⚡ medium`) | the same | `turn.step`'s `e.effort`; no other API reports it |
  * | extension statuses | the notices of docfix, spellfix and notes, each a control | the `footer` value each publishes in `$.state` |
@@ -49,7 +49,7 @@ import {
 } from "@agents/status/plan.ts";
 import { noticeHit, noticePart } from "@agents/status/notice.ts";
 import { contextPart, effortPart } from "@agents/status/readings.ts";
-import { cacheWord, modeWord } from "@agents/status/words.ts";
+import { cacheWord } from "@agents/status/words.ts";
 import { checksAddress } from "./ci.ts";
 
 /**
@@ -81,8 +81,6 @@ export type HostSnapshot = {
   costUsd?: number;
   /** The plan's windows, from `$.session.usage().rateLimits`: absent off a plan, or unread. */
   limits?: PlanReadings["limits"];
-  /** The permission mode, as settings spell it (`$.state`, `plugin: "engine"`): absent until read. */
-  mode?: string;
   /** True when the prompt cache has expired or the last request cached nothing (`promptCache`). */
   cacheCold?: boolean;
   /** The branch's pull request checks, as `gh pr checks --watch` last printed them: absent without. */
@@ -125,24 +123,6 @@ export function footerParts(
   const context = contextPart(host.context?.percent, host.context?.window ?? 0);
   const plan = planParts(config, { limits: host.limits });
   const cache = cacheWord({ isCold: host.cacheCold });
-  const mode = modeWord(host.mode);
-  // The profile badge leads the row, with the permission mode after it; a narrow row gives the
-  // badge away first and keeps the mode, in the mode's own colour. Neither is a control: no mods
-  // API sets the mode, so shift+tab and the engine's own line above stay the way to change it.
-  const provider: Part | undefined =
-    mode && plan.profile
-      ? {
-          id: "mode",
-          text: `${plan.profile.text} ${mode.text}`,
-          short: mode.text,
-          role: mode.role,
-          spans: [
-            { text: plan.profile.text, role: plan.profile.role },
-            { text: " " },
-            { text: mode.text, role: mode.role },
-          ],
-        }
-      : (mode ?? plan.profile);
   const path: Part | undefined = folder
     ? {
         id: "path",
@@ -160,8 +140,9 @@ export function footerParts(
     : undefined;
 
   return {
-    // The badge, and the mode after it, lead the row where the provider would.
-    ...(provider ? { provider } : {}),
+    // The badge leads the row where the provider would. The permission mode is not drawn: the
+    // engine's own line, right above, already names it.
+    ...(plan.profile ? { provider: plan.profile } : {}),
     // A model the host has not named yet is left out: the row says what it knows, and the words it
     // does not have are not drawn as a `no model` it would have to take back.
     ...(name

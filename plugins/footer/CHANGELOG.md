@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Claude Code: the row no longer repeats the permission mode, which Claude's own line right above already shows.
+
 ## [0.0.5] - 2026-12-22
 
 - **Breaking:** needs Claude Code 2.1.352 or later.

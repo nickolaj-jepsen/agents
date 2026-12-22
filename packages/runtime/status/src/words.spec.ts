@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cacheWord, MODE_WORDS, modeWord } from "./words.ts";
-import { cellWidth } from "@agents/kit-core/lines.ts";
+import { cacheWord } from "./words.ts";
 
 describe("the cache word", () => {
   it("says `cache cold` in the warning role when Claude's prompt cache has expired", () => {
@@ -29,27 +28,5 @@ describe("the cache word", () => {
     expect(cacheWord({ hitPercent: 100 })).toBeUndefined();
     expect(cacheWord({ isCold: false })).toBeUndefined();
     expect(cacheWord({})).toBeUndefined();
-  });
-});
-
-describe("the permission mode word", () => {
-  it("names each mode but the default with Claude's glyph, in its colour", () => {
-    expect(modeWord("plan")).toEqual({ id: "mode", text: "⏸ plan", role: "plan" });
-    expect(modeWord("acceptEdits")).toMatchObject({ text: "⏵⏵ accept edits", role: "edits" });
-    expect(modeWord("auto")).toMatchObject({ text: "⏵⏵ auto", role: "warning" });
-    expect(modeWord("dontAsk")).toMatchObject({ text: "⏵⏵ don't ask", role: "warning" });
-    expect(modeWord("bypassPermissions")).toMatchObject({ text: "⏵⏵ bypass", role: "error" });
-    expect(Object.keys(MODE_WORDS)).toHaveLength(5);
-  });
-
-  it("draws each glyph in one cell, as Claude's line does", () => {
-    expect(cellWidth("⏸ plan")).toBe(6);
-    expect(cellWidth("⏵⏵ auto")).toBe(7);
-  });
-
-  it("says nothing in the default mode, an unknown one or before the host answers", () => {
-    expect(modeWord("default")).toBeUndefined();
-    expect(modeWord("somethingNew")).toBeUndefined();
-    expect(modeWord(undefined)).toBeUndefined();
   });
 });

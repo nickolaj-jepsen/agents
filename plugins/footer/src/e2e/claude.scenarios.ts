@@ -1,9 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gridLines } from "@agents/testkit/screen.ts";
 import type { Region } from "@agents/testkit/screen.ts";
 import { scenarios } from "@agents/testkit/scenario.ts";
-import type { Session } from "@agents/testkit/session.ts";
 import type { SetupContext } from "@agents/testkit/setup.ts";
 import { setupContext } from "@agents/testkit/setup.ts";
 import {
@@ -88,26 +86,6 @@ const turn = { turns: [{ text: "ok", usage: { cacheWrite: 1 } }] };
 const machineConfig = (ctx: SetupContext, value: Record<string, unknown>) => {
   writeFileSync(join(ctx.runDir, "footer-plan.json"), `${JSON.stringify(value, null, 2)}\n`);
 };
-
-/** The footer's own row, the last line: the engine's pill, a line above, cannot satisfy a wait. */
-const lastRow: Region = (grid) => ({ x: 0, y: grid.length - 1, w: grid[0]?.length ?? 0, h: 1 });
-
-/**
- * Presses `key`, and fails unless the footer's row says `word` within two seconds. The scenario
- * slows the mod's own poll, so only the engine's `state.set` hook can have redrawn it.
- */
-const pressThenRowSays = (key: string, word: string) => ({
-  run: async (session: Session) => {
-    await session.press([key], { settle: false });
-    let line: string | undefined;
-    for (let i = 0; i < 40; i++) {
-      [line] = gridLines(await session.cells("row", lastRow));
-      if (line?.includes(word)) return;
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    throw new Error(`the footer's row does not say ${word}: ${line}`);
-  },
-});
 
 /** Two plugins with a notice for the row, beside it: hunspell's count alone, with no model call. */
 const notifiers = {
@@ -270,23 +248,9 @@ export default scenarios({
       steps: [{ wait: "work" }, { wait: MODEL }, { wait: "footer-row" }],
       extreme: true,
     },
-    plan: {
+    cold: {
       about:
-        "a session started in plan mode, with a machine's profile badge: the badge leads the row and `⏸ plan` follows it in plan mode's colour",
-      setup: (ctx) => {
-        machineConfig(ctx, { profile: "work" });
-        checkout(ctx);
-      },
-      start: {
-        args: ["--permission-mode", "plan"],
-        env: { CLAUDE_FOOTER_CONFIG: "{run}/footer-plan.json" },
-      },
-      steps: [{ wait: "plan" }, { wait: "work" }, { wait: MODEL }],
-      extreme: true,
-    },
-    planCold: {
-      about:
-        "plan mode after one canned turn, whose cache the host reports as no longer holding: `⏸ plan` leads, and `cache cold` warns beside the readings",
+        "plan mode after one canned turn, whose cache the host reports as no longer holding: `cache cold` warns beside the readings, and the mode is named by Claude's own line alone",
       setup: checkout,
       start: { turns: [{ text: "ok" }], args: ["--permission-mode", "plan"] },
       steps: [
@@ -296,15 +260,6 @@ export default scenarios({
         { wait: "ok" },
         { wait: "cache cold" },
       ],
-    },
-    mode: {
-      about:
-        "shift+tab in a default-mode session: the engine tells the mod, and the row leads with the new mode's word with no turn",
-      test: "steps",
-      setup: checkout,
-      // The mod's own poll is slowed to a minute, so only the engine's `state.set` can redraw it.
-      start: { env: { CLAUDE_FOOTER_POLL_MS: "60000" } },
-      steps: [{ wait: MODEL }, pressThenRowSays("Shift+Tab", "accept edits")],
     },
     moved: {
       about: "a file changed after the session started: the poll redraws the branch with no turn",
