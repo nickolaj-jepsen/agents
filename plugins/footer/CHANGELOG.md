@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-22
+
 - **Breaking:** needs Claude Code 2.1.352 or later.
 - Claude Code: the row shows what docfix, spellfix and notes have waiting (`docs 3`, `2 fixes ready`, `1 new note`), each a control that opens it, in place of their lines above the prompt. Where the row is too narrow, and in VS Code, those lines stay.
 
