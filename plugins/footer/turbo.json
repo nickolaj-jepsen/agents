@@ -5,6 +5,7 @@
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "@nickolaj-jepsen/chrome#build",
+        "@nickolaj-jepsen/docfix#build",
         "@nickolaj-jepsen/open#build",
         "@nickolaj-jepsen/notes#build",
         "@nickolaj-jepsen/spellfix#build"
@@ -14,6 +15,7 @@
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "@nickolaj-jepsen/chrome#build",
+        "@nickolaj-jepsen/docfix#build",
         "@nickolaj-jepsen/open#build",
         "@nickolaj-jepsen/notes#build",
         "@nickolaj-jepsen/spellfix#build"

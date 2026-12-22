@@ -1,7 +1,14 @@
 import { atom, read, update } from "claude-code";
 import type { EngineInterface, PluginOptions, PromptBox, Register, Timer } from "claude-code";
 
-import { bandPress, focusOf, focusOrder, guiBand, terminalBand } from "./claude/band.tsx";
+import {
+  bandPress,
+  focusOf,
+  focusOrder,
+  footerNotice,
+  guiBand,
+  terminalBand,
+} from "./claude/band.tsx";
 import type { BandActions, BandView } from "./claude/band.tsx";
 import { actionKey, ringKey, ringLanding, seated, stack } from "@agents/kit-core/paint/claude.tsx";
 import { forSurface, guiOf } from "@agents/kit-core/paint/host.tsx";
@@ -28,6 +35,7 @@ import {
 } from "./lib/words";
 import type { Words } from "./lib/words";
 import { engineHost } from "@agents/host/engine.ts";
+import { FOOTER_PLUGIN, noticeHit, type FooterNotice } from "@agents/status/notice.ts";
 
 // Borrowed: mods can't define keybinding actions, and nothing handles this one
 // while the built-in cc-plugin-diff mod is enabled. A key bound to it in
@@ -50,6 +58,8 @@ const report = atom({ plugin: "spellfix", key: "report" } as const, null as Repo
 const focus = atom({ plugin: "spellfix", key: "focus" } as const, null as string | null);
 // True while ctrl+q waits on the batch to find anything hunspell didn't.
 const isBusy = atom({ plugin: "spellfix", key: "isBusy" } as const, false);
+// The closed band as the footer plugin draws it (`@agents/status/notice.ts`), kept by `publish`.
+const footer = atom({ plugin: "spellfix", key: "footer" } as const, null as FooterNotice | null);
 
 type Config = {
   hunspell: string;
@@ -232,15 +242,15 @@ async function runBatch($: EngineInterface, b: Batch, text: string) {
 async function landed($: EngineInterface, b: Batch, flagged: readonly Miss[]) {
   const { text, cursor } = await $.prompt.read();
   if (text !== b.text) {
-    await update($, isBusy, () => false);
+    await setBusy($, false);
     return;
   }
   const result = b.result!;
   const readyCount = defaultReadyCount(flagged, result);
-  if ((await read($, ready)) !== readyCount) await update($, ready, () => readyCount);
+  await setReady($, readyCount);
 
   if (await read($, isBusy)) {
-    await update($, isBusy, () => false);
+    await setBusy($, false);
     const { findings, pendingAdd } = buildFindings(flagged, result);
     if (findings.length > 0 || pendingAdd.length > 0) {
       await openReview($, text, cursor, findings, pendingAdd, false, result.aiError);
@@ -278,6 +288,28 @@ async function landed($: EngineInterface, b: Batch, flagged: readonly Miss[]) {
   if (r.isPendingAll) await applyChecked($);
 }
 
+/**
+ * Brings the footer's notice up to what the closed band says. Run after every write of an atom that
+ * `footerNotice` reads: the band is drawn from the same notice, so a frame has one or the other.
+ */
+async function publish($: EngineInterface) {
+  const next = footerNotice(await bandView($));
+  const now = await read($, footer);
+  if (next?.text !== now?.text || next?.role !== now?.role) await update($, footer, () => next);
+}
+
+async function setReady($: EngineInterface, n: number | null) {
+  if ((await read($, ready)) === n) return;
+  await update($, ready, () => n);
+  await publish($);
+}
+
+async function setBusy($: EngineInterface, on: boolean) {
+  if ((await read($, isBusy)) === on) return;
+  await update($, isBusy, () => on);
+  await publish($);
+}
+
 async function openReview(
   $: EngineInterface,
   text: string,
@@ -299,14 +331,19 @@ async function openReview(
     overrides: {},
   };
   await update($, review, () => shown);
+  await publish($);
 }
 
 async function closeReview($: EngineInterface) {
-  if (await read($, review)) await update($, review, () => null);
+  if (!(await read($, review))) return;
+  await update($, review, () => null);
+  await publish($);
 }
 
 async function dismiss($: EngineInterface) {
-  if (await read($, report)) await update($, report, () => null);
+  if (!(await read($, report))) return;
+  await update($, report, () => null);
+  await publish($);
 }
 
 /**
@@ -323,7 +360,7 @@ async function watchDraft($: EngineInterface) {
     void $.clock.after(0, async () => {
       await closeReview($);
       await dismiss($);
-      await update($, ready, () => null);
+      await setReady($, null);
     });
   }
   scheduleCheck($, box);
@@ -340,16 +377,19 @@ async function refreshCount($: EngineInterface, box: PromptBox) {
   const misses = (await wordsOf($).findMisses(box.text)).filter((m) => m.end !== box.cursor);
   if (id !== checkId) return;
   const n = misses.length;
-  if ((await read($, count)) !== n) await update($, count, () => n);
+  if ((await read($, count)) !== n) {
+    await update($, count, () => n);
+    await publish($);
+  }
   const has = box.text.trim() !== "";
   if ((await read($, hasDraft)) !== has) await update($, hasDraft, () => has);
 
   if (batch?.text === box.text && batch.result) {
     const readyCount = defaultReadyCount(misses, batch.result);
-    if ((await read($, ready)) !== readyCount) await update($, ready, () => readyCount);
+    await setReady($, readyCount);
     return;
   }
-  if ((await read($, ready)) !== null) await update($, ready, () => null);
+  await setReady($, null);
   if (config.prefetch && n > 0 && !isShellDraft(box.text) && !(await read($, review))) {
     cancelPrefetch();
     const targetText = box.text;
@@ -389,7 +429,7 @@ async function toggleReview($: EngineInterface) {
   if (findings.length > 0 || pendingAdd.length > 0) {
     await openReview($, text, cursor, findings, pendingAdd, !b.result, b.result?.aiError);
   } else if (!b.result) {
-    await update($, isBusy, () => true);
+    await setBusy($, true);
   } else {
     $.ui.toast("No misspellings");
   }
@@ -512,10 +552,11 @@ async function commitApply(
     if (fixedBox.text !== box.text || learned.length > 0) {
       lastReport = done;
       await update($, report, () => done);
+      await publish($);
     }
     if (fixedBox.text !== box.text) {
       batch = undefined;
-      await update($, ready, () => null);
+      await setReady($, null);
       written = fixedBox.text;
       await $.prompt.fill({ text: fixedBox.text, cursor: fixedBox.cursor, mode: "replace" });
     }
@@ -612,7 +653,7 @@ export const register: Register = (on, options) => {
     await dismiss($);
 
     const edited = await next(e);
-    if ((await read($, ready)) !== null) await update($, ready, () => null);
+    await setReady($, null);
     scheduleCheck($, edited);
     return edited;
   });
@@ -624,12 +665,12 @@ export const register: Register = (on, options) => {
     if (e.origin.kind === "clear") {
       forgetDraft(state);
       batch = undefined;
-      if ((await read($, ready)) !== null) await update($, ready, () => null);
+      await setReady($, null);
     }
     if (!(e.origin.kind === "plugin" && e.origin.name === PLUGIN)) {
       await closeReview($);
       await dismiss($);
-      if ((await read($, ready)) !== null) await update($, ready, () => null);
+      await setReady($, null);
     }
     scheduleCheck($, e);
     return next(e);
@@ -686,18 +727,35 @@ export const register: Register = (on, options) => {
     return {};
   }).catch((_$, e, next) => next(e));
 
+  // The notice in the footer's row, pressed: what the band's own line does.
+  on("ui.press", { plugin: FOOTER_PLUGIN, element: noticeHit(PLUGIN) }, async ($, e) => {
+    await toggleReview($);
+    return { element: e.element };
+  });
+
+  // The footer leaves this mod's row out of the band while it draws the notice, and a row left out
+  // mounts no button: the key bound to ACTION is then this one's. Where the band's row stands too,
+  // the engine presses the band's alone.
+  on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
+    const theirs = await next(e);
+    if (e.surface !== "terminal" || !(await read($, footer))) return theirs;
+    const els = $.ui.resolve(e);
+    return stack(
+      els,
+      theirs as JSX.Element,
+      actionKey(els, ACTION, () => toggleReview($)),
+    );
+  });
+
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e);
     const below = await next(e);
     await watchDraft($);
     const r = await read($, review);
     const done = await read($, report);
-    const busy = await read($, isBusy);
-    const n = await read($, count);
-    const readyVal = await read($, ready);
     const draft = await read($, hasDraft);
-    const hasCount = readyVal !== null ? readyVal > 0 : n > 0;
-    const isQuiet = !r && !done && !busy && !hasCount;
+    // Closed, the band draws only while the footer's notice is set: a frame has one or the other.
+    const isQuiet = !r && !done && !(await read($, footer));
     if (isQuiet && !draft) return below;
 
     const els = $.ui.resolve(e);

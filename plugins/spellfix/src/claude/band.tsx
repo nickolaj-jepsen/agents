@@ -9,6 +9,7 @@ import { sections } from "@agents/kit-card/gui.tsx";
 import { type Line } from "@agents/kit-core/lines.ts";
 import type { ListRow } from "@agents/kit-list/contract.ts";
 import { list as listGui } from "@agents/kit-list/gui.tsx";
+import type { FooterNotice } from "@agents/status/notice.ts";
 import type { NoticeStatus } from "@agents/kit-notice/contract.ts";
 import { notice as noticeGui } from "@agents/kit-notice/gui.tsx";
 import { notice as noticeLines } from "@agents/kit-notice/terminal.ts";
@@ -54,6 +55,9 @@ export type BandActions = {
 /** The elements of a terminal event, which the kit paints its lines with. */
 type Els = Parameters<typeof paintLines>[0];
 
+/** What the closed band says while ctrl+q waits on the batch. */
+const CHECKING = "Checking spelling";
+
 const arrows = (change: string) => change.replace("→", " → ");
 
 /** The control that opens the review, or closes it. */
@@ -90,7 +94,7 @@ const headerText = (v: BandView): string => {
       return r.pendingAdd.length > 0
         ? `${r.pendingAdd.length} to learn`
         : r.isChecking
-          ? "Checking spelling"
+          ? CHECKING
           : "No misspellings";
     }
     return `${checkedCountOf(r)} to apply · ${r.findings.length} found`;
@@ -102,6 +106,16 @@ const headerText = (v: BandView): string => {
 
 const hasOpenCount = (v: BandView) =>
   !v.isBusy && ((v.ready !== null && v.ready > 0) || (v.ready === null && v.count > 0));
+
+/**
+ * The closed band as the footer plugin draws it: its one line. A review and a report have controls
+ * of their own, so while one is up there is no notice and the band stays above the prompt.
+ */
+export function footerNotice(v: BandView): FooterNotice | null {
+  if (v.review || v.report) return null;
+  if (v.isBusy) return { text: CHECKING, role: "dim" };
+  return hasOpenCount(v) ? { text: headerText(v), role: "warning" } : null;
+}
 
 /**
  * The controls the keyboard steps through, in Tab order.
@@ -245,7 +259,7 @@ export function terminalBand(
   }
 
   const head = v.isBusy
-    ? noticeLines({ text: "Checking spelling", width, status: "dim" })
+    ? noticeLines({ text: CHECKING, width, status: "dim" })
     : hasOpenCount(v)
       ? statusBandLines(status("review"))
       : [];
@@ -348,7 +362,7 @@ export function guiBand(g: Gui, v: BandView): JSX.Element {
   return sections(
     g,
     v.isBusy
-      ? noticeGui(g, { text: "Checking spelling", status: "pending" })
+      ? noticeGui(g, { text: CHECKING, status: "pending" })
       : hasOpenCount(v)
         ? head("review", readyActions)
         : null,

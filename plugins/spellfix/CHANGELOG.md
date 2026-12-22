@@ -5,6 +5,7 @@
 ## [0.4.0] - 2026-12-22
 
 - **Breaking:** needs Claude Code 2.1.352 or later.
+- Claude Code: the count of misspellings or ready fixes moves from the line above the prompt to the footer plugin's row when that plugin is installed; a click on it, or `ctrl+q`, opens the review above the prompt as before.
 - **Breaking:** `Enter` in both Claude Code and pi now applies all checked fixes (and commits words Haiku called correct) instead of picking one suggestion at a time; pure casing slips and unsure words default unchecked so you opt in before applying.
 - Claude Code: replaced the word-by-word hunspell picker with a compact pre-checked batch diff review above the prompt (and a native checklist with one-click **Apply N** on Desktop and VS Code), added `/spellfix` (`/spellfix undo`), and stopped intercepting `8` and `9` in the prompt after applying fixes.
 - Speculative background prefetch asks Haiku after typing pauses when hunspell flags words, so fixes are ready when you open the review (`prefetch` option in Claude Code, `PI_SPELLFIX_PREFETCH` in pi).

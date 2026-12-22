@@ -649,8 +649,8 @@ export const isScreenHit = (hit: string) =>
 /** The band's controls: the line itself reads the newest note, and Dismiss clears it. */
 export const BAND = { read: "notes:read", dismiss: "notes:dismiss" } as const;
 
-/** What the band says, and the note its way in opens. */
-export type Band = { text: string; newest: string };
+/** What the band says, the note its way in opens, and how many were written. */
+export type Band = { text: string; newest: string; count: number };
 
 /**
  * The band for the store's notes written since `since`, the newest named; nothing when none was.
@@ -664,7 +664,7 @@ export function bandOf(
 ): Band | undefined {
   const notes = written(groups, since, within);
   const text = writtenLabel(notes, groups);
-  return text && notes[0] ? { text, newest: notes[0].id } : undefined;
+  return text && notes[0] ? { text, newest: notes[0].id, count: notes.length } : undefined;
 }
 
 export type BandLine = {

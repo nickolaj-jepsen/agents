@@ -19,7 +19,9 @@ Each row shows a pre-checked diff (`old â†’ new`). Pure casing slips (`claude` â
 words start unchecked so `Enter` applies clear typos only. Pressing `Enter` while Haiku is still
 checking queues the apply and writes it as soon as the reply arrives. After applying, the band shows
 **Undo** and **Dismiss** without capturing prompt digits, and `/spellfix undo` reverts the last
-applied fix and any words it learned even after dismissing the report.
+applied fix and any words it learned even after dismissing the report. With the
+[footer](../footer/README.md) plugin the count of misspellings or ready fixes is in its row, to click
+there; the review and the report still open above the prompt.
 
 | Key     | What it does                                                   |
 | ------- | -------------------------------------------------------------- |

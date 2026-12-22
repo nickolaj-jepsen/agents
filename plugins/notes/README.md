@@ -47,7 +47,8 @@ folder under `~/.claude/projects`. The plugin reads it and never moves it.
 When a turn writes notes, a line above the prompt names the newest, or says how many there are:
 `✓ Note written: plans/retry-after.md`. Click it to read the newest, or **Dismiss** it. Opening
 `/notes` clears it too. In pi the line is a widget for the mouse that names `/notes` for the
-keyboard.
+keyboard. In Claude Code with the [footer](../footer/README.md) plugin its row says `1 new note`
+instead, and a click there reads the newest.
 
 ## Configure
 

@@ -70,6 +70,7 @@ import {
 } from "./lib/screen.ts";
 import { notesOf } from "@agents/notes/shelf.ts";
 import { beginTurn, endTurn, markLooked, news, startSession, type Session } from "./lib/session.ts";
+import { FOOTER_PLUGIN, noticeHit, type FooterNotice } from "@agents/status/notice.ts";
 import { CONTEXT, isShared, storeRoot, type Ensured } from "@agents/notes/store.ts";
 import { MORE, notesBand, notesPane } from "./claude/gui.tsx";
 import type { Band, Shelf, View } from "./claude/types.d.ts";
@@ -89,8 +90,10 @@ const view = atom(
   { shape: "view-1" },
 );
 const band = atom({ plugin: "notes", key: "band" } as const, null as Band | null, {
-  shape: "band-1",
+  shape: "band-2",
 });
+/** The band in short, as the footer plugin draws it (`@agents/status/notice.ts`). */
+const footer = atom({ plugin: "notes", key: "footer" } as const, null as FooterNotice | null);
 const bandFocus = atom({ plugin: "notes", key: "bandFocus" } as const, null as string | null);
 const showAll = atom({ plugin: "notes", key: "showAll" } as const, false);
 const keys = atom({ plugin: "notes", key: "keys" } as const, false, { shape: "keys-1" });
@@ -203,13 +206,17 @@ async function loadShelf($: EngineInterface, ensured?: Ensured): Promise<Shelf> 
 async function showBand($: EngineInterface, groups: Shelf["groups"]) {
   const next = news(session, groups) ?? null;
   const now = await read($, band);
-  if (next?.text !== now?.text || next?.newest !== now?.newest) await update($, band, () => next);
+  if (next?.text === now?.text && next?.newest === now?.newest) return;
+  await update($, band, () => next);
+  const text = next && (next.count === 1 ? "1 new note" : `${next.count} new notes`);
+  await update($, footer, () => (text ? { text, role: "success" as const } : null));
 }
 
 /** The person has looked: notes written so far are no news. */
 async function looked($: EngineInterface) {
   session = markLooked(session, await $.clock.now());
   await update($, band, () => null);
+  await update($, footer, () => null);
   await update($, bandFocus, () => null);
 }
 
@@ -659,6 +666,12 @@ export const register: Register = (on) => {
     return next(e);
   });
 
+  // The notice in the footer's row, pressed: it reads the newest note, as the band's way in does.
+  on("ui.press", { plugin: FOOTER_PLUGIN, element: noticeHit("notes") }, async ($, e) => {
+    await pressBand($, BAND.read);
+    return { element: e.element };
+  });
+
   // Notes written since the person last looked, above the prompt; a survey has the band to itself.
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e);
@@ -666,7 +679,8 @@ export const register: Register = (on) => {
     const shown = await read($, band);
     const isFullNow = e.surface === "terminal" ? e.viewport?.isFullscreen : undefined;
     if (isFullNow !== undefined) isFullscreen = isFullNow;
-    if (!shown || (await isPaneUp($, PANE))) return below;
+    // Drawn while the footer's notice is set, so the frame that takes one away has the other.
+    if (!shown || !(await read($, footer)) || (await isPaneUp($, PANE))) return below;
     const els = $.ui.resolve(e);
     bandEls = els;
     const pressed = (hit: string) => pressBand($, hit);

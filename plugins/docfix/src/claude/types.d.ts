@@ -2,6 +2,7 @@
 // file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts). The shapes
 // written here are the mod's own.
 import type { Choice, Suggestion } from "../../../../packages/runtime/docfix/src/docfix.ts";
+import type { FooterNotice } from "../../../../packages/runtime/status/src/notice.ts";
 
 /** What the line under the title says when something went wrong, and in which role. */
 export type Said = { text: string; status: "success" | "warning" | "error" };
@@ -24,6 +25,8 @@ declare module "claude-code" {
     docfix: {
       /** The open queue as the pane last loaded it. */
       queue: Shaped<Suggestion[]>;
+      /** The open count for the footer plugin's row, or null; the band draws only while it is set. */
+      footer: FooterNotice | null;
       /** The key of the pane element holding the focus ring. */
       focused: string | null;
       /** What each row is set to; a row not in it is skipped. Closing the pane carries it out. */

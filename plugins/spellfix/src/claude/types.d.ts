@@ -1,5 +1,6 @@
 // The mod's state contract. Claude Code wants it self-contained: the build writes the types this
 // file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
+import type { FooterNotice } from "../../../../packages/runtime/status/src/notice.ts";
 import type { Miss } from "../lib/spellfix.ts";
 
 /** One decision in the batch review: the same replacement at one or more places in the draft. */
@@ -44,6 +45,8 @@ declare module "claude-code" {
       review: Shaped<ReviewState | null>;
       report: Shaped<Report | null>;
       isBusy: boolean;
+      /** The closed band's one line for the footer plugin's row; null under a review or a report. */
+      footer: FooterNotice | null;
       focus: string | null;
     };
   }

@@ -26,6 +26,11 @@ with no configuration.
 - **The readings**: the share of the model's window the session has used and the window itself, what
   the session was priced at, how fast the model answered, and a cache that stopped holding. In pi,
   another extension's footer statuses are drawn as one plain line each.
+- **What waits for you**, in Claude Code: the counts of [docfix](../docfix/README.md) (`docs 3`),
+  [spellfix](../spellfix/README.md) (`2 fixes ready`) and [notes](../notes/README.md)
+  (`1 new note`), where those are installed. A click opens what the plugin's own line above the
+  prompt would, and that line is left out, so the prompt doesn't move when a count comes or goes.
+  Where the row has no room for them, the lines above the prompt come back.
 
 | Part     | Click it in pi                                       | Click it in Claude Code                              |
 | -------- | ---------------------------------------------------- | ---------------------------------------------------- |
@@ -34,6 +39,7 @@ with no configuration.
 | checkout | `/open`                                              | the `/open` menu                                     |
 | branch   | `/git`                                               | the `/git` menu                                      |
 | checks   | the failing check, or the pull request's checks page | the failing check, or the pull request's checks page |
+| a count  | nothing                                              | docfix's pane, spellfix's review or the newest note  |
 
 `/open` and `/git` come from the [open](../open/README.md) plugin. A click opens the folder or Git dropdown directly above the control in pi. Typing the command opens the same actions in a sheet. Neither loses the draft.
 
@@ -104,7 +110,7 @@ A Claude Code mod is told less than a pi extension, so the Claude Code row is sh
 | no permission mode                                              | `⏸ plan`, `⏵⏵ auto`, …, no control  | `$.state` (`engine`, `mode`), which a mod only reads                            |
 | the model, bold                                                 | the same                            | pi's model, or `$.session.model()`                                              |
 | effort chip `⚡ medium`                                         | the same                            | pi's thinking level, or `turn.step`'s `effort`                                  |
-| extension statuses                                              | **absent**                          | a mod cannot read another's status line                                         |
+| extension statuses                                              | docfix's, spellfix's and notes'     | the notice each of them publishes in `$.state`                                  |
 | cache alarm `cache 72%`, the share of hits when it is low       | `cache cold`, once it holds nothing | pi's cache hits, or `$.session.usage().promptCache`, which has no share         |
 | context `42% / 200k`                                            | the same                            | pi's context usage, or `$.session.usage().context`                              |
 | cost                                                            | the same, once something is spent   | pi's estimate, or `$.session.usage().cost`                                      |

@@ -1102,6 +1102,9 @@ importers:
       '@agents/build':
         specifier: workspace:*
         version: link:../../tools/build
+      '@agents/docfix':
+        specifier: workspace:*
+        version: link:../../packages/runtime/docfix
       '@agents/host':
         specifier: workspace:*
         version: link:../../packages/runtime/host
@@ -1315,6 +1318,9 @@ importers:
       '@agents/notes':
         specifier: workspace:*
         version: link:../../packages/runtime/notes
+      '@agents/status':
+        specifier: workspace:*
+        version: link:../../packages/runtime/status
       '@agents/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
@@ -1492,6 +1498,9 @@ importers:
       '@agents/kit-sheet':
         specifier: workspace:*
         version: link:../../packages/ui/components/sheet
+      '@agents/status':
+        specifier: workspace:*
+        version: link:../../packages/runtime/status
       '@agents/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

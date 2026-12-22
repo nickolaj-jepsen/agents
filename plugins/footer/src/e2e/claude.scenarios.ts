@@ -6,7 +6,15 @@ import { scenarios } from "@agents/testkit/scenario.ts";
 import type { Session } from "@agents/testkit/session.ts";
 import type { SetupContext } from "@agents/testkit/setup.ts";
 import { setupContext } from "@agents/testkit/setup.ts";
-import { checkout, clickRow, dirty, longBranch } from "./claude-fixture.ts";
+import {
+  checkout,
+  clickRow,
+  dirty,
+  HUNSPELL,
+  longBranch,
+  withNotesStore,
+  withSuggestion,
+} from "./claude-fixture.ts";
 import {
   checkLine,
   GH_CHECKS,
@@ -100,6 +108,33 @@ const pressThenRowSays = (key: string, word: string) => ({
     throw new Error(`the footer's row does not say ${word}: ${line}`);
   },
 });
+
+/** Two plugins with a notice for the row, beside it: hunspell's count alone, with no model call. */
+const notifiers = {
+  plugins: ["docfix", "spellfix", "footer"],
+  args: [
+    "--settings",
+    JSON.stringify({
+      pluginConfigs: {
+        spellfix: { options: { prefetch: false } },
+        "spellfix@inline": { options: { prefetch: false } },
+      },
+    }),
+  ],
+  bin: { ...machine.bin, gh: GH_NONE, hunspell: HUNSPELL },
+};
+
+/** A turn that writes a note in the store, which notes counts once the turn is done. */
+const writeNote = [
+  {
+    text: "I'll write the plan down.",
+    toolCall: {
+      name: "Write",
+      arguments: { file_path: ".agents/store/plans/backoff.md", content: "Doubles each try\n" },
+    },
+  },
+  { text: "The plan is written." },
+];
 
 export default scenarios({
   plugin: "footer",
@@ -434,6 +469,101 @@ export default scenarios({
         { click: "Close" },
         { wait: "Open repository", gone: true },
         { wait: "keep me" },
+      ],
+    },
+    notices: {
+      about:
+        "docfix's count and spellfix's in the row, and no row of theirs above the prompt; where the row has no room they stand above it",
+      setup: withSuggestion,
+      start: notifiers,
+      region: whole,
+      steps: [{ wait: "docs 1" }, { type: "fix teh handler" }, { wait: "1 misspelled" }],
+      extreme: true,
+    },
+    noticesNarrow: {
+      about: "a terminal too narrow for both notices: the two rows stand above the prompt instead",
+      test: "steps",
+      setup: withSuggestion,
+      start: notifiers,
+      region: whole,
+      size: [44, 40],
+      steps: [
+        { wait: "docs 1" },
+        { type: "fix teh handler" },
+        { wait: "misspelled review" },
+        { wait: "docfix: docs 1 review" },
+      ],
+    },
+    noticeNotes: {
+      about: "a note the turn wrote is a notice in the row, and a click on it reads the note",
+      test: "steps",
+      setup: withNotesStore,
+      // The store in the run's own folder, never the person's.
+      start: {
+        ...notifiers,
+        plugins: ["notes", "footer"],
+        env: { XDG_DATA_HOME: "{run}/data" },
+        turns: writeNote,
+      },
+      region: whole,
+      steps: [
+        { wait: MODEL },
+        { type: "write the plan" },
+        { press: "Enter" },
+        // The link leads outside the working folder, so Claude Code asks before the write.
+        { wait: "Do you want to create backoff.md?", timeout: 30_000 },
+        { press: "Enter" },
+        { wait: "1 new note", timeout: 30_000 },
+        { wait: "Note written:", gone: true },
+        clickRow("1 new note"),
+        { wait: "Doubles each try" },
+        { wait: "1 new note", gone: true },
+      ],
+    },
+    noticeDocfix: {
+      about: "a click on the count opens docfix's pane, and the draft is kept",
+      test: "steps",
+      setup: withSuggestion,
+      start: notifiers,
+      region: whole,
+      steps: [
+        { wait: "docs 1" },
+        { type: "keep me" },
+        clickRow("docs 1"),
+        { wait: "The script it names was removed" },
+        { wait: "keep me" },
+      ],
+    },
+    noticeSpellfix: {
+      about: "a click on the misspelled count opens spellfix's review above the prompt",
+      test: "steps",
+      setup: withSuggestion,
+      start: notifiers,
+      region: whole,
+      steps: [
+        { wait: "docs 1" },
+        { type: "fix teh handler" },
+        { wait: "1 misspelled" },
+        clickRow("1 misspelled"),
+        { wait: "close ctrl+q" },
+      ],
+    },
+    noticeKey: {
+      about:
+        "ctrl+q opens spellfix's review while its row above the prompt is left out, and closes it again",
+      test: "steps",
+      setup: withSuggestion,
+      start: notifiers,
+      region: whole,
+      steps: [
+        { wait: "docs 1" },
+        { type: "fix teh handler" },
+        { wait: "1 misspelled" },
+        { press: "Ctrl+q" },
+        { wait: "close ctrl+q" },
+        { press: "Ctrl+q" },
+        { wait: "close ctrl+q", gone: true },
+        { wait: "1 misspelled" },
       ],
     },
   },

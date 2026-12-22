@@ -3,7 +3,8 @@
  * reminder. What a call does to the queue is the core's (`../core/docfix.ts`), the one pi's half
  * runs.
  *
- * While any are open, a band above the prompt counts them; a click on it opens the pane.
+ * While any are open, a band above the prompt counts them; a click on it opens the pane. The footer
+ * plugin draws the count in its own row instead, where it is installed and has room for it.
  *
  * In the terminal the pane is the screen pi draws too (`../core/screen.ts`), painted by the kit
  * with its own focus: each suggestion is set to apply, dismiss or neither, and the main action
@@ -21,6 +22,7 @@ import {
   dismiss,
   INPUT_SCHEMA,
   readsInCommand,
+  statusText,
   toggleChoice,
   TOOL_DESCRIPTION,
   TOOL_NAME,
@@ -32,6 +34,7 @@ import {
   type Suggestion,
 } from "@agents/docfix/docfix.ts";
 import { CHANGED, newVersions, placeStore, saveSuggestion } from "@agents/docfix/store.ts";
+import { FOOTER_PLUGIN, noticeHit, type FooterNotice } from "@agents/status/notice.ts";
 import { loadQueue, reminderFor, runTool } from "./lib/tool";
 import { engineHost } from "@agents/host/engine.ts";
 import type { Said, View } from "./claude/types.d.ts";
@@ -79,6 +82,8 @@ const BAND = "docfix:open";
 const queue = atom({ plugin: "docfix", key: "queue" } as const, [] as Suggestion[], {
   shape: "queue-1",
 });
+/** The count as the footer plugin draws it (`@agents/status/notice.ts`). */
+const footer = atom({ plugin: "docfix", key: "footer" } as const, null as FooterNotice | null);
 const choices = atom({ plugin: "docfix", key: "choices" } as const, {} as Record<string, Choice>, {
   shape: "choices-1",
 });
@@ -138,6 +143,8 @@ async function withReminder<T extends ToolCallResult>(
 async function refresh($: EngineInterface) {
   const { open, dismissed } = await loadQueue(engineHost($), versions, await $.session.cwd());
   await update($, queue, () => open);
+  const text = statusText(open.length);
+  await update($, footer, () => (text === undefined ? null : { text, role: "warning" as const }));
   return { open, dismissed };
 }
 
@@ -542,12 +549,20 @@ export const register: Register = (on) => {
     return next(e);
   });
 
+  // The count in the footer's row, pressed: the pane opens here, in the press. The count stays there
+  // while the pane is up, so this is `/docfix`'s way in, which leaves an open pane's choices alone.
+  on("ui.press", { plugin: FOOTER_PLUGIN, element: noticeHit("docfix") }, async ($, e) => {
+    await showPane($);
+    return { element: e.element };
+  });
+
   // The open count, above the prompt; a click opens the pane. A survey has the band to itself.
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e);
     const below = await next(e);
     const n = (await read($, queue)).length;
-    if (n === 0 || (await isPaneUp($, PANE))) return below;
+    // Drawn while the footer's notice is set, so the frame that takes one away has the other.
+    if (n === 0 || !(await read($, footer)) || (await isPaneUp($, PANE))) return below;
     const els = $.ui.resolve(e);
     const open = () => openPane($);
     const band = isGui(e)

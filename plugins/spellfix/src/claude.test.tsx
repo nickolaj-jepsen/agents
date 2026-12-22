@@ -617,3 +617,69 @@ for (const surface of ["desktop", "vscode"] as const) {
     },
   );
 }
+
+/**
+ * The footer, as far as this mod meets it: the notice it published, drawn as a control in the
+ * footer's own name. An inline mod is loaded without this file's imports, so no kit draws it.
+ */
+const footerPlugin = {
+  name: "footer",
+  register(on: On) {
+    /* oxlint-disable react/forbid-elements */
+    on("ui.render", { component: "PromptHint" }, async ($, e) => {
+      const { Box, Button, Text } = $.ui.resolve(e);
+      const { value } = await $.state.get({ plugin: "spellfix", key: "footer" });
+      return (
+        <Box>
+          {value ? (
+            <Button key="notice:spellfix" label={value.text} onPress={() => undefined}>
+              <Text>{`${value.role}: ${value.text}`}</Text>
+            </Button>
+          ) : null}
+        </Box>
+      );
+    });
+    /* oxlint-enable react/forbid-elements */
+  },
+};
+
+const HINT = {
+  plugin: "footer",
+  component: "PromptHint",
+  requestId: "footer",
+  props: { isDraft: false, isWorking: false, hint: "? for shortcuts" },
+  surface: "terminal",
+  viewport: { columns: 160, rows: 45 },
+} as const;
+
+/** What the footer is told to draw, or undefined for nothing. */
+async function footerSays($: Engine) {
+  const hint = await $.ui.mount(HINT);
+  const found = await hint.find({ type: "Button", key: "notice:spellfix" });
+  await hint.unmount();
+  return found?.text;
+}
+
+test(
+  "the footer is told what the closed band says, a press on it opens the review, and the review is the band's",
+  { plugins: [footerPlugin], options: { personalDictionary: "/personal.dic" } },
+  async ($, on) => {
+    const w = world(on);
+    expect(await footerSays($)).toBeUndefined();
+    await paste($, w, "a teh fox", 0, 600);
+    expect(await footerSays($)).toBe("warning: 1 misspelled");
+    await w.clock.advance(2000);
+    expect(await footerSays($)).toBe("warning: 1 fix ready");
+
+    const hint = await $.ui.mount(HINT);
+    await hint.press({ key: "notice:spellfix" });
+    await hint.unmount();
+    expect(await footerSays($)).toBeUndefined();
+    const band = await $.ui.mount({ ...BAND, surface: "terminal" });
+    expect(await band.find({ text: /1 to apply/ })).toBeDefined();
+    // The band's own way out: closed again, the count is the footer's.
+    await band.press({ key: "spellfix" });
+    await band.unmount();
+    expect(await footerSays($)).toBe("warning: 1 fix ready");
+  },
+);

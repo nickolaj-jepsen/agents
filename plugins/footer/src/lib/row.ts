@@ -9,7 +9,7 @@
  * | provider | the machine's profile badge, when one is configured, then the permission mode in Claude's glyph and colour unless it is `default` | `$CLAUDE_FOOTER_CONFIG`, `$.state` (`engine`, `mode`) |
  * | model (bold, dim) | the same, and nothing when the host has not said yet | `$.session.model()`, and `turn.step`'s `e.model` |
  * | effort chip (`⚡ medium`) | the same | `turn.step`'s `e.effort`; no other API reports it |
- * | extension statuses | absent | a mod cannot read another's status line |
+ * | extension statuses | the notices of docfix, spellfix and notes, each a control | the `footer` value each publishes in `$.state` |
  * | cache alarm | `cache cold` when the prompt cache has expired, and the plan's rate-limit windows, when a machine configures a threshold | `$.session.usage().promptCache` and `.rateLimits`, `session.measure`'s |
  * | context (`42% / 200k`) | the same | `$.session.usage().context` |
  * | cost | the same, once something is spent | `$.session.usage().cost`, an estimate |
@@ -47,6 +47,7 @@ import {
   type PlanConfig,
   type PlanReadings,
 } from "@agents/status/plan.ts";
+import { noticeHit, noticePart } from "@agents/status/notice.ts";
 import { contextPart, effortPart } from "@agents/status/readings.ts";
 import { cacheWord, modeWord } from "@agents/status/words.ts";
 import { checksAddress } from "./ci.ts";
@@ -90,6 +91,15 @@ export type HostSnapshot = {
   pr?: PrRef;
 };
 
+/** What each plugin published for the row (`@agents/status/notice.ts`), by the plugin's name. */
+export type Notices = Readonly<Record<string, unknown>>;
+
+/** The plugins whose notice `row` has room for: their own rows above the prompt are left out. */
+export const drawnNotices = (row: FooterLayout, notices: Notices): Set<string> =>
+  new Set(
+    Object.keys(notices).filter((plugin) => row.regions.some((r) => r.id === noticeHit(plugin))),
+  );
+
 /**
  * The parts, in pi's order: what is answering on the left, then the readings, the checkout and its
  * branch on the right. The model keeps pi's own emphasis — bold, in the neutral role — and the
@@ -100,7 +110,14 @@ export type HostSnapshot = {
  * gets. No reading is passed for fast mode, because the mods API reports none: the shared words draw
  * it only where a host says the session is in it.
  */
-export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLAN): FooterInput {
+export function footerParts(
+  host: HostSnapshot,
+  config: PlanConfig = NEUTRAL_PLAN,
+  published: Notices = {},
+): FooterInput {
+  const notices = Object.entries(published).flatMap(
+    ([plugin, value]) => noticePart(plugin, value) ?? [],
+  );
   const folder = host.cwd ? splitPath(host.cwd, host.home) : undefined;
   const git = host.git ?? null;
   const name = sanitizeLabel(host.model);
@@ -161,6 +178,7 @@ export function footerParts(host: HostSnapshot, config: PlanConfig = NEUTRAL_PLA
         }
       : {}),
     ...(effort ? { effort } : {}),
+    ...(notices.length > 0 ? { notices } : {}),
     // Fast mode is a reading this host never gives, so nothing is drawn for it however the
     // document reads; the plan's windows are drawn from the fill the machine warns at.
     ...(plan.statuses.length > 0 ? { statuses: plan.statuses } : {}),
@@ -192,4 +210,6 @@ export const footerRow = (
   host: HostSnapshot,
   width: number,
   config: PlanConfig = NEUTRAL_PLAN,
-): FooterLayout => layoutFooter(Math.max(1, width), footerParts(host, config), undefined, 0);
+  notices: Notices = {},
+): FooterLayout =>
+  layoutFooter(Math.max(1, width), footerParts(host, config, notices), undefined, 0);

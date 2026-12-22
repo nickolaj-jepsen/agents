@@ -815,3 +815,71 @@ test("the band counts the notes written in this session's turns, not another ses
   await $.turn.complete(TURN);
   expect(await band()).toMatch(/Note written: plans\/during\.md/);
 });
+
+/**
+ * The footer, as far as this mod meets it: the notice it published, drawn as a control in the
+ * footer's own name. An inline mod is loaded without this file's imports, so no kit draws it.
+ */
+const footerPlugin = {
+  name: "footer",
+  register(on: On) {
+    /* oxlint-disable react/forbid-elements */
+    on("ui.render", { component: "PromptHint" }, async ($, e) => {
+      const { Box, Button, Text } = $.ui.resolve(e);
+      const { value } = await $.state.get({ plugin: "notes", key: "footer" });
+      return (
+        <Box>
+          {value ? (
+            <Button key="notice:notes" label={value.text} onPress={() => undefined}>
+              <Text>{`${value.role}: ${value.text}`}</Text>
+            </Button>
+          ) : null}
+        </Box>
+      );
+    });
+    /* oxlint-enable react/forbid-elements */
+  },
+};
+
+const HINT = {
+  plugin: "footer",
+  component: "PromptHint",
+  requestId: "footer",
+  props: { isDraft: false, isWorking: false, hint: "? for shortcuts" },
+  surface: "terminal",
+  viewport: { columns: 160, rows: 45 },
+} as const;
+
+/** What the footer is told to draw, or undefined for nothing. */
+async function footerSays($: Engine) {
+  const hint = await $.ui.mount(HINT);
+  const found = await hint.find({ type: "Button", key: "notice:notes" });
+  await hint.unmount();
+  return found?.text;
+}
+
+test(
+  "the footer is told how many notes are new, and a press on it reads the newest",
+  { plugins: [footerPlugin] },
+  async ($, on) => {
+    const w = world(on);
+    await start($);
+    await $.turn.complete(TURN);
+    expect(await footerSays($)).toBeUndefined();
+    w.files.set(`${STORE}/plans/new.md`, { text: "# New\n\nFresh.", at: NOW + 1 });
+    await $.turn.complete(TURN);
+    expect(await footerSays($)).toBe("success: 1 new note");
+    w.files.set(`${STORE}/plans/newer.md`, { text: "# Newer\n\nFresher.", at: NOW + 2 });
+    await $.turn.complete(TURN);
+    expect(await footerSays($)).toBe("success: 2 new notes");
+
+    const hint = await $.ui.mount(HINT);
+    await hint.press({ key: "notice:notes" });
+    await hint.unmount();
+    expect(w.opened).toEqual(["notes"]);
+    const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
+    expect(await shows(pane, /Fresher\./)).toBe(true);
+    await pane.unmount();
+    expect(await footerSays($)).toBeUndefined();
+  },
+);

@@ -4,6 +4,9 @@
  * scenario's fixture is the run's own folder. With it, the click that finds the row on a screen whose
  * header says the same words.
  */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileName, serialize, STORE_DIR, type Suggestion } from "@agents/docfix/docfix.ts";
 import { rowText } from "@agents/testkit/screen.ts";
 import type { Step } from "@agents/testkit/scenario.ts";
 import type { SetupContext } from "@agents/testkit/session.ts";
@@ -43,6 +46,39 @@ export const longBranch = (ctx: SetupContext) => {
   checkout(ctx);
   ctx.git("checkout", "-q", "-b", "feature/会话-长分支-名字-with-a-long-latin-tail");
 };
+
+const DAY = "2026-11-15T10:00:00.000Z";
+const SUGGESTION: Suggestion = {
+  id: "readme-names-a-removed-script",
+  target: "README.md",
+  kind: "stale",
+  claim: "The script it names was removed.",
+  status: "open",
+  created: DAY,
+  updated: DAY,
+  dismissed: "",
+  sessions: ["session-1"],
+  evidence: [{ at: DAY, session: "session-1", text: "README.md: no such script." }],
+};
+
+/** `checkout` with one doc suggestion waiting, in a store of its own. */
+export const withSuggestion = (ctx: SetupContext) => {
+  checkout(ctx);
+  ctx.write(`.agents/store/${STORE_DIR}/${fileName(SUGGESTION.id)}`, serialize(SUGGESTION));
+};
+
+/** `checkout` named to a notes store that is there and empty, as notes' own fixture makes it. */
+export const withNotesStore = (ctx: SetupContext) => {
+  checkout(ctx);
+  ctx.write(".git/agents-store-id", "orders-api-1a2b3c4d\n");
+  mkdirSync(join(ctx.runDir, "data/agents/store/orders-api-1a2b3c4d"), { recursive: true });
+};
+
+/** A stand-in for `hunspell` that rejects `teh` and nothing else. */
+export const HUNSPELL = `#!/bin/sh
+for a in "$@"; do [ "$a" = -l ] && { grep -x teh || true; exit 0; }; done
+while read -r word; do echo "& teh 1 0: the"; done
+`;
 
 /**
  * Clicks the lowest row of the screen that holds `needle`, which is the footer's row even when the

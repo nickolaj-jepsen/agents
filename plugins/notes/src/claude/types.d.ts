@@ -1,6 +1,7 @@
 // The mod's state contract. Claude Code wants it self-contained: the build writes the types this
 // file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
 import type { Group, Note } from "../../../../packages/runtime/notes/src/shelf.ts";
+import type { FooterNotice } from "../../../../packages/runtime/status/src/notice.ts";
 
 /** What the folder the session runs in has: a store, no repository, or a store that failed. */
 export type Place = "store" | "outside" | "none";
@@ -23,8 +24,8 @@ export type View = {
   said: string | null;
 };
 
-/** What the band above the prompt says, and the note its way in opens. */
-export type Band = { text: string; newest: string };
+/** What the band above the prompt says, the note its way in opens, and how many were written. */
+export type Band = { text: string; newest: string; count: number };
 
 declare module "claude-code" {
   interface PluginState {
@@ -33,6 +34,8 @@ declare module "claude-code" {
       view: Shaped<View>;
       /** Notes written since the person last looked; none while there are none. */
       band: Shaped<Band | null>;
+      /** The band in short for the footer plugin's row, or null while there is no band. */
+      footer: FooterNotice | null;
       /** The band's control the keyboard is on, once the band has it. */
       bandFocus: string | null;
       /** Whether a long group shows every note, not the first few (graphical surfaces). */

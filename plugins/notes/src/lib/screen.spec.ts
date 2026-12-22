@@ -402,6 +402,7 @@ describe("the band", () => {
     expect(bandOf(GROUPS, at(4))).toEqual({
       text: "2 notes written, last plans/retry-after.md",
       newest: RETRY,
+      count: 2,
     });
     // Memory is the harness's own: a note it wrote is not news.
     expect(bandOf(GROUPS, at(1))).toBeUndefined();

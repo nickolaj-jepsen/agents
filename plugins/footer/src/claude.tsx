@@ -34,6 +34,7 @@ import type { Child, EngineInterface, Register } from "claude-code";
 import { engineHost } from "@agents/host/engine.ts";
 import { opener } from "@agents/launch/apps.ts";
 import { paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
+import { withoutRowsOf } from "@agents/kit-core/paint/host.tsx";
 import {
   gatherGit,
   lookupIsCurrent,
@@ -47,6 +48,7 @@ import { checksAddress, PR_COMMAND, type WatchEvent, type WatchStep } from "./li
 import { createChecksWatch, type ChecksWatch, type Held } from "./lib/checks-watch.ts";
 import { PLAN_MAX_BYTES, planWindows } from "./lib/plan.ts";
 import {
+  drawnNotices,
   footerRow,
   HIT_CHECKS,
   HIT_EFFORT,
@@ -54,6 +56,7 @@ import {
   HIT_MODEL,
   HIT_OPEN,
   type HostSnapshot,
+  type Notices,
 } from "./lib/row.ts";
 
 /**
@@ -148,6 +151,25 @@ const contextOf = (context: {
 
 /** The engine's permission mode: the literals are what `claude plugin validate` lists. */
 const ENGINE_MODE = { plugin: "engine", key: "mode" } as const;
+
+/**
+ * What the plugins that publish a notice say now (`@agents/status/notice.ts`). Read while a site
+ * draws, each read draws that site again when its plugin writes another. One entry per plugin,
+ * spelled out: `claude plugin validate` lists what a mod reads by its literals, which `types.d.ts`
+ * declares.
+ */
+async function readNotices($: EngineInterface): Promise<Notices> {
+  const [docfix, spellfix, notes] = await Promise.all([
+    $.state.get({ plugin: "docfix", key: "footer" }),
+    $.state.get({ plugin: "spellfix", key: "footer" }),
+    $.state.get({ plugin: "notes", key: "footer" }),
+  ]);
+  return { docfix: docfix.value, spellfix: spellfix.value, notes: notes.value };
+}
+
+/** The cells the row has in the window an event measured. */
+const rowColumns = (viewport: { columns: number } | undefined): number =>
+  Math.max(20, (viewport?.columns ?? 120) - INDENT);
 
 /** Whether the prompt cache has lapsed; undefined (not false) before the first response. */
 const cacheCold = (cache: { isWarm: boolean } | undefined): boolean | undefined =>
@@ -671,14 +693,24 @@ export const register: Register = (on) => {
     return written;
   });
 
+  // A notice the row draws is not said twice: its plugin's own row above the prompt is left out,
+  // and stands again on a frame too narrow for the notice. VS Code draws no `PromptHint`, so every
+  // row stays there.
+  on("ui.render", { component: "AbovePromptList", plugin: "*" }, async ($, e, next) => {
+    if (e.surface === "vscode" || e.props.hasSurvey) return next(e);
+    const notices = await readNotices($);
+    const row = footerRow(host, rowColumns(e.viewport), plan, notices);
+    return next(withoutRowsOf(e, drawnNotices(row, notices)));
+  });
+
   on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
     const els = $.ui.resolve(e);
     // This frame can be the session's first, drawn before `session.start` has run: what the row is
     // missing is asked for here, and the answer is what this frame draws. No git and no file read
     // happens in a frame.
     if (!ready) await ensureHost($);
-    const columns = Math.max(20, (e.viewport?.columns ?? 120) - INDENT);
-    const row = footerRow(host, columns, plan);
+    const columns = rowColumns(e.viewport);
+    const row = footerRow(host, columns, plan, await readNotices($));
     // The engine's own drawing stays as it is (`next(e)`): its pills are live, and the interrupt
     // and permission words are its own. The footer's row takes the row under it.
     const theirs = await next(e);

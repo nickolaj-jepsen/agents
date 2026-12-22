@@ -10,7 +10,8 @@ code contradicts. With docfix the agent files a suggestion instead of editing a 
 its change. Run `/docfix` to review what has been filed and hand the ones you want back to the agent
 as a prompt.
 
-The number of suggestions waiting shows above the prompt in Claude Code and in the footer in pi.
+The number of suggestions waiting shows in the footer in pi. In Claude Code it shows above the prompt,
+or in the [footer](../footer/README.md) plugin's row when that is installed.
 
 ## Use
 
