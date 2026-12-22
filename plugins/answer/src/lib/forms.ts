@@ -550,7 +550,7 @@ export function offer(held: Held | null, text: string): Held | null {
 
 /**
  * Whether a held round has something to lose: an answer, a per-item note or the round's own.
- * A round with none of them is one a send can drop without setting anything aside.
+ * A round with none of them is set aside without a word, and a new round takes its place for good.
  */
 export function hasWork(held: Held): boolean {
   const { draft } = held;

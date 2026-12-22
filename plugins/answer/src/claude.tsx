@@ -2,6 +2,7 @@ import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register, SessionMessage } from "claude-code";
 
 import {
+  formId,
   offer,
   hasWork,
   startLines,
@@ -14,7 +15,7 @@ import {
 } from "./lib/forms";
 import { isReplyOf, ownDraft, placeReply } from "./lib/draft";
 import { keyAction } from "./lib/keys";
-import { asideNotice } from "./lib/offer";
+import { asideNotice, replacedNotice } from "./lib/offer";
 import {
   closingRow,
   controlBar,
@@ -89,6 +90,10 @@ const keepCurrent = ($: EngineInterface, change: (value: Current | null) => Curr
 /** Writes the round set aside so that it comes back with the conversation, as `keepCurrent`. */
 const keepAside = ($: EngineInterface, change: (value: AsideRound | null) => AsideRound | null) =>
   update($, aside, change, { lasts: "transcript" });
+
+/** Sets a round aside for `/answer`, in place of one set aside before. */
+const setAside = ($: EngineInterface, c: Current) =>
+  keepAside($, () => ({ ...c.held, transcript: c.transcript, round: c.round }));
 
 /** Origins that are the person speaking; a task's notification or a peer's message isn't. */
 const PERSON = new Set<string>(["composer", "bridge", "sdk", "slack-ping"]);
@@ -198,12 +203,12 @@ async function writeInPrompt(
  * Ends a field in the prompt: `text` is saved, or with none the answer is left as it was, and the
  * person's draft goes back first. A prompt that can't take it keeps the field open.
  */
-async function finishInPrompt($: EngineInterface, id: string, text?: string) {
+async function finishInPrompt($: EngineInterface, id: string, text?: string, isShown = true) {
   const c = await read($, current);
   if (c?.transcript !== id || !isPromptField(c)) return;
   const { text: own, cursor } = c.writer?.draft ?? { text: "", cursor: 0 };
   const { isFilled } = await $.prompt.fill({ text: own, cursor, mode: "replace" });
-  if (isFilled) await finishWriting($, id, text);
+  if (isFilled) await finishWriting($, id, text, isShown);
 }
 
 /** Enter in the prompt, or Save: what it holds is the answer. */
@@ -211,11 +216,11 @@ const savePrompt = async ($: EngineInterface, id: string) =>
   finishInPrompt($, id, (await $.prompt.read()).text);
 
 /** Another control pressed while the prompt is a field: what was typed is kept, if anything was. */
-async function leavePrompt($: EngineInterface, id: string) {
+async function leavePrompt($: EngineInterface, id: string, isShown = true) {
   const c = await read($, current);
   if (c?.transcript !== id || !isPromptField(c)) return;
   const { text } = await $.prompt.read();
-  await finishInPrompt($, id, text === savedField(c) ? undefined : text);
+  await finishInPrompt($, id, text === savedField(c) ? undefined : text, isShown);
 }
 
 /** The ring's place on what is shown: the answer or the recommendation, or the review's button. */
@@ -600,7 +605,8 @@ function savedField(c: Current) {
   return c.editing === NOTE ? (c.view.item?.note ?? c.view.note) : (c.view.item?.written ?? "");
 }
 
-async function finishWriting($: EngineInterface, id: string, text?: string) {
+/** Ends a field: `text` is saved, or with none the answer stays; its card comes into view (`isShown`). */
+async function finishWriting($: EngineInterface, id: string, text?: string, isShown = true) {
   const surface = (await read($, current))?.writer?.surface;
   const c = await keepCurrent($, (was) => {
     if (was?.transcript !== id) return was;
@@ -617,7 +623,7 @@ async function finishWriting($: EngineInterface, id: string, text?: string) {
     };
   });
   // The keys stay with the prompt: the engine gives a band none that it does not hold.
-  if (surface === "terminal" && c?.transcript === id && !c.writer) {
+  if (isShown && surface === "terminal" && c?.transcript === id && !c.writer) {
     if (c.view.isReview) await revealReview($, id, c);
     // The answer is saved whether or not its card can be brought into view.
     else await revealRound($, id, c.view.step).catch(() => undefined);
@@ -967,13 +973,34 @@ export const register: Register = (on) => {
   // background task woke ends on that task's news while the round still waits.
   on("turn.complete", async ($, e, next) => {
     if (e.agentId !== undefined || e.reason !== "answer") return next(e);
-    const previous = await read($, current);
-    if (previous?.writer) return next(e);
     const incoming = offer(null, e.answer);
+    let previous = await read($, current);
+    if (previous?.writer) {
+      // Only another round ends a field: what was typed is kept with the round it was typed into.
+      const id = previous.transcript;
+      if (!incoming || !id || formId(incoming.form) === previous.view.id) return next(e);
+      if (isPromptField(previous)) await leavePrompt($, id, false);
+      else
+        await finishWriting(
+          $,
+          id,
+          typed?.field === previous.editing ? typed?.text : undefined,
+          false,
+        );
+      previous = await read($, current);
+      // The prompt could not take the person's draft back.
+      if (previous?.writer) return next(e);
+    }
     const seated = incoming
       ? await captureRound($, incoming, e.answer, e.turnId).catch((error) => complain($, error))
       : undefined;
-    if (incoming && previous && previous.transcript !== seated?.id) await freezeRound($, previous);
+    if (incoming && previous) {
+      if (previous.transcript !== seated?.id) await freezeRound($, previous);
+      if (hasWork(previous.held) && formId(incoming.form) !== previous.view.id) {
+        await setAside($, previous);
+        $.ui.toast(replacedNotice(previous.view.answered));
+      }
+    }
     await keepCurrent($, (c) => {
       const held = offer(c?.held ?? null, e.answer);
       if (!held) return null;
@@ -984,7 +1011,7 @@ export const register: Register = (on) => {
   });
 
   // The person's own message: the round's own reply answers it, a blank one changes nothing,
-  // and any other sets an answered round aside for `/answer` rather than dropping it. `send`
+  // and any other sets the round aside for `/answer`, answered or not. `send`
   // puts the round back if the engine refuses its submit.
   on("prompt.submit", async ($, e, next) => {
     let c = PERSON.has(e.origin.kind) ? await read($, current) : null;
@@ -1017,10 +1044,8 @@ export const register: Register = (on) => {
     if (own) {
       await keepCurrent($, () => null);
     } else {
-      if (hasWork(c.held)) {
-        await keepAside($, () => ({ ...c.held, transcript: c.transcript, round: c.round }));
-        $.ui.toast(asideNotice(c.view.answered));
-      }
+      await setAside($, c);
+      if (hasWork(c.held)) $.ui.toast(asideNotice(c.view.answered));
       await keepCurrent($, () => null);
     }
     const sent = await next(e);

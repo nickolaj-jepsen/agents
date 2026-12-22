@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { AnswerOffer } from "../pi/offer.ts";
-import { asideNotice, offerNote } from "./offer.ts";
+import { asideNotice, offerNote, replacedNotice } from "./offer.ts";
 
 // The kit's painter reads only these two; a plain theme keeps the assertion on the words.
 const plain = {
@@ -36,5 +36,8 @@ describe("the notice of a round set aside", () => {
     expect(asideNotice(0)).toBe("Answers set aside: /answer brings them back.");
     expect(asideNotice(1)).toBe("1 answer set aside: /answer brings them back.");
     expect(asideNotice(3)).toBe("3 answers set aside: /answer brings them back.");
+    expect(replacedNotice(0)).toBe(
+      "Your notes set aside for the new questions: once those are sent, /answer brings them back.",
+    );
   });
 });

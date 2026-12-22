@@ -438,6 +438,44 @@ test("a send sets an answered round aside, and /answer brings it back with its a
   await back.unmount();
 });
 
+test("a round nothing was answered in is set aside too, without a word", async ($, on) => {
+  const w = world(on);
+  await start($);
+  await ends($, GRILLING);
+  await $.prompt.submit({
+    text: "how would Q2 work?",
+    wait: false,
+    origin: { kind: "composer" },
+  });
+  expect(await hint($)).toBeUndefined();
+  expect(w.toasts).toEqual([]);
+  const back = await form($);
+  expect(await asking(back, /Should every focus default/)).toBeDefined();
+  await back.unmount();
+});
+
+test("an answered round a new one replaces is set aside until the new one is sent", async ($, on) => {
+  const w = world(on);
+  await start($);
+  await ends($, GRILLING);
+  const drawn = await form($);
+  await pick(w, drawn, "e1");
+  await drawn.unmount();
+  await ends($, MINE);
+  expect(w.toasts).toEqual([
+    "1 answer set aside for the new questions: once those are sent, /answer brings it back.",
+  ]);
+  const mine = await form($);
+  await pick(w, mine, "e0");
+  await mine.press({ key: "tab:review" });
+  await mine.press({ key: "send" });
+  await mine.unmount();
+  const back = await form($);
+  expect(await asking(back, /Should every focus default/)).toBeDefined();
+  expect(await chosen(back)).toBe(1);
+  await back.unmount();
+});
+
 test("a send with nothing in it leaves the round where it is", async ($, on) => {
   world(on);
   await start($);
@@ -940,6 +978,24 @@ test("a send that carries the field's words saves them instead", async ($, on) =
   );
   expect(w.box).toBe("Already typed");
   await cards.unmount();
+});
+
+test("a new round while the prompt writes gets its cards; the words stay with the old one", async ($, on) => {
+  const w = world(on, "Already typed");
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await cards.press({ key: "question-0-write" });
+  await typeInPrompt($, w, "Default by team");
+  // A turn a background task woke says its news: the field stays open.
+  await ends($, PLAIN);
+  expect(w.box).toBe("Default by team");
+  await ends($, MINE);
+  expect(w.box).toBe("Already typed");
+  // The old round takes no more answers, and shows this one.
+  expect(await cards.find({ key: "question-0-write" })).toBeUndefined();
+  expect(await cards.find({ type: "Text", text: /● Default by team/ })).toBeDefined();
+  await cards.unmount();
+  expect(await hint($)).toBe("Pick from 2 items");
 });
 
 test("a ! that starts an answer stays in it", async ($, on) => {

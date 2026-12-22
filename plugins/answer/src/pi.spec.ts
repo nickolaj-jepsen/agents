@@ -365,6 +365,18 @@ describe("a write-in or a note typed in the prompt", () => {
     expect(stepOf(saved?.held, 0)?.written).toBe("");
     // The text went to the round it was typed into, which the new round archived.
     expect(stepOf(saved?.archived, 0)?.written).toBe("Duck");
+    // It has an answer, so it comes back once the new round is sent.
+    expect(h.notice).toContain("1 answer set aside for the new questions");
+    expect(stepOf(saved?.aside, 0)?.written).toBe("Duck");
+  });
+
+  it("sets a round nothing was answered in aside too, without a word", async () => {
+    const h = await twoQuestions();
+    await h.submit("how would Q2 work?");
+    expect(h.lastSaved()?.held).toBeNull();
+    expect(h.notice).toBe("");
+    await h.open();
+    expect(answered(h.lastSaved()?.held)?.count).toBe(2);
   });
 });
 

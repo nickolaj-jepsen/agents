@@ -18,7 +18,7 @@ import {
   type View,
   viewOf,
 } from "./lib/forms.ts";
-import { asideNotice, offerNote } from "./lib/offer.ts";
+import { asideNotice, offerNote, replacedNotice } from "./lib/offer.ts";
 import { AnswerOffer } from "./pi/offer.ts";
 import {
   AnswerGuide,
@@ -389,6 +389,10 @@ export default function (pi: ExtensionAPI) {
     if (!incoming || incoming === held) return;
     // A round that a new one replaces keeps what was typed into its open field.
     const previous = held ? commitTyping(ctx, held) : null;
+    if (previous && hasWork(previous)) {
+      aside = previous;
+      ctx.ui.notify(replacedNotice(viewOf(previous)?.answered ?? 0), "info");
+    }
     const anchor = place();
     filled = undefined;
     hold(ctx, { ...incoming, anchor }, previous ?? undefined);
@@ -444,9 +448,9 @@ export default function (pi: ExtensionAPI) {
     filled = undefined;
     const round = submitted.sent ? submitted.round : commitTyping(ctx, submitted.round);
     const answered = viewOf(round)?.answered ?? 0;
-    if (!submitted.sent && hasWork(round)) {
+    if (!submitted.sent) {
       aside = round;
-      if (submitted.interactive) ctx.ui.notify(asideNotice(answered), "info");
+      if (submitted.interactive && hasWork(round)) ctx.ui.notify(asideNotice(answered), "info");
     }
     hold(ctx, null, submitted.sent ? { ...submitted.sent, sent: true } : round);
   });
