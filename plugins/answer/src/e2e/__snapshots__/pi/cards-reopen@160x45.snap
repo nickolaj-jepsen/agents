@@ -4,7 +4,7 @@
 │    A ○ SQLite
 │    B ● Postgres
 │    C ○ Write your own answer
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 
 
 │    Q2  Add caching?
@@ -26,7 +26,7 @@
  Error: fixture-provider: turn 1 requested but 1 exist
  If this looks like a pi bug, use /bug to send a report to the developers.
 
-  1/2   A–B pick  Write [C]  Note [n]  Review [r]  Prompt [esc]  jk move  Clear [x]
+  1/2   A–B pick  Write [C]  Note [n]  Review [r]  Prompt [esc]  jk move  Clear [x]  Ask [?]
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 --- styles
 1 .x2 2 . 3x4 2x11
@@ -34,7 +34,7 @@
 1 .x4 3 . 4
 1 .x4 3 . 5 . 5x8
 1 .x4 3 . 4 . 4x21
-1 .x4 4x16
+1 .x4 4x16 .x2 4x12
 -
 -
 4 .x4 4x4 2x12
@@ -56,7 +56,7 @@
 . 9x53
 . ax73
 -
-. bx5 .x2 4x8 .x2 6x5 . 4x3 .x2 6x4 . 4x3 .x2 6x6 . 4x3 .x2 6x6 . 4x5 .x2 4x7 .x2 6x5 . 4x3
+. bx5 .x2 4x8 .x2 6x5 . 4x3 .x2 6x4 . 4x3 .x2 6x6 . 4x3 .x2 6x6 . 4x5 .x2 4x7 .x2 6x5 . 4x3 .x2 6x3 . 4x3
 cx159
 --- legend
 1 fg=#68b78d

@@ -4,7 +4,7 @@
 ▎   A ○ SQLite
 ▎   B ○ Postgres
 ▎   C ○ Write your own answer
-▎   Note: Add a note
+▎   Note: Add a note  Ask about it
 
 
 ▎   Q2  Add caching?
@@ -35,7 +35,7 @@ Q1/2   alt+a for the keys                                                       
 .x4 2 . 3
 .x4 2 . 3
 .x4 2 . 3 . 3x21
-.x4 3x16
+.x4 3x16 .x2 3x12
 -
 4x96
 4 .x3 3x4 1x12 .x75 4

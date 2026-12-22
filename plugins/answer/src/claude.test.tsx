@@ -386,7 +386,8 @@ function kept(on: On) {
   const values = new Map<string, unknown>();
   const unkept: string[] = [];
   on("state.set", (_$, e, next) => {
-    if (e.plugin === "answer" && e.key !== "transcript") {
+    // The seated cards and what the prompt holds now belong to the process.
+    if (e.plugin === "answer" && e.key !== "transcript" && e.key !== "live") {
       if (e.lasts === "transcript") values.set(e.key, e.value);
       else unkept.push(e.key);
     }
@@ -1380,3 +1381,202 @@ for (const surface of ["desktop", "vscode"] as const) {
     await cards.unmount();
   });
 }
+
+/** The labels of a card's rows, by their key's end. */
+const rowOf = async (cards: Pick<Mounted, "find">, key: string) =>
+  (await cards.find({ key }))?.props.label as string | undefined;
+const sends = ($: Engine, text: string) =>
+  $.prompt.submit({ text, wait: false, origin: { kind: "composer" } });
+
+test("answers typed in the prompt show on the cards, and the send carries them as the reply", async ($, on) => {
+  const w = world(on);
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await typeInPrompt($, w, "1b");
+  expect(await rowOf(cards, "question-0-choose-1")).toMatch(/B ● /);
+  expect(await rowOf(cards, "round-count")).toContain("1 of 3 answered");
+  await typeInPrompt($, w, " 2 yes, but only on main");
+  const bar = await band($);
+  expect(await bandSays(bar)).toContain("Enter sends 2 of 3 answers");
+  await bar.unmount();
+  const sent = await sends($, w.box);
+  expect("text" in sent && sent.text).toBe("Q1: B\nQ2: yes, but only on main");
+  expect(w.submitted).toEqual(["Q1: B\nQ2: yes, but only on main"]);
+  // Sent, with the answers it was sent with.
+  expect(await cards.find({ type: "Text", text: /✓ Sent/ })).toBeDefined();
+  expect(await cards.find({ type: "Text", text: /● yes, but only on main/ })).toBeDefined();
+  expect(w.toasts).toEqual([]);
+  await cards.unmount();
+});
+
+test("typed answers taken out again leave the cards as they were, and a message is left alone", async ($, on) => {
+  const w = world(on);
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await typeInPrompt($, w, "1b");
+  w.box = "";
+  await typeInPrompt($, w, "1 more thing");
+  expect(await rowOf(cards, "question-0-choose-1")).toMatch(/B ○ /);
+  await sends($, w.box);
+  expect(w.submitted).toEqual(["1 more thing"]);
+  await cards.unmount();
+});
+
+test("a press on a card takes the typed answers there first", async ($, on) => {
+  const w = world(on);
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await typeInPrompt($, w, "1b\n\nthen push");
+  await cards.press({ key: "question-2-choose-0" });
+  expect(w.box).toBe("then push");
+  expect(await rowOf(cards, "question-0-choose-1")).toMatch(/B ● /);
+  expect(await rowOf(cards, "question-2-choose-0")).toMatch(/A ● /);
+  await cards.unmount();
+});
+
+test("a key on the cards leaves the typed answers in the prompt, whose Enter sends the cards'", async ($, on) => {
+  const w = world(on);
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await typeInPrompt($, w, "1b 3a\n\nthen push");
+  const bar = await band($);
+  // Emptying the prompt would hand it the keyboard in the middle of the keys.
+  await bar.press({ key: "kit-key-c" });
+  await bar.unmount();
+  expect(w.box).toBe("1b 3a\n\nthen push");
+  expect(await rowOf(cards, "question-0-choose-2")).toMatch(/C ● /);
+  expect(await rowOf(cards, "question-2-choose-0")).toMatch(/A ● /);
+  await sends($, w.box);
+  expect(w.submitted).toEqual(["Q1: C\nQ3: A\n\nthen push"]);
+  expect(await cards.find({ type: "Text", text: /✓ Sent/ })).toBeDefined();
+  await cards.unmount();
+});
+
+test("typed answers the engine refuses leave the round as it was", async ($, on) => {
+  const w = world(on);
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await typeInPrompt($, w, "1b");
+  w.refuses = true;
+  await sends($, w.box);
+  expect(await cards.find({ type: "Text", text: /✓ Sent/ })).toBeUndefined();
+  expect(await rowOf(cards, "round-count")).toContain("of 3 answered");
+  await cards.unmount();
+});
+
+test("typed answers go to the round they were typed for when a new one arrives", async ($, on) => {
+  const w = world(on);
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await typeInPrompt($, w, "1b");
+  await ends($, MINE);
+  expect(w.box).toBe("");
+  expect(w.toasts[0]).toMatch(/^1 answer set aside/);
+  await cards.unmount();
+  expect(await hint($)).toBe("Pick from 2 items");
+});
+
+test("? asks about a question: the words go out as a message and the round stays open", async ($, on) => {
+  const w = world(on, "Already typed");
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await cards.press({ key: "question-0-choose-1" });
+  await cards.press({ key: "question-1-ask" }).catch(async () => {
+    // Only the keyboard's card offers it: the second one once it has the keys.
+    await cards.press({ key: "question-1-note" });
+    await pressBar($, "cancel");
+    await cards.press({ key: "question-1-ask" });
+  });
+  expect(w.box).toBe("");
+  await typeInPrompt($, w, "what would six cost?");
+  expect(await cards.find({ type: "Text", text: /Ask: what would six cost\?/ })).toBeDefined();
+  await pressBar($, "keep");
+  await w.clock.advance(100);
+  expect(w.submitted).toEqual(["About Q2: what would six cost?"]);
+  expect(w.box).toBe("Already typed");
+  expect(w.toasts).toEqual([]);
+  expect(await rowOf(cards, "question-0-choose-1")).toMatch(/B ● /);
+  // The turn it starts asks nothing new: the round still waits.
+  await ends($, PLAIN);
+  expect(await rowOf(cards, "round-count")).toContain("1 of 3 answered");
+  await cards.unmount();
+});
+
+test("a question typed with its label keeps the round, and a filled one is still the reply", async ($, on) => {
+  const w = world(on);
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await sends($, "Q2: what would six cost?");
+  expect(w.submitted).toEqual(["Q2: what would six cost?"]);
+  await cards.press({ key: "question-0-write" });
+  await typeInPrompt($, w, "is it needed?");
+  await pressBar($, "keep");
+  await cards.press({ key: "round-fill" });
+  expect(w.box).toBe("Q1: is it needed?");
+  await sends($, w.box);
+  expect(await cards.find({ type: "Text", text: /✓ Sent/ })).toBeDefined();
+  await cards.unmount();
+});
+
+test("one press takes the recommendations left, over nothing already answered", async ($, on) => {
+  world(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await cards.press({ key: "question-0-choose-1" });
+  expect(await rowOf(cards, "round-take")).toBe("Take 1 recommended");
+  await cards.press({ key: "round-take" });
+  expect(await rowOf(cards, "round-count")).toContain("2 of 3 answered");
+  expect(await rowOf(cards, "question-0-choose-1")).toMatch(/B ● /);
+  expect(await cards.find({ key: "round-take" })).toBeUndefined();
+  await cards.unmount();
+});
+
+for (const surface of ["desktop", "vscode"] as const)
+  test(`${surface}: the cards offer the recommendations left and a question back, in native parts`, async ($, on) => {
+    const w = world(on, "Already typed");
+    on("session.messages", () => ({
+      value: [{ role: "assistant", text: GRILLING, toolUses: [], uuid: "native-round" }],
+    }));
+    on("session.surfaces", () => ({ value: [surface] }));
+    await start($, surface);
+    await ends($, GRILLING);
+    const cards = await $.ui.mount({
+      plugin: "answer",
+      surface,
+      component: "AssistantMessage",
+      requestId: "native-round",
+      props: { text: GRILLING, isFirstOfReply: true },
+    });
+    await expectNative(cards);
+    await cards.press({ key: "take" });
+    expect(await cards.find({ type: "Text", text: /2 of 3 answered/ })).toBeDefined();
+    expect(await cards.find({ key: "take" })).toBeUndefined();
+    await cards.press({ key: "question-1-ask" });
+    await expectNative(cards);
+    const asking = (await cards.findAll({ type: "Input" })).find((e) =>
+      e.key?.includes("ask-field-"),
+    );
+    expect(asking).toBeDefined();
+    await cards.input({ key: asking?.key ?? "", text: "what would six cost?", kind: "change" });
+    await cards.press({ key: "keep" });
+    expect(w.submitted).toEqual(["About Q2: what would six cost?"]);
+    expect(w.box).toBe("Already typed");
+    expect(await cards.find({ type: "Text", text: /2 of 3 answered/ })).toBeDefined();
+    await cards.unmount();
+  });
+
+test("a sent round is kept with the conversation, and only its answers are", async ($, on) => {
+  const w = world(on);
+  takesEdits(on);
+  const k = kept(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await typeInPrompt($, w, "1b");
+  await sends($, w.box);
+  await cards.unmount();
+  const sent = k.values.get("sent") as { shape: string; value: Record<string, unknown> };
+  expect(sent.shape).toBe("sent-1");
+  const [entry] = Object.values(sent.value) as { form: string; draft: { answers: unknown[] } }[];
+  expect(entry?.draft.answers).toEqual([{ kind: "option", index: 1 }, null, null]);
+  // The message is not kept twice: its cards are read from it again.
+  expect(JSON.stringify(sent)).not.toContain("Scripts may still call it");
+  expect(k.unkept).toEqual([]);
+});

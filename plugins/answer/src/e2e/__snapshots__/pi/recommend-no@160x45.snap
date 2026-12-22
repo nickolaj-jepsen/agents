@@ -3,7 +3,7 @@
 │
 │    A ● No. A plain reply is enough.
 │    B ○ Write your own answer
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 
 
 │    1 of 1 answered  Fill prompt
@@ -31,7 +31,7 @@
 1
 1 .x4 3 . 4 . 4x28
 1 .x4 3 . 5 . 5x21
-1 .x4 5x16
+1 .x4 5x16 .x2 5x12
 -
 -
 1 .x4 6x15 .x2 4x11

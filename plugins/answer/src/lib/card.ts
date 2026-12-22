@@ -16,6 +16,7 @@ import {
 } from "@agents/kit-card/terminal.ts";
 import { rail, railRole, type Line } from "@agents/kit-core/lines.ts";
 import type { RoundAction } from "./keys.ts";
+import type { Field } from "./offer.ts";
 import type { Entry, ItemView, View } from "./forms.ts";
 
 // What a half lays the rows on: the card's rail, its inset and its gaps, the kit's.
@@ -32,6 +33,8 @@ export type CardRow =
   | { kind: "detail"; entry: number; text: string }
   /** The card's note, or under the closing row the round's. */
   | { kind: "note"; lines: Line[] }
+  /** A question back to the agent, while it is written. */
+  | { kind: "ask"; lines: Line[] }
   /** What the question recommends and why. */
   | { kind: "recommended"; text: string }
   /** The press that takes a recommendation of several: its words and the hit. */
@@ -49,17 +52,17 @@ export type CardState = {
   live: boolean;
   /**
    * The names of the controls, by the half's own hit: `activate`, `choose-<entry>`, `write`,
-   * `note`, `accept`, and on the closing row `round-count`, `round-fill` and `round-note`. A name
-   * it gives none has no hit.
+   * `note`, `ask`, `accept`, and on the closing row `round-count`, `round-fill`, `round-take` and
+   * `round-note`. A name it gives none has no hit.
    */
   hit?: (name: string) => string | undefined;
   /** The control under the mouse. */
   hovered?: RoundAction;
   /**
    * What is being written in the prompt for this card: its row shows the words as they are typed,
-   * and has the pointer. The round's note has a row meanwhile, empty or not.
+   * and has the pointer. The round's note and a question back have a row meanwhile, empty or not.
    */
-  writing?: { field: "write" | "note"; text: string };
+  writing?: { field: Field; text: string };
   /** The round was sent. */
   sent?: boolean;
   /** Whether a question's body is a row in every round, or only in a pick list. */
@@ -99,7 +102,9 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
   const { here, live, hovered } = state;
   if (step >= view.count) {
     const isNoting = state.writing?.field === "note";
-    const hits = live ? { count: hit("round-count"), fill: hit("round-fill") } : undefined;
+    const hits = live
+      ? { count: hit("round-count"), fill: hit("round-fill"), take: hit("round-take") }
+      : undefined;
     return [
       {
         kind: "closing",
@@ -110,10 +115,20 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
             // While its note is written the pointer stands on the note.
             focused: here && !isNoting,
             hovered:
-              hovered?.kind === "top" ? "count" : hovered?.kind === "fill" ? "fill" : undefined,
+              hovered?.kind === "top"
+                ? "count"
+                : hovered?.kind === "fill"
+                  ? "fill"
+                  : hovered?.kind === "acceptRest"
+                    ? "take"
+                    : undefined,
             canFill: !!view.reply,
+            take: view.rest,
             sent: state.sent,
-            hits: hits?.count && hits.fill ? { count: hits.count, fill: hits.fill } : undefined,
+            hits:
+              hits?.count && hits.fill
+                ? { count: hits.count, fill: hits.fill, take: hits.take }
+                : undefined,
           },
           state.width,
         ),
@@ -181,6 +196,7 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
     });
     if (hasBlocks) rows.push({ kind: "detail", entry: index, text: entry.detail });
   });
+  const ask = hit("ask");
   if (live || item.note)
     rows.push({
       kind: "note",
@@ -192,6 +208,29 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
           focused: writing?.field === "note",
           hovered: hovered?.kind === "note" && hovered.step === step,
           hit: hit("note"),
+          // On the keyboard's card only: twelve cards do not each need to say it.
+          aside:
+            live && here && !writing && ask
+              ? {
+                  text: "Ask about it",
+                  hovered: hovered?.kind === "ask" && hovered.step === step,
+                  hit: ask,
+                }
+              : undefined,
+        },
+        state.width,
+      ),
+    });
+  if (writing?.field === "ask")
+    rows.push({
+      kind: "ask",
+      lines: note(
+        {
+          active: here,
+          label: "Ask: ",
+          invitation: "What do you want to know?",
+          value: writing.text,
+          focused: true,
         },
         state.width,
       ),

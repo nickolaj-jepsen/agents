@@ -75,6 +75,37 @@ export default vscodeScenarios({
         { wait: /Answer: 数据库.*\s+Keep the current indexes\./ },
       ],
     },
+    "take-rest": {
+      about: "one press takes the recommendations left",
+      start: asks("recommended"),
+      steps: [
+        ...asked,
+        { click: /^Take \d recommended$/ },
+        { wait: /[1-3] of 3 answered/ },
+        { wait: /^Take \d recommended$/, gone: true },
+      ],
+    },
+    ask: {
+      from: "chosen",
+      about:
+        "a question about a card opens a field of its own, and the round waits for its answers",
+      steps: [
+        { click: { text: "Ask about it", nth: 1 } },
+        { click: "What do you want to know?" },
+        { type: "What would that cost to run?" },
+        { wait: "1 of 3 answered" },
+      ],
+    },
+    "ask-sent": {
+      from: "ask",
+      about: "the question is sent as a message and the cards stay open",
+      steps: [
+        { press: "Enter" },
+        { wait: /About Q2: What would that cost to run\?/ },
+        { wait: "1 of 3 answered" },
+        { wait: "Clear answer" },
+      ],
+    },
     "note-open": {
       from: "chosen",
       about: "the inline note editor leaves the choices and chat draft alone",

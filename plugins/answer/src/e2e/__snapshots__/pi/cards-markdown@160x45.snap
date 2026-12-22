@@ -10,13 +10,13 @@
 │        The CmsPageModal keeps reading Location, and nothing in the legacy code
 │        changes.
 │    C ○ Write your own answer
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 │
 │    Recommended: A. The redirect stays inside the cached result, and the legacy
 │    CmsPageModal can simply ignore that kind.
 
 
-│    0 of 1 answered  Fill prompt
+│    0 of 1 answered  Fill prompt  Take 1 recommended
 
 
 
@@ -35,13 +35,13 @@
 1 .x8 4x4 3x12 4x15 3x8 4x6 8x7 4x19
 1 .x8 4x8
 1 .x4 3 . 4 . 4x21
-1 .x4 4x16
+1 .x4 4x16 .x2 4x12
 1
 1 .x4 4x75
 1 .x4 3x12 4x29
 -
 -
-4 .x4 1x15 .x2 1x11
+4 .x4 1x15 .x2 1x11 .x2 1x18
 -
 -
 -

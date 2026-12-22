@@ -4,7 +4,7 @@
 ▎   A ○ Yes, one file and no server.  Recommended
 ▎   B ○ No, keep it in memory.
 ▎   C ○ Write your own answer
-▎   Note: Add a note
+▎   Note: Add a note  Ask about it
 ▎
 ▎   Recommended: A. It survives restarts.
 
@@ -20,7 +20,7 @@ That is every open branch. Have we reached a shared understanding?
 Once you confirm I will write the plan to the notes.
 
 
-▎   0 of 2 answered  Fill prompt
+▎   0 of 2 answered  Fill prompt  Take 2 recommended
 
 
 
@@ -35,7 +35,7 @@ Q1/2   alt+a for the keys                                                       
 .x4 2 . 3 .x29 3x13
 .x4 2 . 3
 .x4 2 . 3 . 3x21
-.x4 3x16
+.x4 3x16 .x2 3x12
 -
 .x4 4x12 3x25
 -

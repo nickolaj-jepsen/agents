@@ -30,7 +30,7 @@
 │    A ○ SQLite
 │    B ○ Postgres
 │    C ○ Write your own answer
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 
 
 │    0 of 1 answered  Fill prompt
@@ -91,7 +91,7 @@
 7 .x4 9 . b
 7 .x4 9 . b
 7 .x4 9 . b . bx21
-7 .x4 bx16
+7 .x4 bx16 .x2 bx12
 -
 -
 b .x4 7x15 .x2 7x11

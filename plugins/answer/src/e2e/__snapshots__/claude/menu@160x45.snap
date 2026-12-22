@@ -8,12 +8,12 @@
 ▎   3 ○ Use the session logs:
 ▎       real time, with no price table.
 ▎   4 ○ Write your own answer
-▎   Note: Add a note
+▎   Note: Add a note  Ask about it
 ▎
 ▎   Recommended: I'd go with 1, or 1 plus 3 if you want a live number.
 
 
-▎   0 of 1 answered  Fill prompt
+▎   0 of 1 answered  Fill prompt  Take 1 recommended
 
 
 
@@ -38,7 +38,7 @@ Q1/1   alt+a for the keys                                                       
 .x4 2 . 3
 .x8 3x31
 .x4 2 . 3 . 3x21
-.x4 3x16
+.x4 3x16 .x2 3x12
 -
 .x4 4x12 3x54
 -

@@ -4,7 +4,7 @@
 ▎   A ○ Option A for 1
 ▎   B ○ Option B for 1
 ▎   C ○ Write your own answer
-▎   Note: Add a note
+▎   Note: Add a note  Ask about it
 
 
 ▎   Q2  Question number 2: pick a strategy?
@@ -43,7 +43,7 @@ Q1/12  alt+a for the keys                                                       
 .x4 2 . 3
 .x4 2 . 3
 .x4 2 . 3 . 3x21
-.x4 3x16
+.x4 3x16 .x2 3x12
 -
 4x96
 4 .x3 3x4 1x35 .x52 4

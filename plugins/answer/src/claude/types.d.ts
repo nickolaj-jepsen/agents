@@ -1,9 +1,9 @@
 // The mod's state contract. Claude Code wants it self-contained: the build writes the types this
 // file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
-import type { Action, Answer, Entry, Held, View } from "../lib/forms.ts";
+import type { Action, Answer, Draft, Entry, Held, View } from "../lib/forms.ts";
 
-/** The field being typed in: the shown item's write-in, or a note. */
-export type Editing = "write" | "note" | null;
+/** The field being typed in: the shown item's write-in, a note, or a question back about the item. */
+export type Editing = "write" | "note" | "ask" | null;
 
 export type TranscriptRound = {
   source: string;
@@ -52,12 +52,23 @@ export type Current = {
   filled: string | null;
   /** The answers placed in the prompt, which may differ from the latest picks. */
   filledRound?: Held;
+  /**
+   * `filled` is answers typed in the prompt, which a key on the cards took there while they stayed
+   * in the prompt: as long as they stand there, Enter sends what the cards say.
+   */
+  isTaken?: boolean;
   /** The message the round is in, by id, where it is drawn in the transcript. */
   transcript?: string;
   /** That message's entry, which a resume puts back (`transcript` is not kept). */
   round?: KeptRound;
   writer?: RoundEditor;
 };
+
+/**
+ * What a sent round comes back from: its answers, and the id of the form its message asks. The
+ * rest is read from the message again, so what is kept with the conversation stays small.
+ */
+export type SentRound = { form: string; draft: Draft };
 
 /** A round a send set aside, with the message it is drawn in. */
 export type AsideRound = Held & { transcript?: string; round?: KeptRound };
@@ -69,7 +80,12 @@ declare module "claude-code" {
       /** The round a send set aside, which `/answer` brings back. */
       aside: Shaped<AsideRound | null>;
       transcript: Shaped<Record<string, TranscriptRound>>;
-      /** What the prompt holds while it is a card's field, for the card's row to show. */
+      /** The rounds sent, by message, for a resume to draw their cards again. */
+      sent: Shaped<Record<string, SentRound>>;
+      /**
+       * What the prompt holds while it is a card's field, or answers to the round: for the cards to
+       * show. "" while it holds a message.
+       */
       live: Shaped<string>;
     };
   }

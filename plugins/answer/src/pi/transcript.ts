@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-tui";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/terminal.ts";
+import { takeLabel } from "@agents/kit-card/contract.ts";
 import {
   cellWidth,
   hitSpans,
@@ -25,7 +26,7 @@ import { prose } from "@agents/kit-prose/terminal.ts";
 import { CARD_INSET, cardRows, rail, sectionsOf } from "../lib/card.ts";
 import { type Held, view, viewOf } from "../lib/forms.ts";
 import { keyAction, type RoundAction } from "../lib/keys.ts";
-import { writingCaption } from "../lib/offer.ts";
+import { type Field, typedCaption, writingCaption } from "../lib/offer.ts";
 
 export type { RoundAction } from "../lib/keys.ts";
 export type Round = Held & { anchor?: string; sent?: boolean };
@@ -36,7 +37,7 @@ type Row = { line: Line; isWriting?: boolean };
 type ActCell<A> = { start: number; end: number; act: A };
 type Hit<A> = { text: string; cells: ActCell<A>[] };
 /** An open field's address: the form and step it belongs to, and what it is. */
-export type Typing = { form: string; kind: "write" | "note"; step: number };
+export type Typing = { form: string; kind: Field; step: number };
 /** An open field and what is in it: what a reload has to give back, and to which round. */
 export type Typed = Typing & { text: string };
 
@@ -159,6 +160,13 @@ export class Transcript implements Component {
         ...house,
         here,
         writing: field && { field: field.kind, text: field.text },
+        // The note's row holds two controls, so it names them itself.
+        hit: (name) => {
+          if (name !== "note" && name !== "ask") return undefined;
+          const hit = `${name}:${step}`;
+          actions.set(hit, { kind: name, step });
+          return hit;
+        },
       })) {
         if (row.kind === "heading") heading.push(...asRows(row.lines));
         else if (row.kind === "body") {
@@ -177,13 +185,16 @@ export class Transcript implements Component {
               ? { kind: "clear", step }
               : { kind: "pick", step, entry: row.entry };
           rows.push(...mark(asRows(row.lines, action), row.isWrite && field?.kind === "write"));
-        } else if (row.kind === "note")
+        } else if (row.kind === "note") {
+          // With both, each has its own cells; alone, the note has the row's words.
+          const isAlone = row.lines.every((drawn) => drawn.spans.every((s) => !s.hit));
           rows.push(
             ...mark(
-              asRows(row.lines, active ? { kind: "note", step } : undefined),
+              asRows(row.lines, active && isAlone ? { kind: "note", step } : undefined),
               field?.kind === "note",
             ),
           );
+        } else if (row.kind === "ask") rows.push(...mark(asRows(row.lines), true));
         else if (row.kind === "recommended")
           more.push(
             ...asRows(
@@ -210,12 +221,14 @@ export class Transcript implements Component {
     }
 
     // The row after the last card: the count goes back to the first question, Fill puts the
-    // reply in the prompt, and the round's note stands under it once it has words.
+    // reply in the prompt, one press takes the recommendations left, and the round's note stands
+    // under it once it has words.
     const last = active && current.isReview;
     const ends: RoundAction[] = [
       { kind: "top" },
       { kind: "fill" },
       { kind: "note", step: current.count },
+      { kind: "acceptRest" },
     ];
     ends.forEach((action, i) => actions.set(String(i), action));
     const roundNote = last && writing?.step === current.count ? writing : undefined;
@@ -224,7 +237,8 @@ export class Transcript implements Component {
       here: last,
       sent: round.sent,
       writing: roundNote && { field: "note", text: roundNote.text },
-      hit: (name) => ({ "round-count": "0", "round-fill": "1", "round-note": "2" })[name],
+      hit: (name) =>
+        ({ "round-count": "0", "round-fill": "1", "round-note": "2", "round-take": "3" })[name],
     }).flatMap((row) =>
       row.kind === "closing" || row.kind === "note"
         ? row.lines.map((drawn) => ({ line: drawn, isWriting: !!roundNote && row.kind === "note" }))
@@ -273,6 +287,8 @@ export class AnswerGuide implements Component, Focusable {
       save(): void;
       cancel(): void;
     },
+    /** Whether the prompt holds answers to the round, which `read` then has on it. */
+    private readonly isTyped: () => boolean = () => false,
   ) {}
 
   get focused(): boolean {
@@ -314,13 +330,30 @@ export class AnswerGuide implements Component, Focusable {
       return this.shortcuts(
         columns,
         [
-          { hotkey: "enter", label: "Save", hit: "key:0", isLit: true },
+          {
+            hotkey: "enter",
+            label: writing.kind === "ask" ? "Send" : "Save",
+            hit: "key:0",
+            isLit: true,
+          },
           { hotkey: "esc", label: "Cancel", hit: "key:1" },
           { hotkey: "shift+enter", label: "newline" },
         ],
         [() => this.field.save(), () => this.field.cancel()],
         [span(writingCaption(writing.kind, v.item?.label), { role: "text", bold: true })],
       );
+    if (!this.focused && this.isTyped()) {
+      const said = v.review
+        .filter((row) => row.isAnswered)
+        .map((row) => `${v.count === 1 ? "" : `${row.label} `}${row.shown}`)
+        .join(" · ");
+      return this.offer(columns, "Answer", [
+        span(gap),
+        span(typedCaption(v.answered, v.count), { role: "text", bold: true }),
+        span(gap),
+        span(said.replace(/\s+/g, " "), { role: "dim" }),
+      ]);
+    }
     const progressText = `${label}  ${v.answered}/${v.count} answered`;
     if (!this.focused)
       return this.offer(columns, this.field.isKept() ? "Resume editing" : "Answer", [
@@ -362,6 +395,7 @@ export class AnswerGuide implements Component, Focusable {
         isLit: true,
       });
       if (v.reply) hints.push(action("s", "Send", { kind: "send" }));
+      if (v.rest) hints.push(action("y", takeLabel(v.rest), { kind: "acceptRest" }));
     }
     hints.push(
       action("n", "Note", { kind: "note", step: v.step }),
@@ -373,6 +407,7 @@ export class AnswerGuide implements Component, Focusable {
       hints.push(action("x", "Clear", { kind: "clear", step: v.step }));
     if (v.item?.accepts.includes(","))
       hints.push(action("y", "Take recommendation", { kind: "accept", step: v.step }));
+    if (v.item) hints.push(action("?", "Ask", { kind: "ask", step: v.step }));
     const digits = String(v.count).length;
     const stop = `${String(v.step + 1).padStart(digits, "0")}/${v.count}`;
     const role = "text";

@@ -4,7 +4,7 @@
 │    A ○ Option A for 1
 │    B ○ Option B for 1
 │    C ○ Write your own answer
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 
 
 │    Q2  Question number 2: pick a strategy?
@@ -46,7 +46,7 @@
 1 .x4 3 . 4
 1 .x4 3 . 4
 1 .x4 3 . 4 . 4x21
-1 .x4 4x16
+1 .x4 4x16 .x2 4x12
 -
 -
 4 .x4 4x4 2x35

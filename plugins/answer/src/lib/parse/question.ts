@@ -18,6 +18,10 @@ const MARKED = /\([^)]*\b(?:my recommendation|recommended|my pick)\b[^)]*\)/i;
 // The exact "(recommended)" form, dropped from the option's words because the card says it already.
 const MARKER = /\s*\((?:my recommendation|recommended|my pick)\)/gi;
 
+/** A title that says its options are not one or the other: "(pick several)", "select all that apply". */
+const SEVERAL =
+  /\b(?:pick|choose|select)\s+(?:several|any(?:\s+(?:number|of\b|that\b)|\s*[).?:]|$)|all\s+that\s+apply|one\s+or\s+more)/i;
+
 /** The letter after `letter`. */
 export const nextLetter = (letter: string) => String.fromCharCode(letter.charCodeAt(0) + 1);
 
@@ -131,5 +135,6 @@ export function readQuestion(
     options: choices.options,
   };
   if (recommended !== undefined) item.recommended = recommended;
+  if (keys.length > 1 && SEVERAL.test(stem.title)) item.several = true;
   return keys.length ? { ...item, ...leanedOptions(choices, recommended ?? "", item.body) } : item;
 }

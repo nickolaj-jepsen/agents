@@ -4,7 +4,7 @@ import type { Current, Editing } from "./types.d.ts";
 
 /** Digits answering the first nine rows of a terminal card by position. */
 const POSITIONS = "123456789";
-import { writingCaption } from "../lib/offer";
+import { typedCaption, writingCaption } from "../lib/offer";
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/gui.tsx";
 import { buttonRow as buttonLines } from "@agents/kit-buttons/terminal.ts";
@@ -16,7 +16,7 @@ import {
   note as noteGui,
   summary as summaryGui,
 } from "@agents/kit-card/gui.tsx";
-import { lineOf, type Choice, type FieldProps } from "@agents/kit-card/contract.ts";
+import { lineOf, takeLabel, type Choice, type FieldProps } from "@agents/kit-card/contract.ts";
 import {
   blank,
   cellWidth,
@@ -45,6 +45,8 @@ export type RoundActions = {
   edit: (question: number, field: NonNullable<Editing>, from?: number) => unknown;
   clear: (question: number) => unknown;
   accept: (question: number) => unknown;
+  /** Takes the recommendation of every question still unanswered. */
+  acceptRest: () => unknown;
   fill: () => unknown;
   send: () => unknown;
   /** Back to the first question, scrolled to the top of the round. */
@@ -151,7 +153,7 @@ const writingIn = (current: Current | null, live: string) =>
 
 /**
  * A question's card in a terminal: the kit's lines behind the engine's quote rail, each control
- * a Button named by its row (`question-<n>-choose-<i>`, `-write`, `-note`, `-activate`).
+ * a Button named by its row (`question-<n>-choose-<i>`, `-write`, `-note`, `-ask`, `-activate`).
  * @param columns The band's or pane's room in cells.
  */
 export function questionCard(
@@ -204,7 +206,7 @@ export function questionCard(
   const rows = spaced([
     block("heading"),
     block("body"),
-    block("choice", "detail", "note"),
+    block("choice", "detail", "note", "ask"),
     block("recommended"),
     block("take"),
   ]);
@@ -213,6 +215,7 @@ export function questionCard(
     if (name === hit("activate")) return actions?.go(index);
     if (name === hit("write")) return actions?.edit(index, "write");
     if (name === hit("note")) return actions?.edit(index, "note");
+    if (name === hit("ask")) return actions?.edit(index, "ask");
     if (name === hit("accept")) return actions?.accept(index);
     const at = Number(name.slice(hit("choose-").length));
     // A press on the one chosen answer takes it back: the card keeps no row to clear it.
@@ -229,11 +232,17 @@ export function questionCard(
 }
 
 /** The closing row's controls, as the painter names their Buttons. */
-export const CLOSING = { count: "round-count", fill: "round-fill", note: "round-note" } as const;
+export const CLOSING = {
+  count: "round-count",
+  fill: "round-fill",
+  take: "round-take",
+  note: "round-note",
+} as const;
 
 /**
  * The row after the last card, the kit's: the count goes back to the first question, Fill prompt
- * puts the reply in the prompt, and the round's note stands under it once it has words.
+ * puts the reply in the prompt, one press takes the recommendations left, and the round's note
+ * stands under it once it has words.
  */
 export function closingRow(
   els: Els,
@@ -252,7 +261,9 @@ export function closingRow(
       ? actions?.top()
       : name === CLOSING.fill
         ? actions?.fill()
-        : actions?.edit(view.count, "note");
+        : name === CLOSING.take
+          ? actions?.acceptRest()
+          : actions?.edit(view.count, "note");
   const rows = cardRows(view, view.count, {
     ...HOUSE,
     width: room,
@@ -280,7 +291,7 @@ export const preamble = (els: Els, columns: number, text: string) =>
   paintLines(els, [markdown(text, 0, columns)], { width: columns });
 
 export const ROUND_FOCUS = "round-current";
-const shortcuts = "abcdefghijklmnopqrstuvwxyz";
+const shortcuts = "abcdefghijklmnopqrstuvwxyz?";
 
 /**
  * An upper estimate of the rows the whole round takes in the transcript at `columns`, wrapped as
@@ -323,6 +334,8 @@ export function controlBar(
   press: (key: string) => unknown,
   /** Set while the transcript is scrolled back: a press on the row's words brings the round into view. */
   jump?: () => unknown,
+  /** The prompt holds answers to the round, which `current` has on it: Enter sends them. */
+  isTyped = false,
 ) {
   const { view } = current;
   const item = view.item;
@@ -358,10 +371,11 @@ export function controlBar(
     }
     return kept;
   };
-  const painted = (parts: Span[][]) =>
+  const painted = (parts: Span[][]) => drawn(row(fitted(parts)));
+  const drawn = (words: Line) =>
     stack(
       els,
-      paintLines(els, [row(fitted(parts))], {
+      paintLines(els, [words], {
         press: (name) => (name === ROUND_FOCUS ? home() : name === "below" ? jump?.() : undefined),
         autoFocus: ROUND_FOCUS,
       }),
@@ -379,6 +393,22 @@ export function controlBar(
       hit: ROUND_FOCUS,
     }),
   ];
+  // The prompt holds answers, and some of their cards may not be on screen: the row says what Enter
+  // sends, until the cards are given the keys.
+  if (isTyped && !current.hasKeys) {
+    const said = view.review
+      .filter((row) => row.isAnswered)
+      .map((row) => `${view.count === 1 ? "" : `${row.label} `}${row.shown}`)
+      .join(" · ");
+    const spans = [
+      ...here,
+      span(" "),
+      span(typedCaption(view.answered, view.count), { role: "text", bold: true }),
+      span("  "),
+      span(said.replace(/\s+/g, " "), { role: "dim" }),
+    ];
+    return drawn(line(truncateSpans(spans, columns)));
+  }
   // Scrolled back, the question is out of sight: the row says so and a press brings it down. It
   // is the same one row, and the guide's keys keep working underneath.
   if (jump)
@@ -398,6 +428,7 @@ export function controlBar(
       hint("jk", "move"),
       [span(`enter ${view.reply ? "fill" : "first question"}`, { hit: ROUND_FOCUS })],
       ...(view.reply ? [optional(hint("s", "send"))] : []),
+      ...(view.rest ? [optional(hint("y", `take ${view.rest}`))] : []),
       hint("n", "note"),
       hint("r", "back"),
       [span("keys here", { role: "dim" })],
@@ -410,6 +441,7 @@ export function controlBar(
     hint("n", "note"),
     ...(view.review[view.step]?.isAnswered ? [optional(hint("x", "clear"))] : []),
     ...(item && takesMany(item) ? [optional(hint("y", "take"))] : []),
+    optional(hint("?", "ask")),
     hint("r", "review"),
     [span("keys here", { role: "dim" })],
   ]);
@@ -433,7 +465,7 @@ export function writingBar(
 ) {
   const [row = blank()] = buttonLines(
     [
-      { hotkey: "enter", label: "Save", hit: "keep", isLit: true },
+      { hotkey: "enter", label: o.field === "ask" ? "Send" : "Save", hit: "keep", isLit: true },
       { hotkey: o.hasEscape ? "esc" : "", label: "Cancel", hit: "cancel", essential: true },
     ],
     columns,
@@ -462,14 +494,16 @@ export function roundPress(
     if (name === "review") return actions.go(count);
     if (name === "send") return actions.send();
     if (name === "fill") return actions.fill();
+    if (name === "take") return actions.acceptRest();
     if (name === "round-note") return actions.edit(count, "note");
     const answer = /^review-answer-(\d+)$/.exec(name);
     if (answer) return actions.go(Number(answer[1]));
-    const card = /^question-(\d+)-(choose|write|note|clear|accept)(?:-(\d+))?$/.exec(name);
+    const card = /^question-(\d+)-(choose|write|note|ask|clear|accept)(?:-(\d+))?$/.exec(name);
     if (!card) return undefined;
     const question = Number(card[1]);
     if (card[2] === "choose") return actions.pick(question, Number(card[3]));
-    if (card[2] === "write" || card[2] === "note") return actions.edit(question, card[2]);
+    if (card[2] === "write" || card[2] === "note" || card[2] === "ask")
+      return actions.edit(question, card[2]);
     return card[2] === "clear" ? actions.clear(question) : actions.accept(question);
   };
 }
@@ -542,11 +576,23 @@ function question(
       : item.note
         ? noticeGui(g, { text: `Note: ${item.note}`, status: "dim" })
         : null;
+  const ask =
+    mine?.field === "ask"
+      ? noteGui(fieldEvents(g, eventsOf(mine)), {
+          value: mine.value,
+          label: "Ask",
+          hit: mine.hit,
+          ...mine.props,
+        })
+      : null;
   const controls: Button[] = actions
     ? [
         ...(mine?.field === "note"
           ? []
           : [{ hotkey: "", label: item.note ? "Edit note" : "Add note", hit: `${prefix}-note` }]),
+        ...(mine?.field === "ask"
+          ? []
+          : [{ hotkey: "", label: "Ask about it", hit: `${prefix}-ask` }]),
         ...(answered && mine?.field !== "write"
           ? [{ hotkey: "", label: "Clear answer", hit: `${prefix}-clear` }]
           : []),
@@ -579,6 +625,8 @@ function question(
     mine?.field === "write" ? buttonRow(g, { rows: [mine.buttons] }) : written,
     note,
     mine?.field === "note" ? buttonRow(g, { rows: [mine.buttons] }) : null,
+    ask,
+    ask && mine ? buttonRow(g, { rows: [mine.buttons] }) : null,
     buttonRow(g, { rows: [controls] }),
   );
 }
@@ -605,20 +653,25 @@ export function nativeRound(
           { hotkey: "", label: "Fill prompt", hit: "fill" },
         ]
       : [];
+  const take: Button[] =
+    actions && view.rest ? [{ hotkey: "", label: takeLabel(view.rest), hit: "take" }] : [];
   const count = closingGui(g, { answered: view.answered, total: view.count, sent });
   const cards = held.form.items.map((_, index) => question(g, held, index, actions, writing, sent));
   const foot = !can(g, "transcriptKeyScroll")
     ? [
         count,
         view.note ? noticeGui(g, { text: `Round note: ${view.note}`, status: "dim" }) : null,
-        buttonRow(g, { rows: [reply] }),
+        buttonRow(g, { rows: [[...reply, ...take]] }),
       ]
     : [
         count,
         actions
           ? buttonRow(g, {
               rows: [
-                [{ hotkey: "", label: open ? "Hide review" : "Review answers", hit: "review" }],
+                [
+                  { hotkey: "", label: open ? "Hide review" : "Review answers", hit: "review" },
+                  ...take,
+                ],
               ],
             })
           : null,

@@ -5,7 +5,7 @@
 │    B ○ Postgres
 │    C ● DuckDB
 │        embedded is fine
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 
 
 │    Q2  Add caching?
@@ -29,7 +29,7 @@
 1 .x4 3 . 4
 1 .x4 3 . 5 . 5x6
 1 .x8 5x16
-1 .x4 4x16
+1 .x4 4x16 .x2 4x12
 -
 -
 4 .x4 4x4 2x12

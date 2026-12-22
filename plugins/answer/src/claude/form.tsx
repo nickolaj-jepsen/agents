@@ -1,6 +1,6 @@
 import type { Button } from "@agents/kit-buttons/contract.ts";
 import { buttonRow } from "@agents/kit-buttons/gui.tsx";
-import type { Choice } from "@agents/kit-card/contract.ts";
+import { takeLabel, type Choice } from "@agents/kit-card/contract.ts";
 import {
   choices as choicesGui,
   heading as headingGui,
@@ -79,7 +79,13 @@ export function renderForm(c: Current, base: Gui, handlers: FormHandlers): JSX.E
         invitation: "Add a note on the whole round",
       }),
       buttonRow(g, {
-        rows: [[act("send", "send", Boolean(view.reply)), act("fill", "fill the prompt")]],
+        rows: [
+          [
+            act("send", "send", Boolean(view.reply)),
+            act("fill", "fill the prompt"),
+            ...(view.rest ? [act("rest", takeLabel(view.rest))] : []),
+          ],
+        ],
       }),
     );
 

@@ -15,7 +15,7 @@
 │  ❯ 1  Should we use a monorepo?
 │
 │    A ○ Write your own answer
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 
 
 │    2  Pick a license?
@@ -61,7 +61,7 @@
 6 .x2 7 . 4x3 7x25
 6
 6 .x4 4 . 8 . 8x21
-6 .x4 8x16
+6 .x4 8x16 .x2 8x12
 -
 -
 8 .x4 8x3 7x15

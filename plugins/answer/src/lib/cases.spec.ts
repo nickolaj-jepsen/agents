@@ -18,6 +18,7 @@
  *                                     # names no option; leave out when there is none
  *         reason: A. Why.             # optional; the recommendation's own words
  *         unlabelled: true            # the message printed no label for this lone question
+ *         several: true               # the title says to pick more than one
  *     tail: Prose after the last question.   # optional
  *     ---
  *     **Q1. First question?**
@@ -56,6 +57,7 @@ const Item = z.strictObject({
   recommended: z.union([z.literal(true), Key, z.array(Key).min(2)]).optional(),
   reason: z.string().optional(),
   unlabelled: z.literal(true).optional(),
+  several: z.literal(true).optional(),
 });
 
 const Front = z.discriminatedUnion("kind", [
@@ -111,6 +113,7 @@ function found(item: Form["items"][number], want: Pick<Item, "body" | "reason">)
     recommended,
     ...(want.reason !== undefined ? { reason: item.recommended } : {}),
     unlabelled: item.unlabelled ?? false,
+    ...(item.several ? { several: item.several } : {}),
   };
 }
 

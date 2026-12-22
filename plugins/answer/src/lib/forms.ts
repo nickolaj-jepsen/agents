@@ -19,6 +19,8 @@ export type FormItem = {
   recommended?: string;
   recommendedOption?: number;
   recommendedOptions?: number[];
+  /** Its title says to pick several. */
+  several?: true;
 };
 
 export type Form = { kind: "round" | "picks"; items: FormItem[] };
@@ -45,7 +47,18 @@ export type Action =
   | { do: "write" | "note"; text: string }
   | { do: "go"; step: number }
   | { do: "move"; by: number }
-  | { do: "accept" | "next" | "back" | "forward" | "skip" | "clear" | "review" | "flip" };
+  | {
+      do:
+        | "accept"
+        | "acceptRest"
+        | "next"
+        | "back"
+        | "forward"
+        | "skip"
+        | "clear"
+        | "review"
+        | "flip";
+    };
 
 export type EntryKind = "option" | "accept" | "write";
 
@@ -89,6 +102,8 @@ export type View = {
   title: string;
   count: number;
   answered: number;
+  /** Unanswered questions with a recommendation to take. */
+  rest: number;
   step: number;
   isReview: boolean;
   item: ItemView | null;
@@ -164,6 +179,10 @@ function accepted(item: FormItem): Answer {
   return { kind: "accept" };
 }
 
+/** The unanswered items that recommend something. */
+const restOf = (form: Form, draft: Draft) =>
+  form.items.filter((item, i) => !draft.answers[i] && canAccept(item));
+
 type Row = { kind: "option"; index: number } | { kind: "accept" } | { kind: "write" };
 
 /**
@@ -220,8 +239,9 @@ function record(form: Form, draft: Draft, value: Answer): Draft {
   return withAnswer(draft, value);
 }
 
-/** A question whose recommendation names several options takes several: its picks add up. */
-const takesSeveral = (item: FormItem) => item.recommendedOptions !== undefined;
+/** A question that says to pick several, or whose recommendation names several: its picks add up. */
+export const takesSeveral = (item: FormItem) =>
+  item.several === true || item.recommendedOptions !== undefined;
 
 /** Adds an option to the shown item's answer, or takes it out; the last one out clears it. */
 function toggle(form: Form, draft: Draft, index: number): Draft {
@@ -259,7 +279,8 @@ function setNote(form: Form, draft: Draft, text: string): Draft {
  * record until `write`), and where the item takes several adds the option or takes it out;
  * `choose` is a pick that, on the answer already chosen of an item that takes one, goes on;
  * `write` records text and goes on;
- * `accept` takes the item's recommendation, whatever it names; `next` goes on to the next item
+ * `accept` takes the item's recommendation, whatever it names, and `acceptRest` that of every item
+ * still unanswered; `next` goes on to the next item
  * unanswered; `move` goes `by` items, the review last; `flip` goes to the review, or from it
  * back to the item a move or a flip left. Throws for a word it doesn't know.
  */
@@ -298,6 +319,16 @@ export function apply(form: Form, draft: Draft, action: Action): Draft {
       return setNote(form, draft, action.text ?? "");
     case "accept":
       return item && canAccept(item) ? record(form, draft, accepted(item)) : draft;
+    case "acceptRest":
+      return restOf(form, draft).length
+        ? {
+            ...draft,
+            answers: draft.answers.map((answer, i) => {
+              const open = form.items[i];
+              return answer || !open || !canAccept(open) ? answer : accepted(open);
+            }),
+          }
+        : draft;
     case "next":
       return isReview(form, draft) ? draft : onward(form, draft);
     case "go":
@@ -342,7 +373,8 @@ function said(item: FormItem, answer: Answer): string {
   return recommendationChoice(recommended).tag === "Yes" ? "yes" : recommended;
 }
 
-const NO_ANSWER = "no answer yet";
+/** What the reply says of a question that has only a note. */
+export const NO_ANSWER = "no answer yet";
 
 /** A text's lines after the first, indented to sit under the first: one block in the reply. */
 const under = (text: string, indent: number) => text.split("\n").join(`\n${" ".repeat(indent)}`);
@@ -522,6 +554,7 @@ export function view(form: Form, draft: Draft, lettering: Lettering = "unused"):
     title: title(form),
     count: form.items.length,
     answered: draft.answers.filter(Boolean).length,
+    rest: restOf(form, draft).length,
     step: draft.step,
     isReview: isReview(form, draft),
     item: itemView(form, draft, lettering),
@@ -538,14 +571,39 @@ export function view(form: Form, draft: Draft, lettering: Lettering = "unused"):
 }
 
 /**
- * A turn ended on `text`. A new round replaces what was held and the same one keeps its
- * answers; a turn that asks nothing leaves it, since a turn a background task woke ends on
+ * A turn ended on `text`. A new round replaces what was held, keeping the answers of the questions
+ * it asks again, and the same one keeps all of them; a turn that asks nothing leaves it, since a turn a background task woke ends on
  * that task's news while the round still waits.
  */
 export function offer(held: Held | null, text: string): Held | null {
   const form = parse(text);
   if (!form || (held && formId(held.form) === formId(form))) return held;
-  return { form, draft: newDraft(form) };
+  return { form, draft: held ? carried(held, form) : newDraft(form) };
+}
+
+/** The draft of a new round, with the answers and notes of the questions `held` asked just so. */
+function carried(held: Held, form: Form): Draft {
+  const draft = newDraft(form);
+  const was = held.form.items.map(canonical);
+  const from = form.items.map((item) => was.indexOf(canonical(item)));
+  if (held.form.kind !== form.kind || from.every((i) => i < 0)) return draft;
+  return {
+    ...draft,
+    answers: from.map((i) => held.draft.answers[i] ?? null),
+    notes: from.map((i) => held.draft.notes[i] ?? ""),
+    note: held.draft.note,
+  };
+}
+
+/** Whether a round that took `held`'s place left some of its answers or notes behind. */
+export function isLeftBehind(held: Held, now: Held): boolean {
+  if (!hasWork(held)) return false;
+  const kept = now.form.items.map(canonical);
+  const { answers, notes, note } = held.draft;
+  return (
+    (note !== "" && note !== now.draft.note) ||
+    held.form.items.some((item, i) => (answers[i] || notes[i]) && !kept.includes(canonical(item)))
+  );
 }
 
 /**

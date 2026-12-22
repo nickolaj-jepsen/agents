@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Answer from the prompt: type `1a 2b 3 yes, but only on main`, and in a terminal the cards fill in as you type. `Enter` sends the answers as the usual reply, with any text after a blank line under them.
+- Ask about a question: **Ask about it** or `?` on a card sends `About Q5: …` as your message, and the round stays open with its answers.
+- **Take 5 recommended** at the end of the cards, or `y` there, accepts the recommendation of every question you have not answered.
+- A question whose title says "(pick several)" or "select all that apply" takes several options, whatever its recommendation names.
+- When new questions repeat ones you had answered, their answers and notes come along.
+- Claude Code: rounds you sent stay cards after a resume, with your answers on them. Before, they went back to plain text.
+- An update no longer drops a round you had not sent: it is back with its answers when you resume.
+
 ## [0.6.1] - 2026-12-22
 
 - `/answer` brings a round back after a different message even when you had answered none of it. Before, such a round was gone.

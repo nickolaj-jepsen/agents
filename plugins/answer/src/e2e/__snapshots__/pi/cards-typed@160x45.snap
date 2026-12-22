@@ -1,0 +1,105 @@
+# answer/pi/cards-typed 160x45 @0,0 (159x45)
+
+ Warning: fd not found. Offline mode enabled, skipping download.
+ Warning: ripgrep not found. Offline mode enabled, skipping download.
+
+
+ ask
+
+
+ Q1. Use SQLite?
+
+ - A. SQLite
+ - B. Postgres
+
+ Q2. Add caching?
+
+ - A. Yes
+ - B. No
+
+│  ❯ Q1  Use SQLite?
+│
+│    A ○ SQLite
+│    B ● Postgres
+│    C ○ Write your own answer
+│    Note: but host it
+
+
+│    Q2  Add caching?
+│
+│    A ● Yes
+│    B ○ No
+│    C ○ Write your own answer
+│    Note: Add a note
+
+
+│    2 of 2 answered  Fill prompt
+
+
+
+
+ Answer [alt+a]  Enter sends 2 of 2 answers  Q1 B: Postgres · Q2 A: Yes
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+1b but host it 2a
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+<tmp>
+••••/200k (auto)                                                                                                                                          repla
+--- styles
+-
+. 1x63
+. 1x68
+-
+2x159
+2 3x3 2x155
+2x159
+-
+. 4x15
+-
+. 5x2 4x2
+. 5x2 4x2
+-
+. 4x16
+-
+. 5x2 4x2
+. 5x2 4x2
+-
+6 .x2 7 . 5x4 7x11
+6
+6 .x4 5 . 8
+6 .x4 5 . 9 . 9x8
+6 .x4 5 . 8 . 8x21
+6 .x4 8x6 ax11
+-
+-
+6 .x4 8x4 7x12
+6
+6 .x4 8 . 9 . 9x3
+6 .x4 8 . 8
+6 .x4 8 . 8 . 8x21
+6 .x4 8x16
+-
+-
+6 .x4 ax15 .x2 9x11
+-
+-
+-
+-
+. ax6 . 8x7 .x2 7x26 .x2 8x26
+bx159
+.x17 c
+bx159
+8x5
+8x159
+--- legend
+1 fg=#cd9a22
+2 bg=#213b49
+3 fg=#dee0e1 bg=#213b49
+4 bold
+5 fg=#a798d7
+6 fg=#68b78d
+7 fg=#dee0e1 bold
+8 fg=#7e888e
+9 fg=#a798d7 bold
+a fg=#dee0e1
+b fg=#6c767b
+c inverse

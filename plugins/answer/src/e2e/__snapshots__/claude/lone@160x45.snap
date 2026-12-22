@@ -6,12 +6,12 @@
 ▎   A ○ In memory. Fast, and lost on restart.  Recommended
 ▎   B ○ On disk. Slower, and it survives restarts.
 ▎   C ○ Write your own answer
-▎   Note: Add a note
+▎   Note: Add a note  Ask about it
 ▎
 ▎   Recommended: I'd pick A, since restarts are rare.
 
 
-▎   0 of 1 answered  Fill prompt
+▎   0 of 1 answered  Fill prompt  Take 1 recommended
 
 
 
@@ -36,7 +36,7 @@ Q1/1   alt+a for the keys                                                       
 .x4 2 . 3 .x38 3x13
 .x4 2 . 3
 .x4 2 . 3 . 3x21
-.x4 3x16
+.x4 3x16 .x2 3x12
 -
 .x4 4x12 3x37
 -

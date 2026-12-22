@@ -15,6 +15,17 @@ export const asideNotice = (answered: number) =>
 export const replacedNotice = (answered: number) =>
   `${answered ? `${answered} answer${answered === 1 ? "" : "s"}` : "Your notes"} set aside for the new questions: once those are sent, /answer brings ${answered === 1 ? "it" : "them"} back.`;
 
+/** A card's field: a write-in, a note, or a question back to the agent. */
+export type Field = "write" | "note" | "ask";
+
 /** What the prompt is taking, while it takes a write-in or a note instead of a message. */
-export const writingCaption = (field: "write" | "note", label: string | undefined) =>
-  field === "write" ? `Answer to ${label ?? "it"}` : `Note on ${label ?? "the round"}`;
+export const writingCaption = (field: Field, label: string | undefined) =>
+  field === "write"
+    ? `Answer to ${label ?? "it"}`
+    : field === "ask"
+      ? `Ask about ${label ?? "it"}`
+      : `Note on ${label ?? "the round"}`;
+
+/** What Enter does while the prompt holds answers to the round's questions. */
+export const typedCaption = (answered: number, count: number) =>
+  count === 1 ? "Enter sends your answer" : `Enter sends ${answered} of ${count} answers`;

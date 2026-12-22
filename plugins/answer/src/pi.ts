@@ -13,12 +13,15 @@ import {
   type Action,
   formId,
   hasWork,
+  isLeftBehind,
   offer,
   step as stepForm,
   type View,
   viewOf,
 } from "./lib/forms.ts";
+import { isHeld } from "./lib/held.ts";
 import { asideNotice, offerNote, replacedNotice } from "./lib/offer.ts";
+import { aboutWords, isAbout, isAsFilled, isEditOf, readTyped, typedReply } from "./lib/typed.ts";
 import { AnswerOffer } from "./pi/offer.ts";
 import {
   AnswerGuide,
@@ -87,22 +90,8 @@ function lastAssistantText(messages: AgentMessage[]): string {
 /** Everything the widget draws of a view, so a step that changes none of it costs no redraw. */
 const signature = (view: View | null) => (view ? `${view.id}|${view.answered}` : "");
 
-/** A round as the branch stored it: its form and an answer for each of its items. */
-const isRound = (value: unknown) => {
-  if (value === null) return true;
-  if (typeof value !== "object" || value === null) return false;
-  const { form, draft } = value as {
-    form?: { items?: unknown };
-    draft?: { answers?: unknown; notes?: unknown };
-  };
-  return (
-    Array.isArray(form?.items) &&
-    Array.isArray(draft?.answers) &&
-    Array.isArray(draft?.notes) &&
-    form.items.length === draft.answers.length &&
-    form.items.length === draft.notes.length
-  );
-};
+/** A round as the branch stored it, or none. */
+const isRound = (value: unknown) => value === null || isHeld(value);
 
 /** A field another version wrote, or a corrupt one, is skipped rather than believed. */
 const isTyped = (value: unknown): value is Typed => {
@@ -110,7 +99,7 @@ const isTyped = (value: unknown): value is Typed => {
   const { form, kind, step, text } = value as Partial<Record<keyof Typed, unknown>>;
   return (
     typeof form === "string" &&
-    (kind === "write" || kind === "note") &&
+    (kind === "write" || kind === "note" || kind === "ask") &&
     typeof step === "number" &&
     Number.isInteger(step) &&
     step >= 0 &&
@@ -119,19 +108,17 @@ const isTyped = (value: unknown): value is Typed => {
 };
 
 /** A record another version wrote, or a corrupt one, is skipped rather than believed. */
-const isSaved = (data: unknown): data is Saved => {
+const isSaved = (data: unknown): data is Omit<Saved, "typing"> & { typing?: unknown } => {
   if (typeof data !== "object" || data === null || !("held" in data)) return false;
-  const { held, aside, archived, typing } = data as {
+  const { held, aside, archived } = data as {
     held: unknown;
     aside?: unknown;
     archived?: unknown;
-    typing?: unknown;
   };
   return (
     isRound(held) &&
     (aside === undefined || isRound(aside)) &&
-    (archived === undefined || isRound(archived)) &&
-    (typing === undefined || typing === null || isTyped(typing))
+    (archived === undefined || isRound(archived))
   );
 };
 
@@ -170,6 +157,65 @@ export default function (pi: ExtensionAPI) {
 
   const formOf = (round: Round) => formId(round.form);
 
+  /** The answers `text` gives to the held round, null for a message. A reply as filled is not read. */
+  const typedOn = (text: string) =>
+    !held || borrowed || isAsFilled(text, filled?.reply)
+      ? null
+      : readTyped(held, text, isEditOf(text, filled?.reply));
+
+  /** The held round as its cards show it: with the answers the prompt holds. */
+  let overlay: { held: Round; text: string; round: Round; isTyped: boolean } | undefined;
+  const shownRound = (): { round: Round | null; isTyped: boolean } => {
+    const text = held && ctxOf && !borrowed ? ctxOf.ui.getEditorText() : "";
+    if (!held || !text) return { round: held, isTyped: false };
+    if (overlay?.held !== held || overlay.text !== text) {
+      const typed = typedOn(text);
+      const isTyped = !!typed && !typed.isAsking;
+      overlay = {
+        held,
+        text,
+        isTyped,
+        round: isTyped ? { ...held, draft: typed.held.draft } : held,
+      };
+    }
+    return overlay;
+  };
+
+  /**
+   * Moves the answers typed in the prompt onto the cards, for a press that changes the round: the
+   * prompt's would hide what it did. What followed them stays in the prompt.
+   */
+  const takeTyped = (ctx: ExtensionContext) => {
+    const typed = typedOn(ctx.ui.getEditorText());
+    if (!held || !typed || typed.isAsking) return;
+    ctx.ui.setEditorText(typed.rest);
+    filled = undefined;
+    hold(ctx, { ...held, draft: typed.held.draft });
+  };
+
+  /** A question about the item at `step`, as it is sent; none without words. */
+  const aboutAt = (round: Round, step: number, text: string) => {
+    const item = round.form.items[step];
+    return item && text.trim() ? aboutWords(item, text) : undefined;
+  };
+
+  /** Puts a question about an item in the prompt, above the draft, for the person to send. */
+  const holdAsk = (ctx: ExtensionContext, words: string | undefined) => {
+    if (words) ctx.ui.setEditorText(placeReply(ctx.ui.getEditorText(), words));
+  };
+
+  /** Sends a question about an item; the round stays open for its answers. */
+  const sendAsk = (ctx: ExtensionContext, words: string | undefined) => {
+    if (!words) return;
+    if (!ctx.model) {
+      holdAsk(ctx, words);
+      ctx.ui.notify("No model is selected: the question is in the prompt.", "info");
+      return;
+    }
+    if (ctx.isIdle()) pi.sendUserMessage(words);
+    else pi.sendUserMessage(words, { deliverAs: "followUp" });
+  };
+
   /** What a field at `kind` and `step` of `round` held when a reload took it away. */
   const keptAt = (round: Round, kind: Typing["kind"], step: number) =>
     typing && typing.form === formOf(round) && typing.kind === kind && typing.step === step
@@ -194,6 +240,10 @@ export default function (pi: ExtensionAPI) {
     const field = returnPrompt(ctx) ?? typing;
     typing = undefined;
     if (!field || field.form !== formOf(round)) return round;
+    if (field.kind === "ask") {
+      holdAsk(ctx, aboutAt(round, field.step, field.text));
+      return round;
+    }
     const written = stepForm(at(round, field.step), { do: field.kind, text: field.text });
     return stepForm(written, { do: "go", step: field.step });
   };
@@ -219,7 +269,7 @@ export default function (pi: ExtensionAPI) {
         const made = new AnswerGuide(
           surface,
           theme,
-          () => held,
+          () => shownRound().round,
           (action) => act(ctx, action),
           () => {
             if (made === guide && held) locate(held.draft.step, borrowed ? "nearest" : "start");
@@ -230,6 +280,7 @@ export default function (pi: ExtensionAPI) {
             save: () => finish(ctx, ctx.ui.getEditorText()),
             cancel: () => finish(ctx),
           },
+          () => shownRound().isTyped,
         );
         guide = made;
         return guide;
@@ -311,7 +362,8 @@ export default function (pi: ExtensionAPI) {
       if (entry.type !== "custom" || entry.customType !== ENTRY || !isSaved(entry.data)) continue;
       held = entry.data.held;
       aside = entry.data.aside ?? null;
-      typing = entry.data.typing ?? undefined;
+      // A field this version does not know costs only its text, never the round's answers.
+      typing = isTyped(entry.data.typing) ? entry.data.typing : undefined;
       remember(held);
       remember(aside);
       remember(entry.data.archived);
@@ -358,7 +410,7 @@ export default function (pi: ExtensionAPI) {
     const made = new Transcript(
       theme,
       () => {
-        const round = rounds.get(id);
+        const round = held?.anchor === id ? shownRound().round : rounds.get(id);
         return round && tui?.children.length
           ? {
               round,
@@ -385,11 +437,14 @@ export default function (pi: ExtensionAPI) {
   // A turn that asks nothing leaves the round: a background task's turn ends on that task's news.
   pi.on("agent_settled", (event, ctx) => {
     if (!hasEditor(ctx) || event.aborted) return;
-    const incoming = offer(held, lastText);
-    if (!incoming || incoming === held) return;
-    // A round that a new one replaces keeps what was typed into its open field.
+    const asked = offer(held, lastText);
+    if (!asked || asked === held) return;
+    // A round that a new one replaces keeps what was typed for it, in its open field or as answers.
+    takeTyped(ctx);
     const previous = held ? commitTyping(ctx, held) : null;
-    if (previous && hasWork(previous)) {
+    // The questions it asks again keep their answers; the others' go with their round.
+    const incoming = offer(previous, lastText) ?? asked;
+    if (previous && isLeftBehind(previous, incoming)) {
       aside = previous;
       ctx.ui.notify(replacedNotice(viewOf(previous)?.answered ?? 0), "info");
     }
@@ -413,15 +468,27 @@ export default function (pi: ExtensionAPI) {
     // A new user attempt supersedes a direct send that failed before becoming a message.
     sending = undefined;
     if (!held || !event.text.trim()) return;
+    // A question about the round is no answer to it: the round stays open.
     const answering = held;
     // The prompt carries the reply of an earlier fill, which answers the round as it was then.
     const replied = filled && isReplyOf(event.text, filled.reply) ? filled.round : undefined;
+    const own = isReplyOf(event.text, viewOf(answering)?.reply ?? "") ? answering : undefined;
+    if (!replied && !own && isAbout(held, event.text)) {
+      pending = undefined;
+      return;
+    }
+    const typed = typedOn(event.text);
+    if (typed) {
+      const text = typedReply(typed);
+      const round = { ...held, draft: typed.held.draft };
+      pending = { round, sent: round, interactive: event.source === "interactive", text };
+      return { action: "transform" as const, text };
+    }
     // The host emits input before its model and auth checks, and a refused prompt leaves no user
     // message behind: hold what the submit was, and let message_start say that it went in.
     pending = {
       round: answering,
-      sent:
-        replied ?? (isReplyOf(event.text, viewOf(answering)?.reply ?? "") ? answering : undefined),
+      sent: replied ?? own,
       interactive: event.source === "interactive",
       text: event.text,
     };
@@ -513,8 +580,10 @@ export default function (pi: ExtensionAPI) {
     if (!field) return;
     returnPrompt(ctx);
     typing = undefined;
-    if (text !== undefined && held && formOf(held) === field.form)
-      advance(ctx, at(held, field.step), { do: field.kind, text });
+    if (text !== undefined && held && formOf(held) === field.form) {
+      if (field.kind === "ask") sendAsk(ctx, aboutAt(held, field.step, text));
+      else advance(ctx, at(held, field.step), { do: field.kind, text });
+    }
     if (field.hadKeys) focusGuide();
     locate(held?.draft.step ?? field.step, "nearest");
     tui?.requestRender();
@@ -560,7 +629,8 @@ export default function (pi: ExtensionAPI) {
     const round = held;
     const v = viewOf(round);
     if (!round || !v || !guide || !tui) return;
-    const saved = kind === "write" ? (v.item?.written ?? "") : (v.item?.note ?? v.note);
+    const saved =
+      kind === "ask" ? "" : kind === "write" ? (v.item?.written ?? "") : (v.item?.note ?? v.note);
     const hadKeys = guide.focused;
     release();
     const draft = ctx.ui.getEditorText();
@@ -620,9 +690,13 @@ export default function (pi: ExtensionAPI) {
         return;
       // Any other control keeps what was typed, if anything was.
       const text = ctx.ui.getEditorText();
-      finish(ctx, text === borrowed.initial ? undefined : text);
+      const isAsk = kind === "ask";
+      finish(ctx, isAsk || text === borrowed.initial ? undefined : text);
+      // A question not sent goes to the prompt, for the person to send.
+      if (isAsk && held) holdAsk(ctx, aboutAt(held, step, text));
     }
     if (!held) return;
+    if (action.kind !== "focus" && action.kind !== "release") takeTyped(ctx);
     // An answer given to the question replaces a write-in a reload left unsaved.
     if (
       typing?.kind === "write" &&
@@ -659,9 +733,13 @@ export default function (pi: ExtensionAPI) {
         go(action.step);
         break;
       case "note":
+      case "ask":
         go(action.step);
-        editText(ctx, "note");
+        editText(ctx, action.kind);
         return;
+      case "acceptRest":
+        advance(ctx, held, { do: "acceptRest" });
+        break;
       case "clear":
       case "accept":
         advance(ctx, at(held, action.step), { do: action.kind });

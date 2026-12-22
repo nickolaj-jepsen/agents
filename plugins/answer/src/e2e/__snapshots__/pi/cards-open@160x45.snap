@@ -4,7 +4,7 @@
 │    A ○ SQLite
 │    B ○ Postgres
 │    C ○ Write your own answer
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 
 
 │    Q2  Add caching?
@@ -28,7 +28,7 @@
 1 .x4 3 . 4
 1 .x4 3 . 4
 1 .x4 3 . 4 . 4x21
-1 .x4 4x16
+1 .x4 4x16 .x2 4x12
 -
 -
 4 .x4 4x4 2x12

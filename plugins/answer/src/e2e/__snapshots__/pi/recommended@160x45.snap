@@ -15,7 +15,7 @@
 │    B ○ Default by kind.
 │    C ○ Add the bar as a second pick.
 │    D ○ Write your own answer
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 │
 │    Recommended: A. A per-kind table is one more thing to keep in sync.
 
@@ -36,7 +36,7 @@
 │    Note: Add a note
 
 
-│    0 of 3 answered  Fill prompt
+│    0 of 3 answered  Fill prompt  Take 2 recommended
 
  Answer [alt+a]  Q1  0/3 answered
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -61,7 +61,7 @@
 7 .x4 6 . 9
 7 .x4 6 . 9
 7 .x4 6 . 9 . 9x21
-7 .x4 9x16
+7 .x4 9x16 .x2 9x12
 7
 7 .x4 9x67
 -
@@ -82,7 +82,7 @@
 9 .x4 9x16
 -
 -
-9 .x4 7x15 .x2 7x11
+9 .x4 7x15 .x2 7x11 .x2 7x18
 -
 . 7x6 . 9x7 .x2 9x16
 ax159

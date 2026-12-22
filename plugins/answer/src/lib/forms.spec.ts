@@ -9,6 +9,7 @@ import {
   type Form,
   go,
   hasWork,
+  isLeftBehind,
   type Held,
   isReview,
   newDraft,
@@ -664,6 +665,49 @@ describe("what a session holds", () => {
     const answered = step(held(GRILLING_ROUND), pick(1));
     expect(viewOf(offer(answered, PLAIN_LIST))?.answered).toBe(1);
     expect(offer(null, PLAIN_LIST)).toBeNull();
+  });
+
+  test("a new round keeps the answers of the questions it asks again, and says what is left behind", () => {
+    const ask = (...qs: string[]) =>
+      qs.map((q, i) => `**Q${i + 1}. ${q}**\n\n- **A.** Yes\n- **B.** No`).join("\n\n");
+    const before = [
+      pick(1),
+      { do: "go", step: 1 } as const,
+      pick(0),
+      { do: "go", step: 1 } as const,
+      note("soon"),
+    ].reduce((h, action) => step(h, action), held(ask("Push it?", "Tag it?")));
+    const same = offer(before, ask("Push it?", "Tag it?", "Tell them?"))!;
+    expect(reply(same.form, same.draft)).toBe("Q1: B\nQ2: A\n    Note: soon");
+    expect(same.draft.step).toBe(0);
+    expect(isLeftBehind(before, same)).toBe(false);
+    const other = offer(before, ask("Push it?", "Sign it?"))!;
+    expect(reply(other.form, other.draft)).toBe("Q1: B");
+    expect(isLeftBehind(before, other)).toBe(true);
+    // The same words under another number are another question to the person reading.
+    expect(viewOf(offer(before, ask("Tag it?")))?.answered).toBe(0);
+  });
+
+  test("the recommendations left are taken over nothing already answered", () => {
+    const round = held(GRILLING_ROUND);
+    const left = viewOf(round)!.rest;
+    expect(left).toBeGreaterThan(1);
+    const answered = step(round, pick(1));
+    expect(viewOf(answered)?.rest).toBe(left - 1);
+    const all = step(answered, { do: "acceptRest" });
+    expect(all.draft.answers[0]).toEqual({ kind: "option", index: 1 });
+    expect(viewOf(all)?.rest).toBe(0);
+    expect(all.draft.step).toBe(answered.draft.step);
+    // With none left it changes nothing.
+    expect(step(all, { do: "acceptRest" })).toBe(all);
+  });
+
+  test("a title that says to pick several has picks that add up", () => {
+    const round = held(
+      "**Q1. Which checks? (pick several)**\n\n- **A.** lint\n- **B.** types\n- **C.** tests",
+    );
+    const two = step(step(round, pick(0)), pick(2));
+    expect(reply(two.form, two.draft)).toBe("Q1: A, C");
   });
 
   test("a step aimed at an older form lands on nothing", () => {

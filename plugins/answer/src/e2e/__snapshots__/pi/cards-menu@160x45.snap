@@ -24,12 +24,12 @@
 │    3 ○ Use the session logs:
 │        real time, with no price table.
 │    4 ○ Write your own answer
-│    Note: Add a note
+│    Note: Add a note  Ask about it
 │
 │    Recommended: I'd go with 1, or 1 plus 3 if you want a live number.
 
 
-│    0 of 1 answered  Fill prompt
+│    0 of 1 answered  Fill prompt  Take 1 recommended
 
 
 
@@ -70,12 +70,12 @@
 6 .x4 4 . 8
 6 .x8 8x31
 6 .x4 4 . 8 . 8x21
-6 .x4 8x16
+6 .x4 8x16 .x2 8x12
 6
 6 .x4 8x66
 -
 -
-8 .x4 6x15 .x2 6x11
+8 .x4 6x15 .x2 6x11 .x2 6x18
 -
 -
 -

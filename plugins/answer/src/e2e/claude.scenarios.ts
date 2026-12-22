@@ -143,7 +143,7 @@ const expectPrompt = (want: string) => async (session: Session) => {
 const CARDS: Region = (grid) => {
   const found = region.rows(
     /[▎│╭]/,
-    /^(?:Q?\d+(?:\/\d+)?|Review|Answer to|Note on) .*\[-\]/,
+    /^(?:Q?\d+(?:\/\d+)?|Review|Answer to|Note on|Ask about) .*\[-\]/,
   )(grid.slice(1));
   return found && { ...found, y: found.y + 1 };
 };
@@ -322,6 +322,102 @@ export default scenarios({
         { press: "Ctrl+x" },
         { press: "q" },
         { wait: /▎.*❯\s+Q1/ },
+      ],
+    },
+    typed: {
+      from: "open",
+      about: "answers typed in the prompt fill the cards in, and the band says what Enter sends",
+      steps: [
+        { click: /^❯\s*$/ },
+        { type: "1b but host it 2a" },
+        { wait: "B ● Postgres" },
+        { wait: "Note: but host it" },
+        { wait: "Enter sends 2 of 2 answers" },
+      ],
+    },
+    "typed-sent": {
+      from: "typed",
+      about: "typed answers go out as the reply, and the sent cards are back after a resume",
+      fresh: true,
+      test: "steps",
+      steps: [
+        { press: "Enter" },
+        { wait: "Reply received." },
+        { wait: "2 of 2 answered ✓ Sent" },
+        { wait: /Q1: B/ },
+        resume,
+        { wait: "2 of 2 answered ✓ Sent" },
+        // The last card: the first has scrolled off a narrow screen.
+        { wait: "A ● Yes" },
+      ],
+    },
+    "typed-keys": {
+      from: "typed",
+      about: "keys on the cards change the typed answers, and Enter in the prompt sends the cards'",
+      fresh: true,
+      test: "steps",
+      steps: [
+        { press: "Alt+a" },
+        { wait: "Enter sends", gone: true },
+        ...keys("j", "b"),
+        { wait: "B ● No" },
+        // The keyboard is still the cards'.
+        { press: "k" },
+        { wait: /❯\s+Q1\s+Use SQLite/ },
+        { click: "1b but host it 2a" },
+        { press: "Enter" },
+        { wait: "2 of 2 answered ✓ Sent" },
+        { wait: /^\s+Q2: B/m },
+      ],
+    },
+    asking: {
+      from: "picked",
+      about: "? lends the prompt to a question about the card, shown on its own row",
+      steps: [
+        { press: "?" },
+        { wait: "Ask about Q1" },
+        { type: "what would Postgres cost to run?" },
+        { wait: "Ask: what would Postgres cost to run?" },
+      ],
+    },
+    asked: {
+      from: "asking",
+      about: "the question goes out as a message and the round still waits with its answers",
+      test: "steps",
+      steps: [
+        { press: "Enter" },
+        { wait: "About Q1: what would Postgres cost to run?" },
+        { wait: "Reply received." },
+        { wait: "Ask about Q1", gone: true },
+        { wait: "1 of 2 answered" },
+        { wait: "set aside", gone: true },
+      ],
+    },
+    untouched: {
+      from: "open",
+      about: "a round nothing was answered in comes back with /answer after another message",
+      test: "steps",
+      steps: [
+        { click: /^❯\s*$/ },
+        { type: "Hold on a moment." },
+        { press: "Enter" },
+        { wait: "Reply received." },
+        ...answer,
+        { wait: /▎.*❯\s+Q1/ },
+      ],
+    },
+    "take-rest": {
+      about: "on the closing row one press takes every recommendation left",
+      start: turn("recommended"),
+      size: [96, 34],
+      region: region.rows(/▎ ❯ \d of 3 answered/, /^Review .*\[-\]/),
+      steps: [
+        ...round,
+        ...keys("Alt+a", "r"),
+        { wait: /❯ 0 of 3 answered\s+Fill prompt\s+Take \d recommended/ },
+        { press: "y" },
+        { wait: /Take \d recommended/, gone: true },
+        { wait: /❯ [1-3] of 3 answered/ },
       ],
     },
     "write-in": {

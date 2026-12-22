@@ -200,8 +200,13 @@ function host(branch: Entry[] = []) {
     },
     /** A prompt the host took as input, then accepted as a user message. */
     submit: async (text: string, source = "interactive") => {
-      await emit("input", { text, source });
-      await emit("message_start", { message: { role: "user", content: text } });
+      const taken = (await emit("input", { text, source })) as
+        | { action: string; text?: string }
+        | undefined;
+      if (taken?.action === "handled") return undefined;
+      const message = taken?.text ?? text;
+      await emit("message_start", { message: { role: "user", content: message } });
+      return message;
     },
     /** A prompt the host took as input, then refused: its model or auth check threw instead. */
     refuse: async (text: string, source = "interactive") => {
@@ -358,7 +363,7 @@ describe("a write-in or a note typed in the prompt", () => {
     const first = h.lastSaved()?.held?.anchor;
 
     // A background turn ends on another round while the field is open.
-    await h.turn(ONE_Q);
+    await h.turn(fixture("several"));
     expect(h.editor).toBe("a draft for later");
     const saved = h.lastSaved();
     expect(saved?.held?.anchor).not.toBe(first);
@@ -527,5 +532,188 @@ describe("a question whose recommendation names several", () => {
     expect(answered(h.lastSaved()?.held)?.reply).toBe("Q1: C");
     expect(answered(h.lastSaved()?.held)?.isReview).toBe(false);
     expect(stepOf(h.lastSaved()?.held, 0)?.isSeveral).toBe(true);
+  });
+});
+
+describe("answers typed in the prompt", () => {
+  const guide = (h: ReturnType<typeof host>) => h.widget?.render(100).join("\n") ?? "";
+  async function unfocused() {
+    const h = host();
+    await h.start();
+    await h.turn(TWO_Q);
+    return h;
+  }
+
+  it("show on the cards as they are typed, and Enter sends them as the reply", async () => {
+    const h = await unfocused();
+    expect(h.card).toContain("0 of 2 answered");
+    type(h, "1b");
+    expect(h.card).toMatch(/B ● /);
+    expect(h.card).toContain("1 of 2 answered");
+    expect(guide(h)).toContain("Enter sends 1 of 2 answers");
+    // Nothing is saved of what can still be typed over.
+    expect(answered(h.lastSaved()?.held)?.answered).toBe(0);
+    type(h, " 2a");
+    expect(await h.submit(h.editor)).toBe("Q1: B\nQ2: A");
+    expect(h.lastSaved()?.held).toBeNull();
+    expect(h.lastSaved()?.aside).toBeNull();
+    expect(h.lastSaved()?.archived?.sent).toBe(true);
+    expect(answered(h.lastSaved()?.archived)?.reply).toBe("Q1: B\nQ2: A");
+  });
+
+  it("a message is left alone", async () => {
+    const h = await unfocused();
+    type(h, "1 more thing, can you push?");
+    expect(h.card).toContain("0 of 2 answered");
+    expect(guide(h)).not.toContain("Enter sends");
+    expect(await h.submit(h.editor)).toBe("1 more thing, can you push?");
+    expect(answered(h.lastSaved()?.aside)?.answered).toBe(0);
+  });
+
+  it("a key on the cards takes them there first, and leaves the rest in the prompt", async () => {
+    const h = await unfocused();
+    h.setEditor("1b\n\nand rename it");
+    await h.open();
+    h.keys("n");
+    type(h, "soon");
+    h.keys("\r");
+    expect(answered(h.lastSaved()?.held)?.reply).toBe("Q1: B\n    Note: soon");
+    expect(h.editor).toBe("and rename it");
+  });
+
+  it("never answer the round that replaces theirs", async () => {
+    const h = await unfocused();
+    type(h, "1b");
+    await h.turn(fixture("several"));
+    expect(h.editor).toBe("");
+    expect(h.card).toContain("0 of 1 answered");
+    expect(answered(h.lastSaved()?.aside)?.reply).toBe("Q1: B");
+  });
+
+  it("a changed fill is what the cards say", async () => {
+    const h = await twoQuestions();
+    h.keys("b");
+    h.keys("j");
+    h.keys("a");
+    h.keys("r");
+    h.keys("f");
+    expect(h.editor).toBe("Q1: B\nQ2: A");
+    h.setEditor("Q2: A");
+    expect(h.card).toContain("1 of 2 answered");
+    expect(await h.submit("Q2: A")).toBe("Q2: A");
+    expect(answered(h.lastSaved()?.archived)?.reply).toBe("Q2: A");
+  });
+});
+
+describe("a question about a question", () => {
+  it("is asked in the prompt with ?, and the round stays open", async () => {
+    const h = await twoQuestions();
+    h.setEditor("a draft for later");
+    h.keys("b");
+    h.keys("j");
+    h.keys("?");
+    expect(h.editor).toBe("");
+    type(h, "what would it cost?");
+    expect(h.card).toContain("Ask: what would it cost?");
+    h.keys("\r");
+    expect(h.sent).toEqual(["About Q2: what would it cost?"]);
+    expect(h.editor).toBe("a draft for later");
+    await h.submit("About Q2: what would it cost?", "extension");
+    expect(answered(h.lastSaved()?.held)?.answered).toBe(1);
+    expect(h.lastSaved()?.aside).toBeNull();
+  });
+
+  it("left for another control goes to the prompt, and Escape drops it", async () => {
+    const h = await twoQuestions();
+    h.keys("?");
+    type(h, "why?");
+    h.keys("\x1b");
+    expect(h.editor).toBe("");
+    h.keys("?");
+    type(h, "why?");
+    await h.turn(fixture("several"));
+    expect(h.editor).toBe("About Q1: why?");
+    expect(h.sent).toEqual([]);
+  });
+
+  it("typed by hand keeps the round too", async () => {
+    const h = await twoQuestions();
+    h.keys("b");
+    expect(await h.submit("Q2: what would it cost?")).toBe("Q2: what would it cost?");
+    expect(answered(h.lastSaved()?.held)?.answered).toBe(1);
+  });
+
+  it("a filled write-in that ends in a question mark is still the reply", async () => {
+    const h = await twoQuestions();
+    h.keys("c");
+    type(h, "is it needed?");
+    h.keys("\r");
+    h.keys("r");
+    h.keys("f");
+    await h.submit(h.editor);
+    expect(h.lastSaved()?.held).toBeNull();
+    expect(h.lastSaved()?.archived?.sent).toBe(true);
+  });
+});
+
+describe("the recommendations left", () => {
+  it("are taken by y on the review, over nothing already answered", async () => {
+    const h = host();
+    await h.start();
+    await h.turn(
+      ["Use SQLite?", "Add caching?"]
+        .map(
+          (title, i) =>
+            `**Q${i + 1}. ${title}**\n\n- **A.** Yes\n- **B.** No\n\n> **Recommended:** A.`,
+        )
+        .join("\n\n"),
+    );
+    await h.open();
+    h.keys("b");
+    h.keys("r");
+    expect(h.card).toContain("Take 1 recommended");
+    h.keys("y");
+    expect(answered(h.lastSaved()?.held)?.answered).toBe(2);
+    expect(stepOf(h.lastSaved()?.held, 0)?.entries[1]?.isChosen).toBe(true);
+    expect(h.card).not.toContain("recommended");
+  });
+});
+
+describe("a round that asks some of the same questions again", () => {
+  it("keeps their answers, and sets nothing aside where all were kept", async () => {
+    const h = await twoQuestions();
+    h.keys("b");
+    await h.turn(ONE_Q);
+    expect(answered(h.lastSaved()?.held)?.answered).toBe(1);
+    expect(h.lastSaved()?.aside).toBeNull();
+    expect(h.notice).toBe("");
+  });
+});
+
+describe("a session another version saved", () => {
+  it("keeps its answers, whatever else it holds that this one doesn't know", async () => {
+    const h = await twoQuestions();
+    h.keys("b");
+    const saved = h.lastSaved()!;
+    const { several: _several, ...item } = saved.held!.form.items[0]!;
+    h.entries.push({
+      type: "custom",
+      customType: ENTRY,
+      data: {
+        ...saved,
+        held: {
+          ...saved.held,
+          later: true,
+          form: { ...saved.held!.form, items: [item, saved.held!.form.items[1]] },
+        },
+        typing: { form: "x", kind: "drawing", step: 0, text: "?" },
+      },
+    });
+    const later = host(h.entries);
+    await later.start();
+    await later.open();
+    later.keys("j");
+    later.keys("a");
+    expect(answered(later.lastSaved()?.held)?.reply).toBe("Q1: B\nQ2: A");
   });
 });

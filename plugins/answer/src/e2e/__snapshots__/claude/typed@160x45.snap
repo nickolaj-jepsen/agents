@@ -1,0 +1,68 @@
+# answer/claude/typed 160x45 @0,10 (160x30)
+▎ ❯ Q1  Use SQLite?
+▎
+▎   A ○ SQLite
+▎   B ● Postgres
+▎   C ○ Write your own answer
+▎   Note: but host it
+
+
+▎   Q2  Add caching?
+▎
+▎   A ● Yes
+▎   B ○ No
+▎   C ○ Write your own answer
+▎   Note: Add a note
+
+
+▎   2 of 2 answered  Fill prompt
+
+
+
+
+
+
+
+
+
+
+
+
+Q1/2   Enter sends 2 of 2 answers  Q1 B: Postgres · Q2 A: Yes                                                                                               [-]
+--- styles
+1 . 2 . 3x4 2x11 .x76 1
+1 .x94 1
+1 .x3 3 . 4 .x88 1
+1 .x3 3 . 5 . 5x8 .x79 1
+1 .x3 3 . 4 . 4x21 .x66 1
+1 .x3 4x6 .x85 1
+1x96
+1x96
+1 .x3 4x4 2x12 .x75 1
+1 .x94 1
+1 .x3 4 . 5 . 5x3 .x84 1
+1 .x3 4 . 4 .x88 1
+1 .x3 4 . 4 . 4x21 .x66 1
+1 .x3 4x16 .x75 1
+1x96
+1x96
+1 .x20 5x11 .x63 1
+1x96
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+5x6 . 2x26 .x2 4x26 .x95 4x3
+--- legend
+1 fg=#4eba65
+2 bold
+3 fg=#d77757
+4 fg=#a8a8a8
+5 fg=#d77757 bold
