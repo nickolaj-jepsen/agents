@@ -20,6 +20,7 @@ Interview the user relentlessly until you reach a shared understanding.
 - Ask the whole frontier in one round, wait for the answers, then recompute the frontier from scratch.
 - Phrase each question as your recommendation ("Store it in SQLite?") so "yes" accepts it.
 - At a real fork, list the alternatives under it as lettered options, one `- **A.** <option>` line each, the recommended one as A.
+- When the options combine, end the question with `(pick several)`, so the user can take more than one.
 - A bare "yes" accepts every recommendation in the round. A question the reply skips stays on the frontier.
 
 Format a round like so, with `---` between questions:
