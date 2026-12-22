@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/notes",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Keeps what agents write beside the code in one store per repository, shared by its worktrees.",
   "keywords": [
     "pi-package"

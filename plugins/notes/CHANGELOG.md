@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-22
+
 - **Breaking:** needs Claude Code 2.1.352 or later.
 - Claude Code: with the footer plugin installed, new notes are counted in its row (`1 new note`) instead of on a line above the prompt; a click reads the newest, and opening `/notes` clears it.
 - Antigravity: links `.agents/store` on `SessionStart` and tells the agent where to write repository notes.
