@@ -349,3 +349,16 @@ export function onlyOwnRows<E extends { props: { rows: readonly { plugin: string
   const rows = e.props.rows.filter((r) => r.plugin === plugin);
   return { ...e, props: { ...e.props, rows } };
 }
+
+/**
+ * Leaves out the rows of `plugins` in an `AbovePromptList` event, for what they say is drawn
+ * somewhere else. A row left out mounts none of its Buttons, so a key it binds is dead meanwhile.
+ * @param e The event's input, with `props.rows`.
+ */
+export function withoutRowsOf<E extends { props: { rows: readonly { plugin: string }[] } }>(
+  e: E,
+  plugins: ReadonlySet<string>,
+): E {
+  const rows = e.props.rows.filter((r) => !plugins.has(r.plugin));
+  return { ...e, props: { ...e.props, rows } };
+}

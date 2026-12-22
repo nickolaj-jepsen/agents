@@ -101,6 +101,21 @@ describe("the footer's line", () => {
     expect(narrow).toContain("feature/frame-extract");
   });
 
+  it("keeps the notices past the meters and the path's road, and drops them before the branch", () => {
+    const id = "notice:docfix";
+    const notices = [{ id, text: "docs 3", role: "warning" as const, action: id }];
+    const drawn = (width: number) => layoutFooter(width, input(undefined, undefined, { notices }));
+    const narrow = drawn(70);
+    expect(textOf({ spans: narrow.spans })).toContain("docs 3");
+    expect(textOf({ spans: narrow.spans })).not.toContain("$0.42");
+    expect(narrow.regions.map((r) => r.id)).toContain(id);
+    // No region for one that is not drawn: the footer asks by it whether the row has the notice.
+    const cramped = drawn(62);
+    expect(textOf({ spans: cramped.spans })).not.toContain("docs 3");
+    expect(cramped.regions.map((r) => r.id)).not.toContain(id);
+    expect(textOf({ spans: cramped.spans })).toContain("cache 0%");
+  });
+
   it("drops the meters before the path, and the path's road before the model", () => {
     const line = text(70);
     expect(line).toContain("Replay (fixture)");

@@ -13,6 +13,7 @@ import { contextPart, effortPart } from "@agents/status/readings.ts";
 import { folderName, formatCost, sanitizeLabel, splitPath } from "@agents/status/format.ts";
 import { modelAlias } from "@agents/status/model-names.ts";
 import { planParts, readPlanConfig } from "@agents/status/plan.ts";
+import { noticePart, type FooterNotice } from "@agents/status/notice.ts";
 ```
 
 | Module           | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -25,6 +26,7 @@ import { planParts, readPlanConfig } from "@agents/status/plan.ts";
 | `gather.ts`      | The git and pull-request readings themselves: `gatherGit` and `lookupPr` run `git` and `gh`, with their arguments and timeouts, through the `run` and the file access a host hands them (`plugins/footer/src/pi/git.ts` for pi).                                                                                                                                                                                                                                                                               |
 | `readings.ts`    | The context reading (its share, its window, the two thresholds that leave the neutral colour) and the effort chip.                                                                                                                                                                                                                                                                                                                                                                                             |
 | `plan.ts`        | The words a machine adds to a line and nothing else: `readPlanConfig` / `parsePlanConfig` (a `profile` badge, a `fast` word, the fill at which a plan's rate-limit window warrants a warning), and `planParts`, which turns those and a host's own `fast` and five-hour/weekly readings into the badge a row leads with, the status word and the alarms. A host with no reading for a word leaves it out however the document reads, which is how the mod, whose API reports no fast mode, never draws `fast`. |
+| `notice.ts`      | What another Claude mod has to say in the row (`docs 3`): the `FooterNotice` it publishes as its own `footer` value in `$.state`, `noticePart` that draws one, and `noticeHit`, the control a press on it names.                                                                                                                                                                                                                                                                                               |
 
 The ladder is one list for both hosts, and the reason the two lines agree at 70 columns: the model
 and the checkout it is working in come last, so a narrow terminal keeps what the line is for. Its
@@ -32,7 +34,7 @@ steps are the row's own, in the order they are given up:
 
 ```
 provider short · statuses · speed · cost · the window · effort · provider · model short ·
-the road to the checkout · the branch's name (its glyph stays) · alarms · the model truncated ·
+the road to the checkout · notices · the branch's name (its glyph stays) · alarms · the model truncated ·
 the branch's glyph · the checkout
 ```
 

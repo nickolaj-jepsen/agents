@@ -38,6 +38,11 @@ export type FooterInput = {
   effort?: Part;
   /** What other extensions put in pi's footer, already one line each. */
   statuses?: readonly Part[];
+  /**
+   * What other plugins have for the person to open (`notice.ts`): each stands in for a row above the
+   * prompt, so they outlast the meters and the road to the checkout. All of them are drawn or none.
+   */
+  notices?: readonly Part[];
   /** Cache and context readings that only speak up when they are worth acting on. */
   alarms?: readonly Part[];
   /** A reading of the session beside the meters: the share used of the model's window. */
@@ -75,6 +80,7 @@ export const layoutFooter = (
   let provider = true;
   let providerShort = false;
   let statuses = true;
+  let notices = true;
   let speed = true;
   let cost = true;
   let readings = true;
@@ -101,6 +107,7 @@ export const layoutFooter = (
         spans: modelText === input.model.text ? input.model.spans : undefined,
       },
       effort ? input.effort : undefined,
+      ...(notices ? (input.notices ?? []) : []),
       ...(statuses ? (input.statuses ?? []) : []),
     ].filter((part): part is Part => part !== undefined);
     const right = [
@@ -138,6 +145,7 @@ export const layoutFooter = (
       modelText = input.model.short ?? input.model.text;
     },
     () => (pathShort = true),
+    () => (notices = false),
     () => (branch = "glyph"),
     () => (alarms = false),
     () => {
