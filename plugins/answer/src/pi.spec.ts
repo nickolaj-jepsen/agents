@@ -28,7 +28,7 @@ type Entry = { type: "custom"; customType: string; data: unknown };
 type Screen = {
   render(width: number): string[];
   handleInput?(data: string): void;
-  typed?: { form: string; kind: string; step: number; text: string };
+  focused?: boolean;
 };
 type HostHandler = (event: never, ctx: ExtensionContext) => unknown;
 type CommandHandler = (args: string, ctx: ExtensionContext) => unknown;
@@ -52,6 +52,7 @@ function host(branch: Entry[] = []) {
   let editor = "";
   let widget: Screen | undefined;
   let focus: unknown;
+  let listener: ((data: string) => { consume?: boolean; data?: string } | undefined) | undefined;
 
   const screen = () => {
     const made = {
@@ -91,6 +92,12 @@ function host(branch: Entry[] = []) {
       getEditorText: () => editor,
       setEditorText: (text: string) => {
         editor = text;
+      },
+      onTerminalInput: (handler: typeof listener) => {
+        listener = handler;
+        return () => {
+          listener = undefined;
+        };
       },
     },
     sessionManager: {
@@ -144,9 +151,13 @@ function host(branch: Entry[] = []) {
     lastSaved,
     sent,
     drawCards,
-    /** What the widget holds open, if it is the guide with a field. */
-    get typed() {
-      return widget?.typed;
+    /** The last card, as the transcript draws it. */
+    get card() {
+      return [...cards.values()].at(-1)?.render(100).join("\n") ?? "";
+    },
+    /** Whether the cards have the keyboard, and not the prompt. */
+    get hasKeys() {
+      return widget?.focused === true;
     },
     get widget() {
       return widget;
@@ -160,7 +171,17 @@ function host(branch: Entry[] = []) {
     setEditor: (text: string) => {
       editor = text;
     },
-    keys: (data: string) => widget?.handleInput?.(data),
+    /** One key as the terminal sends it: to what listens first, then to what has the keyboard. */
+    keys: (data: string) => {
+      if (listener?.(data)?.consume) return;
+      if (widget?.focused) widget.handleInput?.(data);
+      else editor = data === "\x15" ? "" : editor + data;
+    },
+    /** A submit pi took from the prompt by another key than Enter: it empties the prompt first. */
+    follow: async (text: string) => {
+      editor = "";
+      return await emit("input", { text, source: "interactive" });
+    },
     open: async () => {
       await commands.get("answer")?.("", ctx);
       await Promise.resolve();
@@ -202,76 +223,143 @@ const stepOf = (round: Round | null | undefined, step: number) =>
 async function twoQuestions(h = host()) {
   await h.start();
   await h.turn(TWO_Q);
+  await h.open();
   return h;
 }
 
-describe("a draft left in a card's field", () => {
-  it("comes back when the widget is remounted, and saves what was typed", async () => {
-    const h = await twoQuestions();
-    h.keys("c"); // the write-in under Q1
-    for (const key of "DuckDB") h.keys(key);
-    expect(h.typed).toMatchObject({ kind: "write", step: 0, text: "DuckDB" });
+const type = (h: ReturnType<typeof host>, text: string) => {
+  for (const key of text) h.keys(key);
+};
 
-    h.remount();
-    await h.open();
-    expect(h.typed).toMatchObject({ kind: "write", step: 0, text: "DuckDB" });
-    expect(h.widget?.render(100).join("\n")).toContain("Save");
+describe("a write-in or a note typed in the prompt", () => {
+  it("shows on its row as it is typed, and Enter saves it and gives the draft and the keys back", async () => {
+    const h = await twoQuestions();
+    h.setEditor("a draft for later");
+    h.keys("c"); // the write-in under Q1
+    expect(h.editor).toBe("");
+    expect(h.hasKeys).toBe(false);
+    expect(h.widget?.render(100).join("\n")).toMatch(/Answer to Q1 +Save ↵ +Cancel/);
+
+    type(h, "Duck");
+    expect(h.card).toContain("❯ C ○ Duck");
+    type(h, "DB");
+    expect(h.card).toContain("❯ C ○ DuckDB");
+    expect(stepOf(h.lastSaved()?.held, 0)?.written).toBe("");
 
     h.keys("\r");
-    expect(h.typed).toBeUndefined();
     expect(stepOf(h.lastSaved()?.held, 0)?.written).toBe("DuckDB");
-    expect(h.lastSaved()?.typing).toBeNull();
+    expect(h.card).toContain("C ● DuckDB");
+    expect(h.editor).toBe("a draft for later");
+    expect(h.hasKeys).toBe(true);
+    expect(h.sent).toEqual([]);
   });
 
-  it("keeps a note's draft through a remount", async () => {
+  it("keeps the saved words on Escape", async () => {
     const h = await twoQuestions();
-    h.keys("n"); // the note under Q1
-    for (const key of "keep") h.keys(key);
-    expect(h.typed).toMatchObject({ kind: "note", step: 0, text: "keep" });
-
-    h.remount();
-    await h.open();
-    expect(h.typed).toMatchObject({ kind: "note", step: 0, text: "keep" });
+    h.setEditor("a draft for later");
+    h.keys("n");
+    type(h, "keep");
+    h.keys("\r");
+    h.keys("n");
+    expect(h.editor).toBe("keep");
+    type(h, " nothing");
+    expect(h.card).toContain("Note: keep nothing");
+    h.keys("\x1b");
+    expect(stepOf(h.lastSaved()?.held, 0)?.note).toBe("keep");
+    expect(h.card).toContain("Note: keep");
+    expect(h.card).not.toContain("nothing");
+    expect(h.editor).toBe("a draft for later");
   });
 
-  it("is written to the session on reload, and comes back with it", async () => {
+  it("takes a command's words as an answer, by whatever key they are sent", async () => {
     const h = await twoQuestions();
     h.keys("c");
-    for (const key of "DuckDB") h.keys(key);
+    type(h, "/new");
+    h.keys("\r");
+    expect(stepOf(h.lastSaved()?.held, 0)?.written).toBe("/new");
+    h.keys("k");
+    h.keys("n");
+    expect(await h.follow("by a follow-up")).toEqual({ action: "handled" });
+    expect(stepOf(h.lastSaved()?.held, 0)?.note).toBe("by a follow-up");
+    expect(h.sent).toEqual([]);
+  });
+
+  it("goes on through a redraw", async () => {
+    const h = await twoQuestions();
+    h.setEditor("a draft for later");
+    h.keys("c");
+    type(h, "Duck");
+    h.remount();
+    await h.open();
+    type(h, "DB");
+    expect(h.card).toContain("C ○ DuckDB");
+    h.keys("\r");
+    expect(stepOf(h.lastSaved()?.held, 0)?.written).toBe("DuckDB");
+    expect(h.editor).toBe("a draft for later");
+  });
+
+  it("is written to the session on reload, and opens again with it", async () => {
+    const h = await twoQuestions();
+    h.setEditor("a draft for later");
+    h.keys("c");
+    type(h, "DuckDB");
     await h.shutdown();
+    expect(h.editor).toBe("a draft for later");
 
     // A reload loads the extension anew: only what the session kept is there to restore.
     const reloaded = host(h.entries);
     await reloaded.start();
-    expect(reloaded.typed).toMatchObject({ kind: "write", step: 0, text: "DuckDB" });
-    // The field is not the prompt's: the guide offers its keys rather than promising them.
+    // The prompt is the person's until they ask for the field.
+    expect(reloaded.editor).toBe("");
     expect(reloaded.widget?.render(100).join("\n")).toContain("Resume editing");
+    await reloaded.open();
+    expect(reloaded.editor).toBe("DuckDB");
+    reloaded.keys("\r");
+    expect(stepOf(reloaded.lastSaved()?.held, 0)?.written).toBe("DuckDB");
+    expect(reloaded.lastSaved()?.typing).toBeNull();
   });
 
   it("keeps a deliberately emptied field empty after reload", async () => {
     const h = await twoQuestions();
     h.keys("n");
-    for (const key of "old note") h.keys(key);
+    type(h, "old note");
     h.keys("\r");
     h.keys("n");
-    h.keys("\x01");
-    h.keys("\x0b");
-    expect(h.typed?.text).toBe("");
+    h.keys("\x15");
+    expect(h.editor).toBe("");
     await h.shutdown();
     const reloaded = host(h.entries);
     await reloaded.start();
-    expect(reloaded.typed?.text).toBe("");
+    await reloaded.open();
+    expect(reloaded.editor).toBe("");
+    reloaded.keys("\r");
+    expect(stepOf(reloaded.lastSaved()?.held, 0)?.note).toBe("");
+  });
+
+  it("an answer picked after a reload is not replaced by the write-in left unsaved", async () => {
+    const h = await twoQuestions();
+    h.keys("c");
+    type(h, "DuckDB");
+    await h.shutdown();
+    const reloaded = host(h.entries);
+    await reloaded.start();
+    await reloaded.open();
+    reloaded.keys("\x1b"); // cancel the field, which has the keys go to the cards
+    reloaded.keys("b");
+    await reloaded.submit("first, do something else");
+    expect(answered(reloaded.lastSaved()?.aside)?.reply).toBe("Q1: B");
   });
 
   it("never hands a replaced round's field to the round that replaced it", async () => {
     const h = await twoQuestions();
+    h.setEditor("a draft for later");
     h.keys("c");
-    for (const key of "Duck") h.keys(key);
+    type(h, "Duck");
     const first = h.lastSaved()?.held?.anchor;
 
     // A background turn ends on another round while the field is open.
     await h.turn(ONE_Q);
-    expect(h.typed).toBeUndefined();
+    expect(h.editor).toBe("a draft for later");
     const saved = h.lastSaved();
     expect(saved?.held?.anchor).not.toBe(first);
     expect(stepOf(saved?.held, 0)?.written).toBe("");
@@ -303,8 +391,9 @@ describe("a submit the host refuses", () => {
   it("sets aside an unconfirmed write-in even without any committed answers", async () => {
     const h = await twoQuestions();
     h.keys("c");
-    for (const key of "DuckDB") h.keys(key);
-    await h.submit("first, do something else");
+    type(h, "DuckDB");
+    // Not the prompt's own send, which would save the field: a message from elsewhere.
+    await h.submit("first, do something else", "rpc");
     expect(stepOf(h.lastSaved()?.aside, 0)?.written).toBe("DuckDB");
     await h.open();
     expect(stepOf(h.lastSaved()?.held, 0)?.written).toBe("DuckDB");
@@ -339,6 +428,8 @@ describe("a submit the host refuses", () => {
     h.setEditor("");
     h.keys("f");
     expect(h.editor).toBe("Q1: B");
+    // A fill hands the prompt the keys: take them back for the cards.
+    await h.open();
 
     // Q2 is answered after the fill, so the round's reply is no longer the text in the prompt.
     h.keys("k");
@@ -366,6 +457,7 @@ describe("filling the prompt again", () => {
     const once = h.editor;
     expect(once).toBe("Q1: B\n\n  keep my spaces  \n");
 
+    await h.open();
     h.keys("f");
     expect(h.editor).toBe(once);
   });
@@ -378,6 +470,7 @@ describe("filling the prompt again", () => {
 
     h.keys("f");
     expect(h.editor).toBe("Q1: B\n\n  ");
+    await h.open();
     h.keys("f");
     expect(h.editor).toBe("Q1: B\n\n  ");
   });

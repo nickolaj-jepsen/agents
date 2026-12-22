@@ -1,0 +1,68 @@
+# answer/claude/mirrored 160x45 @0,10 (160x30)
+▎   Q1  Use SQLite?
+▎
+▎   A ○ SQLite
+▎   B ○ Postgres
+▎ ❯ C ○ An embedded store
+▎   Note: Add a note
+
+
+▎   Q2  Add caching?
+▎
+▎   A ○ Yes
+▎   B ○ No
+▎   C ○ Write your own answer
+▎   Note: Add a note
+
+
+▎   0 of 2 answered  Fill prompt
+
+
+
+
+
+
+
+
+
+
+
+
+Answer to Q1  Save ↵  Cancel [esc]  Use SQLite?                                                                                                             [-]
+--- styles
+.x4 1x4 2x11
+-
+.x4 1 . 3
+.x4 1 . 3
+.x2 2 . 1 . 3 . 2x17
+.x4 3x16
+-
+4x96
+4 .x3 3x4 2x12 .x75 4
+4 .x94 4
+4 .x3 3 . 3 .x88 4
+4 .x3 3 . 3 .x88 4
+4 .x3 3 . 3 . 3x21 .x66 4
+4 .x3 3x16 .x75 4
+4x96
+4x96
+4 .x94 4
+4x96
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+2x12 .x2 5x4 . 3 .x9 3x5 .x2 3x11 .x109 3x3
+--- legend
+1 fg=#d77757
+2 bold
+3 fg=#a8a8a8
+4 dim
+5 fg=#d77757 bold

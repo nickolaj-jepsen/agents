@@ -29,6 +29,8 @@ export type RoundEditor = {
   surface: "terminal" | "desktop" | "vscode" | "mobile";
   /** Number of fields in a single-line inline editor, if extended. */
   lines?: number;
+  /** On a terminal the prompt is the field: what the person had in it, to put back after. */
+  draft?: { text: string; cursor: number };
 };
 
 /** The last turn's form, while it can still be answered. */
@@ -44,8 +46,6 @@ export type Current = {
    * is not told, so the actions that take them say so themselves.
    */
   hasKeys?: boolean;
-  /** A field shown above the prompt that has not received keyboard focus yet. */
-  pending?: { from: number; field: NonNullable<Editing>; isWarned?: true };
   /** Drawn as the form, not its one row. */
   isOpen: boolean;
   /** The reply the last fill put in the prompt, so the next one takes its place. */
@@ -69,6 +69,8 @@ declare module "claude-code" {
       /** The round a send set aside, which `/answer` brings back. */
       aside: Shaped<AsideRound | null>;
       transcript: Shaped<Record<string, TranscriptRound>>;
+      /** What the prompt holds while it is a card's field, for the card's row to show. */
+      live: Shaped<string>;
     };
   }
 }

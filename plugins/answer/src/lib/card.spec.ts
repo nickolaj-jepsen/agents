@@ -225,6 +225,31 @@ Some body text here.
     expect(kinds(list)).toEqual(kinds(rows(form, 0, CLAUDE)));
   });
 
+  test("a write-in being typed shows its words under the pointer, and the saved ones wait", () => {
+    const saved: Action[] = [{ do: "write", text: "my own" }];
+    const typing = rows(
+      form,
+      0,
+      { ...CLAUDE, writing: { field: "write", text: "an embedded st" } },
+      saved,
+    );
+    const row = typing.filter((r) => r.kind === "choice").at(-1);
+    expect(words(row)).toMatch(/^❯ .*an embedded st$/);
+    expect(words(typing[0])).not.toContain("❯");
+    const emptied = rows(form, 0, { ...CLAUDE, writing: { field: "write", text: "" } });
+    expect(words(emptied.filter((r) => r.kind === "choice").at(-1))).toContain(
+      "Write your own answer",
+    );
+  });
+
+  test("a note being typed shows its words, and the write-in stays as it was", () => {
+    const list = rows(form, 0, { ...CLAUDE, writing: { field: "note", text: "mind" } });
+    expect(words(list.find((r) => r.kind === "note"))).toContain("❯ Note: mind");
+    expect(words(list.filter((r) => r.kind === "choice").at(-1))).toContain(
+      "Write your own answer",
+    );
+  });
+
   test("the pointer on a pick hovers its row, except the answer already chosen", () => {
     const hovered = rows(form, 0, { ...PI, hovered: { kind: "pick", step: 0, entry: 1 } });
     const plain = rows(form, 0, PI);
@@ -262,10 +287,13 @@ describe("cardRows, the closing row", () => {
     expect(words(noted[1])).toContain("all done");
   });
 
-  test("a note being written is a row to open, with no words yet", () => {
-    const list = review({ ...CLAUDE, noting: true });
+  test("a note being written has a row, first with no words and then with what is typed", () => {
+    const list = review({ ...CLAUDE, writing: { field: "note", text: "" } });
     expect(kinds(list)).toEqual(["closing", "note"]);
-    expect(words(list[1])).toContain("Add a note");
+    expect(words(list[1])).toContain("❯ Note: Add a note");
+    expect(words(list[0])).not.toContain("❯");
+    const typed = review({ ...CLAUDE, writing: { field: "note", text: "roll out sl" } });
+    expect(words(typed[1])).toContain("❯ Note: roll out sl");
   });
 
   test("sent says so, and a card not live draws the count alone", () => {

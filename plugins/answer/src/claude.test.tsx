@@ -1,7 +1,7 @@
 /**
  * The mod over the form's core, whose parser and steps have their own tests (`core/forms.spec.ts`).
  */
-import type { On } from "claude-code";
+import type { On, PromptEditInput, PromptEditResult } from "claude-code";
 import { expect, mock, test } from "claude-code/testing";
 import type { Engine, Mounted } from "claude-code/testing";
 
@@ -835,7 +835,127 @@ test("scrolled back in a round taller than the screen, the band keeps its key hi
   await fits.unmount();
 });
 
-test("while the band writes a note it has the band to itself", async ($, on) => {
+/** What the person types into the prompt, as one edit at its end. The test's `$` has no type for it. */
+const typeInPrompt = async ($: Engine, w: World, inputText: string) => {
+  const at = w.box.length;
+  const prompt = $.prompt as unknown as {
+    edit: (e: PromptEditInput) => Promise<PromptEditResult>;
+  };
+  const edited = await prompt.edit({
+    origin: { kind: "composer" },
+    text: w.box,
+    cursor: at,
+    start: at,
+    end: at,
+    inputText,
+  });
+  w.box = edited.text;
+};
+
+/** The engine's side of an edit: the splice applied. */
+const takesEdits = (on: On) =>
+  on("prompt.edit", (_, e) => ({
+    text: e.text.slice(0, e.start) + e.inputText + e.text.slice(e.end),
+    cursor: e.start + e.inputText.length,
+  }));
+
+/** Save or Cancel in the row above the prompt; Enter and Escape raise a `ui.key`, which no test can. */
+const pressBar = async ($: Engine, key: "keep" | "cancel") => {
+  const bar = await band($);
+  await bar.press({ key });
+  await bar.unmount();
+};
+
+test("the prompt writes a write-in: its row shows the words, Save keeps them and the draft comes back", async ($, on) => {
+  const w = world(on, "Already typed");
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  const row = async () => (await cards.find({ key: "question-0-write" }))?.props.label as string;
+  await cards.press({ key: "question-0-write" });
+  expect(w.box).toBe("");
+  expect(await row()).toMatch(/❯ D ○ Write your own answer/);
+  await typeInPrompt($, w, "Default by");
+  expect(await row()).toMatch(/❯ D ○ Default by$/);
+  await typeInPrompt($, w, " team");
+  expect(await row()).toMatch(/❯ D ○ Default by team$/);
+  const bar = await band($);
+  expect(await bandSays(bar)).toContain("Answer to Q1");
+  await bar.unmount();
+  await pressBar($, "keep");
+  expect(await row()).toMatch(/D ● Default by team$/);
+  expect(w.box).toBe("Already typed");
+  expect(w.submitted).toEqual([]);
+  await cards.unmount();
+});
+
+test("Cancel leaves the saved words and gives the draft back", async ($, on) => {
+  const w = world(on, "Already typed");
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  const row = async () => (await cards.find({ key: "question-0-note" }))?.props.label as string;
+  await cards.press({ key: "question-0-note" });
+  await typeInPrompt($, w, "never mind");
+  expect(await row()).toMatch(/❯ Note: never mind$/);
+  await pressBar($, "cancel");
+  expect(await row()).toMatch(/Note: Add a note$/);
+  expect(w.box).toBe("Already typed");
+  await cards.unmount();
+});
+
+test("a press on another control keeps what was typed, and an untouched field answers nothing", async ($, on) => {
+  const w = world(on, "Already typed");
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  const label = async (key: string) => (await cards.find({ key }))?.props.label as string;
+  await cards.press({ key: "question-0-note" });
+  await typeInPrompt($, w, "mind the gap");
+  // The row it is writing goes on being written.
+  await cards.press({ key: "question-0-note" });
+  expect(w.box).toBe("mind the gap");
+  await cards.press({ key: "question-0-choose-1" });
+  expect(await label("question-0-note")).toMatch(/Note: mind the gap$/);
+  expect(await label("question-0-choose-1")).toMatch(/B ● /);
+  expect(w.box).toBe("Already typed");
+  await cards.press({ key: "question-0-write" });
+  await cards.press({ key: "round-fill" });
+  expect(w.box).toBe("Q1: B\n    Note: mind the gap\n\nAlready typed");
+  await cards.unmount();
+});
+
+test("a send that carries the field's words saves them instead", async ($, on) => {
+  const w = world(on, "Already typed");
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await cards.press({ key: "question-0-write" });
+  const sent = await $.prompt.submit({
+    text: "Default by team",
+    origin: { kind: "composer" },
+    wait: false,
+  });
+  expect("drop" in sent && sent.drop).toBe("it is saved on the question card instead");
+  await w.clock.advance(100);
+  expect(w.submitted).toEqual([]);
+  expect((await cards.find({ key: "question-0-write" }))?.props.label).toMatch(
+    /D ● Default by team$/,
+  );
+  expect(w.box).toBe("Already typed");
+  await cards.unmount();
+});
+
+test("a ! that starts an answer stays in it", async ($, on) => {
+  const w = world(on);
+  takesEdits(on);
+  const cards = await terminalRound($, on, GRILLING);
+  await cards.press({ key: "question-0-write" });
+  await typeInPrompt($, w, "!");
+  await w.clock.advance(10);
+  await typeInPrompt($, w, "important");
+  expect(w.box).toBe("!important");
+  expect((await cards.find({ key: "question-0-write" }))?.props.label).toMatch(/○ !important$/);
+  await cards.unmount();
+});
+
+test("while the prompt writes a note its row has the band to itself", async ($, on) => {
   world(on);
   // What core is left to stack, once asked: the band's own mount stacks its rows too.
   let stacked: string[] | undefined;

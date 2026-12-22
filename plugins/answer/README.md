@@ -41,13 +41,19 @@ To use the keys below, give the cards the keyboard first: in Claude Code press `
 The row after the last card counts the answered questions. Click the count to go back to the first
 question, or **Fill prompt** to put the reply in the prompt. A card with an answer has a green rail.
 
-In the editor, `Shift+Enter` adds a line and `Enter` saves. In Claude Code, click the field or focus
-the band before typing. In pi, `Esc` cancels editing; a click on the prompt gives it focus. In Claude
-Code, `/answer` brings the current card into view.
+You type a write-in or a note in the prompt itself, with the keys you always use there. Click its row
+or press its key and start typing: the card shows the words as you type them, and the row above the
+prompt says which question they are for. `Enter` saves and `Esc` cancels; either way your draft comes
+back to the prompt and nothing is sent. A press on another control of the cards saves first. An
+answer may start with `/` or `!`: it is not run. In Claude Code, saving leaves the keyboard with the
+prompt, so press `Alt+a` again to go on with the keys; `Tab` takes a file from the `@` list, as
+`Enter` saves; and in vim mode `Esc` stays the prompt's, so click **Cancel**. In Claude Code,
+`/answer` brings the current card into view.
 
-A write-in or note you have typed but not saved stays with its round: it is there again after
-`/reload`, and it is kept when the cards are redrawn or a new round takes their place. An answer pi
-refuses to send, for a missing model or an expired sign-in, leaves the round open with its answers.
+In pi, a write-in or note you have typed but not saved stays with its round: after `/reload`,
+**Resume editing** opens it again, and it is kept when a new round takes the cards' place. An answer
+pi refuses to send, for a missing model or an expired sign-in, leaves the round open with its
+answers.
 
 ### VS Code and Desktop
 

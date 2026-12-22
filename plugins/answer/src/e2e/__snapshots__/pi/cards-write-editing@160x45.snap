@@ -17,11 +17,11 @@
  - A. Yes
  - B. No
 
-│  ❯ Q1  Use SQLite?
+│    Q1  Use SQLite?
 │
 │    A ○ SQLite
 │    B ○ Postgres
-│    C › DuckDB
+│  ❯ C ○ DuckDB
 │    Note: Add a note
 
 
@@ -38,9 +38,9 @@
 
 
 
- Save ↵  shift+enter newline  Cancel [esc]
+ Answer to Q1  Save ↵  Cancel [esc]  shift+enter newline
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-a draft for later
+DuckDB
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 <tmp>
 ••••/200k (auto)                                                                                                                                          repla
@@ -63,11 +63,11 @@ a draft for later
 . 5x2 4x2
 . 5x2 4x2
 -
-6 .x2 7 . 5x4 7x11
+6 .x4 5x4 7x11
 6
 6 .x4 5 . 8
 6 .x4 5 . 8
-6 .x2 8x6 .x6 9
+6 .x2 7 . 5 . 8 . 7x6
 6 .x4 8x16
 -
 -
@@ -84,10 +84,10 @@ a draft for later
 -
 -
 -
-. ax4 . 8 .x2 8x19 .x2 6x6 . 8x5
-bx159
-.x17 9
-bx159
+. 7x12 .x2 9x4 . 8 .x2 6x6 . 8x5 .x2 8x19
+ax159
+.x6 b
+ax159
 8x5
 8x159
 --- legend
@@ -99,6 +99,6 @@ bx159
 6 fg=#dee0e1
 7 fg=#dee0e1 bold
 8 fg=#7e888e
-9 inverse
-a fg=#a798d7 bold
-b fg=#6c767b
+9 fg=#a798d7 bold
+a fg=#6c767b
+b inverse

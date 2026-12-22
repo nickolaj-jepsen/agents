@@ -55,8 +55,11 @@ export type CardState = {
   hit?: (name: string) => string | undefined;
   /** The control under the mouse. */
   hovered?: RoundAction;
-  /** The round's note is being written: its row is there to hold the field, empty or not. */
-  noting?: boolean;
+  /**
+   * What is being written in the prompt for this card: its row shows the words as they are typed,
+   * and has the pointer. The round's note has a row meanwhile, empty or not.
+   */
+  writing?: { field: "write" | "note"; text: string };
   /** The round was sent. */
   sent?: boolean;
   /** Whether a question's body is a row in every round, or only in a pick list. */
@@ -95,7 +98,7 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
   const hit = (name: string) => state.hit?.(name);
   const { here, live, hovered } = state;
   if (step >= view.count) {
-    const isNoting = state.noting === true;
+    const isNoting = state.writing?.field === "note";
     const hits = live ? { count: hit("round-count"), fill: hit("round-fill") } : undefined;
     return [
       {
@@ -122,7 +125,7 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
               lines: note(
                 {
                   active: here,
-                  value: view.note,
+                  value: isNoting ? (state.writing?.text ?? "") : view.note,
                   focused: isNoting,
                   hovered: hovered?.kind === "note" && hovered.step === view.count,
                   hit: live ? hit("round-note") : undefined,
@@ -137,11 +140,12 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
   const item = view.item;
   if (!item) return [];
   const answered = view.review[step]?.isAnswered ?? false;
+  const { writing } = state;
   const rows: CardRow[] = [];
   rows.push({
     kind: "heading",
     lines: heading(
-      { title: item.title, label: item.label, active: here, focused: here, answered },
+      { title: item.title, label: item.label, active: here, focused: here && !writing, answered },
       state.width,
     ).map((row) => ({ ...row, ...(hit("activate") ? { hit: hit("activate") } : {}) })),
   });
@@ -149,6 +153,7 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
     rows.push({ kind: "body", text: item.body });
   item.entries.forEach((entry, index) => {
     const isWrite = entry.kind === "write";
+    const isWriting = isWrite && writing?.field === "write";
     if (isWrite && !live && !entry.isChosen) return;
     const hasBlocks = state.detail === "whole" && !!entry.detail && BLOCKS.test(entry.detail);
     rows.push({
@@ -159,7 +164,8 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
         {
           active: here,
           key: entry.letter,
-          text: wordsOf(entry, item, state),
+          text: isWriting ? writing.text || entry.text : wordsOf(entry, item, state),
+          focused: isWriting,
           detail: hasBlocks ? undefined : entry.detail || undefined,
           detailLines: state.detail === "whole" ? Infinity : undefined,
           aside: entry.isRecommended ? "  Recommended" : undefined,
@@ -182,7 +188,8 @@ export function cardRows(view: View, step: number, state: CardState): CardRow[] 
         {
           active: here,
           answered,
-          value: item.note,
+          value: writing?.field === "note" ? writing.text : item.note,
+          focused: writing?.field === "note",
           hovered: hovered?.kind === "note" && hovered.step === step,
           hit: hit("note"),
         },
