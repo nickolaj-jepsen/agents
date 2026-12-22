@@ -62,36 +62,42 @@ const piStart = {
 };
 /** pi's review, drawn once the model's answer has landed. */
 const REVIEW = { wait: /spellfix · \d+ to apply · [1-9]\d* found/ } as const;
-/** The picker's keys, drawn once the batch has landed. */
-const PICKER = { wait: /fix all \[a\]/ } as const;
+/** The band once the prefetched batch has landed: hunspell's three words and the model's one. */
+const READY = { wait: "4 fixes ready" } as const;
+/** Claude Code's review, with every fix checked. */
+const PICKER = { wait: "4 to apply · 4 found" } as const;
 
 export default site({
   plugin: "spellfix",
   demo: [
     {
       caption:
-        "Typos in the draft are counted above the prompt. The picker offers hunspell's fix or Haiku's, one word at a time or all at once.",
+        "Typos in the draft are counted above the prompt, and Haiku's fixes are fetched when the typing pauses. ctrl+q lists them all checked, a real-word slip among them, and Enter applies them.",
       project: "app",
       start,
       prepare: EXCHANGE,
       steps: [
         { sleep: 400 },
         slow(DRAFT),
+        READY,
         { sleep: 1800 },
         { press: "Ctrl+q" },
         PICKER,
         { sleep: 3200 },
         poster,
-        { press: "1" },
-        { sleep: 2600 },
-        { press: "a" },
+        { press: "Up" },
+        { sleep: 1100 },
+        { press: "Up" },
+        { sleep: 2000 },
+        { press: "Enter" },
+        { wait: "Fixed teh → the" },
         { sleep: 5000 },
       ],
     },
     {
       harness: "pi",
       caption:
-        "In pi, ctrl+q opens the draft as a review standing on the prompt: a row per word with its fix in green, the model's real-word catch among them. The arrows move between the rows, and a writes every checked fix into the draft.",
+        "In pi, ctrl+q opens the draft as a review standing on the prompt: a row per word with its fix in green, the model's real-word catch among them. The arrows move between the rows, and Enter writes every checked fix into the draft.",
       project: "app",
       start: piStart,
       prepare: EXCHANGE,
@@ -107,7 +113,7 @@ export default site({
         { sleep: 1100 },
         { press: "Up" },
         { sleep: 2000 },
-        { press: "a" },
+        { press: "Enter" },
         { wait: /spellfix ·/, gone: true },
         { sleep: 4500 },
       ],
@@ -116,23 +122,17 @@ export default site({
   stills: {
     counted: {
       caption:
-        "A count of the misspelled words sits above the prompt as you type; hunspell finds them.",
+        "hunspell counts the misspelled words above the prompt as you type. When you pause, Haiku's fixes are fetched, and the count says how many are ready.",
       project: "app",
       start,
-      steps: [...EXCHANGE, slow(DRAFT, 5, 0), { wait: /\d misspelled/ }],
+      steps: [...EXCHANGE, slow(DRAFT, 5, 0), READY],
     },
     picker: {
       caption:
-        "The picker shows the word in place with hunspell's suggestions, and Haiku's fix when it has one.",
+        "The review lists each word with its fix and the text around it. Clear fixes start checked; Space leaves one out, and Enter applies the rest.",
       project: "app",
       start,
-      steps: [
-        ...EXCHANGE,
-        slow(DRAFT, 5, 0),
-        { wait: /\d misspelled/ },
-        { press: "Ctrl+q" },
-        PICKER,
-      ],
+      steps: [...EXCHANGE, slow(DRAFT, 5, 0), READY, { press: "Ctrl+q" }, PICKER],
     },
     pi: {
       caption:
@@ -146,16 +146,17 @@ export default site({
   vscode: {
     picker: {
       caption:
-        "In VS Code the count sits above the prompt, and Review opens the picker with hunspell's suggestions and Haiku's fix.",
+        "In VS Code, Review opens the fixes as a checklist: skip or include each one, then apply them together.",
       scenario: "picker",
       // The scenario ends at the typed draft. VS Code raises no prompt event, so the band reads the
       // draft only when it is drawn again, which a change to the prompt box's width brings about.
+      // The prefetched fix draws the band once more, so Review is clicked after it has landed.
       steps: [
         { resize: [560, 720] },
         { resize: [1280, 720] },
-        { wait: "1 misspelled", timeout: 30_000 },
+        { wait: "1 fix ready", timeout: 30_000 },
         { click: "Review" },
-        { wait: "Fix all" },
+        { wait: "1 to apply" },
       ],
     },
   },
