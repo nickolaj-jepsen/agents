@@ -145,6 +145,12 @@ export function agentLine({ status, label, msg, since, now }) {
   return `${label} · ${time ? `${time} ago` : "just now"}`;
 }
 
+// The repos as listed: the folded ones below the open ones, each kind in the order given.
+export const foldedLast = (repos) => [
+  ...repos.filter((r) => !r.folded),
+  ...repos.filter((r) => r.folded),
+];
+
 // What a folded repo says of what is inside: who wants something, else how much there is.
 // `counts` is agents by state; a part's `state` gives its color.
 export function foldedParts(counts, shells, settled) {

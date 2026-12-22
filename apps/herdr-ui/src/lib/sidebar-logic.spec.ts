@@ -8,6 +8,7 @@ import {
   atOnce,
   dropGone,
   dropWatches,
+  foldedLast,
   foldedParts,
   isArray,
   isObject,
@@ -140,6 +141,13 @@ test("what an agent says replaces the line only while it works or waits", () => 
   expect(says("blocked")).toBe("Running the tests");
   expect(says("done")).toBe("L · 1 min ago");
   expect(says("idle")).toBe("L · 1 min ago");
+});
+
+test("folded repos go below the open ones, each kind in its own order", () => {
+  const repo = (id: string, folded: boolean) => ({ id, folded });
+  const list = [repo("a", true), repo("b", false), repo("c", true), repo("d", false)];
+  expect(foldedLast(list).map((r: { id: string }) => r.id)).toEqual(["b", "d", "a", "c"]);
+  expect(list.map((r) => r.id)).toEqual(["a", "b", "c", "d"]);
 });
 
 test("a folded repo says who wants something, else how much it holds", () => {

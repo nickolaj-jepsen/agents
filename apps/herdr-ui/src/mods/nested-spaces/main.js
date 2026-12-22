@@ -51,6 +51,7 @@ import {
   afterFailedCheck,
   dropGone,
   dropWatches,
+  foldedLast,
   foldedParts,
   landed,
   leftBehind,
@@ -160,6 +161,7 @@ export default class Spaces extends View {
     this.scroll = ScrollHandle.new(); // the list's position: the active space is brought into view through it
     this.revealed = null; // the active space last brought into view, and where it was
     this.revealedAt = -1;
+    this.opened = null; // a repo just opened by hand, to bring into view where it lands
     this.leftBehind = {}; // machine ("" here) -> worktrees wt could close there
     this.leftAt = Date.now() - WT_EVERY + WT_FIRST; // when wt was last asked
     this.tick = Date.now();
@@ -717,9 +719,10 @@ export default class Spaces extends View {
       })
       .on_mouse_up("left", (_e, cx) => {
         const d = this.drag;
-        if (d?.kind !== kind || d.scope !== scope) return;
+        // An open repo let go over the folded ones, or the reverse, lands where the line is.
+        if (d?.kind !== kind || (d.scope !== scope && kind !== "repo")) return;
         this.drag = null;
-        if (d.over === id && d.id !== id) this.reorder(kind, scope, ids, d.id, id);
+        if (d.over && d.over !== d.id) this.reorder(kind, d.scope, ids, d.id, d.over);
         cx.notify();
       });
   }
@@ -936,6 +939,10 @@ export default class Spaces extends View {
       for (const c of checkouts) c.rows.forEach(count);
       repo.counts = counts;
       repo.agents = checkouts.reduce((sum, c) => sum + c.rows.length, 0);
+      repo.shells = checkouts.reduce((sum, c) => sum + c.shells.length, 0);
+      repo.folded =
+        this.foldedRepos.has(repo.id) ||
+        (!repo.agents && !repo.shells && !this.openedRepos.has(repo.id));
       if (!hosts.has(repo.machine)) hosts.set(repo.machine, []);
       hosts.get(repo.machine).push(repo);
     }
@@ -973,7 +980,8 @@ export default class Spaces extends View {
       }))
       .sort((x, y) => (x.s === y.s ? x.at - y.at : x.s === "blocked" ? -1 : 1));
     this.needs = needs;
-    return { hosts, repos: flat, needs };
+    // `ids` is the order without folding, which a drag changes and an opened repo goes back to.
+    return { hosts, repos: foldedLast(flat), ids: flat.map((r) => r.id), needs };
   }
 
   // Each repo's last time open, for New space to offer, newest first: stamped when it
@@ -1031,12 +1039,11 @@ export default class Spaces extends View {
 
   full(m, hostList, hue, t, now, visible, order) {
     const notices = hostList.filter(Boolean).flatMap((name) => this.notices(name, hue(name), t));
-    const ids = m.repos.map((r) => r.id);
     const rows = this.marked(
       "repo",
-      "",
-      ids,
-      m.repos.map((r) => this.repo(r, hue(r.machine), t, now, visible, order, ids)),
+      this.drag?.scope, // open or folded: whichever is being dragged
+      m.repos.map((r) => r.id),
+      m.repos.map((r) => this.repo(r, hue(r.machine), t, now, visible, order, m.ids)),
       t,
     );
     const shows = m.repos.map((r) => ({ spaces: r.checkouts.flatMap((c) => c.spaces) }));
@@ -1049,6 +1056,12 @@ export default class Spaces extends View {
       this.revealed = active;
       this.revealedAt = at;
       if (at >= 0) this.scroll.scroll_to_item(at);
+    }
+    // Opening a folded repo moves it up from the bottom: follow it.
+    if (this.opened !== null) {
+      const to = m.repos.findIndex((r) => r.id === this.opened);
+      this.opened = null;
+      if (to >= 0) this.scroll.scroll_to_item(notices.length + to);
     }
     return v_flex()
       .size_full()
@@ -1305,10 +1318,10 @@ export default class Spaces extends View {
   }
 
   repo(r, hue, t, now, visible, order, ids) {
-    const shells = r.checkouts.reduce((n, c) => n + c.shells.length, 0);
+    const { folded, shells } = r;
+    // Folded repos sit below the open ones, so each is dragged among its own kind.
+    const scope = folded ? "folded" : "open";
     const settled = r.checkouts.reduce((n, c) => n + c.settled.length, 0);
-    const folded =
-      this.foldedRepos.has(r.id) || (!r.agents && !shells && !this.openedRepos.has(r.id));
     const main = r.checkouts[0];
     // The primary checkout, where wt runs: the folder above the shared .git.
     const gitDir = r.checkouts.find((c) => c.git)?.git.repo;
@@ -1334,6 +1347,7 @@ export default class Spaces extends View {
         if (folded) {
           this.foldedRepos.delete(r.id);
           this.openedRepos.add(r.id);
+          this.opened = r.id;
         } else {
           this.foldedRepos.add(r.id);
           this.openedRepos.delete(r.id);
@@ -1397,7 +1411,7 @@ export default class Spaces extends View {
       .flex_none()
       .items_end()
       .gap(8)
-      .child(this.dragSource(tab, "repo", "", r.id))
+      .child(this.dragSource(tab, "repo", scope, r.id))
       .child(div().flex_1())
       .when(folded, (el) =>
         el.child(
@@ -1417,7 +1431,7 @@ export default class Spaces extends View {
             ),
         ),
       );
-    const box = this.dropTarget(v_flex(), "repo", "", r.id, ids)
+    const box = this.dropTarget(v_flex(), "repo", scope, r.id, ids)
       .id(`repo-box-${r.id}`)
       .flex_none()
       .child(head);
