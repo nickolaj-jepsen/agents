@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
 - **Breaking:** needs Claude Code 2.1.352 or later.
 - In a terminal you type a write-in or a note in the prompt itself, in Claude Code and pi: click its row or press its key and type. The card shows the words as you type them, `Enter` saves, `Esc` cancels, and your draft comes back after. The separate field, with its second click or `Alt+a`, is gone.
 - Claude Code: after you save a write-in or a note the keyboard stays with the prompt; press `Alt+a` to go on with the cards' keys.
