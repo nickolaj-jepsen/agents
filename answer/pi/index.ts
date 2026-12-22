@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { contentText } from "@earendil-works/pi-ai";
-import { getMarkdownTheme, getSelectListTheme } from "@earendil-works/pi-coding-agent";
-import { Editor, Markdown, ScrollView, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { Markdown, ScrollView, getKeybindings, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 
 // src/lib/draft.ts
 /**
@@ -1105,6 +1105,8 @@ const viewOf = (held, lettering) => held ? view(held.form, held.draft, lettering
 const offerNote = (answered, shortcut) => `${answered ? ` · ${answered} answered` : ""} · ${shortcut} or /answer`;
 /** What a send that sets the round aside says, counting the answers it keeps. */
 const asideNotice = (answered) => answered ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.` : "Answers set aside: /answer brings them back.";
+/** What the prompt is taking, while it takes a write-in or a note instead of a message. */
+const writingCaption = (field, label) => field === "write" ? `Answer to ${label ?? "it"}` : `Note on ${label ?? "the round"}`;
 
 // ../../packages/ui/core/src/tokens.ts
 /** The style's numbers and glyphs, shared by every client; one edit here restyles them all. No host imports. */
@@ -1730,6 +1732,42 @@ function truncateSpans(spans, width) {
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* What opens in place, set apart as one object: on a terminal, a rail down its left. A row
+* with nothing on it keeps the rail, so the panel reads as one.
+* @param tone The rail's colour role. @default "dim"
+*/
+function panelLines(lines, tone = "dim") {
+	const rail = span(tokens.glyph.rail, { role: tone });
+	const gap = span(" ".repeat(tokens.gutter));
+	return lines.map((l) => ({
+		...l,
+		spans: l.spans.length ? [
+			rail,
+			gap,
+			...l.spans
+		] : [rail]
+	}));
+}
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
+/**
+* The rail's colour: the success colour beside a card that has its answer, else bright beside
+* the keyboard's card and quiet beside every other.
+*/
+const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
+/** A line behind a card's rail, which still draws on a blank row. */
+const rail = (state, row) => panelLines([row], railRole(state))[0];
 
 // ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
@@ -2073,170 +2111,6 @@ var AnswerOffer = class {
 	}
 };
 
-// ../../packages/ui/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-/** A digit picks by a row's place, not by the letter printed on it. */
-function digitChoice(key) {
-	return /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
-}
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP$1 = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/**
-* The rail's colour: the success colour beside a card that has its answer, else bright beside
-* the keyboard's card and quiet beside every other.
-*/
-const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
-/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
-const keyRole = (state) => state.active ? "accent" : "dim";
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-/** The pointer column of one row: the pointer where the keyboard is, else blank. */
-const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
-	role: "text",
-	bold: true
-}), span(" ")] : [span(CARD_INSET)];
-/** A line behind a card's rail, which still draws on a blank row. */
-function rail(state, row) {
-	const mark = span(tokens.glyph.rail, { role: railRole(state) });
-	return {
-		...row,
-		spans: row.spans.length ? [
-			mark,
-			span(GAP$1),
-			...row.spans
-		] : [mark]
-	};
-}
-/**
-* The question: the pointer column, its label, then the title hanging from it. That it is
-* answered is the rail's to say.
-*/
-function heading(h, width) {
-	return block(inline(h.title, {
-		role: "text",
-		bold: true
-	}), width, { lead: [...pointerLead(h.focused), ...h.label ? [span(h.label + GAP$1, { role: keyRole(h) })] : []] });
-}
-/**
-* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
-* first line. Only a chosen one takes a colour, the accent.
-*/
-function choice(c, width) {
-	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
-	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
-	const isLit = chosen || focused || hovered;
-	const label = controlStyle({
-		primary: chosen,
-		highlighted: focused || hovered,
-		rest: isLiteral ? "dim" : "text"
-	});
-	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
-	const mark = chosen ? {
-		role: "accent",
-		bold: true
-	} : { role: "dim" };
-	const lead = [
-		...pointerLead(focused),
-		span(c.key || " ", { role: keyRole(c) }),
-		span(" "),
-		span(chosen ? marks.on : marks.off, mark),
-		span(" ")
-	];
-	const hang = [span(" ".repeat(spansWidth(lead)))];
-	return [...block(words, width, {
-		lead,
-		hang,
-		hit: c.hit
-	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
-		lead: hang,
-		hang,
-		max: c.detailLines ?? 3,
-		hit: c.hit
-	}) : []];
-}
-const NOTE_LABEL = "Note: ";
-/** The card's note after the pointer column and its label, or the invitation to add one. */
-function note(n, width) {
-	const isLit = n.focused || n.hovered;
-	const style = controlStyle({
-		highlighted: isLit,
-		rest: "dim"
-	});
-	const room = width - cellWidth(CARD_INSET) - cellWidth(NOTE_LABEL);
-	const words = isLit ? style : { role: n.value ? "text" : "dim" };
-	return clamp(n.value || "Add a note", room, { max: n.max }).map((text, i) => line([...i ? [span(CARD_INSET + " ".repeat(cellWidth(NOTE_LABEL)))] : [...pointerLead(n.focused), span(NOTE_LABEL, isLit ? style : { role: "dim" })], span(text, words)], n.hit));
-}
-const FILL_LABEL = "Fill prompt";
-/**
-* The row after a round's last card: the pointer column, then how many questions have an
-* answer, which goes to the first question, and Fill prompt, a button whose key (Enter on this
-* step) is not printed. Fill takes the accent only when there is a reply to fill; once the round
-* is sent the row says so instead. With no room beside the count, Fill goes under it.
-*/
-function closing(c, width) {
-	const { hits } = c;
-	const count = span(`${c.answered} of ${c.total} answered`, {
-		...controlStyle({ highlighted: c.focused || c.hovered === "count" }),
-		...hits ? { hit: hits.count } : {}
-	});
-	const head = [
-		...pointerLead(c.focused),
-		count,
-		...c.sent ? [span(` ${tokens.glyph.done} Sent`, { role: "success" })] : []
-	];
-	if (!hits || c.sent) return [line(truncateSpans(head, width))];
-	const fill = span(FILL_LABEL, {
-		...controlStyle({
-			primary: c.canFill,
-			highlighted: c.hovered === "fill"
-		}),
-		hit: hits.fill
-	});
-	if (spansWidth(head) + tokens.gutter + cellWidth(FILL_LABEL) <= width) return [line([
-		...head,
-		span(GAP$1),
-		fill
-	])];
-	return [line(truncateSpans(head, width)), line(truncateSpans([span(CARD_INSET), fill], width))];
-}
-/** The nonempty sections of a card, `gap` between them: for rows that are not lines yet. */
-function sectionsOf(gap, ...parts) {
-	return parts.filter((part) => part.length > 0).flatMap((part, i) => i ? [gap, ...part] : part);
-}
-
 // ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
@@ -2329,7 +2203,7 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 * that shows a window of it and scrolls. A host's own renderer (a `slot` line) still draws what
 * needs syntax colours or runs as long as it likes.
 */
-const GAP = " ".repeat(tokens.gutter);
+const GAP$1 = " ".repeat(tokens.gutter);
 const ITEM = /^(\s*)(?:([-*+])|(\d+)[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
 const ROW = /^\s*\|.*\|\s*$/;
@@ -2365,7 +2239,7 @@ function table(rows, width, base) {
 				const used = cell.reduce((n, s) => n + cellWidth(s.text), 0);
 				const isLast = i === columns.length - 1;
 				spans.push(...cell);
-				if (!isLast) spans.push(span(" ".repeat(Math.max(0, (widths[i] ?? 0) - used)) + GAP));
+				if (!isLast) spans.push(span(" ".repeat(Math.max(0, (widths[i] ?? 0) - used)) + GAP$1));
 			});
 			return line(spans);
 		});
@@ -2402,7 +2276,7 @@ function prose({ text, width, isDim = false }) {
 			gap();
 			const code = [];
 			for (i++; i < rows.length && !(rows[i] ?? "").trim().startsWith(fence[1] ?? "```"); i++) code.push(rows[i] ?? "");
-			for (const l of code) out.push(line([span(GAP), span(truncate(l, width - tokens.gutter), { role: "code" })]));
+			for (const l of code) out.push(line([span(GAP$1), span(truncate(l, width - tokens.gutter), { role: "code" })]));
 			wasItem = false;
 			continue;
 		}
@@ -2476,6 +2350,141 @@ function prose({ text, width, isDim = false }) {
 	return out;
 }
 
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
+
+// ../../packages/ui/components/card/src/contract.ts
+/**
+* The question card's contract: its model, what each drawing is given, and the intents a list of
+* choices sends back. No host imports.
+*/
+const cardFields = modelFields()([
+	"heading",
+	"choices",
+	"note",
+	"steps",
+	"summaries",
+	"closing",
+	"width"
+]);
+/** A digit picks by a row's place, not by the letter printed on it. */
+function digitChoice(key) {
+	return /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
+}
+
+// ../../packages/ui/components/card/src/terminal.ts
+/** The question card's parts as styled lines: the one drawing both terminals paint. */
+const GAP = " ".repeat(tokens.gutter);
+/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
+const keyRole = (state) => state.active ? "accent" : "dim";
+/**
+* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
+* before a row of its own, such as an input, to line it up with the card's.
+*/
+const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
+/** The pointer column of one row: the pointer where the keyboard is, else blank. */
+const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
+	role: "text",
+	bold: true
+}), span(" ")] : [span(CARD_INSET)];
+/**
+* The question: the pointer column, its label, then the title hanging from it. That it is
+* answered is the rail's to say.
+*/
+function heading(h, width) {
+	return block(inline(h.title, {
+		role: "text",
+		bold: true
+	}), width, { lead: [...pointerLead(h.focused), ...h.label ? [span(h.label + GAP, { role: keyRole(h) })] : []] });
+}
+/**
+* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
+* first line. Only a chosen one takes a colour, the accent.
+*/
+function choice(c, width) {
+	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
+	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
+	const isLit = chosen || focused || hovered;
+	const label = controlStyle({
+		primary: chosen,
+		highlighted: focused || hovered,
+		rest: isLiteral ? "dim" : "text"
+	});
+	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
+	const mark = chosen ? {
+		role: "accent",
+		bold: true
+	} : { role: "dim" };
+	const lead = [
+		...pointerLead(focused),
+		span(c.key || " ", { role: keyRole(c) }),
+		span(" "),
+		span(chosen ? marks.on : marks.off, mark),
+		span(" ")
+	];
+	const hang = [span(" ".repeat(spansWidth(lead)))];
+	return [...block(words, width, {
+		lead,
+		hang,
+		hit: c.hit
+	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
+		lead: hang,
+		hang,
+		max: c.detailLines ?? 3,
+		hit: c.hit
+	}) : []];
+}
+const NOTE_LABEL = "Note: ";
+/** The card's note after the pointer column and its label, or the invitation to add one. */
+function note(n, width) {
+	const isLit = n.focused || n.hovered;
+	const style = controlStyle({
+		highlighted: isLit,
+		rest: "dim"
+	});
+	const room = width - cellWidth(CARD_INSET) - cellWidth(NOTE_LABEL);
+	const words = isLit ? style : { role: n.value ? "text" : "dim" };
+	return clamp(n.value || "Add a note", room, { max: n.max }).map((text, i) => line([...i ? [span(CARD_INSET + " ".repeat(cellWidth(NOTE_LABEL)))] : [...pointerLead(n.focused), span(NOTE_LABEL, isLit ? style : { role: "dim" })], span(text, words)], n.hit));
+}
+const FILL_LABEL = "Fill prompt";
+/**
+* The row after a round's last card: the pointer column, then how many questions have an
+* answer, which goes to the first question, and Fill prompt, a button whose key (Enter on this
+* step) is not printed. Fill takes the accent only when there is a reply to fill; once the round
+* is sent the row says so instead. With no room beside the count, Fill goes under it.
+*/
+function closing(c, width) {
+	const { hits } = c;
+	const count = span(`${c.answered} of ${c.total} answered`, {
+		...controlStyle({ highlighted: c.focused || c.hovered === "count" }),
+		...hits ? { hit: hits.count } : {}
+	});
+	const head = [
+		...pointerLead(c.focused),
+		count,
+		...c.sent ? [span(` ${tokens.glyph.done} Sent`, { role: "success" })] : []
+	];
+	if (!hits || c.sent) return [line(truncateSpans(head, width))];
+	const fill = span(FILL_LABEL, {
+		...controlStyle({
+			primary: c.canFill,
+			highlighted: c.hovered === "fill"
+		}),
+		hit: hits.fill
+	});
+	if (spansWidth(head) + tokens.gutter + cellWidth(FILL_LABEL) <= width) return [line([
+		...head,
+		span(GAP),
+		fill
+	])];
+	return [line(truncateSpans(head, width)), line(truncateSpans([span(CARD_INSET), fill], width))];
+}
+/** The nonempty sections of a card, `gap` between them: for rows that are not lines yet. */
+function sectionsOf(gap, ...parts) {
+	return parts.filter((part) => part.length > 0).flatMap((part, i) => i ? [gap, ...part] : part);
+}
+
 // src/lib/card.ts
 /**
 * Which rows a round's card has, for both harnesses: the question, its options with their marks
@@ -2501,7 +2510,7 @@ function cardRows(view, step, state) {
 	const hit = (name) => state.hit?.(name);
 	const { here, live, hovered } = state;
 	if (step >= view.count) {
-		const isNoting = state.noting === true;
+		const isNoting = state.writing?.field === "note";
 		const hits = live ? {
 			count: hit("round-count"),
 			fill: hit("round-fill")
@@ -2524,7 +2533,7 @@ function cardRows(view, step, state) {
 			kind: "note",
 			lines: note({
 				active: here,
-				value: view.note,
+				value: isNoting ? state.writing?.text ?? "" : view.note,
 				focused: isNoting,
 				hovered: hovered?.kind === "note" && hovered.step === view.count,
 				hit: live ? hit("round-note") : void 0
@@ -2534,6 +2543,7 @@ function cardRows(view, step, state) {
 	const item = view.item;
 	if (!item) return [];
 	const answered = view.review[step]?.isAnswered ?? false;
+	const { writing } = state;
 	const rows = [];
 	rows.push({
 		kind: "heading",
@@ -2541,7 +2551,7 @@ function cardRows(view, step, state) {
 			title: item.title,
 			label: item.label,
 			active: here,
-			focused: here,
+			focused: here && !writing,
 			answered
 		}, state.width).map((row) => ({
 			...row,
@@ -2554,6 +2564,7 @@ function cardRows(view, step, state) {
 	});
 	item.entries.forEach((entry, index) => {
 		const isWrite = entry.kind === "write";
+		const isWriting = isWrite && writing?.field === "write";
 		if (isWrite && !live && !entry.isChosen) return;
 		const hasBlocks = state.detail === "whole" && !!entry.detail && BLOCKS.test(entry.detail);
 		rows.push({
@@ -2563,7 +2574,8 @@ function cardRows(view, step, state) {
 			lines: choice({
 				active: here,
 				key: entry.letter,
-				text: wordsOf(entry, item, state),
+				text: isWriting ? writing.text || entry.text : wordsOf(entry, item, state),
+				focused: isWriting,
 				detail: hasBlocks ? void 0 : entry.detail || void 0,
 				detailLines: state.detail === "whole" ? 1e400 : void 0,
 				aside: entry.isRecommended ? "  Recommended" : void 0,
@@ -2585,7 +2597,8 @@ function cardRows(view, step, state) {
 		lines: note({
 			active: here,
 			answered,
-			value: item.note,
+			value: writing?.field === "note" ? writing.text : item.note,
+			focused: writing?.field === "note",
 			hovered: hovered?.kind === "note" && hovered.step === step,
 			hit: hit("note")
 		}, state.width)
@@ -2666,7 +2679,8 @@ var Transcript = class {
 	ends = [];
 	/** The control under the mouse. */
 	hovered;
-	input;
+	/** The rows of the field the prompt is writing. */
+	written;
 	constructor(theme, read, onAction) {
 		this.theme = theme;
 		this.read = read;
@@ -2674,7 +2688,7 @@ var Transcript = class {
 	}
 	invalidate() {}
 	span(step) {
-		if (this.input?.field.step === step) return [this.input.first, this.input.first + this.input.height];
+		if (this.written?.step === step) return [this.written.first, this.written.end];
 		const start = this.stops[step];
 		const end = this.ends[step];
 		return start === void 0 || end === void 0 ? void 0 : [start, end];
@@ -2683,10 +2697,10 @@ var Transcript = class {
 		this.hits.clear();
 		this.stops = [];
 		this.ends = [];
-		this.input = void 0;
+		this.written = void 0;
 		const state = this.read();
 		if (!state || columns < 20) return [];
-		const { round, active, field } = state;
+		const { round, active, writing } = state;
 		const { theme } = this;
 		const width = widthCap("reading", columns - tokens.gutter);
 		const inner = Math.min(width - tokens.gutter, tokens.prose);
@@ -2704,15 +2718,6 @@ var Transcript = class {
 				spans: hitSpans(drawn.spans, hit)
 			} };
 		});
-		const editRows = (step, kind, label) => {
-			if (!field || field.step !== step || field.kind !== kind) return void 0;
-			const labelWidth = cellWidth(label);
-			const editorWidth = inner - labelWidth;
-			return field.editor.render(editorWidth).slice(1, -1).map((text, i) => ({
-				line: line([span(i ? " ".repeat(labelWidth) : label, { role: "dim" }), span(text)]),
-				editorWidth
-			}));
-		};
 		const section = (step, heading, body, state) => {
 			if (out.length) out.push("", "");
 			this.stops[step] = out.length;
@@ -2721,16 +2726,11 @@ var Transcript = class {
 					active: state?.here,
 					answered: state?.answered
 				}, row.line), inner + 1 + tokens.gutter);
-				if (row.editorWidth !== void 0 && field) {
-					if (this.input) this.input.height++;
-					else this.input = {
-						field,
-						first: out.length,
-						x: 1 + tokens.gutter + inner - row.editorWidth,
-						width: row.editorWidth,
-						height: 1
-					};
-				}
+				if (row.isWriting) this.written = {
+					step,
+					first: this.written?.first ?? out.length,
+					end: out.length + 1
+				};
 				const cells = painted.cells.flatMap((cell) => {
 					const act = actions.get(cell.hit);
 					return act ? [{
@@ -2770,16 +2770,24 @@ var Transcript = class {
 			const heading = [];
 			const rows = [];
 			const more = [];
+			const field = here && writing?.step === step ? writing : void 0;
+			const mark = (drawn, isWriting) => isWriting ? drawn.map((row) => ({
+				...row,
+				isWriting
+			})) : drawn;
 			for (const row of cardRows(shown, step, {
 				...house,
-				here
+				here,
+				writing: field && {
+					field: field.kind,
+					text: field.text
+				}
 			})) if (row.kind === "heading") heading.push(...asRows(row.lines));
 			else if (row.kind === "body") {
 				const detail = markdownLines(theme, row.text, room);
 				rows.push(...asRows(detail.map((text) => inset([span(text)]))));
 				rows.push({ line: line([]) });
 			} else if (row.kind === "choice") {
-				const editing = row.isWrite ? editRows(step, "write", `${CARD_INSET}${item.entries[row.entry]?.letter || " "} › `) : void 0;
 				const action = !active ? void 0 : item.entries[row.entry]?.isChosen && !item.isSeveral ? {
 					kind: "clear",
 					step
@@ -2788,11 +2796,11 @@ var Transcript = class {
 					step,
 					entry: row.entry
 				};
-				rows.push(...editing ?? asRows(row.lines, action));
-			} else if (row.kind === "note") rows.push(...editRows(step, "note", CARD_INSET + "Note: ") ?? asRows(row.lines, active ? {
+				rows.push(...mark(asRows(row.lines, action), row.isWrite && field?.kind === "write"));
+			} else if (row.kind === "note") rows.push(...mark(asRows(row.lines, active ? {
 				kind: "note",
 				step
-			} : void 0));
+			} : void 0), field?.kind === "note"));
 			else if (row.kind === "recommended") more.push(...asRows(markdownLines(theme, `Recommended: ${row.text}`, room, { color: (text) => paintSpan(theme, span(text, { role: "dim" })) }, 3).map((text) => inset([span(text)]))));
 			else if (row.kind === "take") more.push(...asRows(prose({
 				text: row.text,
@@ -2816,36 +2824,31 @@ var Transcript = class {
 				step: current.count
 			}
 		].forEach((action, i) => actions.set(String(i), action));
-		const editingNote = editRows(current.count, "note", CARD_INSET + NOTE_LABEL);
+		const roundNote = last && writing?.step === current.count ? writing : void 0;
 		const closingRow = cardRows(current, current.count, {
 			...house,
 			here: last,
 			sent: round.sent,
+			writing: roundNote && {
+				field: "note",
+				text: roundNote.text
+			},
 			hit: (name) => ({
 				"round-count": "0",
 				"round-fill": "1",
 				"round-note": "2"
 			})[name]
-		}).flatMap((row) => row.kind === "closing" || row.kind === "note" && !editingNote ? row.lines : []).map((drawn) => ({ line: drawn }));
-		section(current.count, [...closingRow, ...editingNote ?? []], [], {
+		}).flatMap((row) => row.kind === "closing" || row.kind === "note" ? row.lines.map((drawn) => ({
+			line: drawn,
+			isWriting: !!roundNote && row.kind === "note"
+		})) : []);
+		section(current.count, closingRow, [], {
 			here: last,
 			answered: current.answered === current.count
 		});
 		return out;
 	}
 	handleMouse(event) {
-		const input = this.input;
-		if (input && event.y >= input.first && event.y < input.first + input.height && event.x >= 1 + tokens.gutter && event.x < input.x + input.width && event.type === "click" && event.button === "left") {
-			this.onAction({ kind: "focus" });
-			input.field.editor.handleMouse({
-				...event,
-				x: Math.max(0, event.x - input.x),
-				y: event.y - input.first + 1,
-				width: input.width,
-				height: input.height + 2
-			});
-			return { handled: true };
-		}
 		const action = atCell(this.hits.get(event.y)?.cells ?? [], event.x);
 		if (event.type === "move") {
 			const changed = JSON.stringify(this.hovered) !== JSON.stringify(action);
@@ -2867,83 +2870,28 @@ var AnswerGuide = class {
 	read;
 	onAction;
 	onResize;
+	field;
 	hits = /* @__PURE__ */ new Map();
 	hover;
 	isFocused = false;
 	size;
-	field;
-	get activeField() {
-		return this.field;
-	}
-	/** What the open field holds, and the form it belongs to, for a redraw that takes it away. */
-	get typed() {
-		const field = this.field;
-		if (!field) return void 0;
-		const { form, kind, step } = field;
-		return {
-			form,
-			kind,
-			step,
-			text: field.editor.getText()
-		};
-	}
-	/** Drops the open field without saving it: its text has gone to the round it was typed into. */
-	forget() {
-		if (!this.field) return;
-		this.field = void 0;
-		this.tui.requestRender();
-	}
-	constructor(tui, theme, read, onAction, onResize) {
+	constructor(tui, theme, read, onAction, onResize, field) {
 		this.tui = tui;
 		this.theme = theme;
 		this.read = read;
 		this.onAction = onAction;
 		this.onResize = onResize;
+		this.field = field;
 	}
 	get focused() {
 		return this.isFocused;
 	}
 	set focused(value) {
 		this.isFocused = value;
-		if (this.field) this.field.editor.focused = value;
 		this.tui.requestRender();
 	}
-	get editing() {
-		return this.field !== void 0;
-	}
-	edit(field, text, done, changed) {
-		const editor = new Editor(this.tui, {
-			borderColor: (s) => paintSpan(this.theme, span(s, { role: "border" })),
-			selectList: getSelectListTheme()
-		});
-		editor.setText(text);
-		editor.focused = this.focused;
-		editor.onSubmit = (value) => this.finishEdit(value);
-		if (changed) editor.onChange = changed;
-		this.field = {
-			...field,
-			editor,
-			done
-		};
-		this.tui.requestRender();
-	}
-	finishEdit(text) {
-		const field = this.field;
-		this.field = void 0;
-		field?.done(text);
-		this.tui.requestRender();
-	}
-	invalidate() {
-		this.field?.editor.invalidate();
-	}
+	invalidate() {}
 	handleInput(data) {
-		if (this.field) {
-			if (matchesKey(data, "escape")) this.finishEdit();
-			else this.field.editor.handleInput(data);
-			this.tui.requestRender();
-			if (this.field) this.onResize();
-			return;
-		}
 		const v = viewOf(this.read());
 		if (!v) return;
 		const key = matchesKey(data, "escape") || matchesKey(data, "alt+a") ? "escape" : matchesKey(data, "enter") ? "enter" : data;
@@ -2960,28 +2908,29 @@ var AnswerGuide = class {
 		if (this.size && size !== this.size) queueMicrotask(this.onResize);
 		this.size = size;
 		const gap = " ".repeat(tokens.gutter);
-		if (this.field) {
-			if (!this.focused) return this.offer(columns, "Resume editing", []);
-			return this.shortcuts(columns, [
-				{
-					hotkey: "enter",
-					label: "Save",
-					hit: "key:0",
-					isLit: true
-				},
-				{
-					hotkey: "shift+enter",
-					label: "newline"
-				},
-				{
-					hotkey: "esc",
-					label: "Cancel",
-					hit: "key:1"
-				}
-			], [() => this.handleInput("\r"), () => this.finishEdit()]);
-		}
+		const writing = this.field.writing();
+		if (writing) return this.shortcuts(columns, [
+			{
+				hotkey: "enter",
+				label: "Save",
+				hit: "key:0",
+				isLit: true
+			},
+			{
+				hotkey: "esc",
+				label: "Cancel",
+				hit: "key:1"
+			},
+			{
+				hotkey: "shift+enter",
+				label: "newline"
+			}
+		], [() => this.field.save(), () => this.field.cancel()], [span(writingCaption(writing.kind, v.item?.label), {
+			role: "text",
+			bold: true
+		})]);
 		const progressText = `${label}  ${v.answered}/${v.count} answered`;
-		if (!this.focused) return this.offer(columns, "Answer", [span(gap), span(progressText, { role: "dim" })]);
+		if (!this.focused) return this.offer(columns, this.field.isKept() ? "Resume editing" : "Answer", [span(gap), span(progressText, { role: "dim" })]);
 		const acts = [];
 		const hint = (hotkey, label) => ({
 			hotkey,
@@ -3143,6 +3092,11 @@ const ENTRY = "answer-form";
 const CARD = "answer-round";
 /** What has the keys now: the prompt, as the guide takes them. The TUI class has it; its interface doesn't. */
 const focusedOf = (tui) => "getFocusedComponent" in tui && typeof tui.getFocusedComponent === "function" ? tui.getFocusedComponent() ?? null : null;
+/** Whether the prompt reads Enter as a new line: a backslash stands before the cursor. */
+function isContinued(prompt) {
+	const at = prompt.getCursor?.();
+	return !!at && prompt.getLines?.()[at.line]?.[at.col - 1] === "\\";
+}
 const hasEditor = (ctx) => ctx.mode === "tui" && ctx.hasUI;
 function lastAssistantText(messages) {
 	for (let i = messages.length - 1; i >= 0; i--) {
@@ -3184,8 +3138,11 @@ function pi_default(pi) {
 	let promptFocus = null;
 	let filled;
 	let sending;
-	/** The text of a field a redraw took away, with the form and step it was typed into. */
+	/** The field the prompt is writing. */
+	let borrowed;
+	/** The text of a field a reload took away, with the form and step it was typed into. */
 	let typing;
+	let stopKeys;
 	/** What a submit was, until the user message that proves it went in exists. */
 	let pending;
 	const visibleCards = /* @__PURE__ */ new Set();
@@ -3199,20 +3156,28 @@ function pi_default(pi) {
 		if (guide?.focused) tui?.setFocus(promptFocus);
 	};
 	const formOf = (round) => formId(round.form);
-	/** What a field at `kind` and `step` of `round` held when a redraw took it away. */
+	/** What a field at `kind` and `step` of `round` held when a reload took it away. */
 	const keptAt = (round, kind, step) => typing && typing.form === formOf(round) && typing.kind === kind && typing.step === step ? typing.text : void 0;
-	/** Keeps what the guide's open field holds, before a redraw takes the component away. */
-	const keepTyping = () => {
-		const field = guide?.typed;
-		if (field) typing = field;
+	/** Ends the field, the person's draft back in the prompt; what was typed, if anything was. */
+	const returnPrompt = (ctx) => {
+		if (!borrowed) return void 0;
+		const { form, kind, step, draft, initial } = borrowed;
+		const text = ctx.ui.getEditorText();
+		borrowed = void 0;
+		ctx.ui.setEditorText(draft);
+		return text === initial ? void 0 : {
+			form,
+			kind,
+			step,
+			text
+		};
 	};
 	/**
 	* Gives an open field's text back to the round it was typed into, as an answer or a note. The
-	* field goes with it, so a round that replaces this one can never take its text.
+	* field ends with it, so a round that replaces this one can never take its text.
 	*/
-	const commitTyping = (round) => {
-		const field = guide?.typed ?? typing;
-		guide?.forget();
+	const commitTyping = (ctx, round) => {
+		const field = returnPrompt(ctx) ?? typing;
 		typing = void 0;
 		if (!field || field.form !== formOf(round)) return round;
 		const written = step(at(round, field.step), {
@@ -3233,7 +3198,6 @@ function pi_default(pi) {
 			return;
 		}
 		if (shown === next && tui) return;
-		keepTyping();
 		release();
 		guide = void 0;
 		shown = next;
@@ -3242,10 +3206,14 @@ function pi_default(pi) {
 			if (isTranscript()) {
 				shown = `round:${held?.anchor}`;
 				const made = new AnswerGuide(surface, theme, () => held, (action) => act(ctx, action), () => {
-					if (made === guide && held) locate(held.draft.step, made.editing ? "nearest" : "start");
+					if (made === guide && held) locate(held.draft.step, borrowed ? "nearest" : "start");
+				}, {
+					writing: () => borrowed,
+					isKept: () => !!held && typing?.form === formOf(held),
+					save: () => finish(ctx, ctx.ui.getEditorText()),
+					cancel: () => finish(ctx)
 				});
 				guide = made;
-				reopen(ctx, made);
 				return guide;
 			}
 			shown = signature(view);
@@ -3301,7 +3269,10 @@ function pi_default(pi) {
 	};
 	const restore = (ctx) => {
 		if (!hasEditor(ctx)) return;
+		returnPrompt(ctx);
 		release();
+		stopKeys?.();
+		stopKeys = ctx.ui.onTerminalInput((data) => promptKey(ctx, data));
 		held = null;
 		aside = null;
 		filled = void 0;
@@ -3336,10 +3307,13 @@ function pi_default(pi) {
 	pi.on("session_start", (_event, ctx) => restore(ctx));
 	pi.on("session_compact", (_event, ctx) => refreshProjection(ctx));
 	pi.on("session_tree", (_event, ctx) => restore(ctx));
-	pi.on("session_shutdown", () => {
+	pi.on("session_shutdown", (_event, ctx) => {
 		if (!ctxOf) return;
-		keepTyping();
+		const field = returnPrompt(ctx);
+		if (field) typing = field;
 		save();
+		stopKeys?.();
+		stopKeys = void 0;
 		ctxOf = void 0;
 	});
 	const locate = (step, align = "start") => {
@@ -3356,7 +3330,10 @@ function pi_default(pi) {
 			return round && tui?.children.length ? {
 				round,
 				active: held?.anchor === id,
-				field: held?.anchor === id ? guide?.activeField : void 0
+				writing: held?.anchor === id && borrowed && ctxOf ? {
+					...borrowed,
+					text: ctxOf.ui.getEditorText()
+				} : void 0
 			} : void 0;
 		}, (action) => {
 			if (ctxOf && held?.anchor === id) act(ctxOf, action);
@@ -3371,7 +3348,7 @@ function pi_default(pi) {
 		if (!hasEditor(ctx) || event.aborted) return;
 		const incoming = offer(held, lastText);
 		if (!incoming || incoming === held) return;
-		const previous = held ? commitTyping(held) : null;
+		const previous = held ? commitTyping(ctx, held) : null;
 		const anchor = place();
 		filled = void 0;
 		hold(ctx, {
@@ -3380,10 +3357,14 @@ function pi_default(pi) {
 		}, previous ?? void 0);
 		if (isTranscript()) locate(0);
 	});
-	pi.on("input", (event) => {
+	pi.on("input", (event, ctx) => {
 		if (event.source === "extension") {
 			pending = void 0;
 			return;
+		}
+		if (borrowed && event.source === "interactive") {
+			finish(ctx, event.text);
+			return { action: "handled" };
 		}
 		sending = void 0;
 		if (!held || !event.text.trim()) return;
@@ -3415,7 +3396,7 @@ function pi_default(pi) {
 		pending = void 0;
 		if (!submitted || submitted.text !== text) return;
 		filled = void 0;
-		const round = submitted.sent ? submitted.round : commitTyping(submitted.round);
+		const round = submitted.sent ? submitted.round : commitTyping(ctx, submitted.round);
 		const answered = viewOf(round)?.answered ?? 0;
 		if (!submitted.sent && hasWork(round)) {
 			aside = round;
@@ -3436,6 +3417,7 @@ function pi_default(pi) {
 	const open = async (ctx) => {
 		if (!hasEditor(ctx)) return;
 		if (tui?.children.length === 0) draw(ctx);
+		if (borrowed) return;
 		adopt(ctx);
 		if (!held || !viewOf(held)) {
 			ctx.ui.notify("Nothing to answer: the last turn asked no questions.", "info");
@@ -3448,7 +3430,12 @@ function pi_default(pi) {
 			});
 			locate(held.draft.step);
 		}
-		if (isTranscript() && guide) focusGuide();
+		if (!isTranscript() || !guide) return;
+		const kept = typing;
+		if (!kept || kept.form !== formOf(held)) return void focusGuide();
+		hold(ctx, at(held, kept.step));
+		focusGuide();
+		editText(ctx, kept.kind);
 	};
 	function advance(ctx, round, action, id) {
 		const next = step(round, action, id);
@@ -3468,56 +3455,77 @@ function pi_default(pi) {
 	}
 	function focusGuide() {
 		if (!tui || !guide || !held) return false;
-		if (!guide.editing && !locate(held.draft.step, "nearest")) return false;
+		if (!locate(held.draft.step, "nearest")) return false;
 		if (!guide.focused) {
 			promptFocus = focusedOf(tui);
 			tui.setFocus(guide);
 		}
 		return true;
 	}
-	/** Gives a freshly made guide the field a redraw took away, with the text it held. */
-	function reopen(ctx, target) {
-		const round = held;
-		if (!round || !typing || typing.form !== formOf(round) || typing.step !== round.draft.step) return;
-		const { kind, step } = typing;
-		if (kind === "write" && !viewOf(round)?.item) return;
-		openField(ctx, round, target, kind, step, typing.text, false);
+	/** Ends the field: `text` is saved, or with none the answer is left as it was. */
+	function finish(ctx, text) {
+		const field = borrowed;
+		if (!field) return;
+		returnPrompt(ctx);
+		typing = void 0;
+		if (text !== void 0 && held && formOf(held) === field.form) advance(ctx, at(held, field.step), {
+			do: field.kind,
+			text
+		});
+		if (field.hadKeys) focusGuide();
+		locate(held?.draft.step ?? field.step, "nearest");
+		tui?.requestRender();
 	}
-	/** Opens a field on `round`'s `step` with the text it had, and keeps whatever is typed into it. */
-	function openField(ctx, round, target, kind, step, text, wasFocused) {
-		const form = formOf(round);
-		target.edit({
-			form,
-			kind,
-			step
-		}, text, (savedText) => {
-			if (guide !== target) return;
-			typing = void 0;
-			if (savedText !== void 0 && held && formOf(held) === form) advance(ctx, at(held, step), {
-				do: kind,
-				text: savedText
-			});
-			if (!wasFocused) release();
-			locate(held?.draft.step ?? step, "nearest");
-		}, (typedText) => {
-			typing = {
-				form,
-				kind,
-				step,
-				text: typedText
-			};
+	/**
+	* Enter saves the field the prompt writes and Escape cancels it, before pi reads either: its own
+	* Enter would run a `/command` or a `!command`. Every other key is the prompt's.
+	*/
+	function promptKey(ctx, data) {
+		const field = borrowed;
+		if (field && tui?.children.length === 0) draw(ctx);
+		if (!field || !tui || focusedOf(tui) !== field.prompt) return void 0;
+		const prompt = field.prompt ?? {};
+		const isListing = prompt.isShowingAutocomplete?.() ?? false;
+		const text = ctx.ui.getEditorText();
+		if (getKeybindings().matches(data, "tui.input.submit") && !isContinued(prompt)) {
+			if (isListing && !text.startsWith("/")) return { data: "	" };
+			finish(ctx, text);
+			return { consume: true };
+		}
+		if (matchesKey(data, "escape") && !isListing) {
+			finish(ctx);
+			return { consume: true };
+		}
+		queueMicrotask(() => {
+			if (borrowed === field && ctx.ui.getEditorText() !== text) locate(field.step, "nearest");
 		});
 	}
-	function editText(ctx, field) {
+	/** Lends the prompt to a card's field: the person types where they always do. */
+	function editText(ctx, kind) {
+		if (held && typing && (typing.kind !== kind || typing.step !== held.draft.step)) {
+			const { step } = held.draft;
+			hold(ctx, at(commitTyping(ctx, held), step));
+		}
 		const round = held;
 		const v = viewOf(round);
-		const target = guide;
-		if (!round || !v || !target) return;
-		const wasFocused = target.focused;
-		if (!focusGuide()) return;
-		const prefill = keptAt(round, field, v.step) ?? (field === "write" ? v.item?.written ?? "" : v.item?.note ?? v.note);
-		openField(ctx, round, target, field, v.step, prefill, wasFocused);
+		if (!round || !v || !guide || !tui) return;
+		const saved = kind === "write" ? v.item?.written ?? "" : v.item?.note ?? v.note;
+		const hadKeys = guide.focused;
+		release();
+		const draft = ctx.ui.getEditorText();
+		borrowed = {
+			form: formOf(round),
+			kind,
+			step: v.step,
+			draft,
+			initial: saved,
+			prompt: focusedOf(tui),
+			hadKeys
+		};
+		ctx.ui.setEditorText(keptAt(round, kind, v.step) ?? saved);
+		typing = void 0;
 		locate(v.step, "nearest");
+		tui.requestRender();
 	}
 	function submit(ctx, send) {
 		const round = held;
@@ -3549,7 +3557,16 @@ function pi_default(pi) {
 		pi.sendUserMessage(reply);
 	}
 	function act(ctx, action) {
-		if (!held || guide?.editing && action.kind !== "focus") return;
+		if (borrowed) {
+			const { kind, step } = borrowed;
+			const entry = action.kind === "pick" && held ? viewOf(at(held, action.step))?.item?.entries[action.entry]?.kind : void 0;
+			const isSameField = action.kind === kind || kind === "write" && action.kind === "pick" && entry === "write";
+			if (action.kind === "focus" || isSameField && "step" in action && action.step === step) return;
+			const text = ctx.ui.getEditorText();
+			finish(ctx, text === borrowed.initial ? void 0 : text);
+		}
+		if (!held) return;
+		if (typing?.kind === "write" && (action.kind === "pick" || action.kind === "clear" || action.kind === "accept") && typing.step === action.step) typing = void 0;
 		const go = (step) => {
 			if (held) hold(ctx, at(held, step));
 		};

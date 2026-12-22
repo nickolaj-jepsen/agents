@@ -1,18 +1,72 @@
-// The mod's state contract. Claude Code wants it self-contained, so it restates the shapes
-// `lib/forms.ts` owns (`Action`, `Entry`, `ItemView` as `Item`, `View`, `Answer`, `Form` and
-// `Draft` inside `Held`); the module assigns the lib's values to these, so `tsc` flags a drift.
-
-export type Action =
-  | { do: "pick" | "choose"; entry: number }
-  | { do: "write" | "note"; text: string }
-  | { do: "go"; step: number }
-  | { do: "move"; by: number }
-  | {
-      do: "accept" | "next" | "back" | "forward" | "skip" | "clear" | "review" | "flip";
-    };
-
+// The types src/claude/types.d.ts imports, and what they reach: written by the build from the plugin's own files.
+/**
+ * The answer form, with no harness in it: find the question round or pick list a turn ended
+ * on, step a draft of answers through it, and write the reply a person would have typed.
+ * Pure and JSON-safe, importing only other core files. Reading the message is `parse/`; this file
+ * is the form it finds and what happens to it.
+ */
+export type Option = {
+  key: string;
+  text: string;
+  detail: string;
+};
+export type FormItem = {
+  /** As printed ("Q3", "2"). */
+  label: string;
+  /** The message printed no label for this lone question, so the reply is only the answer. */
+  unlabelled?: boolean;
+  title: string;
+  /** Markdown: what the item said besides its title, options and recommendation. */
+  body: string;
+  options: Option[];
+  recommended?: string;
+  recommendedOption?: number;
+  recommendedOptions?: number[];
+};
+export type Form = {
+  kind: "round" | "picks";
+  items: FormItem[];
+};
+export type Answer = {
+  kind: "option";
+  index: number;
+} | {
+  kind: "options";
+  indices: number[];
+} | {
+  kind: "accept";
+} | {
+  kind: "text";
+  text: string;
+};
+export type Draft = {
+  answers: (Answer | null)[];
+  notes: string[];
+  /** Said last, about the whole round. */
+  note: string;
+  /** The item shown, or the item count for the review. */
+  step: number;
+  /** The item a move or a flip left for the review, where a flip goes back to; absent, the first. */
+  from?: number;
+};
+export type Action = {
+  do: "pick" | "choose";
+  entry: number;
+} | {
+  do: "write" | "note";
+  text: string;
+} | {
+  do: "go";
+  step: number;
+} | {
+  do: "move";
+  by: number;
+} | {
+  do: "accept" | "next" | "back" | "forward" | "skip" | "clear" | "review" | "flip";
+};
+export type EntryKind = "option" | "accept" | "write";
 export type Entry = {
-  kind: "option" | "accept" | "write";
+  kind: EntryKind;
   /** The option's letter as the message printed it ("B"); "" for any other entry, and in a pick list. */
   key: string;
   /** The key that picks it: `key`, else one its `Lettering` gave it; "" with none left. */
@@ -23,12 +77,9 @@ export type Entry = {
   isRecommended: boolean;
   isChosen: boolean;
 };
-
-export type Item = {
-  /** As printed ("Q3", "2"). */
+export type ItemView = {
   label: string;
   title: string;
-  /** Markdown: what the item said besides its title, options and recommendation. */
   body: string;
   entries: Entry[];
   /** The entry the cursor starts on. */
@@ -45,18 +96,16 @@ export type Item = {
   /** The write-in answer, "" for none. */
   written: string;
 };
-
-/** All there is to draw of the draft (`view` in the core). */
+/** All a surface needs to draw the draft, with no form logic of its own. */
 export type View = {
   id: string;
-  kind: "round" | "picks";
+  kind: Form["kind"];
   title: string;
   count: number;
   answered: number;
-  /** The item shown, or `count` for the review. */
   step: number;
   isReview: boolean;
-  item: Item | null;
+  item: ItemView | null;
   review: {
     label: string;
     title: string;
@@ -64,44 +113,18 @@ export type View = {
     isAnswered: boolean;
     note: string;
   }[];
-  /** Said last, about the whole round. */
   note: string;
   reply: string;
 };
-
-export type Answer =
-  | { kind: "option"; index: number }
-  | { kind: "options"; indices: number[] }
-  | { kind: "accept" }
-  | { kind: "text"; text: string };
-
-/** The form and the answers so far, as the core parses and steps them. */
+/** A session's form and the answers so far: what a harness keeps between turns. */
 export type Held = {
-  form: {
-    kind: "round" | "picks";
-    items: {
-      /** As printed ("Q3", "2"). */
-      label: string;
-      /** The message printed no label for this lone question, so the reply is only the answer. */
-      unlabelled?: boolean;
-      title: string;
-      /** Markdown: what the item said besides its title, options and recommendation. */
-      body: string;
-      options: { key: string; text: string; detail: string }[];
-      recommended?: string;
-      recommendedOption?: number;
-      recommendedOptions?: number[];
-    }[];
-  };
-  draft: {
-    answers: (Answer | null)[];
-    notes: string[];
-    note: string;
-    step: number;
-    /** The item a move or a flip left for the review, where a flip goes back to; absent, the first. */
-    from?: number;
-  };
+  form: Form;
+  draft: Draft;
 };
+
+// src/claude/types.d.ts, less its imports.
+// The mod's state contract. Claude Code wants it self-contained: the build writes the types this
+// file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
 
 /** The field being typed in: the shown item's write-in, or a note. */
 export type Editing = "write" | "note" | null;
@@ -130,6 +153,8 @@ export type RoundEditor = {
   surface: "terminal" | "desktop" | "vscode" | "mobile";
   /** Number of fields in a single-line inline editor, if extended. */
   lines?: number;
+  /** On a terminal the prompt is the field: what the person had in it, to put back after. */
+  draft?: { text: string; cursor: number };
 };
 
 /** The last turn's form, while it can still be answered. */
@@ -145,10 +170,6 @@ export type Current = {
    * is not told, so the actions that take them say so themselves.
    */
   hasKeys?: boolean;
-  /**
-   * A field shown above the prompt that has not received keyboard focus yet.
-   */
-  pending?: { from: number; field: NonNullable<Editing>; isWarned?: true };
   /** Drawn as the form, not its one row. */
   isOpen: boolean;
   /** The reply the last fill put in the prompt, so the next one takes its place. */
@@ -172,6 +193,8 @@ declare module "claude-code" {
       /** The round a send set aside, which `/answer` brings back. */
       aside: Shaped<AsideRound | null>;
       transcript: Shaped<Record<string, TranscriptRound>>;
+      /** What the prompt holds while it is a card's field, for the card's row to show. */
+      live: Shaped<string>;
     };
   }
 }

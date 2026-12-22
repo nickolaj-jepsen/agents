@@ -1368,6 +1368,8 @@ function keyAction(key, view) {
 // src/lib/offer.ts
 /** What a send that sets the round aside says, counting the answers it keeps. */
 const asideNotice = (answered) => answered ? `${answered} answer${answered === 1 ? "" : "s"} set aside: /answer brings them back.` : "Answers set aside: /answer brings them back.";
+/** What the prompt is taking, while it takes a write-in or a note instead of a message. */
+const writingCaption = (field, label) => field === "write" ? `Answer to ${label ?? "it"}` : `Note on ${label ?? "the round"}`;
 
 // ../../packages/ui/core/src/icons.ts
 const g = tokens.glyph;
@@ -1812,12 +1814,6 @@ function truncateSpans(spans, width) {
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
-/** Markdown's own characters in words that are only words. */
-const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP = " ".repeat(tokens.gutter);
 /**
 * One style for every label a person can act on. The keyboard's or the pointer's target is
 * bold in the text colour; only what is chosen takes the accent, and is underlined when it is
@@ -1835,6 +1831,14 @@ function controlStyle({ primary = false, highlighted = false, rest = "text", pri
 * the keyboard's card and quiet beside every other.
 */
 const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
+/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
+const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+/** Markdown's own characters in words that are only words. */
+const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
+
+// ../../packages/ui/components/card/src/terminal.ts
+/** The question card's parts as styled lines: the one drawing both terminals paint. */
+const GAP = " ".repeat(tokens.gutter);
 /** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
 const keyRole = (state) => state.active ? "accent" : "dim";
 /**
@@ -1965,7 +1969,7 @@ function cardRows(view, step, state) {
 	const hit = (name) => state.hit?.(name);
 	const { here, live, hovered } = state;
 	if (step >= view.count) {
-		const isNoting = state.noting === true;
+		const isNoting = state.writing?.field === "note";
 		const hits = live ? {
 			count: hit("round-count"),
 			fill: hit("round-fill")
@@ -1988,7 +1992,7 @@ function cardRows(view, step, state) {
 			kind: "note",
 			lines: note$1({
 				active: here,
-				value: view.note,
+				value: isNoting ? state.writing?.text ?? "" : view.note,
 				focused: isNoting,
 				hovered: hovered?.kind === "note" && hovered.step === view.count,
 				hit: live ? hit("round-note") : void 0
@@ -1998,6 +2002,7 @@ function cardRows(view, step, state) {
 	const item = view.item;
 	if (!item) return [];
 	const answered = view.review[step]?.isAnswered ?? false;
+	const { writing } = state;
 	const rows = [];
 	rows.push({
 		kind: "heading",
@@ -2005,7 +2010,7 @@ function cardRows(view, step, state) {
 			title: item.title,
 			label: item.label,
 			active: here,
-			focused: here,
+			focused: here && !writing,
 			answered
 		}, state.width).map((row) => ({
 			...row,
@@ -2018,6 +2023,7 @@ function cardRows(view, step, state) {
 	});
 	item.entries.forEach((entry, index) => {
 		const isWrite = entry.kind === "write";
+		const isWriting = isWrite && writing?.field === "write";
 		if (isWrite && !live && !entry.isChosen) return;
 		const hasBlocks = state.detail === "whole" && !!entry.detail && BLOCKS.test(entry.detail);
 		rows.push({
@@ -2027,7 +2033,8 @@ function cardRows(view, step, state) {
 			lines: choice$1({
 				active: here,
 				key: entry.letter,
-				text: wordsOf(entry, item, state),
+				text: isWriting ? writing.text || entry.text : wordsOf(entry, item, state),
+				focused: isWriting,
 				detail: hasBlocks ? void 0 : entry.detail || void 0,
 				detailLines: state.detail === "whole" ? 1e400 : void 0,
 				aside: entry.isRecommended ? "  Recommended" : void 0,
@@ -2049,7 +2056,8 @@ function cardRows(view, step, state) {
 		lines: note$1({
 			active: here,
 			answered,
-			value: item.note,
+			value: writing?.field === "note" ? writing.text : item.note,
+			focused: writing?.field === "note",
 			hovered: hovered?.kind === "note" && hovered.step === step,
 			hit: hit("note")
 		}, state.width)
@@ -2065,17 +2073,6 @@ function cardRows(view, step, state) {
 	});
 	return rows;
 }
-
-// src/claude/terminal.ts
-/**
-* The digits a terminal card takes: a row answers by its place on screen, as its letter does.
-*/
-/**
-* The digits that answer a row by its place on screen, so a keyboard-driven client can take a
-* number the reply never prints. The first nine rows take one each; the tenth on takes none.
-* The band binds them; `keyAction` in the core says which row each one picks.
-*/
-const POSITIONS = "123456789";
 
 // ../../packages/ui/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
@@ -2217,8 +2214,6 @@ function column(g, o, ...parts) {
 		minWidth: 0
 	}, body) : body;
 }
-/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
-const capital$2 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /**
 * Styled spans as one `Text`: a nested run per span, in its role and face. A span's `hit` is not
 * a control here: a graphical control is a `Button`, which a component draws itself.
@@ -2312,8 +2307,6 @@ function meaning(g, name, o = {}) {
 */
 /** How a button's key is printed after its label: `↵` for Enter, else in brackets; nothing for none. */
 const shortcutOf = (b) => b.hit === void 0 || !b.hotkey ? b.hotkey : b.hotkey === "enter" ? tokens.glyph.enter : `[${b.hotkey}]`;
-/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
-const capital$1 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /**
 * The buttons as a screen shows them. One button of a screen is lit, the first that asks, so a
 * screen never has two suggested actions; while Close asks, none is lit and every control is
@@ -2349,7 +2342,7 @@ function view$4(model, surface) {
 			}] : [];
 			const key = hasKeys ? shortcutOf(b) : "";
 			return [{
-				label: isGui && !b.isLiteral ? capital$1(b.label) : b.label,
+				label: isGui && !b.isLiteral ? capital(b.label) : b.label,
 				hit: b.hit,
 				...key ? { key } : {},
 				tone: b.isLit ? "lit" : b.isChosen && isGui && !model.confirming ? "chosen" : b.isQuiet ? "quiet" : isGui ? "quiet" : "plain"
@@ -2365,7 +2358,7 @@ function view$4(model, surface) {
 
 // ../../packages/ui/components/buttons/src/gui.tsx
 /** Before the label of the chosen button. */
-const CHECK = "✓";
+const CHECK = tokens.glyph.done;
 /**
 * The buttons of a screen's footer: a row each, every row starting at the same edge, a Button
 * per action. The view model decides what is lit (one only), what is quiet while Close asks, and
@@ -2376,7 +2369,7 @@ const CHECK = "✓";
 * is drawn as a caption before the first Button of the first row.
 * @returns `null` when there is nothing to draw.
 */
-function buttonRow(g, props) {
+function buttonRow$1(g, props) {
 	const { Box, Button } = g.els;
 	const drawn = view$4(props, g.surface);
 	const lead = props.lead?.length ? spans(g, props.lead, { type: "caption" }) : null;
@@ -2397,6 +2390,60 @@ function buttonRow(g, props) {
 		label: b.tone === "chosen" ? `${CHECK} ${b.label}` : b.label,
 		onPress: () => g.press(b.hit)
 	})))));
+}
+
+// ../../packages/ui/components/buttons/src/terminal.ts
+/** The button row as styled lines: the one drawing both terminals paint. */
+/**
+* Actions left to right, label first with the key dim after it, the suggested one in the
+* accent; and dim keyboard-only hints, key first. One row drops what is neither suggested nor
+* essential, last first, until it fits; with `wrap` nothing drops. One button is lit: the
+* first that asks (`settle`).
+*/
+function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
+	const chips = (settle([keys])[0] ?? []).map((key) => {
+		const shortcut = shortcutOf(key);
+		return {
+			...key,
+			shortcut,
+			width: cellWidth(shortcut ? `${key.label} ${shortcut}` : key.label)
+		};
+	});
+	const prefix = truncateSpans(lead, width);
+	if (!wrap) {
+		let remaining = spansWidth(prefix) + chips.reduce((n, chip) => n + chip.width + tokens.gutter, 0) - (prefix.length || !chips.length ? 0 : tokens.gutter);
+		while (remaining > width) {
+			const index = chips.map((chip) => !chip.essential && !chip.isLit).lastIndexOf(true);
+			if (index < 0) break;
+			remaining -= (chips.splice(index, 1)[0]?.width ?? 0) + tokens.gutter;
+		}
+	}
+	const rows = [];
+	let spans = [...prefix];
+	for (const chip of chips) {
+		if (wrap && spans.length && spansWidth(spans) + tokens.gutter + chip.width > width) {
+			rows.push(line(spans));
+			spans = [];
+		}
+		const start = spansWidth(spans) + (spans.length ? tokens.gutter : 0);
+		if (start >= width) break;
+		const isHovered = chip.hovered || hover?.y === rows.length && hover.x >= start && hover.x < start + chip.width;
+		const entry = chip.hit === void 0 ? [span(`${chip.shortcut} ${chip.label}`, { role: "dim" })] : [span(chip.label, {
+			...controlStyle({
+				primary: chip.isLit,
+				highlighted: isHovered,
+				rest: chip.isQuiet ? "dim" : "text"
+			}),
+			hit: chip.hit
+		}), ...chip.shortcut ? [span(" ", { hit: chip.hit }), span(chip.shortcut, {
+			role: "dim",
+			hit: chip.hit
+		})] : []];
+		if (spans.length) spans.push(span(" ".repeat(tokens.gutter)));
+		spans.push(...truncateSpans(entry, width - start));
+	}
+	rows.push(line(spans));
+	return rows;
 }
 
 // ../../packages/ui/components/card/src/gui.tsx
@@ -2480,7 +2527,7 @@ function choice(g, c) {
 	const mark = meaning(g, c.chosen ? "choice:chosen" : "choice:open", { alt: c.chosen ? "Chosen" : "Not chosen" });
 	const letter = c.key ? control(g, {
 		key: `key:${c.hit ?? c.key}`,
-		label: capital$2(c.key),
+		label: capital(c.key),
 		hit: c.hit
 	}) : null;
 	const body = c.literal && can(g, "input") ? field(g, {
@@ -3000,6 +3047,8 @@ function prose(g, p) {
 }
 
 // src/claude/transcript.tsx
+/** Digits answering the first nine rows of a terminal card by position. */
+const POSITIONS = "123456789";
 /**
 * The drawing context with the events of the fields the kit's card draws: `fields` by their `hit`.
 * A field of one line per line (`lines`) reports the line it was typed on; the others the text whole.
@@ -3059,12 +3108,17 @@ const markdown = (text, indent, inner, isDim) => slotLine({
 });
 /** Blocks as lines with a blank row between them, as the card keeps them. */
 const spaced = (blocks) => blocks.filter((rows) => rows.length).flatMap((rows, i) => i ? [blank(), ...rows] : rows);
+/** What the prompt is writing for the shown card, `live` being what it holds. */
+const writingIn = (current, live) => current?.writer?.surface === "terminal" && current.editing ? {
+	field: current.editing,
+	text: live
+} : void 0;
 /**
 * A question's card in a terminal: the kit's lines behind the engine's quote rail, each control
 * a Button named by its row (`question-<n>-choose-<i>`, `-write`, `-note`, `-activate`).
 * @param columns The band's or pane's room in cells.
 */
-function questionCard(els, columns, held, index, current, actions) {
+function questionCard(els, columns, held, index, current, actions, live = "") {
 	const v = viewOf(held.form, {
 		...held.draft,
 		step: index
@@ -3085,6 +3139,7 @@ function questionCard(els, columns, held, index, current, actions) {
 		width: room,
 		here: isActive,
 		live: !!actions,
+		writing: isActive ? writingIn(current, live) : void 0,
 		hit
 	});
 	const lines = (row) => {
@@ -3134,11 +3189,10 @@ const CLOSING = {
 * The row after the last card, the kit's: the count goes back to the first question, Fill prompt
 * puts the reply in the prompt, and the round's note stands under it once it has words.
 */
-function closingRow(els, columns, view, current, actions, sent) {
+function closingRow(els, columns, view, current, actions, sent, live = "") {
 	const width = widthCap("reading", columns);
 	const room = Math.max(1, width - 4);
 	const isActive = current?.view.isReview === true;
-	const isNoting = isActive && (current.writer ? current.editing === "note" : current.pending?.field === "note");
 	const press = (name) => name === CLOSING.count ? actions?.top() : name === CLOSING.fill ? actions?.fill() : actions?.edit(view.count, "note");
 	const rows = cardRows(view, view.count, {
 		...HOUSE,
@@ -3146,7 +3200,7 @@ function closingRow(els, columns, view, current, actions, sent) {
 		here: isActive,
 		live: !!actions,
 		hit: (name) => name,
-		noting: isNoting,
+		writing: isActive ? writingIn(current, live) : void 0,
 		sent
 	}).flatMap((row) => row.kind === "closing" || row.kind === "note" ? row.lines : []);
 	const rail = railRole({
@@ -3252,40 +3306,28 @@ function controlBar(els, current, columns, home, press, jump) {
 	]);
 }
 /**
-* The terminal's writer above the prompt: the question and, for a note, its answer, the engine's
-* field and Save and Cancel. `input` is the field, which stands alone on its rows.
+* The row above the prompt while the prompt is a card's field: what it is writing, Save and
+* Cancel, and the question, cut to what is left. As tall as the guide, so the prompt stays put.
 */
-function writerBand(els, columns, o) {
-	const one = (text) => clamp(text, Math.max(1, columns - 6), { max: 1 }).join("");
-	const rows = [
-		line([span(one(o.caption), {
-			role: "accent",
-			bold: true
-		})]),
-		...o.answer ? [line([span(one(o.answer), { role: "dim" })])] : [],
-		slotLine({
-			kind: "input",
-			lead: [],
-			width: columns,
-			rows: o.rows
-		}),
-		line([
-			span("Save", {
-				role: "dim",
-				hit: "keep"
-			}),
-			span("  "),
-			span("Cancel", {
-				role: "dim",
-				hit: "cancel"
-			}),
-			...o.isWaiting ? [span("  "), span(`Click field or ${o.chord}`, { role: "dim" })] : []
-		])
-	];
-	return paintLines(els, rows, {
+function writingBar(els, columns, o) {
+	const [row = blank()] = buttonRow([{
+		hotkey: "enter",
+		label: "Save",
+		hit: "keep",
+		isLit: true
+	}, {
+		hotkey: o.hasEscape ? "esc" : "",
+		label: "Cancel",
+		hit: "cancel",
+		essential: true
+	}], columns, { lead: [span(writingCaption(o.field, o.item?.label), {
+		role: "text",
+		bold: true
+	})] });
+	const title = o.item?.title ? [span("  "), span(textOf(line(inline(o.item.title))), { role: "dim" })] : [];
+	return paintLines(els, [line(truncateSpans([...row.spans, ...title], columns))], {
 		press: (name) => name === "keep" ? o.save() : o.cancel(),
-		width: columns,
-		input: o.input
+		width: columns
 	});
 }
 /** What a press on a transcript card's control does, by its `hit`. */
@@ -3388,7 +3430,7 @@ function question$1(g, held, index, actions, writing, sent) {
 	}), item.body ? prose(g, { text: item.body }) : null, item.recommended ? prose(g, {
 		text: `**Recommended:** ${item.recommended}`,
 		isDim: true
-	}) : null), column(g, { gap: "sm" }, choices$2.length ? choices(g, choices$2) : null, write), mine?.field === "write" ? buttonRow(g, { rows: [mine.buttons] }) : written, note$2, mine?.field === "note" ? buttonRow(g, { rows: [mine.buttons] }) : null, buttonRow(g, { rows: [controls] }));
+	}) : null), column(g, { gap: "sm" }, choices$2.length ? choices(g, choices$2) : null, write), mine?.field === "write" ? buttonRow$1(g, { rows: [mine.buttons] }) : written, note$2, mine?.field === "note" ? buttonRow$1(g, { rows: [mine.buttons] }) : null, buttonRow$1(g, { rows: [controls] }));
 }
 /**
 * The transcript's cards and reply controls. Where the host can jump to a card by key,
@@ -3419,10 +3461,10 @@ function nativeRound(g, held, current, actions, writing, sent = false, epilogue 
 			text: `Round note: ${view.note}`,
 			status: "dim"
 		}) : null,
-		buttonRow(g, { rows: [reply] })
+		buttonRow$1(g, { rows: [reply] })
 	] : [
 		count,
-		actions ? buttonRow(g, { rows: [[{
+		actions ? buttonRow$1(g, { rows: [[{
 			hotkey: "",
 			label: open ? "Hide review" : "Review answers",
 			hit: "review"
@@ -3446,7 +3488,7 @@ function nativeRound(g, held, current, actions, writing, sent = false, epilogue 
 				text: `Round note: ${view.note}`,
 				status: "dim"
 			}) : null,
-			writing?.question === view.count ? buttonRow(g, { rows: [writing.buttons] }) : actions ? buttonRow(g, { rows: [[{
+			writing?.question === view.count ? buttonRow$1(g, { rows: [writing.buttons] }) : actions ? buttonRow$1(g, { rows: [[{
 				hotkey: "",
 				label: view.note ? "Edit round note" : "Add round note",
 				hit: "round-note"
@@ -3459,85 +3501,6 @@ function nativeRound(g, held, current, actions, writing, sent = false, epilogue 
 	}, ...foot));
 }
 
-// ../../packages/ui/components/band/src/internal.ts
-/** The meaning each status marks the band with on a graphical surface. */
-const statusMeaning = (status) => `state:${status}`;
-
-// ../../packages/ui/components/band/src/model.ts
-const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-function view$1(model, surface) {
-	if (holds(surface, "cells")) return {
-		mark: void 0,
-		text: model.text,
-		buttons: [],
-		layout: "line"
-	};
-	const actions = model.actions ?? [];
-	return {
-		mark: model.mark ?? statusMeaning(model.status ?? "warning"),
-		text: model.words ?? model.text,
-		buttons: [{
-			label: capital(model.hint),
-			hit: model.hit
-		}, ...actions].map((b) => ({
-			label: capital(b.label),
-			hit: b.hit
-		})),
-		layout: actions.length === 0 || model.isOneLine ? "line" : "stacked"
-	};
-}
-
-// ../../packages/ui/components/band/src/gui.tsx
-/** The status band on the graphical surfaces: an icon, the text and quiet buttons. */
-/**
-* The band's line: the status mark, the text, a quiet way-in button (`hint`) and a quiet button
-* per further action, at the inset. A button's `hit` goes to `g.press`.
-*/
-function statusBand(g, b) {
-	const { Box, Button } = g.els;
-	const v = view$1(b, g.surface);
-	const { across } = tokens.gui;
-	const isOneLine = Boolean(b.isOneLine);
-	const mark = v.mark ? meaning(g, v.mark) : null;
-	const words = /* @__PURE__ */ h(Box, {
-		flexShrink: 1,
-		flexGrow: isOneLine ? 1 : void 0
-	}, typed$1(g, "body", v.text, { wrap: isOneLine ? "truncate-end" : void 0 }));
-	const buttons = v.buttons.map((x) => /* @__PURE__ */ h(Button, {
-		key: x.hit,
-		dimColor: true,
-		label: x.label,
-		onPress: () => g.press?.(x.hit)
-	}));
-	if (v.layout === "line") return /* @__PURE__ */ h(Box, {
-		flexDirection: "column",
-		paddingX: across.inset
-	}, rowOf(g, {}, /* @__PURE__ */ h(Box, {
-		flexDirection: "row",
-		flexWrap: "nowrap",
-		alignItems: "center",
-		columnGap: across.sm,
-		flexGrow: 1
-	}, mark, words, /* @__PURE__ */ h(Box, {
-		flexDirection: "row",
-		flexShrink: 0,
-		columnGap: across.xs
-	}, buttons))));
-	return /* @__PURE__ */ h(Box, {
-		flexDirection: "column",
-		paddingX: across.inset
-	}, rows(g, {}, rowOf(g, {}, /* @__PURE__ */ h(Box, {
-		flexDirection: "row",
-		flexWrap: "nowrap",
-		alignItems: "center",
-		columnGap: across.sm
-	}, mark, words)), rowOf(g, {}, /* @__PURE__ */ h(Box, {
-		flexDirection: "row",
-		flexWrap: "wrap",
-		columnGap: across.xs
-	}, buttons))));
-}
-
 // ../../packages/ui/components/frame/src/model.ts
 /**
 * The frame's view model: what its head, its footer and its notice are on a surface. Pure and
@@ -3547,7 +3510,7 @@ function statusBand(g, b) {
 * own actions come first, so the footer's lit one is quieted where they have one. No host imports.
 */
 const words = (spans) => textOf({ spans: [...spans ?? []] });
-function view(model, surface) {
+function view$1(model, surface) {
 	const isCells = holds(surface, "cells");
 	const asks = !!model.close?.confirming;
 	const hasCaption = (model.caption?.length ?? 0) > 0;
@@ -3651,7 +3614,177 @@ function head(g, f, v) {
 * only as the question it asks, with Discard and Keep.
 */
 function frameTop(g, f) {
-	return head(g, f, view(asModel(f), g.surface));
+	return head(g, f, view$1(asModel(f), g.surface));
+}
+
+// src/claude/form.tsx
+/**
+* A graphical surface's form: the way out, the steps as tabs, then the question with its answers
+* and note, or the review. A field is always drawn where it belongs, so a click lands in it: a
+* press that reveals one would leave the focus on the press.
+*/
+function renderForm(c, base, handlers) {
+	const { view, editing } = c;
+	const { item } = view;
+	const typing = (name, submit) => ({
+		input: (text) => handlers.onInput(name, text),
+		submit
+	});
+	const g = fieldEvents(base, {
+		[handlers.writeHit]: typing("write", handlers.onSubmitWrite),
+		[handlers.noteHit]: typing("note", handlers.onSubmitNote)
+	});
+	const head = sections(g, frameTop(g, {
+		title: view.title,
+		actions: [{
+			hotkey: "",
+			label: "close",
+			hit: "quit"
+		}]
+	}), steps(g, [...view.review.map((row, i) => ({
+		short: row.label,
+		done: row.isAnswered,
+		current: !view.isReview && i === view.step,
+		hit: `q${i}`
+	})), {
+		short: "Review",
+		current: view.isReview,
+		hit: "review"
+	}]));
+	/** An action of the row at the foot. */
+	const act = (hit, label, isLit = false) => ({
+		hotkey: "",
+		label,
+		hit,
+		isLit
+	});
+	if (!item) return sections(g, head, ...view.review.map((row) => summary(g, {
+		label: row.label,
+		title: row.title,
+		values: row.isAnswered ? [{
+			text: row.shown,
+			literal: true
+		}] : [],
+		note: row.note
+	})), note(g, {
+		value: view.note,
+		hit: handlers.noteHit,
+		invitation: "Add a note on the whole round"
+	}), buttonRow$1(g, { rows: [[act("send", "send", Boolean(view.reply)), act("fill", "fill the prompt")]] }));
+	const several = item.isSeveral;
+	const isChosen = item.entries.some((row) => row.isChosen);
+	const isNoteShown = isChosen || editing === "note" || !!item.note;
+	const answered = view.review[view.step]?.isAnswered;
+	const choices$1 = item.entries.map((row, k) => {
+		if (row.kind === "write") return {
+			key: "",
+			text: item.written || row.text,
+			literal: true,
+			chosen: row.isChosen,
+			answered,
+			hit: handlers.writeHit,
+			invitation: row.text
+		};
+		return {
+			key: row.letter,
+			text: row.kind === "accept" ? row.text : row.text.replace(/^[A-H0-9]{1,2}[.)]\s*/, ""),
+			aside: row.isRecommended ? "Recommended" : void 0,
+			detail: row.detail || void 0,
+			chosen: row.isChosen,
+			multiple: several,
+			answered,
+			hit: `e${k}`
+		};
+	});
+	const body = [item.body, item.recommended ? `**Recommended:** ${item.recommended}` : ""].filter(Boolean).join("\n\n");
+	return sections(g, head, heading(g, { title: item.title }), body ? prose(g, { text: body }) : null, choices(g, choices$1), isNoteShown ? note(g, {
+		value: item.note,
+		hit: handlers.noteHit,
+		invitation: "Add a note"
+	}) : null, buttonRow$1(g, { rows: [[
+		act("skip", "skip"),
+		...isChosen || isNoteShown ? [] : [act("note", "add note")],
+		...item.canAccept && item.accepts.includes(",") ? [act("accept", `Take ${item.accepts}`)] : [],
+		...isChosen || several ? [act("next", view.answered === view.count ? "Review" : "Next", isChosen)] : []
+	]] }));
+}
+
+// ../../packages/ui/components/band/src/internal.ts
+/** The meaning each status marks the band with on a graphical surface. */
+const statusMeaning = (status) => `state:${status}`;
+
+// ../../packages/ui/components/band/src/model.ts
+function view(model, surface) {
+	if (holds(surface, "cells")) return {
+		mark: void 0,
+		text: model.text,
+		buttons: [],
+		layout: "line"
+	};
+	const actions = model.actions ?? [];
+	return {
+		mark: model.mark ?? statusMeaning(model.status ?? "warning"),
+		text: model.words ?? model.text,
+		buttons: [{
+			label: model.hint,
+			hit: model.hit
+		}, ...actions].map((b) => ({
+			label: capital(b.label),
+			hit: b.hit
+		})),
+		layout: actions.length === 0 || model.isOneLine ? "line" : "stacked"
+	};
+}
+
+// ../../packages/ui/components/band/src/gui.tsx
+/** The status band on the graphical surfaces: an icon, the text and quiet buttons. */
+/**
+* The band's line: the status mark, the text, a quiet way-in button (`hint`) and a quiet button
+* per further action, at the inset. A button's `hit` goes to `g.press`.
+*/
+function statusBand(g, b) {
+	const { Box, Button } = g.els;
+	const v = view(b, g.surface);
+	const { across } = tokens.gui;
+	const isOneLine = Boolean(b.isOneLine);
+	const mark = v.mark ? meaning(g, v.mark) : null;
+	const words = /* @__PURE__ */ h(Box, {
+		flexShrink: 1,
+		flexGrow: isOneLine ? 1 : void 0
+	}, typed$1(g, "body", v.text, { wrap: isOneLine ? "truncate-end" : void 0 }));
+	const buttons = v.buttons.map((x) => /* @__PURE__ */ h(Button, {
+		key: x.hit,
+		dimColor: true,
+		label: x.label,
+		onPress: () => g.press?.(x.hit)
+	}));
+	if (v.layout === "line") return /* @__PURE__ */ h(Box, {
+		flexDirection: "column",
+		paddingX: across.inset
+	}, rowOf(g, {}, /* @__PURE__ */ h(Box, {
+		flexDirection: "row",
+		flexWrap: "nowrap",
+		alignItems: "center",
+		columnGap: across.sm,
+		flexGrow: 1
+	}, mark, words, /* @__PURE__ */ h(Box, {
+		flexDirection: "row",
+		flexShrink: 0,
+		columnGap: across.xs
+	}, buttons))));
+	return /* @__PURE__ */ h(Box, {
+		flexDirection: "column",
+		paddingX: across.inset
+	}, rows(g, {}, rowOf(g, {}, /* @__PURE__ */ h(Box, {
+		flexDirection: "row",
+		flexWrap: "nowrap",
+		alignItems: "center",
+		columnGap: across.sm
+	}, mark, words)), rowOf(g, {}, /* @__PURE__ */ h(Box, {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		columnGap: across.xs
+	}, buttons))));
 }
 
 // ../../packages/ui/core/src/chords.ts
@@ -3664,15 +3797,16 @@ function frameTop(g, f) {
 const CHORD_PREFIX = "ctrl+x";
 /**
 * Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
-* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
-* The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself, and 2.1.352 `ctrl+x o` and `ctrl+x y`
+* too (allow once, always allow): none of them ever reaches a `ui.key` hook. The other letters
+* probed (`d`, `f`, `g`, `i`, `l`, `n`, `q`, `w`) arrive.
 */
 const CHORDS = {
 	answer: "q",
 	docfix: "d",
 	linear: "l",
 	notes: "n",
-	open: "o",
+	open: "f",
 	git: "g",
 	images: "i"
 };
@@ -3735,7 +3869,6 @@ const hitOf = (field) => `${field}-field-${opened}`;
 /** The kit keys a field's Input from its hit; the terminal's Input is keyed alike. */
 const keyOf = (field) => `${field}:${hitOf(field)}`;
 let opened = 0;
-const CHORD = "alt+a";
 const current = atom({
 	plugin: "answer",
 	key: "current"
@@ -3753,6 +3886,11 @@ const transcript = atom({
 	plugin: "answer",
 	key: "transcript"
 }, {}, { shape: "transcript-1" });
+/** What the prompt holds while it is a card's field: the card's row shows it as it is typed. */
+const live = atom({
+	plugin: "answer",
+	key: "live"
+}, "", { shape: "live-1" });
 /**
 * Writes the round so that it comes back with the conversation: on a resume or a fork, to what
 * stood at a rewind, past a compaction. Every write says so, as one without it would stop the
@@ -3773,6 +3911,13 @@ const PERSON = /* @__PURE__ */ new Set([
 * the item saves it first: a click must not lose what was typed.
 */
 let typed = null;
+/** Whether Escape is the prompt's own key, as in its vim mode: it then never cancels a field. */
+let isVim = false;
+/** What the prompt's keys asked of a field, one at a time: a key's hook has no time to do it. */
+let working = Promise.resolve();
+const queue = (work) => {
+	working = working.then(work).catch(() => void 0);
+};
 /** The band's id for `$.ui.focus`, known once it has drawn. */
 let band;
 /** When a note was last asked for; the press that picked its answer moves the ring just after. */
@@ -3795,8 +3940,7 @@ const over = (c, held) => {
 		transcript: isSameForm ? c?.transcript : void 0,
 		round: isSameForm ? c?.round : void 0,
 		writer: isSameItem ? c?.writer : void 0,
-		hasKeys: isSameForm ? c?.hasKeys ?? false : false,
-		pending: isSameItem ? c?.pending : void 0
+		hasKeys: isSameForm ? c?.hasKeys ?? false : false
 	};
 };
 /**
@@ -3820,28 +3964,79 @@ async function keysHeld($) {
 		hasKeys: true
 	} : c);
 }
+/** The prompt is a card's field: on a terminal a write-in or a note is typed there. */
+const isPromptField = (c) => c?.writer?.surface === "terminal";
 /**
-* A press in the transcript gives the prompt the keys. Keep the field visible but mark it as
-* waiting for focus again.
+* Lends the prompt to a card's field: what the person had in it is kept with the round, and the
+* prompt takes what the field holds. A click on a card leaves the keys with the prompt and a fill
+* hands them to it, so the person can type at once.
 */
-async function pressElsewhere($, id) {
-	let wasWriting = false;
-	await keepCurrent($, (was) => {
-		if (was?.transcript !== id) return was;
-		const writer = was.writer?.surface === "terminal" ? was.writer : void 0;
-		wasWriting = Boolean(writer && was.editing);
+async function writeInPrompt($, id, index, field, from) {
+	const draft = await $.prompt.read();
+	isVim = (await $.config.list().catch(() => [])).some((row) => row.key === "editor" && row.value === "vim");
+	let isOpened = false;
+	const c = await keepCurrent($, (was) => {
+		isOpened = was?.transcript === id && !was.writer;
+		if (!was || !isOpened) return was;
 		return {
-			...was,
-			hasKeys: false,
-			writer: void 0,
-			editing: writer ? null : was.editing,
-			pending: writer && was.editing ? {
-				from: writer.from,
-				field: was.editing
-			} : void 0
+			...over(was, step$1(was.held, {
+				do: "go",
+				step: index
+			})),
+			editing: field,
+			writer: {
+				from,
+				surface: "terminal",
+				draft: {
+					text: draft.text,
+					cursor: draft.cursor
+				}
+			},
+			hasKeys: false
 		};
 	});
-	return wasWriting;
+	if (!c || !isOpened) return;
+	const saved = savedField(c);
+	await update($, live, () => saved);
+	const { isFilled } = await $.prompt.fill({
+		text: saved,
+		mode: "replace"
+	});
+	if (!isFilled) {
+		await edit($, (was) => ({
+			...was,
+			writer: void 0,
+			editing: null
+		}));
+		$.ui.toast("The prompt can't take an answer now.");
+	}
+}
+/**
+* Ends a field in the prompt: `text` is saved, or with none the answer is left as it was, and the
+* person's draft goes back first. A prompt that can't take it keeps the field open.
+*/
+async function finishInPrompt($, id, text) {
+	const c = await read$1($, current);
+	if (c?.transcript !== id || !isPromptField(c)) return;
+	const { text: own, cursor } = c.writer?.draft ?? {
+		text: "",
+		cursor: 0
+	};
+	const { isFilled } = await $.prompt.fill({
+		text: own,
+		cursor,
+		mode: "replace"
+	});
+	if (isFilled) await finishWriting($, id, text);
+}
+/** Enter in the prompt, or Save: what it holds is the answer. */
+const savePrompt = async ($, id) => finishInPrompt($, id, (await $.prompt.read()).text);
+/** Another control pressed while the prompt is a field: what was typed is kept, if anything was. */
+async function leavePrompt($, id) {
+	const c = await read$1($, current);
+	if (c?.transcript !== id || !isPromptField(c)) return;
+	const { text } = await $.prompt.read();
+	await finishInPrompt($, id, text === savedField(c) ? void 0 : text);
 }
 /** The ring's place on what is shown: the answer or the recommendation, or the review's button. */
 /** The Button of an answer: the kit keys a letter's Button from its `hit`. */
@@ -3944,8 +4139,7 @@ async function close($) {
 	await edit($, (was) => ({
 		...was,
 		isOpen: false,
-		editing: null,
-		pending: void 0
+		editing: null
 	}));
 }
 /**
@@ -3953,7 +4147,7 @@ async function close($) {
 * belonged to the process that wrote it go, as no field, focus or fill of it is there any more.
 */
 function restored(c) {
-	const { writer: _writer, pending: _pending, ...kept } = c;
+	const { writer: _writer, ...kept } = c;
 	return {
 		...kept,
 		editing: null,
@@ -4022,8 +4216,7 @@ async function fill($, text) {
 			editing: null,
 			filled: text,
 			filledRound: c.transcript ? c.held : void 0,
-			hasKeys: false,
-			pending: void 0
+			hasKeys: false
 		});
 	}
 	return isFilled;
@@ -4175,29 +4368,9 @@ async function moveRound($, id, surface, index) {
 	const c = await changeRound($, id, index);
 	if (surface === "terminal" && c?.transcript === id && !c.writer) await revealRound($, id, c.view.step, c.view.isReview ? "start" : "nearest");
 }
-async function writeRound($, id, index, field, surface, from = index, isPress = false) {
-	if (surface === "terminal" && isPress) {
-		typed = null;
-		opened++;
-		await keepCurrent($, (was) => {
-			if (was?.transcript !== id || was.writer) return was;
-			return {
-				...over(was, step$1(was.held, {
-					do: "go",
-					step: index
-				})),
-				editing: null,
-				writer: void 0,
-				hasKeys: false,
-				pending: {
-					from,
-					field
-				}
-			};
-		});
-		return;
-	}
-	const c = await keepCurrent($, (was) => {
+async function writeRound($, id, index, field, surface, from = index) {
+	if (surface === "terminal") return writeInPrompt($, id, index, field, from);
+	await keepCurrent($, (was) => {
 		if (was?.transcript !== id || was.writer) return was;
 		typed = null;
 		opened++;
@@ -4210,23 +4383,19 @@ async function writeRound($, id, index, field, surface, from = index, isPress = 
 			writer: {
 				from,
 				surface
-			},
-			hasKeys: surface === "terminal" ? true : was.hasKeys,
-			pending: void 0
+			}
 		};
 	});
-	if (surface === "terminal" && c?.transcript === id && c.writer) await focus($, keyOf(field));
 }
 function savedField(c) {
 	return c.editing === NOTE ? c.view.item?.note ?? c.view.note : c.view.item?.written ?? "";
 }
 async function finishWriting($, id, text) {
-	const before = await read$1($, current);
-	const surface = before?.writer?.surface ?? (before?.pending ? "terminal" : void 0);
+	const surface = (await read$1($, current))?.writer?.surface;
 	const c = await keepCurrent($, (was) => {
 		if (was?.transcript !== id) return was;
-		const field = was.editing ?? was.pending?.field;
-		const from = was.writer?.from ?? was.pending?.from;
+		const field = was.editing;
+		const from = was.writer?.from;
 		if (!field || from === void 0) return was;
 		const draft = text === void 0 ? was.held : step$1(was.held, {
 			do: field,
@@ -4240,14 +4409,12 @@ async function finishWriting($, id, text) {
 		return {
 			...over(was, held),
 			writer: void 0,
-			editing: null,
-			pending: void 0
+			editing: null
 		};
 	});
 	if (surface === "terminal" && c?.transcript === id && !c.writer) {
-		await focus($, ROUND_FOCUS);
 		if (c.view.isReview) await revealReview($, id, c);
-		else await revealRound($, id, c.view.step);
+		else await revealRound($, id, c.view.step).catch(() => void 0);
 	}
 }
 async function replyToRound($, id, surface, action, consent) {
@@ -4274,7 +4441,11 @@ async function replyToRound($, id, surface, action, consent) {
 function roundActions($, id, surface) {
 	const press = async (run) => {
 		if (surface === "terminal") {
-			if (await pressElsewhere($, id)) return;
+			await leavePrompt($, id);
+			await edit($, (was) => was.transcript === id && was.hasKeys ? {
+				...was,
+				hasKeys: false
+			} : was);
 		} else {
 			const c = await read$1($, current);
 			if (c?.transcript !== id) return;
@@ -4282,7 +4453,11 @@ function roundActions($, id, surface) {
 		}
 		return run();
 	};
-	const edit = (question, field, from) => press(() => writeRound($, id, question, field, surface, from ?? question, true));
+	const open = async (question, field, from) => {
+		const c = await read$1($, current);
+		if (isPromptField(c) && c?.view.step === question && c.editing === field) return;
+		return press(() => writeRound($, id, question, field, surface, from ?? question));
+	};
 	return {
 		go: (index) => press(async () => {
 			const c = await read$1($, current);
@@ -4298,7 +4473,7 @@ function roundActions($, id, surface) {
 			do: "pick",
 			entry
 		})),
-		edit,
+		edit: open,
 		clear: (question) => press(() => changeRound($, id, question, { do: "clear" })),
 		accept: (question) => press(() => changeRound($, id, question, { do: "accept" })),
 		fill: () => press(() => replyToRound($, id, surface, "fill")),
@@ -4438,55 +4613,9 @@ function writingOf($, c) {
 		}
 	};
 }
-/**
-* The terminal's writer, above the prompt: the field is the engine's, so it is drawn by the
-* band and not the transcript.
-*/
-function writerOf($, els, columns, c, maxRows) {
-	const { view, editing, transcript: id, writer } = c;
-	if (!id || !writer || !editing) return null;
-	const { Input } = els;
-	const note = editing === NOTE;
-	const saved = savedField(c);
-	const value = () => typed?.field === editing ? typed.text : saved;
-	const detail = view.item?.title ?? "Review answers";
-	const answer = view.review[view.step];
-	const hit = hitOf(editing);
-	const field = ctxOf("claude-terminal", {
-		input: (address, text) => {
-			if (address === hit) typed = {
-				field: editing,
-				text
-			};
-		},
-		submit: (address, text) => {
-			if (address === hit) return finishWriting($, id, text);
-		}
-	});
-	return writerBand(els, columns, {
-		caption: view.item ? `${view.item.label}  ${detail}` : detail,
-		answer: answer?.isAnswered && note ? answer.shown : void 0,
-		input: /* @__PURE__ */ h(Input, {
-			key: keyOf(editing),
-			label: note ? "Note" : "Answer",
-			rows: Math.min(2, Math.max(1, maxRows - 4)),
-			autoFocus: true,
-			value: value(),
-			placeholder: note ? "Add a condition or follow-up" : "Write your own answer",
-			submitLabel: "save",
-			onInput: (text) => field.input(hit, text),
-			onSubmit: (text) => field.submit(hit, text)
-		}),
-		rows: Math.min(2, Math.max(1, maxRows - 4)),
-		isWaiting: Boolean(c.pending),
-		chord: CHORD,
-		save: () => finishWriting($, id, value()),
-		cancel: () => finishWriting($, id)
-	});
-}
-function roundBody(els, columns, held, current, index, actions, sent = false, epilogue = "") {
-	if (index !== held.form.items.length) return questionCard(els, columns, held, index, current, actions);
-	const closing = closingRow(els, columns, viewOf(held.form, held.draft), current, current?.writer ? void 0 : actions, sent);
+function roundBody(els, columns, held, current, index, actions, sent = false, epilogue = "", typing = "") {
+	if (index !== held.form.items.length) return questionCard(els, columns, held, index, current, actions, typing);
+	const closing = closingRow(els, columns, viewOf(held.form, held.draft), current, actions, sent, typing);
 	return epilogue ? stack(els, preamble(els, columns, epilogue), spacer(els), closing) : closing;
 }
 /** The band's or pane's room in cells, as the event measured it. */
@@ -4537,98 +4666,21 @@ async function pressForm($, hit) {
 * press that reveals one would leave the focus on the press.
 */
 function form($, c, base) {
-	const { view, editing } = c;
-	const { item } = view;
-	/** What a field of the form does with what is typed, and with Enter. */
-	const typing = (name, submit) => ({
-		input: (text) => {
+	return renderForm(c, base, {
+		writeHit: hitOf(WRITE),
+		noteHit: hitOf(NOTE),
+		onInput: (field, text) => {
 			typed = {
-				field: name,
+				field,
 				text
 			};
 		},
-		submit
-	});
-	const g = fieldEvents(base, {
-		[hitOf(WRITE)]: typing(WRITE, (text) => move($, {
+		onSubmitWrite: (text) => move($, {
 			do: "write",
 			text
-		})),
-		[hitOf(NOTE)]: typing(NOTE, (text) => keepNote($, text))
+		}),
+		onSubmitNote: (text) => keepNote($, text)
 	});
-	const head = sections(g, frameTop(g, {
-		title: view.title,
-		actions: [{
-			hotkey: "",
-			label: "close",
-			hit: "quit"
-		}]
-	}), steps(g, [...view.review.map((row, i) => ({
-		short: row.label,
-		done: row.isAnswered,
-		current: !view.isReview && i === view.step,
-		hit: `q${i}`
-	})), {
-		short: "Review",
-		current: view.isReview,
-		hit: "review"
-	}]));
-	/** An action of the row at the foot. */
-	const act = (hit, label, isLit = false) => ({
-		hotkey: "",
-		label,
-		hit,
-		isLit
-	});
-	if (!item) return sections(g, head, ...view.review.map((row) => summary(g, {
-		label: row.label,
-		title: row.title,
-		values: row.isAnswered ? [{
-			text: row.shown,
-			literal: true
-		}] : [],
-		note: row.note
-	})), note(g, {
-		value: view.note,
-		hit: hitOf(NOTE),
-		invitation: "Add a note on the whole round"
-	}), buttonRow(g, { rows: [[act("send", "send", Boolean(view.reply)), act("fill", "fill the prompt")]] }));
-	const several = item.isSeveral;
-	const isChosen = item.entries.some((row) => row.isChosen);
-	const isNoteShown = isChosen || editing === NOTE || !!item.note;
-	const answered = view.review[view.step]?.isAnswered;
-	const choices$1 = item.entries.map((row, k) => {
-		if (row.kind === "write") return {
-			key: "",
-			text: item.written || row.text,
-			literal: true,
-			chosen: row.isChosen,
-			answered,
-			hit: hitOf(WRITE),
-			invitation: row.text
-		};
-		return {
-			key: row.letter,
-			text: row.kind === "accept" ? row.text : row.text.replace(/^[A-H0-9]{1,2}[.)]\s*/, ""),
-			aside: row.isRecommended ? "Recommended" : void 0,
-			detail: row.detail || void 0,
-			chosen: row.isChosen,
-			multiple: several,
-			answered,
-			hit: `e${k}`
-		};
-	});
-	const body = [item.body, item.recommended ? `**Recommended:** ${item.recommended}` : ""].filter(Boolean).join("\n\n");
-	return sections(g, head, heading(g, { title: item.title }), body ? prose(g, { text: body }) : null, choices(g, choices$1), isNoteShown ? note(g, {
-		value: item.note,
-		hit: hitOf(NOTE),
-		invitation: "Add a note"
-	}) : null, buttonRow(g, { rows: [[
-		act("skip", "skip"),
-		...isChosen || isNoteShown ? [] : [act("note", "add note")],
-		...item.canAccept && item.accepts.includes(",") ? [act("accept", `Take ${item.accepts}`)] : [],
-		...isChosen || several ? [act("next", view.answered === view.count ? "Review" : "Next", isChosen)] : []
-	]] }));
 }
 const register = (on) => {
 	on("session.start", async ($, e, next) => {
@@ -4684,20 +4736,20 @@ const register = (on) => {
 		return next(e);
 	});
 	on("prompt.submit", async ($, e, next) => {
-		const c = PERSON.has(e.origin.kind) ? await read$1($, current) : null;
+		let c = PERSON.has(e.origin.kind) ? await read$1($, current) : null;
 		if (!c) return next(e);
-		if (c.transcript && c.writer && singleLineEditor(c.writer.surface) && e.origin.kind === "composer") return { drop: "Save or cancel the edit on the question card first" };
-		if (e.origin.kind === "composer" && !e.command && c.transcript && c.pending && !c.pending.isWarned && e.text.trim()) {
-			await edit($, (was) => was?.pending ? {
-				...was,
-				pending: {
-					...was.pending,
-					isWarned: true
-				}
-			} : was);
-			$.ui.toast("An editor is waiting: click its field or press Alt+a. Send again to send your message.");
-			return { drop: "The note is still waiting" };
+		if (isPromptField(c) && c.transcript) {
+			const id = c.transcript;
+			if (e.origin.kind === "composer") {
+				const { text } = e;
+				$.clock.after(50, () => queue(() => finishInPrompt($, id, text)));
+				return { drop: "it is saved on the question card instead" };
+			}
+			await leavePrompt($, id);
+			c = await read$1($, current);
+			if (!c) return next(e);
 		}
+		if (c.transcript && c.writer && singleLineEditor(c.writer.surface) && e.origin.kind === "composer") return { drop: "Save or cancel the edit on the question card first" };
 		const text = e.text;
 		if (!text.trim()) return next(e);
 		if (c.transcript) await freezeRound($, c);
@@ -4715,7 +4767,10 @@ const register = (on) => {
 			await keepCurrent($, () => null);
 		}
 		const sent = await next(e);
-		if (own && !("drop" in sent)) await freezeRound($, c, (c.filled && (text === c.filled || text.startsWith(`${c.filled}\n`)) ? c.filledRound : void 0) ?? c.held);
+		if (own && !("drop" in sent)) {
+			const fromFill = c.filled && (text === c.filled || text.startsWith(`${c.filled}\n`));
+			await freezeRound($, c, (fromFill ? c.filledRound : void 0) ?? c.held);
+		}
 		return sent;
 	}).catch((_$, e, next) => next.called ? void 0 : next(e));
 	on("command.run", { command: "answer" }, async ($) => {
@@ -4739,11 +4794,12 @@ const register = (on) => {
 		if (!held) return next(e);
 		const els = $.ui.resolve(e);
 		const actions = active ? roundActions($, id, surface) : void 0;
+		const typing = isPromptField(active) ? await read$1($, live) : "";
 		return forSurface(e, {
 			tui: () => {
 				const columns = columnsOf(e);
 				const cards = round.anchors.length > 1 ? [] : held.form.items.map((_, i) => i).concat(held.form.items.length);
-				return stack(els, round.preamble ? preamble(els, columns, round.preamble) : null, ...cards.flatMap((index) => [round.preamble || index ? spacer(els) : null, roundBody(els, columns, held, active, index, actions, !active && round.sent, round.epilogue)]));
+				return stack(els, round.preamble ? preamble(els, columns, round.preamble) : null, ...cards.flatMap((index) => [round.preamble || index ? spacer(els) : null, roundBody(els, columns, held, active, index, actions, !active && round.sent, round.epilogue, typing)]));
 			},
 			gui: () => {
 				const writing = active?.writer?.surface === surface ? writingOf($, active) : null;
@@ -4766,7 +4822,7 @@ const register = (on) => {
 		const held = active?.held ?? round.frozen;
 		if (!held) return next(e);
 		const actions = active ? roundActions($, id, "terminal") : void 0;
-		return roundBody($.ui.resolve(e), columnsOf(e), held, active, index, actions, !active && round.sent, round.epilogue) ?? next(e);
+		return roundBody($.ui.resolve(e), columnsOf(e), held, active, index, actions, !active && round.sent, round.epilogue, isPromptField(active) ? await read$1($, live) : "") ?? next(e);
 	});
 	on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
 		if (e.props.hasSurvey) return next(e);
@@ -4777,16 +4833,14 @@ const register = (on) => {
 		if (e.surface === "terminal") {
 			if (!c.transcript) return next(e);
 			const columns = columnsOf(e);
-			if (c.writer?.surface === "terminal") return writerOf($, els, columns, c, e.props.maxRows) ?? next(e);
 			const id = c.transcript;
-			if (c.pending) return writerOf($, els, columns, {
-				...c,
-				writer: {
-					from: c.pending.from,
-					surface: "terminal"
-				},
-				editing: c.pending.field
-			}, e.props.maxRows) ?? next(e);
+			if (isPromptField(c) && c.editing) return writingBar(els, columns, {
+				field: c.editing,
+				item: c.view.item,
+				hasEscape: !isVim,
+				save: () => savePrompt($, id),
+				cancel: () => finishInPrompt($, id)
+			});
 			return controlBar(els, c, columns, () => c.view.isReview && c.hasKeys ? roundKey($, id, "enter") : moveRound($, id, "terminal", (view) => view.step), (key) => roundKey($, id, key), e.props.view?.isScrolledBack && e.viewport?.rows !== void 0 && roundRows(c.held.form.items, columns) <= e.viewport.rows - 7 ? () => revealRoundFoot($, id) : void 0);
 		}
 		if (c.transcript && !c.isOpen) return next(e);
@@ -4806,7 +4860,7 @@ const register = (on) => {
 		plugin: "*"
 	}, async ($, e, next) => {
 		const c = await read$1($, current);
-		if (e.props.hasSurvey || !(c?.isOpen || c?.pending || c?.writer?.surface === "terminal")) return next(e);
+		if (e.props.hasSurvey || !(c?.isOpen || isPromptField(c))) return next(e);
 		return next(onlyOwnRows(e, PLUGIN));
 	});
 	on("ui.focus", async ($, e, next) => {
@@ -4817,20 +4871,6 @@ const register = (on) => {
 			return moved;
 		};
 		const c = e.component === "AbovePrompt" && e.origin.kind === "person" ? await read$1($, current) : null;
-		if (inBand && c?.pending && e.element === keyOf(c.pending.field)) {
-			const moved = await next(e);
-			if (!moved.deny) await edit($, (was) => was.transcript === c.transcript && was.pending && e.element === keyOf(was.pending.field) ? {
-				...was,
-				writer: {
-					from: was.pending.from,
-					surface: "terminal"
-				},
-				editing: was.pending.field,
-				pending: void 0,
-				hasKeys: true
-			} : was);
-			return moved;
-		}
 		if (c?.transcript && !c.writer && e.element?.startsWith(keyAddress(""))) return mark(await next({
 			...e,
 			element: ROUND_FOCUS
@@ -4849,12 +4889,51 @@ const register = (on) => {
 		return mark(moved);
 	}).catch((_$, e, next) => next.called ? void 0 : next(e));
 	on("prompt.change", async ($, e, next) => {
-		if (e.origin.kind !== "plugin") await edit($, (c) => c?.hasKeys ? {
-			...c,
-			hasKeys: false
-		} : c);
+		if (e.origin.kind !== "plugin") {
+			await edit($, (c) => c?.hasKeys ? {
+				...c,
+				hasKeys: false
+			} : c);
+			if (isPromptField(await read$1($, current))) await update($, live, () => e.text);
+		}
 		return next(e);
 	});
+	on("prompt.edit", async ($, e, next) => {
+		if (!isPromptField(await read$1($, current))) return next(e);
+		if (e.text === "" && e.inputText.startsWith("!")) {
+			const { inputText } = e;
+			$.clock.after(0, () => queue(async () => {
+				const { text } = await $.prompt.read();
+				await $.prompt.fill({
+					text: `${inputText}${text}`,
+					mode: "replace"
+				});
+				await update($, live, () => `${inputText}${text}`);
+			}));
+			return {
+				text: "",
+				cursor: 0
+			};
+		}
+		const edited = await next(e);
+		await update($, live, () => edited.text);
+		return edited;
+	}).catch((_$, e, next) => next.called ? void 0 : next(e));
+	on("ui.key", { component: "Prompt" }, async ($, e, next) => {
+		if (e.action !== "chat:submit" && e.action !== "chat:cancel") return next(e);
+		const c = await read$1($, current);
+		const id = c?.transcript;
+		if (!id || !isPromptField(c)) return next(e);
+		if (e.action === "chat:cancel") {
+			if (isVim || e.key !== "escape") return next(e);
+			queue(() => finishInPrompt($, id));
+			return {};
+		}
+		const { text, cursor } = await $.prompt.read();
+		if (text[cursor - 1] === "\\") return next(e);
+		queue(() => savePrompt($, id));
+		return {};
+	}).catch((_$, e, next) => next(e));
 };
 
 export { register };
