@@ -64,7 +64,7 @@ printf 'xdg-terminal-exec %s\\n' "$*" >> "$(dirname "$0")/../launched.log"
 export const machine = {
   bin: {
     ...Object.fromEntries(
-      ["code", "xdg-open", "nautilus", "smerge", "zed", "zeditor"].map((n) => [n, app(n)]),
+      ["code", "xdg-open", "open", "nautilus", "smerge", "zed", "zeditor"].map((n) => [n, app(n)]),
     ),
     "xdg-terminal-exec": TERMINAL,
   },

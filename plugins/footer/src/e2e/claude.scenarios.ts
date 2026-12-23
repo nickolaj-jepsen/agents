@@ -247,7 +247,8 @@ export default scenarios({
         clickRow("✓"),
         {
           run: async (session) => {
-            const want = "xdg-open https://github.com/acme/orders-api/pull/7/checks\n";
+            const opener = process.platform === "darwin" ? "open" : "xdg-open";
+            const want = `${opener} https://github.com/acme/orders-api/pull/7/checks\n`;
             let log = "";
             for (let i = 0; i < 40 && log !== want; i++) {
               log = (() => {

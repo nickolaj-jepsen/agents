@@ -183,7 +183,7 @@ export default scenarios({
       about: "a click on the folded thumbnail runs the platform opener with its original's path",
       from: "read",
       test: "steps",
-      start: { bin: { "xdg-open": OPENER } },
+      start: { bin: { "xdg-open": OPENER, open: OPENER } },
       steps: [
         { click: "[image] picture#1" },
         {
@@ -266,7 +266,7 @@ export default scenarios({
         plugins: ["image-preview"],
         args: ["--settings", '{"showTurnDuration":false}'],
         env: { TERM: "xterm-ghostty", TERM_PROGRAM: "ghostty" },
-        bin: { "xdg-open": OPENER },
+        bin: { "xdg-open": OPENER, open: OPENER },
         turns: [
           { toolCall: { name: "Read", arguments: { file_path: READ_WIDE } } },
           { toolCall: { name: "Read", arguments: { file_path: READ_SQUARE } } },

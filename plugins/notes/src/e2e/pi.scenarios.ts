@@ -139,7 +139,10 @@ export default scenarios({
             launched(s.runDir, /^code --reuse-window --goto .*\/plans\/retry-after\.md$/m),
         },
         { click: "sync-latency.html" },
-        { run: (s) => launched(s.runDir, /^xdg-open file:\/\/.*\/reports\/sync-latency\.html$/m) },
+        {
+          run: (s) =>
+            launched(s.runDir, /^(?:xdg-open|open) file:\/\/.*\/reports\/sync-latency\.html$/m),
+        },
       ],
     },
     band: {

@@ -159,7 +159,7 @@ const log = (name: string) =>
 
 /** A machine with VS Code and a browser, and no Zed: an Open lands in a stand-in. */
 export const APPS: Pick<StartOptions, "bin" | "hide"> = {
-  bin: { code: log("code"), "xdg-open": log("xdg-open") },
+  bin: { code: log("code"), "xdg-open": log("xdg-open"), open: log("open") },
   hide: ["zed", "zeditor"],
 };
 

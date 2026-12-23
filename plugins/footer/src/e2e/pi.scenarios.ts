@@ -198,7 +198,8 @@ const both = { ...start, plugins: ["chrome", "footer"] };
 /** Waits until the opener has been run `times` times with the failed check's own page. */
 const openedFailing = (times: number): Step => ({
   run: async (session) => {
-    const want = "xdg-open https://github.com/acme/orders-api/actions/runs/1/job/lint";
+    const opener = process.platform === "darwin" ? "open" : "xdg-open";
+    const want = `${opener} https://github.com/acme/orders-api/actions/runs/1/job/lint`;
     let lines: string[] = [];
     for (let i = 0; i < 100; i++) {
       try {
@@ -234,6 +235,7 @@ const companions = {
     gh: GH_NONE,
     hunspell: HUNSPELL,
     "wl-copy": '#!/bin/sh\ncat > "$(dirname "$0")/../copied.log"\n',
+    pbcopy: '#!/bin/sh\ncat > "$(dirname "$0")/../copied.log"\n',
   },
   hide: machine.hide,
   env: {

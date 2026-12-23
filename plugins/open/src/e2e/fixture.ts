@@ -47,7 +47,7 @@ const ghNone = '#!/bin/sh\necho "no pull requests found for branch" >&2\nexit 1\
 
 /** What a press may start: each writes its own name and arguments to `launched.log`. */
 const apps = Object.fromEntries(
-  ["code", "xdg-open", "nautilus", "nvim-stub"].map((n) => [n, log(n)]),
+  ["code", "xdg-open", "open", "nautilus", "nvim-stub"].map((n) => [n, log(n)]),
 );
 
 // Called as `xdg-terminal-exec --dir=<cwd> [program...]`.
@@ -71,7 +71,10 @@ export const start = (gh: "pr" | "none") => ({
  * stand-in takes what is copied to `copied.log` and the person's own clipboard is never written.
  */
 export const clipboard = {
-  bin: { "wl-copy": '#!/bin/sh\ncat > "$(dirname "$0")/../copied.log"\n' },
+  bin: {
+    "wl-copy": '#!/bin/sh\ncat > "$(dirname "$0")/../copied.log"\n',
+    pbcopy: '#!/bin/sh\ncat > "$(dirname "$0")/../copied.log"\n',
+  },
   env: { WAYLAND_DISPLAY: "e2e-fixture", DISPLAY: "" },
 };
 

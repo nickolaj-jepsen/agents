@@ -19,6 +19,7 @@ import {
   withCrowd,
 } from "./fixture.ts";
 
+const OPEN = process.platform === "darwin" ? "open" : "xdg-open";
 const git: Step[] = [{ type: "/git" }, { press: "Enter" }];
 const folder: Step[] = [{ type: "/open" }, { press: "Enter" }];
 /** A press within 600 ms of the rows coming is not taken: the menu waits for it to be meant. */
@@ -146,7 +147,7 @@ export default scenarios({
         settled,
         { press: "Enter" },
         closed("Git"),
-        logged("launched.log", () => "xdg-open https://github.com/acme/orders-api/pull/12"),
+        logged("launched.log", () => `${OPEN} https://github.com/acme/orders-api/pull/12`),
       ],
     },
     "git-copy": {
@@ -172,7 +173,7 @@ export default scenarios({
       about: "Enter on a link with no browser installed: the sheet stays and says so",
       test: "steps",
       setup: checkout,
-      start: machine("pr", {}, ["xdg-open"]),
+      start: machine("pr", {}, ["xdg-open", "open"]),
       steps: [
         ...git,
         { wait: "Open pull request" },
