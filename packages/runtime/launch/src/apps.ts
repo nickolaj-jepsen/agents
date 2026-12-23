@@ -4,7 +4,7 @@
  * file, runs the probe and starts the process, so a Claude mod and a pi extension share this.
  */
 
-export type Platform = "mac" | "linux";
+export type Platform = "mac" | "linux" | "windows";
 
 export type Target =
   | { kind: "dir"; dir: string }
@@ -48,54 +48,86 @@ export const TERMINAL = "terminal";
 /** The id of the app that opens a link. */
 export const BROWSER = "browser";
 
-const macApp = (id: string, label: string, name: string, withFiles: boolean): App => ({
-  id,
-  label,
-  command: ["open"],
-  requires: `/Applications/${name}.app`,
-  dir: ["-a", name, "{dir}"],
-  ...(withFiles ? { file: ["-a", name, "{file}"] } : {}),
-});
-
 /** The apps offered with no configuration at all, in the order they are listed. */
 export const builtinApps = (platform: Platform): App[] =>
   platform === "mac"
     ? [
-        macApp("code", "VS Code", "Visual Studio Code", true),
-        macApp("zed", "Zed", "Zed", true),
-        macApp("smerge", "Sublime Merge", "Sublime Merge", false),
+        {
+          id: "code",
+          label: "VS Code",
+          command: ["code", "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"],
+          dir: ["{dir}"],
+          file: ["--reuse-window", "--goto", "{file}:{line}"],
+        },
+        {
+          id: "zed",
+          label: "Zed",
+          command: ["zed", "/Applications/Zed.app/Contents/MacOS/cli"],
+          dir: ["{dir}"],
+          file: ["{file}:{line}"],
+        },
+        {
+          id: "smerge",
+          label: "Sublime Merge",
+          command: ["smerge", "/Applications/Sublime Merge.app/Contents/SharedSupport/bin/smerge"],
+          dir: ["{dir}"],
+        },
         { id: "files", label: "Finder", command: ["open"], dir: ["{dir}"] },
         { id: TERMINAL, label: "Terminal", command: ["open"], dir: ["-a", "Terminal", "{dir}"] },
         { id: BROWSER, label: "Browser", command: ["open"], url: ["{url}"] },
       ]
-    : [
-        {
-          id: "code",
-          label: "VS Code",
-          command: ["code"],
-          dir: ["{dir}"],
-          // `code` lands in the focused window only when told.
-          file: ["--reuse-window", "--goto", "{file}:{line}"],
-        },
-        // `zed` from the upstream build, `zeditor` from nixpkgs.
-        {
-          id: "zed",
-          label: "Zed",
-          command: ["zed", "zeditor"],
-          dir: ["{dir}"],
-          file: ["{file}:{line}"],
-        },
-        { id: "smerge", label: "Sublime Merge", command: ["smerge"], dir: ["{dir}"] },
-        { id: "files", label: "Files", command: ["nautilus", "xdg-open"], dir: ["{dir}"] },
-        {
-          id: TERMINAL,
-          label: "Terminal",
-          command: ["xdg-terminal-exec"],
-          dir: ["--dir={dir}"],
-          ready: ["--print-id"],
-        },
-        { id: BROWSER, label: "Browser", command: ["xdg-open"], url: ["{url}"] },
-      ];
+    : platform === "windows"
+      ? [
+          {
+            id: "code",
+            label: "VS Code",
+            command: ["code.cmd", "code"],
+            dir: ["{dir}"],
+            file: ["--reuse-window", "--goto", "{file}:{line}"],
+          },
+          {
+            id: "smerge",
+            label: "Sublime Merge",
+            command: ["smerge.exe", "smerge"],
+            dir: ["{dir}"],
+          },
+          { id: "files", label: "Explorer", command: ["explorer.exe"], dir: ["{dir}"] },
+          { id: TERMINAL, label: "Windows Terminal", command: ["wt.exe"], dir: ["-d", "{dir}"] },
+          {
+            id: BROWSER,
+            label: "Browser",
+            command: ["rundll32.exe"],
+            url: ["url.dll,FileProtocolHandler", "{url}"],
+          },
+        ]
+      : [
+          {
+            id: "code",
+            label: "VS Code",
+            command: ["code"],
+            dir: ["{dir}"],
+            // `code` lands in the focused window only when told.
+            file: ["--reuse-window", "--goto", "{file}:{line}"],
+          },
+          // `zed` from the upstream build, `zeditor` from nixpkgs.
+          {
+            id: "zed",
+            label: "Zed",
+            command: ["zed", "zeditor"],
+            dir: ["{dir}"],
+            file: ["{file}:{line}"],
+          },
+          { id: "smerge", label: "Sublime Merge", command: ["smerge"], dir: ["{dir}"] },
+          { id: "files", label: "Files", command: ["nautilus", "xdg-open"], dir: ["{dir}"] },
+          {
+            id: TERMINAL,
+            label: "Terminal",
+            command: ["xdg-terminal-exec"],
+            dir: ["--dir={dir}"],
+            ready: ["--print-id"],
+          },
+          { id: BROWSER, label: "Browser", command: ["xdg-open"], url: ["{url}"] },
+        ];
 
 /**
  * Where the person's configuration is: `$XDG_CONFIG_HOME/agents/open.json`. A relative
@@ -389,15 +421,20 @@ export const DETACH = [
 ];
 
 /**
- * The argv that opens `target` with the platform's opener, detached: `xdg-open`, or `open` on
- * `darwin`. The target is one positional argument after the opener, never part of the `sh -c`
- * text, so a space, a quote or a `$( )` in it is only a character. `undefined` for a target that
- * starts with `-`, which an opener would read as an option.
+ * The argv that opens `target` with the platform's opener, detached: `xdg-open`, `open` on
+ * `darwin`/`mac`, or `rundll32.exe` on `win32`/`windows`. The target is one positional argument
+ * after the opener, never part of the `sh -c` text, so a space, a quote or a `$( )` in it is only
+ * a character. `undefined` for a target that starts with `-`, which an opener would read as an
+ * option.
  */
 export const opener = (
   target: string,
   platform: string = (globalThis as { process?: { platform?: string } }).process?.platform ?? "",
-): string[] | undefined =>
-  target.startsWith("-")
-    ? undefined
-    : [...DETACH, platform === "darwin" ? "open" : "xdg-open", target];
+): string[] | undefined => {
+  if (target.startsWith("-")) return undefined;
+  if (platform === "win32" || platform === "windows") {
+    return ["rundll32.exe", "url.dll,FileProtocolHandler", target];
+  }
+  const cmd = platform === "darwin" || platform === "mac" ? "open" : "xdg-open";
+  return [...DETACH, cmd, target];
+};

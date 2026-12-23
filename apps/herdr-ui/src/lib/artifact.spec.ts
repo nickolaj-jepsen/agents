@@ -175,7 +175,7 @@ test("each mod says which commands it runs and which mods it opens", () => {
   // command its mod requires, and the manifest names it. `sh` is every machine's, and the tools a
   // mod only tries (an editor, a browser) are named in the app table, not in code.
   const EVERYWHERE = new Set(["sh", "bash", "sleep"]);
-  const TRIED = new Set(["smerge", "zeditor"]);
+  const TRIED = new Set(["smerge", "zeditor", "open"]);
   for (const [name, mod] of Object.entries(manifest.mods)) {
     const code = readdirSync(join(dist, "mods", name))
       .filter((file) => file.endsWith(".js"))

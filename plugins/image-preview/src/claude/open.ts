@@ -26,7 +26,7 @@ export async function openOriginal($: Engine, path: string): Promise<void> {
     const argv = opener(
       openTarget(file),
       // A platform that could not be asked is read as linux.
-      (await engineHost($).platform()) === "mac" ? "darwin" : "linux",
+      (await engineHost($).platform()) ?? "linux",
     );
     if (!argv) return;
     await $.process.run(argv, { timeoutMs: 5000 });

@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  existsSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +15,7 @@ import { nodeHost } from "./node.ts";
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "host-"));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "host-")));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -146,7 +154,7 @@ describe("environment", () => {
     expect(await host().env("XDG_DATA_HOME")).toBeUndefined();
     expect(await openConfig(host())).toEqual({
       text: undefined,
-      platform: expect.stringMatching(/^(mac|linux)$/),
+      platform: expect.stringMatching(/^(mac|linux|windows)$/),
     });
     await host().write(join(dir, ".config/agents/open.json"), "{}");
     expect((await openConfig(host())).text).toBe("{}");

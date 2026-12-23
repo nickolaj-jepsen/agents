@@ -59,14 +59,14 @@ can also click a row or Close, and the wheel scrolls a long list.
 With no configuration, `/open` offers these, in this order. An app that isn't installed is listed
 and can't be pressed.
 
-| App           | Linux                           | macOS                                  |
-| ------------- | ------------------------------- | -------------------------------------- |
-| VS Code       | `code`                          | `/Applications/Visual Studio Code.app` |
-| Zed           | `zed`, or `zeditor`             | `/Applications/Zed.app`                |
-| Sublime Merge | `smerge`                        | `/Applications/Sublime Merge.app`      |
-| Files, Finder | `nautilus`, or `xdg-open`       | Finder                                 |
-| Terminal      | `xdg-terminal-exec --dir={dir}` | Terminal.app                           |
-| Browser       | `xdg-open`                      | `open`                                 |
+| App           | Linux                           | macOS                                                                             | Windows                     |
+| ------------- | ------------------------------- | --------------------------------------------------------------------------------- | --------------------------- |
+| VS Code       | `code`                          | `code`, or `/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code` | `code.cmd`, `code`          |
+| Zed           | `zed`, or `zeditor`             | `zed`, or `/Applications/Zed.app/Contents/MacOS/cli`                              | —                           |
+| Sublime Merge | `smerge`                        | `smerge`, or `/Applications/Sublime Merge.app/Contents/SharedSupport/bin/smerge`  | `smerge.exe`, `smerge`      |
+| Files, Finder | `nautilus`, or `xdg-open`       | Finder (`open`)                                                                   | Explorer                    |
+| Terminal      | `xdg-terminal-exec --dir={dir}` | Terminal.app                                                                      | Windows Terminal (`wt.exe`) |
+| Browser       | `xdg-open`                      | `open`                                                                            | `rundll32.exe`              |
 
 On Linux the Terminal row needs `xdg-terminal-exec` on your `PATH`, and a terminal chosen for it: the
 row runs `xdg-terminal-exec --print-id` (the `ready` check below) and says `not set up` when that

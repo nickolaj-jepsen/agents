@@ -132,5 +132,7 @@ export async function openConfig(
 export function platformOfUname(ran: Ran | undefined): Platform | undefined {
   if (ran?.exitCode !== 0) return undefined;
   const name = ran.stdout.trim();
-  return name === "Darwin" ? "mac" : name ? "linux" : undefined;
+  if (name === "Darwin") return "mac";
+  if (/^(?:MINGW|MSYS|CYGWIN)/i.test(name)) return "windows";
+  return name ? "linux" : undefined;
 }

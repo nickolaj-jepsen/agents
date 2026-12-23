@@ -164,6 +164,7 @@ export function nodeHost(env: NodeJS.ProcessEnv = process.env): Host {
     list,
     stat: statAt,
     env: async (name) => env[name],
-    platform: async () => (process.platform === "darwin" ? "mac" : "linux"),
+    platform: async () =>
+      process.platform === "darwin" ? "mac" : process.platform === "win32" ? "windows" : "linux",
   };
 }

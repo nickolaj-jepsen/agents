@@ -31,15 +31,29 @@ export function toolResult(tool: string, content: readonly object[], isError?: b
   }
 }
 
-/** Tries `xdg-open`, then `open`; `say` is told when neither could. `run` gives an exit code. */
+/** Opens a URL with the platform's opener; `say` is told when none could. `run` gives an exit code. */
 export async function openUrl(
   url: string,
   run: (command: string, args: string[], timeoutMs: number) => Promise<number>,
   say: (message: string) => void,
+  platform?: string,
 ): Promise<void> {
-  for (const opener of ["xdg-open", "open"]) {
+  const candidates: [string, string[]][] =
+    platform === "darwin" || platform === "mac"
+      ? [
+          ["open", [url]],
+          ["xdg-open", [url]],
+        ]
+      : platform === "win32" || platform === "windows"
+        ? [["rundll32.exe", ["url.dll,FileProtocolHandler", url]]]
+        : [
+            ["xdg-open", [url]],
+            ["open", [url]],
+            ["rundll32.exe", ["url.dll,FileProtocolHandler", url]],
+          ];
+  for (const [opener, args] of candidates) {
     try {
-      if ((await run(opener, [url], 5000)) === 0) return;
+      if ((await run(opener, args, 5000)) === 0) return;
     } catch {}
   }
   say(`Couldn't open ${url}`);

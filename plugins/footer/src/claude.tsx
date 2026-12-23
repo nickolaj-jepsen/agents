@@ -449,7 +449,7 @@ function openChecks($: EngineInterface): void {
       const platform = await engineHost($).platform();
       // A platform that could not be asked opens nothing now; the next press asks again.
       if (!platform) throw new Error("the platform could not be asked");
-      const argv = opener(url, platform === "mac" ? "darwin" : "linux");
+      const argv = opener(url, platform);
       if (argv) await $.process.run(argv, { timeoutMs: 5000 });
     } catch (error) {
       $.ui.log(`footer: could not open ${url}: ${String(error)}`, { to: "debug" });

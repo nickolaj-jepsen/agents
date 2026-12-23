@@ -194,7 +194,7 @@ export const createGit = (footer: FooterState) => {
      */
     openChecks: async () => {
       const platform = await host.platform();
-      const argv = checksOpener(watch.checks, currentPr, platform === "mac" ? "darwin" : "linux");
+      const argv = checksOpener(watch.checks, currentPr, platform ?? "linux");
       if (!argv) return;
       try {
         const opening = spawn(argv[0]!, argv.slice(1), { stdio: "ignore" });

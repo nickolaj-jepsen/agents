@@ -63,8 +63,30 @@ describe("openUrl", () => {
       },
       (message) => said.push(message),
     );
-    expect(ran).toEqual(["xdg-open", "open"]);
+    expect(ran).toEqual(["xdg-open", "open", "rundll32.exe"]);
     expect(said).toEqual(["Couldn't open https://x.test/1"]);
+  });
+
+  test("picks open first on macOS and rundll32 on Windows", async () => {
+    const macRan: unknown[] = [];
+    await openUrl(
+      "https://x.test/mac",
+      async (...call) => (macRan.push(call), 0),
+      () => {},
+      "darwin",
+    );
+    expect(macRan).toEqual([["open", ["https://x.test/mac"], 5000]]);
+
+    const winRan: unknown[] = [];
+    await openUrl(
+      "https://x.test/win",
+      async (...call) => (winRan.push(call), 0),
+      () => {},
+      "win32",
+    );
+    expect(winRan).toEqual([
+      ["rundll32.exe", ["url.dll,FileProtocolHandler", "https://x.test/win"], 5000],
+    ]);
   });
 });
 

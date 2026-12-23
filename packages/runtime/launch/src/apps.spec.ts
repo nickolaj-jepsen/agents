@@ -322,14 +322,40 @@ describe("choices", () => {
     ]);
   });
 
-  it("asks for a macOS app's bundle", () => {
+  it("prefers a macOS CLI and falls back to the app bundle binary, respecting requires", () => {
     const mac = builtinApps("mac");
     const target = { kind: "dir", dir: "/work" } as const;
-    const open = { open: "/usr/bin/open" };
-    expect(choices(mac, installed(open), target)[0]?.unavailable).toBe("not installed");
+    const bundleCli = "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code";
+    expect(choices(mac, installed({}), target)[0]?.unavailable).toBe("not installed");
+    expect(choices(mac, installed({ [bundleCli]: bundleCli }), target)[0]?.argv).toEqual([
+      bundleCli,
+      "/work",
+    ]);
     expect(
-      choices(mac, installed(open, ["/Applications/Visual Studio Code.app"]), target)[0]?.argv,
-    ).toEqual(["/usr/bin/open", "-a", "Visual Studio Code", "/work"]);
+      choices(mac, installed({ code: "/opt/homebrew/bin/code", [bundleCli]: bundleCli }), {
+        kind: "file",
+        file: "/work/a.ts",
+        line: 42,
+      })[0]?.argv,
+    ).toEqual(["/opt/homebrew/bin/code", "--reuse-window", "--goto", "/work/a.ts:42"]);
+
+    const custom: App[] = [
+      {
+        id: "app",
+        label: "App",
+        command: ["open"],
+        requires: "/Applications/App.app",
+        dir: ["-a", "App", "{dir}"],
+      },
+    ];
+    const open = { open: "/usr/bin/open" };
+    expect(choices(custom, installed(open), target)[0]?.unavailable).toBe("not installed");
+    expect(choices(custom, installed(open, ["/Applications/App.app"]), target)[0]?.argv).toEqual([
+      "/usr/bin/open",
+      "-a",
+      "App",
+      "/work",
+    ]);
   });
 });
 
@@ -366,10 +392,49 @@ describe("the probe", () => {
   });
 });
 
+describe("builtinApps", () => {
+  it("uses CLI fallbacks with line navigation on macOS", () => {
+    const mac = builtinApps("mac");
+    const code = mac.find((app) => app.id === "code")!;
+    const zed = mac.find((app) => app.id === "zed")!;
+    const smerge = mac.find((app) => app.id === "smerge")!;
+    expect(code.command).toContain("code");
+    expect(code.command).toContain(
+      "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+    );
+    expect(code.file).toEqual(["--reuse-window", "--goto", "{file}:{line}"]);
+    expect(zed.command).toEqual(["zed", "/Applications/Zed.app/Contents/MacOS/cli"]);
+    expect(zed.file).toEqual(["{file}:{line}"]);
+    expect(smerge.command).toEqual([
+      "smerge",
+      "/Applications/Sublime Merge.app/Contents/SharedSupport/bin/smerge",
+    ]);
+  });
+
+  it("provides native Windows apps", () => {
+    const win = builtinApps("windows");
+    expect(ids(win)).toEqual(["code", "smerge", "files", "terminal", "browser"]);
+    expect(win.find((app) => app.id === "files")?.command).toEqual(["explorer.exe"]);
+    expect(win.find((app) => app.id === "terminal")?.command).toEqual(["wt.exe"]);
+    expect(win.find((app) => app.id === "browser")?.command).toEqual(["rundll32.exe"]);
+  });
+});
+
 describe("opener", () => {
-  it("detaches xdg-open on Linux and open on Darwin", () => {
+  it("detaches xdg-open on Linux, open on Darwin/mac, and rundll32 on Windows", () => {
     expect(opener("/a/b.png", "linux")).toEqual([...DETACH, "xdg-open", "/a/b.png"]);
     expect(opener("/a/b.png", "darwin")).toEqual([...DETACH, "open", "/a/b.png"]);
+    expect(opener("/a/b.png", "mac")).toEqual([...DETACH, "open", "/a/b.png"]);
+    expect(opener("https://example.com", "win32")).toEqual([
+      "rundll32.exe",
+      "url.dll,FileProtocolHandler",
+      "https://example.com",
+    ]);
+    expect(opener("https://example.com", "windows")).toEqual([
+      "rundll32.exe",
+      "url.dll,FileProtocolHandler",
+      "https://example.com",
+    ]);
     expect(opener("/a/b.png", "freebsd")?.at(-2)).toBe("xdg-open");
   });
 

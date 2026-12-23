@@ -7,12 +7,27 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, run, exec, closeOverlay, settings } from "herdr";
 import { baseOf, codeUrl, explorerPath } from "../../shared/platform.js";
-import { explore, openUrl, windowsWindow } from "../../shared/windows.js";
+import { explore, macosWindow, openUrl, windowsWindow } from "../../shared/windows.js";
 
 // Proofread has no launcher that hands off: its command is the window, and runs until that closes.
 // So it starts in a session of its own, once the shell has seen that it is installed.
 const PROOFREAD = `command -v proofread >/dev/null || { echo "proofread is not installed" >&2; exit 127; }
 setsid -f proofread "$1" </dev/null >/dev/null 2>&1`;
+
+const MAC_SMERGE = `if command -v smerge >/dev/null; then exec smerge "$1"
+elif [ -x "/Applications/Sublime Merge.app/Contents/SharedSupport/bin/smerge" ]; then exec "/Applications/Sublime Merge.app/Contents/SharedSupport/bin/smerge" "$1"
+else exec open -a "Sublime Merge" "$1"
+fi`;
+
+const MAC_ZED = `if command -v zed >/dev/null; then exec zed "$1"
+elif [ -x "/Applications/Zed.app/Contents/MacOS/cli" ]; then exec "/Applications/Zed.app/Contents/MacOS/cli" "$1"
+else echo "zed is not installed" >&2; exit 127
+fi`;
+
+const MAC_CODE = `if command -v code >/dev/null; then exec code "$@"
+elif [ -x "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" ]; then exec "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$@"
+else echo "code is not installed" >&2; exit 127
+fi`;
 
 export default class OpenIn extends View {
   init() {
@@ -110,6 +125,53 @@ export default class OpenIn extends View {
           ),
       },
     ];
+    const macosApps = [
+      {
+        id: "smerge",
+        icon: "git-branch",
+        label: "Sublime Merge",
+        hint: local ? "" : "this computer only",
+        enabled: local,
+        go: (cx) =>
+          this.launch("smerge", cx, async () =>
+            ok(await exec("sh", ["-c", MAC_SMERGE, "sh", p.folder], { timeout: 15000 }), "smerge"),
+          ),
+      },
+      {
+        id: "zed",
+        icon: "square-pen",
+        label: "Zed",
+        hint: local ? "" : "over ssh",
+        enabled: true,
+        go: (cx) =>
+          this.launch("zed", cx, async () =>
+            ok(await exec("sh", ["-c", MAC_ZED, "sh", folderUrl], { timeout: 15000 }), "zed"),
+          ),
+      },
+      {
+        id: "code",
+        icon: "square-pen",
+        label: "VS Code",
+        hint: local ? "" : "over ssh",
+        enabled: true,
+        go: (cx) =>
+          this.launch("code", cx, async () => {
+            const args = local ? [p.folder] : ["--remote", `ssh-remote+${p.host}`, p.folder];
+            ok(await exec("sh", ["-c", MAC_CODE, "sh", ...args], { timeout: 15000 }), "code");
+          }),
+      },
+      {
+        id: "finder",
+        icon: "folder",
+        label: "Finder",
+        hint: local ? "" : "this computer only",
+        enabled: local,
+        go: (cx) =>
+          this.launch("finder", cx, async () =>
+            ok(await exec("open", [p.folder], { timeout: 15000 }), "Finder"),
+          ),
+      },
+    ];
     const items = [
       {
         id: "github",
@@ -134,7 +196,7 @@ export default class OpenIn extends View {
             cx.open_url(url);
           }),
       },
-      ...(windowsWindow() ? windowsApps : linuxApps),
+      ...(windowsWindow() ? windowsApps : macosWindow() ? macosApps : linuxApps),
       {
         id: "shell",
         icon: "terminal",

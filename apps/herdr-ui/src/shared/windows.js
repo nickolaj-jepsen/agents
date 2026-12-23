@@ -4,6 +4,9 @@ import { exec, settings, window } from "herdr";
 /** Whether Herdr's window is on Windows, wherever "this computer" is. */
 export const windowsWindow = () => window()?.platform === "windows";
 
+/** Whether Herdr's window is on macOS. */
+export const macosWindow = () => window()?.platform === "macos";
+
 /**
  * Whether "this computer" is Windows itself, not a distribution Herdr was told to run in. There
  * `sh` is missing and `wt` is Windows Terminal, so neither may be started.

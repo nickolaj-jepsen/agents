@@ -230,6 +230,7 @@ export default function linearIssue(pi: ExtensionAPI) {
           url,
           async (command, args, timeout) => (await pi.exec(command, args, { timeout })).code,
           (message) => ctx.ui.notify(message, "warning"),
+          process.platform,
         ),
     });
 
