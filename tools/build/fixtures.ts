@@ -2,7 +2,7 @@
 // bare remote to publish to. Nothing of the person's git reaches a fixture: no config, hooks or
 // signing.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { firstChangelog } from "./changelog.ts";
@@ -33,7 +33,7 @@ const CONFIG = [
 
 /** An empty repository on `main`. */
 export function repo(): string {
-  const root = mkdtempSync(join(tmpdir(), "release-spec-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "release-spec-")));
   made.push(root);
   execFileSync("git", ["init", "-q", "-b", "main", root]);
   for (const [key, value] of CONFIG) execFileSync("git", ["-C", root, "config", key, value]);
@@ -42,7 +42,7 @@ export function repo(): string {
 
 /** An empty bare repository: the remote a publish pushes to. */
 export function bare(): string {
-  const root = mkdtempSync(join(tmpdir(), "release-remote-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "release-remote-")));
   made.push(root);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", root]);
   return root;
@@ -50,7 +50,7 @@ export function bare(): string {
 
 /** A folder outside any repository, such as the one holding the plugins' builds. */
 export function folder(): string {
-  const dir = mkdtempSync(join(tmpdir(), "release-built-"));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "release-built-")));
   made.push(dir);
   return dir;
 }

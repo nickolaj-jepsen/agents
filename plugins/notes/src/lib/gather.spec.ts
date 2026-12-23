@@ -359,12 +359,13 @@ describe("handing a note to an app", () => {
 
   it("gives an HTML note to the browser as a file link", async () => {
     const w = world();
-    stub(w, "xdg-open");
+    const browser = process.platform === "darwin" ? "open" : "xdg-open";
+    stub(w, browser);
     // Whatever editors the machine has, the browser is the only built-in app that takes a link.
     expect(await handNote(w.host, note(join(w.root, "r.html")), "browser")).toEqual({
       app: "Browser",
     });
-    expect(await launched(w)).toBe(`xdg-open file://${join(w.root, "r.html")}\n`);
+    expect(await launched(w)).toBe(`${browser} file://${join(w.root, "r.html")}\n`);
   });
 
   it("passes over an app that says it is not set up, and starts the next one", async () => {

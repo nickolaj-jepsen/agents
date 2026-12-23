@@ -60,7 +60,7 @@ type Host = {
   tree(dir: string, depth: number): Promise<Map<string, { name: string }[]> | undefined>;
   env(name: string): Promise<string | undefined>;
   read(path: string): Promise<string>;
-  platform(): Promise<"linux" | "mac" | undefined>;
+  platform(): Promise<"linux" | "mac" | "windows" | undefined>;
 };
 
 /** Git as a fixture runs it: none of the person's config or hooks. */
@@ -262,6 +262,8 @@ test("the platform is the window's, and nothing while there is no window to ask"
   expect(await host.platform()).toBe("linux");
   herdr.platform = "macos";
   expect(await host.platform()).toBe("mac");
+  herdr.platform = "windows";
+  expect(await host.platform()).toBe("windows");
   herdr.hasWindow = false;
   expect(await host.platform()).toBeUndefined();
 });

@@ -15,7 +15,14 @@
  * build adds `export` and nothing else, and fails, naming each line, when the result holds what
  * validate refuses.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { build } from "tsdown";
@@ -285,16 +292,25 @@ function exportAll(raw: string, names: readonly string[]): { block: string; prob
   return { block, problems };
 }
 
+const real = (p: string): string => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+};
+
 /** The declarations of `imports` and of what they reach, bundled by tsdown from the state file's folder. */
 async function bundleTypes(stateDir: string, imports: readonly Import[]): Promise<string> {
-  const work = mkdtempSync(join(tmpdir(), "agents-contract-"));
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "agents-contract-")));
+  const realStateDir = real(stateDir);
   try {
     const entry = join(work, "contract.ts");
     writeFileSync(
       entry,
       imports
         .map(({ names, from }) => {
-          const target = resolve(stateDir, from);
+          const target = real(resolve(realStateDir, from));
           return `export type { ${names.join(", ")} } from ${JSON.stringify(target)};\n`;
         })
         .join(""),

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ afterEach(() => {
 
 /** A plugin folder holding `files`, by path. */
 function plugin(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "contract-spec-"));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "contract-spec-")));
   made.push(dir);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });

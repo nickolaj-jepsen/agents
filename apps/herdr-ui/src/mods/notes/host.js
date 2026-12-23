@@ -8,29 +8,53 @@ import { editOf } from "./edit.pure.js";
 import { parseListing, parseTree } from "./listing.js";
 
 // One line per entry: its kind, the second it was written, and its name. GNU find does it in one
-// process; a BSD find has no -printf, so the loop asks stat. A name holding a newline is not listed
-// (the store's own script keeps such names; this list is for people).
+// process; a BSD find has no -printf, so it batches BSD stat and formats with awk. A name holding a
+// newline is not listed (the store's own script keeps such names; this list is for people).
 // A file that goes while find runs is no failure: agents write beside a note and rename.
-const LIST = `d=$1; tab=$(printf '\\t')
-if find "$d" -maxdepth 0 -printf '' >/dev/null 2>&1; then
-  find "$d" -ignore_readdir_race -mindepth 1 -maxdepth 1 -printf '%y\\t%T@\\t%f\\n' 2>/dev/null
+const BSD_FORMAT = `PFX="\${d%/}/" awk -F '\\t' 'NF >= 3 {
+  k = substr($1, 1, 1)
+  k = (k == "d" ? "d" : (k == "-" ? "f" : "o"))
+  n = substr($0, length($1) + length($2) + 3)
+  pfx = ENVIRON["PFX"]
+  if (index(n, pfx) == 1) n = substr(n, length(pfx) + 1)
+  print k "\\t" $2 "\\t" n
+}'`;
+
+const LIST = `d=$1; d=\${d%/}; [ -n "$d" ] || d=/
+[ -e "$d" ] || exit 0
+[ -d "$d" ] && [ -r "$d" ] && [ -x "$d" ] || exit 1
+if find -H "$d" -maxdepth 0 -printf '' >/dev/null 2>&1; then
+  find -H "$d" -ignore_readdir_race -mindepth 1 -maxdepth 1 -printf '%y\\t%T@\\t%f\\n' 2>/dev/null
+elif stat -f '%m' "$d" >/dev/null 2>&1; then
+  tab=$(printf '\\t')
+  find -H "$d" -mindepth 1 -maxdepth 1 -exec stat -f "%Sp\${tab}%m\${tab}%N" {} + 2>/dev/null | ${BSD_FORMAT}
 else
   for p in "$d"/* "$d"/.[!.]* "$d"/..?*; do
     [ -e "$p" ] || [ -L "$p" ] || continue
     if [ -L "$p" ]; then k=l; elif [ -d "$p" ]; then k=d; elif [ -f "$p" ]; then k=f; else k=o; fi
-    t=$(stat -f '%m' "$p" 2>/dev/null) || t=0
+    t=$(stat -f '%m' "$p" 2>/dev/null || stat -c '%Y' "$p" 2>/dev/null) || t=0
     printf '%s\\t%s\\t%s\\n' "$k" "$t" "\${p##*/}"
   done
 fi`;
 
 // The whole tree under a folder in one process, as LIST's lines with a path below it for a name:
 // a store of 500 folders was 500 processes, slow enough to be cut off by a view that closed. A
-// folder whose name starts with a dot is listed and not gone into, as the walk does. GNU find only:
-// status 2 elsewhere, and 1 when a folder can't be read; either leaves the walk to LIST.
-const TREE = `d=$1; depth=$2
-find "$d" -maxdepth 0 -printf '' >/dev/null 2>&1 || exit 2
-find "$d" -ignore_readdir_race -mindepth 1 -maxdepth "$depth" \\
-  \\( -type d -name '.*' -printf '%y\\t%T@\\t%P\\n' -prune \\) -o -printf '%y\\t%T@\\t%P\\n' 2>/dev/null`;
+// folder whose name starts with a dot is listed and not gone into, as the walk does. Uses GNU find
+// when available, else batched BSD find+stat; status 2 when neither works, and 1 when a folder
+// can't be read, leaving the walk to LIST.
+const TREE = `d=$1; d=\${d%/}; [ -n "$d" ] || d=/; depth=$2
+if find -H "$d" -maxdepth 0 -printf '' >/dev/null 2>&1; then
+  find -H "$d" -ignore_readdir_race -mindepth 1 -maxdepth "$depth" \\
+    \\( -type d -name '.*' -printf '%y\\t%T@\\t%P\\n' -prune \\) -o -printf '%y\\t%T@\\t%P\\n' 2>/dev/null
+else
+  stat -f '%m' "$d" >/dev/null 2>&1 || exit 2
+  tab=$(printf '\\t')
+  out=$(find -H "$d" -mindepth 1 -maxdepth "$depth" \\
+    \\( -type d -name '.*' -prune -exec stat -f "%Sp\${tab}%m\${tab}%N" {} + \\) \\
+    -o -exec stat -f "%Sp\${tab}%m\${tab}%N" {} + 2>/dev/null) || exit $?
+  [ -n "$out" ] || exit 0
+  printf '%s\\n' "$out" | ${BSD_FORMAT}
+fi`;
 
 // What a path leads to, every link followed: `kind<TAB>bytes<TAB>real path`, the real path empty
 // when the system cannot say. A link that leads nowhere is `other`. Status 3 is nothing there: the
@@ -239,7 +263,13 @@ export function herdrHost() {
     /** The window's platform; nothing while there is no window to ask. */
     async platform() {
       const platform = window()?.platform;
-      return platform ? (platform === "macos" ? "mac" : "linux") : undefined;
+      return platform
+        ? platform === "macos"
+          ? "mac"
+          : platform === "windows"
+            ? "windows"
+            : "linux"
+        : undefined;
     },
   };
 }
