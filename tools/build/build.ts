@@ -9,7 +9,7 @@
  *   dist/claude.test.ts               `src/claude.test.tsx`, which `claude plugin test` runs
  *   dist/types.d.ts                   the mod's state contract (`src/claude/types.d.ts`), with the types it
  *                                     imports from the plugin's own files written in (contract.ts)
- *   dist/<name>.js                    each `Client` surface module, bundled alone: the kit's (`kit-lines`) and `src/claude/<name>.client.tsx`
+ *   dist/<name>.js                    each `Client` surface module, bundled alone: the kit's (`kit-lines`, `kit-ruler`) and `src/claude/<name>.client.tsx`
  *   dist/pi/index.ts, dist/package.json   `src/pi.ts`, and the manifest pi reads it from
  *   dist/pi/<name>.program.mjs        each `src/pi/<name>.program.{ts,mjs}`, bundled alone: a script the extension starts with node
  *   dist/README.md
@@ -225,11 +225,12 @@ if (mod)
   });
 // A `Client`'s surface module is loaded on its own, by the path its `module` names beside the
 // hooks module: each is one bundle with nothing shared, at `dist/<name>.js`. The kit's are named
-// `kit-<name>` (`besideCell` draws `./kit-lines.js`); a mod's own are `src/claude/<name>.client.tsx`.
+// `kit-<name>` (`besideCell` draws `./kit-lines.js`, `measuredRow` `./kit-ruler.js`); a mod's own are `src/claude/<name>.client.tsx`.
 if (mod) {
   const own = join(dir, "src/claude");
   const clients: Record<string, string> = {
     "kit-lines": resolve(import.meta.dirname, "../../packages/ui/core/src/paint/lines.client.tsx"),
+    "kit-ruler": resolve(import.meta.dirname, "../../packages/ui/core/src/paint/ruler.client.tsx"),
     ...Object.fromEntries(
       (existsSync(own) ? readdirSync(own) : [])
         .filter((f) => f.endsWith(".client.tsx"))

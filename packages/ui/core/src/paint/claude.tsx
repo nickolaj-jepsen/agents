@@ -11,6 +11,7 @@ import { ctxOf, type Ctx, type Events } from "../surfaces.ts";
 import { afterKeys, bindRing, keyAddress, SEAT, type RingKey } from "./keys.ts";
 // Type-only: the module itself is loaded by the engine from `dist/kit-lines.js`, never imported.
 import type { LinesProps } from "./lines.client.tsx";
+import type { RulerProps } from "./ruler.client.tsx";
 
 type Els = Pick<ElementTable<"terminal">, "Box" | "Text" | "Button" | "Markdown"> &
   Partial<Pick<ElementTable<"terminal">, "Image" | "Link" | "Progress">>;
@@ -517,6 +518,41 @@ export function besideCell(
       {floatEl}
     </Box>
   );
+}
+
+/** The key of the ruler under a `measuredRow`. */
+const RULER = "kit-ruler";
+
+/**
+ * One row as wide as the room its site was given, with a ruler under it that takes no row and posts
+ * that room's columns (`ruler.client.tsx`), for a site whose event does not say them. It is one row
+ * even in the frame before a new width is measured: cut, never wrapped. Stack it under the engine's
+ * own drawing (`stack`): the engine refuses that drawing inside a Box with a width, as this one is.
+ * @param known The width `row` was drawn with, as `measuredWidthOf` last read it.
+ */
+export function measuredRow(k: CellEls, row: JSX.Element, known: number | undefined): JSX.Element {
+  const { Box, Client } = k;
+  return (
+    <Box key="kit-measured" flexDirection="column" width="100%">
+      <Box height={1} flexShrink={0} overflow="hidden">
+        {row}
+      </Box>
+      <Client
+        key={RULER}
+        module="./kit-ruler.js"
+        props={{ known: known ?? 0 } satisfies RulerProps}
+        width="100%"
+        height={0}
+      />
+    </Box>
+  );
+}
+
+/** The columns a `measuredRow`'s ruler posted, from a `ui.message`; none for any other message. */
+export function measuredWidthOf(e: { element: string; data: unknown }): number | undefined {
+  if (e.element !== RULER || typeof e.data !== "object" || e.data === null) return undefined;
+  const columns = (e.data as { columns?: unknown }).columns;
+  return typeof columns === "number" && columns > 0 ? Math.floor(columns) : undefined;
 }
 
 /** The control a kit `Client` says was clicked, from a `ui.message`'s `data`; none for anything else. */
