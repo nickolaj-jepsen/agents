@@ -1,16 +1,10 @@
 # The Pi Roam this repo checks its Roam plugins (`roam/`) against, and the check: `lib.roamFor`
 # (nix/lib.nix) over every one of them, as a consumer gets them. `nix run .#roam` is the tool.
 {self, ...}: {
-  perSystem = {
-    pkgs,
-    lib,
-    ...
-  }: let
-    # Upstream's build is packaged for Linux alone.
-    onLinux = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux;
+  perSystem = {pkgs, ...}: let
     pi-roam = pkgs.callPackage ./pi-roam/package.nix {};
   in {
-    packages = onLinux {
+    packages = {
       inherit pi-roam;
       roam = pkgs.callPackage ./pi-roam/tool.nix {inherit pi-roam;};
       # Moves this repo's own Roam to the stable channel's build. A consumer pins its own.
@@ -30,7 +24,7 @@
         '';
       };
     };
-    checks = onLinux {
+    checks = {
       roam = self.lib.roamFor {
         inherit pkgs pi-roam;
         plugins = self.lib.roam;

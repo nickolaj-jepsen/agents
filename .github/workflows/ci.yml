@@ -124,6 +124,13 @@ jobs:
         run: nix develop -c pnpm gate:nix
         env:
           NIX_CONFIG: access-tokens = github.com=${{ github.token }}
+      - name: Evaluate aarch64-darwin outputs
+        run: |
+          nix eval --option allow-import-from-derivation false --json .#packages.aarch64-darwin --apply 'builtins.mapAttrs (_: p: p.drvPath)' >/dev/null
+          nix eval --option allow-import-from-derivation false --json .#checks.aarch64-darwin --apply 'builtins.mapAttrs (_: c: c.drvPath)' >/dev/null
+          nix eval --option allow-import-from-derivation false --json .#devShells.aarch64-darwin --apply 'builtins.mapAttrs (_: d: d.drvPath)' >/dev/null
+        env:
+          NIX_CONFIG: access-tokens = github.com=${{ github.token }}
 
   # A report, never a failure, and no part of `CI gate`: the units whose build or folder differs from
   # what `dist` holds at the same version, or that have lines under `[Unreleased]`. It builds every

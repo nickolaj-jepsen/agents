@@ -16,6 +16,8 @@
   systems = {
     x86_64-linux = "linux-x64";
     aarch64-linux = "linux-arm64";
+    aarch64-darwin = "darwin-arm64";
+    x86_64-darwin = "darwin-x64";
   };
   fetch = piece:
     fetchurl {
@@ -36,7 +38,7 @@ in
     dontPatchELF = true;
     dontPatchShebangs = true;
 
-    nativeBuildInputs = [patchelf];
+    nativeBuildInputs = lib.optionals stdenv.hostPlatform.isLinux [patchelf];
 
     installPhase = ''
       runHook preInstall
@@ -45,12 +47,14 @@ in
       tar -xzf ${fetch manifest.pieces.pi-roam} -C $build
       tar -xzf ${fetch manifest.pieces.node.${systems.${stdenv.hostPlatform.system}}} -C $build/node
       ${lib.concatMapStrings (piece: "tar -xzf ${fetch piece} -C $build/pi-env\n") (lib.attrValues daemons)}
-      # nodejs.org's binary; libatomic comes from gcc here, not from the Debian copy beside it.
-      rm -r $build/node/lib
-      patchelf \
-        --set-interpreter "$(cat $NIX_CC/nix-support/dynamic-linker)" \
-        --set-rpath ${lib.makeLibraryPath [stdenv.cc.cc.lib]} \
-        $build/node/bin/node
+      ${lib.optionalString stdenv.hostPlatform.isLinux ''
+        # nodejs.org's binary; libatomic comes from gcc here, not from the Debian copy beside it.
+        rm -r $build/node/lib
+        patchelf \
+          --set-interpreter "$(cat $NIX_CC/nix-support/dynamic-linker)" \
+          --set-rpath ${lib.makeLibraryPath [stdenv.cc.cc.lib]} \
+          $build/node/bin/node
+      ''}
       # Upstream's launcher finds the build through ~/.local/bin's link; this one is the build's.
       rm -r $build/bin
       cat > $out/bin/pi-roam <<EOF
