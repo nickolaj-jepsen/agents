@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code";
-import { A as ctxOf, B as meaningOf, C as hitOf, D as settle, E as closeOf, F as inline, I as literal, L as span, M as surfaces, N as cellWidth, O as view$3, P as escapeMarkdown, S as followTop, T as menuRows, V as tokens, _ as pressFloats, a as pressRow, b as detailOf, c as platformOfUname, d as FOOTER, f as FOOTER_MENUS, g as nextStart, h as drawPopover, i as focusOf, j as holds, k as can, l as DETACH, m as asksForFloat, n as TITLES, o as problemsText, p as PAGE, r as buildMenu, s as GIT_TIMEOUT_MS, t as COMMANDS, v as INSET, w as maxTop, x as drawMenu, y as MORE, z as textOf } from "./gather-DQm0x5qz.js";
+import { A as can, C as followTop, D as closeOf, E as menuRows, F as cellWidth, H as meaningOf, I as escapeMarkdown, L as inline, M as holds, N as surfaces, O as settle, P as capital, R as literal, S as drawMenu, T as maxTop, U as tokens, V as textOf, _ as nextStart, a as pressRow, b as MORE, c as platformOfUname, d as FOOTER, f as FOOTER_MENUS, g as floatRoomOf, h as drawPopover, i as focusOf, j as ctxOf, k as view$3, l as DETACH, m as asksForFloat, n as TITLES, o as problemsText, p as PAGE, r as buildMenu, s as GIT_TIMEOUT_MS, t as COMMANDS, v as pressFloats, w as hitOf, x as detailOf, y as INSET, z as span } from "./gather-BS_dN6Ed.js";
 
 // ../../packages/ui/core/src/paint/gui.tsx
 /** The props of a `Text` in a role of the style. `code` is a chip; `link` is underlined. */
@@ -204,7 +204,7 @@ function meaning(g, name, o = {}) {
 
 // ../../packages/ui/components/buttons/src/gui.tsx
 /** Before the label of the chosen button. */
-const CHECK = "✓";
+const CHECK = tokens.glyph.done;
 /**
 * The buttons of a screen's footer: a row each, every row starting at the same edge, a Button
 * per action. The view model decides what is lit (one only), what is quiet while Close asks, and
@@ -423,7 +423,6 @@ function rowView(r, l, isGui, isOpened) {
 		...r.hit !== void 0 ? { hit: r.hit } : {}
 	};
 }
-const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** What the list is on `surface`: rows with their leads and controls, groups capped. */
 function view$1(model, surface) {
 	const isGui = surfaces[surface].drawing === "gui";
@@ -747,15 +746,16 @@ function guiMenu(g, m, isAll) {
 const CHORD_PREFIX = "ctrl+x";
 /**
 * Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
-* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
-* The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself, and 2.1.352 `ctrl+x o` and `ctrl+x y`
+* too (allow once, always allow): none of them ever reaches a `ui.key` hook. The other letters
+* probed (`d`, `f`, `g`, `i`, `l`, `n`, `q`, `w`) arrive.
 */
 const CHORDS = {
 	answer: "q",
 	docfix: "d",
 	linear: "l",
 	notes: "n",
-	open: "o",
+	open: "f",
 	git: "g",
 	images: "i"
 };
@@ -1266,25 +1266,62 @@ const floatBox = (width, height) => ({
 function besideCell(k, { cell, float }) {
 	const { Box, Client } = k;
 	const plain = (lines) => JSON.parse(JSON.stringify({ lines }));
-	if (cell.length === 0 && float && float.length > 0) return /* @__PURE__ */ h(Box, floatBox(measuredWidth(float), float.length), /* @__PURE__ */ h(Client, {
+	const floatEl = float && float.length > 0 ? /* @__PURE__ */ h(Box, floatBox(measuredWidth(float), float.length), /* @__PURE__ */ h(Client, {
 		key: "kit-float",
 		module: "./kit-lines.js",
 		props: plain(float),
 		width: measuredWidth(float),
 		height: float.length
-	}));
+	})) : null;
+	if (cell.length === 0 && floatEl) return floatEl;
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, /* @__PURE__ */ h(Client, {
 		key: "kit-cell",
 		module: "./kit-lines.js",
 		props: plain(cell)
-	}), float && float.length > 0 ? /* @__PURE__ */ h(Box, floatBox(measuredWidth(float), float.length), /* @__PURE__ */ h(Client, {
-		key: "kit-float",
-		module: "./kit-lines.js",
-		props: plain(float),
-		width: measuredWidth(float),
-		height: float.length
-	})) : null);
+	}), floatEl);
 }
+/** The key of the Client a `ruler` is. */
+const RULER = "kit-ruler";
+/** Cells the engine keeps at the two ends of the prompt's rows, together. */
+const PROMPT_INDENT = 4;
+/**
+* A ruler: it draws nothing, takes no row and posts the columns its site was given
+* (`ruler.client.tsx`), for a site whose event does not say them, as `PromptHint`'s. Stack it under
+* the engine's own drawing (`stack`): the engine refuses that drawing inside a Box with a width, as
+* this one is.
+* @param known The width last measured, as `measuredWidthOf` read it.
+* @param row One row to draw over it, as wide as the site. It is one row even in the frame before a
+* new width is measured: cut, never wrapped.
+*/
+function ruler(k, known, row) {
+	const { Box, Client } = k;
+	return /* @__PURE__ */ h(Box, {
+		key: "kit-measured",
+		flexDirection: "column",
+		width: "100%"
+	}, row ? /* @__PURE__ */ h(Box, {
+		height: 1,
+		flexShrink: 0,
+		overflow: "hidden"
+	}, row) : null, /* @__PURE__ */ h(Client, {
+		key: RULER,
+		module: "./kit-ruler.js",
+		props: { known: known ?? 0 },
+		width: "100%",
+		height: 0
+	}));
+}
+/** The columns a `ruler` posted, from a `ui.message`; none for any other message. */
+function measuredWidthOf(e) {
+	if (e.element !== RULER || typeof e.data !== "object" || e.data === null) return void 0;
+	const columns = e.data.columns;
+	return typeof columns === "number" && columns > 0 ? Math.floor(columns) : void 0;
+}
+/**
+* The columns the cells beside the prompt (`BesidePrompt`) take, from what a `ruler` in `PromptHint`
+* measured; 0 before it has.
+*/
+const besideColumns = (columns, measured) => columns === void 0 || measured === void 0 ? 0 : Math.max(0, columns - 4 - measured);
 /** The control a kit `Client` says was clicked, from a `ui.message`'s `data`; none for anything else. */
 function clientHit(data) {
 	if (typeof data !== "object" || data === null) return void 0;
@@ -1443,6 +1480,8 @@ let isBusy = false;
 * terminal has raised the site, which it does only in its fullscreen layout.
 */
 let floatRoom;
+/** The columns the prompt's hint was last given, as the ruler under it measured them. */
+let hintColumns;
 /** Whether that cell was drawn on a fullscreen terminal: a footer press floats only there. */
 let isCellFullscreen = false;
 /**
@@ -1684,12 +1723,18 @@ const register = (on) => {
 		await show($, kind, { isFloat: e.surface === "terminal" && pressFloats(isCellFullscreen, floatRoom) });
 		return { element: e.element };
 	});
+	on("ui.render", {
+		component: "PromptHint",
+		surface: "terminal"
+	}, async ($, e, next) => {
+		const theirs = await next(e);
+		if (e.viewport?.isFullscreen !== true) return theirs;
+		const els = $.ui.resolve(e);
+		return stack(els, theirs, ruler(els, hintColumns));
+	});
 	on("ui.render", { component: "BesidePrompt" }, async ($, e, next) => {
 		if (e.surface !== "terminal") return next(e);
-		floatRoom = {
-			columns: e.props.floatColumns,
-			rows: e.props.floatRows
-		};
+		floatRoom = floatRoomOf(e.props, besideColumns(e.viewport?.columns, hintColumns));
 		isCellFullscreen = e.viewport?.isFullscreen === true;
 		if (!floating) return next(e);
 		const m = await read($, menu);
@@ -1707,6 +1752,14 @@ const register = (on) => {
 		});
 	});
 	on("ui.message", async ($, e, next) => {
+		const columns = measuredWidthOf(e);
+		if (columns !== void 0) {
+			if (columns !== hintColumns) {
+				hintColumns = columns;
+				await $.ui.invalidate("ui.render");
+			}
+			return next(e);
+		}
 		const hit = clientHit(e.data);
 		if (hit === void 0 || !floating) return next(e);
 		if (closeOf(hit) === "close") {

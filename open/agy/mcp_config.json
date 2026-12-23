@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "open": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec node \"${PLUGIN_ROOT:-.}/mcp.mjs\""
+      ]
+    }
+  }
+}

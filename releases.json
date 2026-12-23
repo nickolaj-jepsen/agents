@@ -115,9 +115,9 @@
   },
   "footer": {
     "kind": "plugin",
-    "version": "0.0.5",
-    "source": "68aee9e070b10ac73077a62bfe2be455c250d2a4",
-    "date": "2026-12-22"
+    "version": "0.0.6",
+    "source": "ddd097f2d13c40eb982dcacee8dbab80158f3ea2",
+    "date": "2026-12-23"
   },
   "grill-me": {
     "kind": "skill",
@@ -205,9 +205,9 @@
   },
   "open": {
     "kind": "plugin",
-    "version": "0.0.1",
-    "source": "fb0f7d63fa577cde2ba348572bc23486476137eb",
-    "date": "2026-12-15"
+    "version": "0.0.2",
+    "source": "ddd097f2d13c40eb982dcacee8dbab80158f3ea2",
+    "date": "2026-12-23"
   },
   "plan-build-ship": {
     "kind": "bundle",

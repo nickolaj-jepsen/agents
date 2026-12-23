@@ -1,16 +1,26 @@
-// The mod's state contract. Claude Code wants it self-contained, so it restates the shapes
-// `lib/menus.ts` owns; the module assigns the lib's values to these, so `tsc` flags a drift.
-
+// The types src/claude/types.d.ts imports, and what they reach: written by the build from the plugin's own files.
 export type MenuKind = "git" | "folder";
-
 /** What a row does when pressed; plain data, so the menu survives a reload. */
-export type Action =
-  | { kind: "url"; url: string }
-  | { kind: "copy"; text: string; what: string }
-  | { kind: "launch"; argv: string[]; cwd?: string }
-  /** Runs another plugin's command. Only pi's half offers such a row, and its host runs it. */
-  | { kind: "command"; command: string };
-
+export type Action = {
+  kind: "url";
+  url: string;
+} | {
+  kind: "copy";
+  text: string;
+  what: string;
+} | {
+  kind: "launch";
+  argv: string[];
+  cwd?: string;
+} |
+/**
+ * Runs another plugin's command: the row for an experience this one does not draw. Its owner
+ * draws it, so this menu keeps no copy of it and the row says nothing of its own.
+ */
+{
+  kind: "command";
+  command: string;
+};
 export type Row = {
   id: string;
   label: string;
@@ -20,7 +30,6 @@ export type Row = {
   unavailable?: string;
   action?: Action;
 };
-
 export type Menu = {
   kind: MenuKind;
   title: string;
@@ -33,6 +42,10 @@ export type Menu = {
   /** Why the menu has no rows, e.g. not a repository. */
   error?: string;
 };
+
+// src/claude/types.d.ts, less its imports.
+// The mod's state contract. Claude Code wants it self-contained: the build writes the types this
+// file imports from the lib into `dist/types.d.ts` ahead of it (tools/build/contract.ts).
 
 declare module "claude-code" {
   interface PluginState {

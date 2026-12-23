@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.2] - 2026-12-23
+
+- **Breaking:** needs Claude Code 2.1.352 or later.
+- **Breaking:** Claude Code: `ctrl+x f` opens the `/open` menu, where `ctrl+x o` did. Claude Code 2.1.352 takes `ctrl+x o` for allowing a blocked action once.
+- Antigravity: exposes `open_checkout` and `git_links` as MCP tools with a bundled `open` skill.
+- Claude Code: the menu a click in the footer opens is whole beside a `/buddy` pet, or anything else a plugin draws to the right of the prompt, where its left side was cut off.
+
 ## [0.0.1] - 2026-12-15
 
 - Claude Code: the menu pane's "keys here" hint is right after it opens on a busy machine, instead of staying wrong until you press a key.

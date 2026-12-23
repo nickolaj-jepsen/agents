@@ -17,11 +17,12 @@ request in the browser. Each shows a short menu: press a row's number, or click 
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/git`       | Open a repository, branch, commit or pull request on GitHub, GitLab or Codeberg, or copy the branch, SHA or PR URL. For a new PR, open the compare page. |
 | `/open`      | Open the checkout in an editor, the file manager or a terminal, or copy its path.                                                                        |
-| `/open plan` | The checkout's notes, which the [`notes`](../notes/) plugin draws.                                                                                       |
+| `/open plan` | In pi, the checkout's notes, which the [`notes`](../notes/) plugin draws.                                                                                |
 
-In Claude Code `ctrl+x g` opens the `/git` menu and `ctrl+x o` the `/open` menu from the prompt.
+In Claude Code `ctrl+x g` opens the `/git` menu and `ctrl+x f` the `/open` menu from the prompt.
 
-Both commands work in Claude Code and in pi, with the same rows in the same order. Press the row's
+Both commands work in Claude Code and in pi, with the same rows in the same order; pi's folder
+menu has a **Notes** row as well. Press the row's
 number in a terminal, or click its action in Desktop or VS Code.
 
 - The keyboard starts on the first app that is installed.
@@ -106,8 +107,9 @@ file the folder it is in when none is given. A file with no line loses `:{line}`
   out and reported.
 - Setting `command` on a built-in app drops its `requires`, because a macOS bundle says nothing about
   another program, and its `ready`.
-- Setting a field to `null` removes it from a built-in app: `"file": null` stops it from taking
-  files, and `"ready": null` removes its check.
+- Setting `dir`, `file`, `url` or `ready` to `null` removes it from a built-in app: `"file": null`
+  stops it from taking files, and `"ready": null` removes its check. `null` for `label`, `command`,
+  `requires` or `terminal` is a mistake: it is reported, and the app is left off the menu.
 - The ids `copy` and `more`, and any id starting `frame:` or `kit-`, belong to the menu's own rows
   and controls. An app with one is left out and reported.
 
@@ -160,3 +162,8 @@ In pi the commands are the only owners of these actions. A plugin that draws a c
 pi's frame invokes `/open` and `/git` instead of registering its own, so a click and a typed command
 open the same menu, and a draft in the prompt is left as it was. See
 [`@agents/actions`](../../packages/runtime/actions/README.md).
+
+## In Antigravity
+
+A stdio MCP server exposes `open_checkout` and `git_links` over `~/.config/agents/open.json`, and a
+bundled `open` skill routes checkout and forge link requests to those tools.

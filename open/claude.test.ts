@@ -1,5 +1,5 @@
 import { expect, mock, test } from "claude-code/testing";
-import { E as closeOf, R as spansWidth, V as tokens, g as nextStart, h as drawPopover, l as DETACH, m as asksForFloat, p as PAGE, u as CLOSE } from "./gather-DQm0x5qz.js";
+import { B as spansWidth, D as closeOf, U as tokens, _ as nextStart, h as drawPopover, l as DETACH, m as asksForFloat, p as PAGE, u as CLOSE } from "./gather-BS_dN6Ed.js";
 
 // ../../packages/ui/core/src/paint/checks.tsx
 /**
@@ -1274,6 +1274,66 @@ test("a click on the checkout floats the menu from the cell that reported a room
 	await clock.advance(600);
 	expect(w.opened).toEqual([]);
 	expect(await cell.findAll({ type: "Client" })).toHaveLength(1);
+	await cell.unmount();
+});
+test("the menu is drawn no wider than what a cell beside the prompt leaves it", async ($, on) => {
+	world(on);
+	await start($, on);
+	const viewport = {
+		columns: 160,
+		rows: 45,
+		isFullscreen: true
+	};
+	const cell = await $.ui.mount({
+		plugin: "open",
+		surface: "terminal",
+		component: "BesidePrompt",
+		props: {
+			maxColumns: 53,
+			floatColumns: 40,
+			floatRows: 12,
+			isWorking: false,
+			view: {}
+		},
+		viewport
+	});
+	const hint = await $.ui.mount({
+		plugin: "open",
+		component: "PromptHint",
+		requestId: "hint",
+		props: {
+			isDraft: false,
+			isWorking: false,
+			hint: "? for shortcuts"
+		},
+		surface: "terminal",
+		viewport
+	});
+	await $.command.run({
+		...RUN,
+		command: "git",
+		origin: {
+			kind: "plugin",
+			name: "footer"
+		}
+	});
+	await clock.advance(600);
+	const width = async () => Number((await cell.find({ type: "Client" }))?.props?.width ?? NaN);
+	const whole = await width();
+	expect(whole).toBeGreaterThan(28);
+	await hint.resize({
+		columns: 144,
+		rows: 0,
+		in: "kit-ruler"
+	});
+	expect(await width()).toBeLessThanOrEqual(28);
+	await hint.resize({
+		columns: 156,
+		rows: 0,
+		in: "kit-ruler"
+	});
+	expect(await width()).toBe(whole);
+	await hint.unmount();
 	await cell.unmount();
 });
 test("a press on the footer's checkout or branch opens the menu here, and runs no command", { plugins: [{

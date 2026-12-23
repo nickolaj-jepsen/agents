@@ -783,6 +783,41 @@ function stack(k, ...parts) {
 	const { Box } = k;
 	return /* @__PURE__ */ h(Box, { flexDirection: "column" }, parts.filter(Boolean));
 }
+/** The key of the Client a `ruler` is. */
+const RULER = "kit-ruler";
+/**
+* A ruler: it draws nothing, takes no row and posts the columns its site was given
+* (`ruler.client.tsx`), for a site whose event does not say them, as `PromptHint`'s. Stack it under
+* the engine's own drawing (`stack`): the engine refuses that drawing inside a Box with a width, as
+* this one is.
+* @param known The width last measured, as `measuredWidthOf` read it.
+* @param row One row to draw over it, as wide as the site. It is one row even in the frame before a
+* new width is measured: cut, never wrapped.
+*/
+function ruler(k, known, row) {
+	const { Box, Client } = k;
+	return /* @__PURE__ */ h(Box, {
+		key: "kit-measured",
+		flexDirection: "column",
+		width: "100%"
+	}, row ? /* @__PURE__ */ h(Box, {
+		height: 1,
+		flexShrink: 0,
+		overflow: "hidden"
+	}, row) : null, /* @__PURE__ */ h(Client, {
+		key: RULER,
+		module: "./kit-ruler.js",
+		props: { known: known ?? 0 },
+		width: "100%",
+		height: 0
+	}));
+}
+/** The columns a `ruler` posted, from a `ui.message`; none for any other message. */
+function measuredWidthOf(e) {
+	if (e.element !== RULER || typeof e.data !== "object" || e.data === null) return void 0;
+	const columns = e.data.columns;
+	return typeof columns === "number" && columns > 0 ? Math.floor(columns) : void 0;
+}
 
 // ../../packages/ui/core/src/paint/host.tsx
 /**
@@ -2101,45 +2136,6 @@ const cacheWord = (reading) => {
 		role: hit < 50 ? "error" : "warning"
 	};
 };
-/** Claude's glyph for a mode that lets the model go on without asking: one cell each. */
-const RUN_GLYPH = "⏵⏵";
-/** Claude's glyph for plan mode, where nothing is changed: one cell. */
-const PAUSE_GLYPH = "⏸";
-/**
-* The words for the permission modes that are not the default, as settings spell the mode: the
-* glyph and the colour Claude's own line gives each.
-*/
-const MODE_WORDS = {
-	plan: {
-		text: `${"⏸"} plan`,
-		role: "plan"
-	},
-	acceptEdits: {
-		text: `${RUN_GLYPH} accept edits`,
-		role: "edits"
-	},
-	auto: {
-		text: `${RUN_GLYPH} auto`,
-		role: "warning"
-	},
-	dontAsk: {
-		text: `${RUN_GLYPH} don't ask`,
-		role: "warning"
-	},
-	bypassPermissions: {
-		text: `${RUN_GLYPH} bypass`,
-		role: "error"
-	}
-};
-/** The permission mode's word, absent in the default mode and in one this does not know. */
-const modeWord = (mode) => {
-	const word = mode === void 0 ? void 0 : MODE_WORDS[mode];
-	return word ? {
-		id: "mode",
-		text: word.text,
-		role: word.role
-	} : void 0;
-};
 
 // src/lib/row.ts
 /**
@@ -2150,7 +2146,7 @@ const modeWord = (mode) => {
 *
 * | pi | here | from |
 * | --- | --- | --- |
-* | provider | the machine's profile badge, when one is configured, then the permission mode in Claude's glyph and colour unless it is `default` | `$CLAUDE_FOOTER_CONFIG`, `$.state` (`engine`, `mode`) |
+* | provider | the machine's profile badge, when one is configured | `$CLAUDE_FOOTER_CONFIG` |
 * | model (bold, dim) | the same, and nothing when the host has not said yet | `$.session.model()`, and `turn.step`'s `e.model` |
 * | effort chip (`⚡ medium`) | the same | `turn.step`'s `e.effort`; no other API reports it |
 * | extension statuses | the notices of docfix, spellfix and notes, each a control | the `footer` value each publishes in `$.state` |
@@ -2210,24 +2206,6 @@ function footerParts(host, config = NEUTRAL_PLAN, published = {}) {
 	const context = contextPart(host.context?.percent, host.context?.window ?? 0);
 	const plan = planParts(config, { limits: host.limits });
 	const cache = cacheWord({ isCold: host.cacheCold });
-	const mode = modeWord(host.mode);
-	const provider = mode && plan.profile ? {
-		id: "mode",
-		text: `${plan.profile.text} ${mode.text}`,
-		short: mode.text,
-		role: mode.role,
-		spans: [
-			{
-				text: plan.profile.text,
-				role: plan.profile.role
-			},
-			{ text: " " },
-			{
-				text: mode.text,
-				role: mode.role
-			}
-		]
-	} : mode ?? plan.profile;
 	const path = folder ? {
 		id: "path",
 		text: folder.parent + folder.name,
@@ -2243,7 +2221,7 @@ function footerParts(host, config = NEUTRAL_PLAN, published = {}) {
 		action: HIT_OPEN
 	} : void 0;
 	return {
-		...provider ? { provider } : {},
+		...plan.profile ? { provider: plan.profile } : {},
 		...name ? { model: {
 			id: "model",
 			text: name,
@@ -2276,11 +2254,6 @@ function footerParts(host, config = NEUTRAL_PLAN, published = {}) {
 const footerRow = (host, width, config = NEUTRAL_PLAN, notices = {}) => layoutFooter(Math.max(1, width), footerParts(host, config, notices), void 0, 0);
 
 // src/claude.tsx
-/**
-* Cells the engine keeps at each end of the prompt's rows: two a side. On 2.1.335 the `footer row`
-* snapshots start the row at column 2 and end it at width - 2 (a 70-column screen's row is 68 wide).
-*/
-const INDENT = 4;
 /** How often the row's own readings are read again, in milliseconds: a branch moves without a turn. */
 const POLL_MS = 2e3;
 /**
@@ -2359,11 +2332,6 @@ const contextOf = (context) => {
 		window: context.window
 	};
 };
-/** The engine's permission mode: the literals are what `claude plugin validate` lists. */
-const ENGINE_MODE = {
-	plugin: "engine",
-	key: "mode"
-};
 /**
 * What the plugins that publish a notice say now (`@agents/status/notice.ts`). Read while a site
 * draws, each read draws that site again when its plugin writes another. One entry per plugin,
@@ -2391,8 +2359,16 @@ async function readNotices($) {
 		notes: notes.value
 	};
 }
-/** The cells the row has in the window an event measured. */
-const rowColumns = (viewport) => Math.max(20, (viewport?.columns ?? 120) - INDENT);
+/** The columns the engine last gave the row, as the ruler under it measured them. */
+let measured;
+/**
+* The cells the row has: what the window an event measured leaves, or fewer where something beside
+* the prompt took some. Only the terminal takes them from the footer.
+*/
+const rowColumns = (surface, viewport) => {
+	const room = Math.max(20, (viewport?.columns ?? 120) - 4);
+	return surface === "terminal" && measured !== void 0 ? Math.min(room, measured) : room;
+};
 /** Whether the prompt cache has lapsed; undefined (not false) before the first response. */
 const cacheCold = (cache) => cache === void 0 ? void 0 : !cache.isWarm;
 /**
@@ -2472,14 +2448,6 @@ async function loadReadings($) {
 		...value.cost ? { costUsd: value.cost.usd } : {},
 		limits,
 		cacheCold: cacheCold(value.promptCache)
-	}));
-}
-/** The permission mode, which the engine owns and a mod only reads. */
-async function loadMode($) {
-	const read = await ask($, "state(engine.mode)", () => $.state.get(ENGINE_MODE), void 0);
-	if (read.read && typeof read.value?.value === "string") updateHost((prev) => ({
-		...prev,
-		mode: read.value.value
 	}));
 }
 /** The files under `.git`, as the engine reads them; one it refuses is a file that is not there. */
@@ -2713,11 +2681,7 @@ async function redrawIfChanged($, load) {
 */
 async function refresh($) {
 	await (!ready || host.model === "" || host.cwd === "" ? loadEssentials($) : loadCwd($));
-	await Promise.all([
-		loadReadings($),
-		loadGit($),
-		loadMode($)
-	]);
+	await Promise.all([loadReadings($), loadGit($)]);
 	sendWatch($, {
 		kind: "git",
 		...gitReading()
@@ -2756,7 +2720,6 @@ async function forgetConversation($) {
 		...host.git ? { git: host.git } : {},
 		...host.checks ? { checks: host.checks } : {},
 		...host.pr ? { pr: host.pr } : {},
-		...host.mode === void 0 ? {} : { mode: host.mode },
 		...host.limits ? { limits: host.limits } : {}
 	};
 	ready = false;
@@ -2788,11 +2751,7 @@ const register = (on) => {
 			seed: e.cwd,
 			force: true
 		});
-		await Promise.all([
-			loadReadings($),
-			loadGit($),
-			loadMode($)
-		]);
+		await Promise.all([loadReadings($), loadGit($)]);
 		sendWatch($, {
 			kind: "git",
 			...gitReading()
@@ -2859,21 +2818,6 @@ const register = (on) => {
 		}))) await $.ui.invalidate("ui.render");
 		return next(e);
 	});
-	on("state.set", {
-		plugin: "engine",
-		key: "mode"
-	}, async ($, e, next) => {
-		const changed = typeof e.value === "string" && e.value !== host.mode;
-		if (typeof e.value === "string") host = {
-			...host,
-			mode: e.value
-		};
-		const written = await next(e);
-		if (changed) try {
-			await $.ui.invalidate("ui.render");
-		} catch {}
-		return written;
-	});
 	on("config.set", async ($, e, next) => {
 		const written = await next(e);
 		if (e.key === "model") await ensureHost($, { force: true });
@@ -2886,19 +2830,29 @@ const register = (on) => {
 	}, async ($, e, next) => {
 		if (e.surface === "vscode" || e.props.hasSurvey) return next(e);
 		const notices = await readNotices($);
-		const row = footerRow(host, rowColumns(e.viewport), plan, notices);
+		const row = footerRow(host, rowColumns(e.surface, e.viewport), plan, notices);
 		return next(withoutRowsOf(e, drawnNotices(row, notices)));
+	});
+	on("ui.message", async ($, e, next) => {
+		const columns = measuredWidthOf(e);
+		if (columns !== void 0 && columns !== measured) {
+			measured = columns;
+			await $.ui.invalidate("ui.render");
+		}
+		return next(e);
 	});
 	on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
 		const els = $.ui.resolve(e);
 		if (!ready) await ensureHost($);
-		const columns = rowColumns(e.viewport);
+		const columns = rowColumns(e.surface, e.viewport);
 		const row = footerRow(host, columns, plan, await readNotices($));
 		const theirs = await next(e);
-		return stack(els, theirs, paintLines(els, [{ spans: row.spans }], {
+		const line = paintLines(els, [{ spans: row.spans }], {
 			press: (hit) => runCanonical($, hit),
 			width: columns
-		}));
+		});
+		if (e.surface !== "terminal") return stack(els, theirs, line);
+		return stack(els, theirs, ruler($.ui.resolve(e), measured, line));
 	});
 };
 

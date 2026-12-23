@@ -88,8 +88,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -623,6 +623,44 @@ const padding = (spans, width) => {
 const moreText = (glyph, count) => `${glyph} ${count} more`;
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* What opens in place, set apart as one object: on a terminal, a rail down its left. A row
+* with nothing on it keeps the rail, so the panel reads as one.
+* @param tone The rail's colour role. @default "dim"
+*/
+function panelLines(lines, tone = "dim") {
+	const rail = span(tokens.glyph.rail, { role: tone });
+	const gap = span(" ".repeat(tokens.gutter));
+	return lines.map((l) => ({
+		...l,
+		spans: l.spans.length ? [
+			rail,
+			gap,
+			...l.spans
+		] : [rail]
+	}));
+}
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
+/**
+* The rail's colour: the success colour beside a card that has its answer, else bright beside
+* the keyboard's card and quiet beside every other.
+*/
+const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
+/** A line behind a card's rail, which still draws on a blank row. */
+const rail = (state, row) => panelLines([row], railRole(state))[0];
+/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
+const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** Markdown's own characters in words that are only words. */
 const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
 
@@ -808,8 +846,6 @@ function can(ctx, need) {
 */
 /** How a button's key is printed after its label: `↵` for Enter, else in brackets; nothing for none. */
 const shortcutOf = (b) => b.hit === void 0 || !b.hotkey ? b.hotkey : b.hotkey === "enter" ? tokens.glyph.enter : `[${b.hotkey}]`;
-/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
-const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /**
 * The buttons as a screen shows them. One button of a screen is lit, the first that asks, so a
 * screen never has two suggested actions; while Close asks, none is lit and every control is
@@ -898,59 +934,6 @@ const frameFields = modelFields()([
 	"head",
 	"actions"
 ]);
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP$1 = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/**
-* The rail's colour: the success colour beside a card that has its answer, else bright beside
-* the keyboard's card and quiet beside every other.
-*/
-const railRole = (state) => state.answered ? "success" : state.active ? "text" : "dim";
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-/** A line behind a card's rail, which still draws on a blank row. */
-function rail(state, row) {
-	const mark = span(tokens.glyph.rail, { role: railRole(state) });
-	return {
-		...row,
-		spans: row.spans.length ? [
-			mark,
-			span(GAP$1),
-			...row.spans
-		] : [mark]
-	};
-}
 
 // ../../packages/ui/components/buttons/src/terminal.ts
 /** The button row as styled lines: the one drawing both terminals paint. */
@@ -1705,6 +1688,18 @@ function dropdownLines(d) {
 * is a click, and the rows are clicked, not numbered. A menu longer than the room says so in a row
 * of its own (`↓ 3 more`) that a click moves on, so no choice is left unreachable.
 */
+/** The cells `popoverSize` keeps free of the columns it is given. */
+const MARGIN = 4;
+/**
+* The room a dropdown has. The engine counts `floatColumns` in from the terminal's right edge, and a
+* Box floating from an empty cell starts at the prompt's: what cells beside the prompt take (a pet)
+* is out of its reach, and a wider Box is cut on its left. They stand in for the margin.
+* @param beside The columns those cells take (`besideColumns`).
+*/
+const floatRoomOf = (p, beside) => ({
+	columns: Math.min(p.floatColumns, p.floatColumns - beside + MARGIN),
+	rows: p.floatRows
+});
 /**
 * The narrowest a dropdown is drawn, and the fewest rows it is drawn in: less than this and the
 * menu takes the pane instead, which is where it goes on a terminal with no cell at all.
@@ -2952,4 +2947,4 @@ async function pressRow(host, row) {
 	return "close";
 }
 
-export { ctxOf as A, meaningOf as B, hitOf as C, settle as D, closeOf as E, inline as F, literal as I, span as L, surfaces as M, cellWidth as N, view as O, escapeMarkdown as P, spansWidth as R, followTop as S, menuRows as T, tokens as V, pressFloats as _, pressRow as a, detailOf as b, platformOfUname as c, FOOTER as d, FOOTER_MENUS as f, nextStart as g, drawPopover as h, focusOf as i, holds as j, can as k, DETACH as l, asksForFloat as m, TITLES as n, problemsText as o, PAGE as p, buildMenu as r, GIT_TIMEOUT_MS as s, COMMANDS as t, CLOSE as u, INSET as v, maxTop as w, drawMenu as x, MORE as y, textOf as z };
+export { can as A, spansWidth as B, followTop as C, closeOf as D, menuRows as E, cellWidth as F, meaningOf as H, escapeMarkdown as I, inline as L, holds as M, surfaces as N, settle as O, capital as P, literal as R, drawMenu as S, maxTop as T, tokens as U, textOf as V, nextStart as _, pressRow as a, MORE as b, platformOfUname as c, FOOTER as d, FOOTER_MENUS as f, floatRoomOf as g, drawPopover as h, focusOf as i, ctxOf as j, view as k, DETACH as l, asksForFloat as m, TITLES as n, problemsText as o, PAGE as p, buildMenu as r, GIT_TIMEOUT_MS as s, COMMANDS as t, CLOSE as u, pressFloats as v, hitOf as w, detailOf as x, INSET as y, span as z };

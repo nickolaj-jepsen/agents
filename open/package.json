@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/open",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Opens the checkout in your editor, file manager or terminal, and its branch or PR on the forge.",
   "license": "GPL-3.0-or-later",
   "keywords": [
