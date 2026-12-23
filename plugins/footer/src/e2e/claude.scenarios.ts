@@ -174,6 +174,19 @@ export default scenarios({
         { wait: /^ {2}claude-sonnet-5-5 .* footer-row {3,}Pet *$/m },
       ],
     },
+    petMenu: {
+      about: "the branch's menu beside a pet has its left side: it is as wide as the pet leaves it",
+      test: "steps",
+      setup: withPet(checkout),
+      start: { env: { CLAUDE_CODE_PLUGIN_DIRS: "{run}/pet" } },
+      steps: [
+        { wait: /^ {2}claude-sonnet-5-5 .* footer-row {3,}Pet *$/m },
+        clickRow("footer-row"),
+        { wait: /╭─ Git ─+╮/ },
+        { wait: /│ {2}Create pull request .*│/ },
+        { wait: /╰─+ Close ─╯/ },
+      ],
+    },
     checks: {
       about:
         "a pull request whose checks are running: the branch block ends with how many are done of how many",

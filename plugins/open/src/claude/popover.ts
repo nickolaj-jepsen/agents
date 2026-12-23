@@ -22,13 +22,30 @@ import { popoverSize } from "@agents/kit-sheet/popover.ts";
 import type { Menu, MenuKind, Row } from "../lib/menus.ts";
 import { WAITING } from "../lib/screen.ts";
 
-/** What a `BesidePrompt` cell is given to float in: the engine's own figures for it. */
+/** What a `BesidePrompt` cell is given to float in, from the engine's own figures (`floatRoomOf`). */
 export type FloatRoom = {
-  /** Columns a floating Box may reach, in from the terminal's right edge. */
+  /** Columns the dropdown is sized for: it is drawn at most four narrower (`popoverSize`). */
   columns: number;
   /** Rows it may reach above the top of what is stacked on the prompt. */
   rows: number;
 };
+
+/** The cells `popoverSize` keeps free of the columns it is given. */
+const MARGIN = 4;
+
+/**
+ * The room a dropdown has. The engine counts `floatColumns` in from the terminal's right edge, and a
+ * Box floating from an empty cell starts at the prompt's: what cells beside the prompt take (a pet)
+ * is out of its reach, and a wider Box is cut on its left. They stand in for the margin.
+ * @param beside The columns those cells take (`besideColumns`).
+ */
+export const floatRoomOf = (
+  p: { floatColumns: number; floatRows: number },
+  beside: number,
+): FloatRoom => ({
+  columns: Math.min(p.floatColumns, p.floatColumns - beside + MARGIN),
+  rows: p.floatRows,
+});
 
 /**
  * The narrowest a dropdown is drawn, and the fewest rows it is drawn in: less than this and the

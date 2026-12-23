@@ -1003,6 +1003,43 @@ test("a click on the checkout floats the menu from the cell that reported a room
   await cell.unmount();
 });
 
+test("the menu is drawn no wider than what a cell beside the prompt leaves it", async ($, on) => {
+  world(on);
+  await start($, on);
+  const viewport = { columns: 160, rows: 45, isFullscreen: true };
+  const cell = await $.ui.mount({
+    plugin: "open",
+    surface: "terminal",
+    component: "BesidePrompt",
+    props: { maxColumns: 53, floatColumns: 40, floatRows: 12, isWorking: false, view: {} },
+    viewport,
+  });
+  const hint = await $.ui.mount({
+    plugin: "open",
+    component: "PromptHint",
+    requestId: "hint",
+    props: { isDraft: false, isWorking: false, hint: "? for shortcuts" },
+    surface: "terminal",
+    viewport,
+  });
+  await $.command.run({ ...RUN, command: "git", origin: { kind: "plugin", name: "footer" } });
+  await clock.advance(SETTLE_MS);
+  const width = async () =>
+    Number((await cell.find({ type: "Client" }))?.props?.width ?? Number.NaN);
+  const whole = await width();
+  expect(whole).toBeGreaterThan(28);
+
+  // A pet and the blank before it take 12 columns of the prompt's: the engine cuts what floats at
+  // 40 in from the terminal's edge, which is 28 from the prompt's.
+  await hint.resize({ columns: 144, rows: 0, in: "kit-ruler" });
+  expect(await width()).toBeLessThanOrEqual(28);
+  // It goes, and the menu is as wide as it was.
+  await hint.resize({ columns: 156, rows: 0, in: "kit-ruler" });
+  expect(await width()).toBe(whole);
+  await hint.unmount();
+  await cell.unmount();
+});
+
 /**
  * The footer, as far as a press needs it: its checkout, branch and model, keyed as the real one
  * keys them. Its own `onPress` — the real one runs the command — says it ran with a toast.

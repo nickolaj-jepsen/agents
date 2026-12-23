@@ -5,6 +5,7 @@ import { guiMenu } from "./claude/gui.tsx";
 import {
   asksForFloat,
   drawPopover,
+  floatRoomOf,
   type FloatRoom,
   FOOTER,
   FOOTER_MENUS,
@@ -27,10 +28,13 @@ import {
 } from "@agents/kit-core/paint/host.tsx";
 import {
   besideCell,
+  besideColumns,
   clientHit,
   keysHint,
+  measuredWidthOf,
   paintLines,
   ring,
+  ruler,
   stack,
 } from "@agents/kit-core/paint/claude.tsx";
 import { engineHost } from "@agents/host/engine.ts";
@@ -87,6 +91,8 @@ let isBusy = false;
  * terminal has raised the site, which it does only in its fullscreen layout.
  */
 let floatRoom: FloatRoom | undefined;
+/** The columns the prompt's hint was last given, as the ruler under it measured them. */
+let hintColumns: number | undefined;
 /** Whether that cell was drawn on a fullscreen terminal: a footer press floats only there. */
 let isCellFullscreen = false;
 /**
@@ -359,6 +365,15 @@ export const register: Register = (on) => {
     return { element: e.element };
   });
 
+  // What a pet, or another cell beside the prompt, takes from the room a menu floats in: only the
+  // width the engine gives the prompt's hint tells it, so a ruler that draws nothing measures that.
+  on("ui.render", { component: "PromptHint", surface: "terminal" }, async ($, e, next) => {
+    const theirs = await next(e);
+    if (e.viewport?.isFullscreen !== true) return theirs;
+    const els = $.ui.resolve(e);
+    return stack(els, theirs, ruler(els, hintColumns));
+  });
+
   // The checkout's menu above the prompt, drawn from a `BesidePrompt` cell that measures 0
   // columns: the room it takes is none, so a plugin's own cell beside this one keeps its columns.
   // The room it is given is what a popover may be drawn in; a menu that floats is drawn from it,
@@ -366,7 +381,7 @@ export const register: Register = (on) => {
   // The terminal's alone: the desktop's gutter is no room for the menu.
   on("ui.render", { component: "BesidePrompt" }, async ($, e, next) => {
     if (e.surface !== "terminal") return next(e);
-    floatRoom = { columns: e.props.floatColumns, rows: e.props.floatRows };
+    floatRoom = floatRoomOf(e.props, besideColumns(e.viewport?.columns, hintColumns));
     isCellFullscreen = e.viewport?.isFullscreen === true;
     if (!floating) return next(e);
     const m = await read($, menu);
@@ -384,6 +399,14 @@ export const register: Register = (on) => {
   // A click in the popover, which the kit's `Client` reads off the pointer and posts: a row's, or
   // Close's. The prompt keeps the keyboard, so this is how a menu above it is picked.
   on("ui.message", async ($, e, next) => {
+    const columns = measuredWidthOf(e);
+    if (columns !== undefined) {
+      if (columns !== hintColumns) {
+        hintColumns = columns;
+        await $.ui.invalidate("ui.render");
+      }
+      return next(e);
+    }
     const hit = clientHit(e.data);
     if (hit === undefined || !floating) return next(e);
     if (closeOf(hit) === "close") {
