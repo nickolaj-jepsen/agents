@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/footer",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Draws the line under the prompt: the model, the checkout and its branch, each one a control.",
   "keywords": [
     "pi-package"
