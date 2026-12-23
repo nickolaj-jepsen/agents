@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Claude Code: the row no longer repeats the permission mode, which Claude's own line right above already shows.
+- Claude Code: the row stays on one line beside a `/buddy` pet, or anything else a plugin draws to the right of the prompt: it is laid out in the columns left to it, where it used to wrap.
 
 ## [0.0.5] - 2026-12-22
 

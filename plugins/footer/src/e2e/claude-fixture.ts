@@ -4,8 +4,8 @@
  * scenario's fixture is the run's own folder. With it, the click that finds the row on a screen whose
  * header says the same words.
  */
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileName, serialize, STORE_DIR, type Suggestion } from "@agents/docfix/docfix.ts";
 import { rowText } from "@agents/testkit/screen.ts";
 import type { Step } from "@agents/testkit/scenario.ts";
@@ -72,6 +72,57 @@ export const withNotesStore = (ctx: SetupContext) => {
   checkout(ctx);
   ctx.write(".git/agents-store-id", "orders-api-1a2b3c4d\n");
   mkdirSync(join(ctx.runDir, "data/agents/store/orders-api-1a2b3c4d"), { recursive: true });
+};
+
+/** What a pet beside the prompt draws: six rows, eleven cells wide, as `/buddy`'s are. */
+const PET = [
+  "  q[###]p  ",
+  "  .-----.  ",
+  " ((x)v(x)) ",
+  " (\\ ' ' /) ",
+  "  `-m-m-'  ",
+  "    Pet    ",
+];
+
+/**
+ * `base` with a mod in the run's own folder that draws a pet in the
+ * `BesidePrompt` cell, for `CLAUDE_CODE_PLUGIN_DIRS`: the engine gives the cell its columns out of
+ * the prompt's and the footer's, and tells `PromptHint` nothing of it. `/pet` hides and shows it.
+ */
+export const withPet = (base: (ctx: SetupContext) => void) => (ctx: SetupContext) => {
+  base(ctx);
+  const write = (rel: string, text: string) => {
+    const file = join(ctx.runDir, "pet", rel);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  };
+  write(
+    ".claude-plugin/plugin.json",
+    JSON.stringify({ name: "pet", version: "0.0.1", description: "A pet beside the prompt." }),
+  );
+  write("hooks/hooks.json", JSON.stringify({ modules: ["./register.js"] }));
+  write(
+    "hooks/register.js",
+    `const ROWS = ${JSON.stringify(PET)};
+let isShown = true;
+export const register = (on) => {
+  on("session.start", async ($, e, next) => {
+    await $.command.register({ name: "pet", description: "Hide or show the pet" });
+    return next(e);
+  });
+  on("command.run", { command: "pet" }, async ($) => {
+    isShown = !isShown;
+    await $.ui.invalidate("ui.render");
+    return { text: isShown ? "The pet is back." : "The pet is gone." };
+  });
+  on("ui.render", { component: "BesidePrompt" }, ($, e, next) => {
+    if (!isShown) return next(e);
+    const { Box, Text } = $.ui.resolve(e);
+    return h(Box, { flexDirection: "column", width: 11, flexShrink: 0 }, ...ROWS.map((row, i) => h(Text, { key: String(i) }, row)));
+  });
+};
+`,
+  );
 };
 
 /** A stand-in for `hunspell` that rejects `teh` and nothing else. */

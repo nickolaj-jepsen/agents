@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Region } from "@agents/testkit/screen.ts";
-import { scenarios } from "@agents/testkit/scenario.ts";
+import { scenarios, slashCommand } from "@agents/testkit/scenario.ts";
 import type { SetupContext } from "@agents/testkit/setup.ts";
 import { setupContext } from "@agents/testkit/setup.ts";
 import {
@@ -11,6 +11,7 @@ import {
   HUNSPELL,
   longBranch,
   withNotesStore,
+  withPet,
   withSuggestion,
 } from "./claude-fixture.ts";
 import {
@@ -143,6 +144,35 @@ export default scenarios({
       setup: checkout,
       steps: [{ wait: MODEL }],
       extreme: true,
+    },
+    pet: {
+      about:
+        "a pet beside the prompt takes columns from the footer: the row is laid out in what is left, on one line",
+      setup: withPet(longBranch),
+      start: { env: { CLAUDE_CODE_PLUGIN_DIRS: "{run}/pet" } },
+      size: [100, 30],
+      steps: [{ wait: MODEL }, { wait: "latin-tail" }, { wait: "Pet" }],
+      // At 70 columns the engine leaves the pet out. Here the branch leaves no room for the
+      // run folder's path, whose length is the machine's.
+      sizes: [[100, 30]],
+    },
+    petToggled: {
+      about: "the row gives a pet its columns, takes them back when it goes, and gives them again",
+      test: "steps",
+      setup: withPet(checkout),
+      start: { env: { CLAUDE_CODE_PLUGIN_DIRS: "{run}/pet" } },
+      steps: [
+        { wait: /^ {2}claude-sonnet-5-5 .* footer-row {3,}Pet *$/m },
+        slashCommand("pet", "Hide or show the pet"),
+        { press: "Enter" },
+        { wait: "The pet is gone." },
+        // The row's last word is two cells from the screen's edge again.
+        { wait: /^ {2}claude-sonnet-5-5 .{127} footer-row *$/m },
+        slashCommand("pet", "Hide or show the pet"),
+        { press: "Enter" },
+        { wait: "The pet is back." },
+        { wait: /^ {2}claude-sonnet-5-5 .* footer-row {3,}Pet *$/m },
+      ],
     },
     checks: {
       about:

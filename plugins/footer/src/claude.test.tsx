@@ -1155,3 +1155,46 @@ test("a notice another plugin published is drawn, and that plugin's row above th
   said.docfix = null;
   expect(await rows(160)).toEqual(["docfix", "spellfix", "answer"]);
 });
+
+test("the row is laid out in the columns the ruler measures, and the band chooses its notices by them", async ($, on) => {
+  world(on);
+  on("state.get", { key: "footer" }, (_$, e) => ({
+    value: {
+      value: (e.plugin === "docfix" ? { text: "docs 2", role: "warning" } : null) as null,
+      version: 1,
+    },
+  }));
+  let stacked: string[] = [];
+  on("ui.render", { component: "AbovePromptList", plugin: "*" }, (_$, e) => {
+    stacked = e.props.rows.map((r) => r.plugin);
+    return { type: "Box", props: {}, children: [] };
+  });
+  const band = async () => {
+    await (await $.ui.mount(bandOf(160))).unmount();
+    return stacked;
+  };
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
+  const ui = await $.ui.mount({
+    ...HINT,
+    surface: "terminal",
+    viewport: { columns: 160, rows: 45 },
+  });
+  expect(await ui.find({ type: "Text", text: "docs 2" })).toBeDefined();
+  expect(await band()).toEqual(["spellfix", "answer"]);
+
+  // Something beside the prompt takes most of the footer's columns; the window is as wide as ever.
+  await ui.resize({ columns: 26, rows: 0, in: "kit-ruler" });
+  expect(await ui.find({ type: "Text", text: "docs 2" })).toBeUndefined();
+  expect(await ui.find({ type: "Text", text: /\$0\.42/ })).toBeUndefined();
+  expect(await band()).toEqual(["docfix", "spellfix", "answer"]);
+
+  // It goes, and the row has them back.
+  await ui.resize({ columns: 156, rows: 0, in: "kit-ruler" });
+  expect(await ui.find({ type: "Text", text: "docs 2" })).toBeDefined();
+  expect(await band()).toEqual(["spellfix", "answer"]);
+
+  // A message that is no width changes nothing.
+  await ui.post({ columns: "9" }, { in: "kit-ruler" });
+  expect(await ui.find({ type: "Text", text: "docs 2" })).toBeDefined();
+  await ui.unmount();
+});

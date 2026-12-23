@@ -33,7 +33,7 @@
 import type { Child, EngineInterface, Register } from "claude-code";
 import { engineHost } from "@agents/host/engine.ts";
 import { opener } from "@agents/launch/apps.ts";
-import { paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
+import { measuredRow, measuredWidthOf, paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
 import { withoutRowsOf } from "@agents/kit-core/paint/host.tsx";
 import {
   gatherGit,
@@ -164,9 +164,17 @@ async function readNotices($: EngineInterface): Promise<Notices> {
   return { docfix: docfix.value, spellfix: spellfix.value, notes: notes.value };
 }
 
-/** The cells the row has in the window an event measured. */
-const rowColumns = (viewport: { columns: number } | undefined): number =>
-  Math.max(20, (viewport?.columns ?? 120) - INDENT);
+/** The columns the engine last gave the row, as the ruler under it measured them (`measuredRow`). */
+let measured: number | undefined;
+
+/**
+ * The cells the row has: what the window an event measured leaves, or fewer where something beside
+ * the prompt took some. Only the terminal takes them from the footer.
+ */
+const rowColumns = (surface: string, viewport: { columns: number } | undefined): number => {
+  const room = Math.max(20, (viewport?.columns ?? 120) - INDENT);
+  return surface === "terminal" && measured !== undefined ? Math.min(room, measured) : room;
+};
 
 /** Whether the prompt cache has lapsed; undefined (not false) before the first response. */
 const cacheCold = (cache: { isWarm: boolean } | undefined): boolean | undefined =>
@@ -671,8 +679,19 @@ export const register: Register = (on) => {
   on("ui.render", { component: "AbovePromptList", plugin: "*" }, async ($, e, next) => {
     if (e.surface === "vscode" || e.props.hasSurvey) return next(e);
     const notices = await readNotices($);
-    const row = footerRow(host, rowColumns(e.viewport), plan, notices);
+    const row = footerRow(host, rowColumns(e.surface, e.viewport), plan, notices);
     return next(withoutRowsOf(e, drawnNotices(row, notices)));
+  });
+
+  // The footer's columns changed: a pet came or went, or the window was resized. The notices' rows
+  // above the prompt are chosen by the same width, so every site is asked for again.
+  on("ui.message", async ($, e, next) => {
+    const columns = measuredWidthOf(e);
+    if (columns !== undefined && columns !== measured) {
+      measured = columns;
+      await $.ui.invalidate("ui.render");
+    }
+    return next(e);
   });
 
   on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
@@ -681,18 +700,16 @@ export const register: Register = (on) => {
     // missing is asked for here, and the answer is what this frame draws. No git and no file read
     // happens in a frame.
     if (!ready) await ensureHost($);
-    const columns = rowColumns(e.viewport);
+    const columns = rowColumns(e.surface, e.viewport);
     const row = footerRow(host, columns, plan, await readNotices($));
     // The engine's own drawing stays as it is (`next(e)`): its pills are live, and the interrupt
     // and permission words are its own. The footer's row takes the row under it.
     const theirs = await next(e);
-    return stack(
-      els,
-      theirs,
-      paintLines(els, [{ spans: row.spans }], {
-        press: (hit) => runCanonical($, hit),
-        width: columns,
-      }),
-    );
+    const line = paintLines(els, [{ spans: row.spans }], {
+      press: (hit) => runCanonical($, hit),
+      width: columns,
+    });
+    if (e.surface !== "terminal") return stack(els, theirs, line);
+    return stack(els, theirs, measuredRow($.ui.resolve(e), line, measured));
   });
 };

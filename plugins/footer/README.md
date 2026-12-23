@@ -134,7 +134,8 @@ A Claude Code mod is told less than a pi extension, so the Claude Code row is sh
 The words, the colours and the order in which a narrow row gives them away are
 [the shared status library](../../packages/runtime/status/README.md), so the two harnesses say the same
 thing at the same width. The row fills the width it is given. In Claude Code that is
-`viewport.columns - 4`, the cells the engine keeps at each end of the prompt's own rows.
+`viewport.columns - 4`, the cells the engine keeps at each end of the prompt's own rows, less
+what something beside the prompt takes (a `/buddy` pet, another plugin's cell), which the row measures.
 
 Nothing is faked and nothing is copied. Each control runs the canonical command the plugin that owns
 the experience registered. In pi, `/open` and `/git` are invoked through
