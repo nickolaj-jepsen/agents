@@ -520,23 +520,30 @@ export function besideCell(
   );
 }
 
-/** The key of the ruler under a `measuredRow`. */
+/** The key of the Client a `ruler` is. */
 const RULER = "kit-ruler";
 
+/** Cells the engine keeps at the two ends of the prompt's rows, together. */
+export const PROMPT_INDENT = 4;
+
 /**
- * One row as wide as the room its site was given, with a ruler under it that takes no row and posts
- * that room's columns (`ruler.client.tsx`), for a site whose event does not say them. It is one row
- * even in the frame before a new width is measured: cut, never wrapped. Stack it under the engine's
- * own drawing (`stack`): the engine refuses that drawing inside a Box with a width, as this one is.
- * @param known The width `row` was drawn with, as `measuredWidthOf` last read it.
+ * A ruler: it draws nothing, takes no row and posts the columns its site was given
+ * (`ruler.client.tsx`), for a site whose event does not say them, as `PromptHint`'s. Stack it under
+ * the engine's own drawing (`stack`): the engine refuses that drawing inside a Box with a width, as
+ * this one is.
+ * @param known The width last measured, as `measuredWidthOf` read it.
+ * @param row One row to draw over it, as wide as the site. It is one row even in the frame before a
+ * new width is measured: cut, never wrapped.
  */
-export function measuredRow(k: CellEls, row: JSX.Element, known: number | undefined): JSX.Element {
+export function ruler(k: CellEls, known: number | undefined, row?: JSX.Element): JSX.Element {
   const { Box, Client } = k;
   return (
     <Box key="kit-measured" flexDirection="column" width="100%">
-      <Box height={1} flexShrink={0} overflow="hidden">
-        {row}
-      </Box>
+      {row ? (
+        <Box height={1} flexShrink={0} overflow="hidden">
+          {row}
+        </Box>
+      ) : null}
       <Client
         key={RULER}
         module="./kit-ruler.js"
@@ -548,12 +555,21 @@ export function measuredRow(k: CellEls, row: JSX.Element, known: number | undefi
   );
 }
 
-/** The columns a `measuredRow`'s ruler posted, from a `ui.message`; none for any other message. */
+/** The columns a `ruler` posted, from a `ui.message`; none for any other message. */
 export function measuredWidthOf(e: { element: string; data: unknown }): number | undefined {
   if (e.element !== RULER || typeof e.data !== "object" || e.data === null) return undefined;
   const columns = (e.data as { columns?: unknown }).columns;
   return typeof columns === "number" && columns > 0 ? Math.floor(columns) : undefined;
 }
+
+/**
+ * The columns the cells beside the prompt (`BesidePrompt`) take, from what a `ruler` in `PromptHint`
+ * measured; 0 before it has.
+ */
+export const besideColumns = (columns: number | undefined, measured: number | undefined): number =>
+  columns === undefined || measured === undefined
+    ? 0
+    : Math.max(0, columns - PROMPT_INDENT - measured);
 
 /** The control a kit `Client` says was clicked, from a `ui.message`'s `data`; none for anything else. */
 export function clientHit(data: unknown): string | undefined {

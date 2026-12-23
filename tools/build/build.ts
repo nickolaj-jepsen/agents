@@ -225,7 +225,7 @@ if (mod)
   });
 // A `Client`'s surface module is loaded on its own, by the path its `module` names beside the
 // hooks module: each is one bundle with nothing shared, at `dist/<name>.js`. The kit's are named
-// `kit-<name>` (`besideCell` draws `./kit-lines.js`, `measuredRow` `./kit-ruler.js`); a mod's own are `src/claude/<name>.client.tsx`.
+// `kit-<name>` (`besideCell` draws `./kit-lines.js`, `ruler` `./kit-ruler.js`); a mod's own are `src/claude/<name>.client.tsx`.
 if (mod) {
   const own = join(dir, "src/claude");
   const clients: Record<string, string> = {

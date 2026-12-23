@@ -4,7 +4,7 @@
  * a cell beside the prompt (`BesidePrompt`: a pet, a meter) takes its columns out of the footer's.
  * A `Client` is told its region as it is laid out, so this one posts the width to the hooks module
  * (`ui.message`), which `measuredWidthOf` reads. The build bundles it to `dist/kit-ruler.js`
- * (`measuredRow` names it there).
+ * (`ruler` names it there).
  */
 import type { ClientModule } from "claude-code";
 

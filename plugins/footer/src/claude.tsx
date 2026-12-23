@@ -33,7 +33,13 @@
 import type { Child, EngineInterface, Register } from "claude-code";
 import { engineHost } from "@agents/host/engine.ts";
 import { opener } from "@agents/launch/apps.ts";
-import { measuredRow, measuredWidthOf, paintLines, stack } from "@agents/kit-core/paint/claude.tsx";
+import {
+  measuredWidthOf,
+  paintLines,
+  PROMPT_INDENT,
+  ruler,
+  stack,
+} from "@agents/kit-core/paint/claude.tsx";
 import { withoutRowsOf } from "@agents/kit-core/paint/host.tsx";
 import {
   gatherGit,
@@ -59,11 +65,6 @@ import {
   type Notices,
 } from "./lib/row.ts";
 
-/**
- * Cells the engine keeps at each end of the prompt's rows: two a side. On 2.1.335 the `footer row`
- * snapshots start the row at column 2 and end it at width - 2 (a 70-column screen's row is 68 wide).
- */
-const INDENT = 4;
 /** How often the row's own readings are read again, in milliseconds: a branch moves without a turn. */
 const POLL_MS = 2000;
 /**
@@ -164,7 +165,7 @@ async function readNotices($: EngineInterface): Promise<Notices> {
   return { docfix: docfix.value, spellfix: spellfix.value, notes: notes.value };
 }
 
-/** The columns the engine last gave the row, as the ruler under it measured them (`measuredRow`). */
+/** The columns the engine last gave the row, as the ruler under it measured them. */
 let measured: number | undefined;
 
 /**
@@ -172,7 +173,7 @@ let measured: number | undefined;
  * the prompt took some. Only the terminal takes them from the footer.
  */
 const rowColumns = (surface: string, viewport: { columns: number } | undefined): number => {
-  const room = Math.max(20, (viewport?.columns ?? 120) - INDENT);
+  const room = Math.max(20, (viewport?.columns ?? 120) - PROMPT_INDENT);
   return surface === "terminal" && measured !== undefined ? Math.min(room, measured) : room;
 };
 
@@ -710,6 +711,6 @@ export const register: Register = (on) => {
       width: columns,
     });
     if (e.surface !== "terminal") return stack(els, theirs, line);
-    return stack(els, theirs, measuredRow($.ui.resolve(e), line, measured));
+    return stack(els, theirs, ruler($.ui.resolve(e), measured, line));
   });
 };
