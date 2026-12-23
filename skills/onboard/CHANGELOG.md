@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Images go to `onboard/assets/` and a generated flake to `onboard/devshell/`, the same folders in every step.
+- `capture.mjs` finds Chrome/Chromium on macOS, Windows and Linux (and honors `CHROME_BIN`).
 
 ## [0.2.0] - 2026-12-01
 

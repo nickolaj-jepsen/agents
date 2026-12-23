@@ -11,5 +11,5 @@ for weight in Regular Bold; do
   nix shell --impure --expr "$python" -c \
     pyftsubset "$hack/Hack-$weight.ttf" --unicodes="$unicodes" --flavor=woff2 \
     --layout-features='kern,calt' --output-file="$out"
-  echo "$out: $(stat -c %s "$out") bytes"
+  echo "$out: $(stat -c %s "$out" 2>/dev/null || stat -f %z "$out") bytes"
 done

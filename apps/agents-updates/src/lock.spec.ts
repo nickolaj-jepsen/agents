@@ -9,7 +9,7 @@ import { afterEach, test } from "vitest";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
@@ -74,19 +74,34 @@ const signalGroup = (pid: number | undefined, signal: NodeJS.Signals) => {
 
 /** Processes whose command line names `path`: how a leaking helper would show itself. */
 function processesMentioning(path: string): number[] {
-  if (!fs.existsSync("/proc/self/cmdline")) return [];
-  const found: number[] = [];
-  for (const entry of fs.readdirSync("/proc")) {
-    if (!/^\d+$/.test(entry)) continue;
-    let cmdline = "";
-    try {
-      cmdline = fs.readFileSync(`/proc/${entry}/cmdline`, "utf8");
-    } catch {
-      continue;
+  if (fs.existsSync("/proc/self/cmdline")) {
+    const found: number[] = [];
+    for (const entry of fs.readdirSync("/proc")) {
+      if (!/^\d+$/.test(entry)) continue;
+      let cmdline = "";
+      try {
+        cmdline = fs.readFileSync(`/proc/${entry}/cmdline`, "utf8");
+      } catch {
+        continue;
+      }
+      if (cmdline.includes(path)) found.push(Number(entry));
     }
-    if (cmdline.includes(path)) found.push(Number(entry));
+    return found;
   }
-  return found;
+  if (process.platform === "win32") return [];
+  try {
+    const out = execFileSync("ps", ["-axo", "pid=,args="], { encoding: "utf8" });
+    const found: number[] = [];
+    for (const line of out.split("\n")) {
+      const match = /^\s*(\d+)\s+(.*)$/.exec(line);
+      if (!match) continue;
+      const pid = Number(match[1]);
+      if (pid !== process.pid && match[2]!.includes(path)) found.push(pid);
+    }
+    return found;
+  } catch {
+    return [];
+  }
 }
 
 async function waitFor(predicate: () => boolean, timeout = 3000): Promise<void> {

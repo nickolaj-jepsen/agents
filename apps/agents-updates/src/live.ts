@@ -7,6 +7,7 @@
  * without an ack it says "requested", never "reloaded". Claude Code resolves plugin paths at launch,
  * so it has no bridge at all and the only honest answer is "restart the session".
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { basename, join } from "node:path";
@@ -99,20 +100,30 @@ export function processState(pid: unknown): ProcessState {
 }
 
 function processOwner(pid: number): number | null {
-  let status: string;
   try {
-    status = fs.readFileSync(`/proc/${pid}/status`, "utf8");
+    const status = fs.readFileSync(`/proc/${pid}/status`, "utf8");
+    for (const line of status.split("\n")) {
+      if (!line.startsWith("Uid:")) continue;
+      const value = line.split(/\s+/)[1];
+      if (value === undefined) return null;
+      const parsed = Number.parseInt(value, 10);
+      return Number.isNaN(parsed) ? null : parsed;
+    }
+    return null;
+  } catch {
+    // Fall through to `ps` on non-Linux Unix (e.g. macOS).
+  }
+  if (process.platform === "linux" || process.platform === "win32") return null;
+  try {
+    const out = execFileSync("ps", ["-o", "uid=", "-p", String(pid)], {
+      encoding: "utf8",
+      timeout: 1000,
+    }).trim();
+    const parsed = Number.parseInt(out, 10);
+    return Number.isNaN(parsed) ? null : parsed;
   } catch {
     return null;
   }
-  for (const line of status.split("\n")) {
-    if (!line.startsWith("Uid:")) continue;
-    const value = line.split(/\s+/)[1];
-    if (value === undefined) return null;
-    const parsed = Number.parseInt(value, 10);
-    return Number.isNaN(parsed) ? null : parsed;
-  }
-  return null;
 }
 
 export type Delivery =

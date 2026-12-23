@@ -3,8 +3,8 @@
 // Steps, in order: {"goto":"/path"}, {"wait":"text"}, {"set":"css selector","value":"text"},
 // {"click":"button label","in":"optional css selector"}, {"shot":"name","text":"must be on the page"}.
 // Exits 1 if text never appears or a click is ambiguous, so a blank page can't pass as a capture.
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,10 +17,45 @@ const steps = JSON.parse(readFileSync(stepsFile, "utf8"));
 const TIMEOUT_MS = Number(process.env.CAPTURE_TIMEOUT_MS ?? 60_000);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function findChrome() {
+  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
+  const absolute =
+    process.platform === "darwin"
+      ? [
+          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+          "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ]
+      : process.platform === "win32"
+        ? [
+            process.env.ProgramFiles &&
+              join(process.env.ProgramFiles, "Google/Chrome/Application/chrome.exe"),
+            process.env["ProgramFiles(x86)"] &&
+              join(process.env["ProgramFiles(x86)"], "Google/Chrome/Application/chrome.exe"),
+            process.env.LOCALAPPDATA &&
+              join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe"),
+          ].filter(Boolean)
+        : [];
+  for (const path of absolute) {
+    if (existsSync(path)) return path;
+  }
+  const names =
+    process.platform === "darwin"
+      ? ["chromium", "google-chrome"]
+      : process.platform === "win32"
+        ? ["chrome.exe", "chromium"]
+        : ["chromium", "chromium-browser", "google-chrome"];
+  const finder = process.platform === "win32" ? "where" : "which";
+  for (const name of names) {
+    if (spawnSync(finder, [name], { stdio: "ignore" }).status === 0) return name;
+  }
+  throw new Error("no Chromium/Chrome binary found (set CHROME_BIN)");
+}
+
 const profile = mkdtempSync(join(tmpdir(), "onboard-capture-"));
-// LD_LIBRARY_PATH from a dev shell can crash chromium
+// LD_LIBRARY_PATH from a dev shell can crash chromium on Linux
+const env = process.platform === "linux" ? { ...process.env, LD_LIBRARY_PATH: "" } : process.env;
 const chrome = spawn(
-  "chromium",
+  findChrome(),
   [
     "--headless",
     "--disable-gpu",
@@ -30,7 +65,7 @@ const chrome = spawn(
     "--window-size=1000,1200",
     "about:blank",
   ],
-  { env: { ...process.env, LD_LIBRARY_PATH: "" }, stdio: "ignore" },
+  { env, stdio: "ignore" },
 );
 
 async function poll(what, read) {
