@@ -178,7 +178,9 @@ function world(
       const wanted = rest.slice(cut + 1);
       return ok(
         [
-          ...commands.filter((c) => installed.includes(c)).map((c) => `c\t${c}\t${BIN}/${c}\n`),
+          ...commands
+            .filter((c) => installed.includes(c))
+            .map((c) => `c\t${c}\t${c.startsWith("/") ? c : `${BIN}/${c}`}\n`),
           ...wanted.filter((p) => paths.includes(p)).map((p) => `p\t${p}\n`),
         ].join(""),
       );
@@ -357,23 +359,20 @@ for (const { label, options, argv } of [
   });
 }
 
-test("/open on macOS offers the apps whose bundle exists", async ($, on) => {
-  const w = world(on, {
-    mac: true,
-    installed: ["open"],
-    paths: ["/Applications/Zed.app"],
-  });
+test("/open on macOS falls back to the CLI inside an app's bundle", async ($, on) => {
+  const cli = "/Applications/Zed.app/Contents/MacOS/cli";
+  const w = world(on, { mac: true, installed: ["open", cli] });
   await start($, on);
   await $.command.run({ ...RUN, command: "open" });
   await clock.advance(SETTLE_MS);
   const keys = await buttonKeys($);
-  // Zed has its bundle; Visual Studio Code does not.
+  // Zed's bundle is there with no `zed` on PATH; Visual Studio Code has neither.
   expect(keys).toContain("zed");
   expect(keys).not.toContain("code");
   const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
   await pane.press({ key: "zed" });
   await pane.unmount();
-  expect(w.launched).toEqual([[`${BIN}/open`, "-a", "Zed", "/repo"]]);
+  expect(w.launched).toEqual([[cli, "/repo"]]);
 });
 
 test("on macOS a link goes to `open`", async ($, on) => {
