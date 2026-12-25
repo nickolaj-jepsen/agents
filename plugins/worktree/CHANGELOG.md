@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 - **Breaking:** needs Claude Code 2.1.352 or later.
 - Antigravity: exposes `wt_list`, `wt_new`, `wt_close`, and `wt_land` as MCP tools with a bundled usage rule.
 
