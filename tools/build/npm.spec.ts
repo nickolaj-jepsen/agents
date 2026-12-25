@@ -1,9 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Ledger } from "./dist.ts";
 import { cleanup, commit, folder, plugin, repo, write } from "./fixtures.ts";
-import { absoluteLinks, type Files, missing, npmPackage, piSections, stage } from "./npm.ts";
+import {
+  absoluteLinks,
+  type Files,
+  missing,
+  npmPackage,
+  piSections,
+  served,
+  stage,
+} from "./npm.ts";
 
 afterEach(cleanup);
 
@@ -143,6 +151,29 @@ describe("absoluteLinks", () => {
         "[b](https://github.com/nickolaj-jepsen/agents/blob/main/packages/ui/README.md) " +
         "[c](https://github.com/nickolaj-jepsen/agents/tree/main/docs)",
     );
+  });
+});
+
+describe("served", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("waits for all that an install can ask for, each of which npm serves on its own time", async () => {
+    const full = "application/json";
+    const short = "application/vnd.npm.install-v1+json";
+    const up = new Set<string>();
+    vi.stubGlobal("fetch", async (url: string, init: { headers?: { accept: string } }) => {
+      const asked = init.headers?.accept ?? url.split("/").pop()!;
+      return up.has(asked)
+        ? Response.json({ versions: { "0.2.0": {} } })
+        : new Response("", { status: 404 });
+    });
+    const ready = () => served("@fireproofed/pi-demo", "0.2.0");
+    for (const next of [short, "pi-demo-0.2.0.tgz", full]) {
+      expect(await ready()).toBe(false);
+      up.add(next);
+    }
+    expect(await ready()).toBe(true);
+    expect(await served("@fireproofed/pi-demo", "0.3.0")).toBe(false);
   });
 });
 

@@ -267,9 +267,19 @@ export async function npmHas(name: string): Promise<Published | undefined> {
   };
 }
 
-/** Whether npm lists a version and hands out its file: after a publish, each takes minutes. */
+/**
+ * Whether npm serves all that an install of a version can ask for: both forms of the package's
+ * index, and the file. After a publish each takes minutes, on its own; `pi install` asks for the
+ * full form, which can come last.
+ */
 export async function served(name: string, version: string): Promise<boolean> {
-  if (!(await npmHas(name))?.versions.has(version)) return false;
+  const index = `${REGISTRY}/${name.replace("/", "%2f")}`;
+  for (const accept of ["application/json", "application/vnd.npm.install-v1+json"]) {
+    const response = await fetch(index, { headers: { accept } });
+    if (!response.ok) return false;
+    const { versions } = (await response.json()) as { versions?: Record<string, unknown> };
+    if (!versions?.[version]) return false;
+  }
   const file = `${name.split("/")[1]}-${version}.tgz`;
   return (await fetch(`${REGISTRY}/${name}/-/${file}`, { method: "HEAD" })).ok;
 }
