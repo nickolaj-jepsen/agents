@@ -33,7 +33,8 @@ wt land my-worktree  # land the named worktree and close it on success
 ```
 
 The tools work without a UI, so a `pi -p` or JSON-mode run can move too. With a session directory of
-your own (`--session-dir`, or the `sessionDir` setting), a moved session's file goes there.
+your own (`--session-dir`, or the `sessionDir` setting), a moved session's file goes there; a relative
+one is taken from the checkout the session moves to.
 
 ## In Claude Code
 

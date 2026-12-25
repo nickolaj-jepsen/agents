@@ -67,16 +67,20 @@ const says = (text: string, details: { path?: string } = {}) => ({
 /**
  * Writes the active branch of the conversation to a new session file rooted at `cwd`, as pi's
  * own fork does. A session directory the person chose holds every checkout's sessions, so the
- * file goes there; pi's default is a directory per cwd.
+ * file goes there; pi's default is a directory per cwd. A relative one is taken from `cwd`, not
+ * from the process's own, which may be a worktree about to be closed.
  */
 function forkInto(ctx: ExtensionCommandContext, cwd: string): string {
   const source = ctx.sessionManager.getSessionFile();
   const leaf = ctx.sessionManager.getLeafId();
   if (!source || !leaf || !existsSync(source))
     throw new Error("this session has no saved conversation to carry over");
-  const dir = SessionManager.open(source).usesDefaultSessionDir()
+  // The manager an extension is handed can't say whether its directory is pi's default. One made for
+  // the same cwd and directory can, and it writes nothing.
+  const own = ctx.sessionManager.getSessionDir();
+  const dir = SessionManager.create(ctx.sessionManager.getCwd(), own).usesDefaultSessionDir()
     ? SessionManager.create(cwd).getSessionDir()
-    : ctx.sessionManager.getSessionDir();
+    : resolve(cwd, own);
   const file = SessionManager.open(source, dir, cwd).createBranchedSession(leaf);
   if (!file) throw new Error("pi could not prepare a session for the worktree");
   return file;

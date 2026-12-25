@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- pi: with a session directory of your own (`--session-dir`, the `sessionDir` setting), a moved session's file goes there again. Since pi 1.8 it went to pi's default directory.
+
 ## [0.5.0] - 2026-12-25
 
 - **Breaking:** needs Claude Code 2.1.352 or later.

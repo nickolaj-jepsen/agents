@@ -1,6 +1,8 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Turn } from "@agents/testkit/harness.ts";
 import { gridLines, type Region } from "@agents/testkit/screen.ts";
-import { scenarios } from "@agents/testkit/scenario.ts";
+import { scenarios, type Step } from "@agents/testkit/scenario.ts";
 import { WT } from "./wt.ts";
 
 /** The editor between its two rules, and the footer under it. */
@@ -23,6 +25,21 @@ const turns: Turn[] = [
   { text: "Ready in the worktree." },
 ];
 
+/** The driver starts pi with a `--session-dir`: the session of the worktree has to be in it too. */
+const inSessionDir: Step = {
+  run: async ({ runDir }) => {
+    const dir = join(runDir, "sessions");
+    const cwds = readdirSync(dir)
+      .filter((file) => file.endsWith(".jsonl"))
+      .map((file) => {
+        const [header = ""] = readFileSync(join(dir, file), "utf8").split("\n", 1);
+        return (JSON.parse(header) as { cwd: string }).cwd;
+      });
+    if (!cwds.some((cwd) => cwd.endsWith("/spike")))
+      throw new Error(`no session of the worktree in ${dir}, only of: ${cwds.join(", ")}`);
+  },
+};
+
 export default scenarios({
   plugin: "worktree",
   harness: "pi",
@@ -43,6 +60,7 @@ export default scenarios({
         { press: "Enter" },
         { wait: /Ready in the worktree\./, timeout: 60_000 },
         { wait: /\/spike \(spike\)/ },
+        inSessionDir,
       ],
     },
     returned: {
