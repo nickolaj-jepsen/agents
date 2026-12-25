@@ -1,23 +1,8 @@
 ---
-/**
- * The harness logos, once per page; Glyph.astro refers to them. Claude Code's is the pixel mascot
- * (thesvg.org/icon/claude-code, mono), which takes the text colour; pi's is the press kit's
- * (pi.dev/press-kit), in its own three colours, cropped to the mark.
- */
+/** The harness logos, once per page; Glyph.astro refers to them. */
+import { logos } from '../lib/glyphs.ts';
 ---
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-  <symbol id="h-claude" viewBox="0 5 24 15">
-    <path
-      fill="currentColor"
-      fill-rule="evenodd"
-      clip-rule="evenodd"
-      d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z"
-    ></path>
-  </symbol>
-  <symbol id="h-pi" viewBox="165.29 165.29 469.43 469.43">
-    <path fill="#F09082" d="M165.29 165.29H517.36V400H400V282.65H165.29Z"></path>
-    <path fill="#4D9ABF" d="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z"></path>
-    <path fill="#F1BE58" d="M517.36 400H634.72V634.72H517.36Z"></path>
-  </symbol>
+  {logos.map(([h, { box, body }]) => <symbol id={`h-${h}`} viewBox={box.join(' ')} set:html={body} />)}
 </svg>

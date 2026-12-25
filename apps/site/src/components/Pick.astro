@@ -45,7 +45,7 @@ const RESTORE =
     options.map((o, i) => (
       <label>
         <input type="radio" name={name} value={o.value} data-as={o.as ?? o.h} checked={i === 0} {...o.data} />
-        {(o.h === 'claude' || o.h === 'pi') && (
+        {o.h && o.h !== 'both' && (
           <span class={`k ${o.h}`}>
             <Glyph h={o.h} />
           </span>

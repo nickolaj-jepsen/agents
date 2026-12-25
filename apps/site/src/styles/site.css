@@ -731,3 +731,6 @@ a.out::after {
 .k.claude {
   color: var(--claude);
 }
+.k.agy {
+  color: var(--agy);
+}
