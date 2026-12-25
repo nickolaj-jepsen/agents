@@ -22,7 +22,7 @@ You don't call the tools; the agent does, when a question needs something outsid
 | `exa_search` | The pages that answer a query, as excerpts, page text or a summary. It can keep to named domains or to a date. |
 | `exa_fetch`  | The body of pages it has URLs for, including pages that need JavaScript to render.                             |
 
-Subagents get both tools. What Exa charges for a call is counted in pi's session total.
+Subagents get both tools if the extension that runs them loads this one. What Exa charges for a call is counted in pi's session total.
 
 ## Limits
 

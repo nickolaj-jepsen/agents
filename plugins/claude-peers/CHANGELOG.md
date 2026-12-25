@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- pi: on npm: `pi install npm:@fireproofed/pi-claude-peers`. If you installed it from `~/.nickolaj-agents` before, run `pi remove ~/.nickolaj-agents/claude-peers` first, or pi loads both.
+
 ## [0.3.0] - 2026-12-25
 
 - Antigravity: joins the local peer registry with `list_agents` and `send_message` MCP tools and delivers inbound messages on `PreInvocation`.

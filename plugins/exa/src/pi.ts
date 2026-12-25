@@ -62,15 +62,14 @@ let apiKey: string | undefined;
 function exaKey(): string {
   if (apiKey) return apiKey;
   const file = process.env.PI_EXA_KEY_FILE;
-  // Points at the agenix secret, so say what is missing rather than how to curl it.
-  if (!file) throw new Error("PI_EXA_KEY_FILE is unset (secret: exa-api-key).");
+  if (!file) throw new Error("PI_EXA_KEY_FILE is unset: point it at a file that holds an Exa key.");
   let key: string;
   try {
     key = readFileSync(file, "utf8").trim();
   } catch (err) {
-    throw new Error(`Can't read the Exa key (secret: exa-api-key): ${(err as Error).message}`);
+    throw new Error(`Can't read the Exa key PI_EXA_KEY_FILE points at: ${(err as Error).message}`);
   }
-  if (!key) throw new Error(`The Exa key file ${file} is empty (secret: exa-api-key).`);
+  if (!key) throw new Error(`The Exa key file ${file} is empty.`);
   return (apiKey = key);
 }
 
