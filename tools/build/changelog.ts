@@ -145,6 +145,17 @@ export function cutRelease(text: string, version: string, date: string): string 
   });
 }
 
+/** The changelog with a line added last under `[Unreleased]`. */
+export function addNote(text: string, note: string): string {
+  const log = parseChangelog(text);
+  return renderChangelog({
+    ...log,
+    sections: log.sections.map((s) =>
+      s.name === UNRELEASED ? { ...s, body: `${s.body}\n- ${note}`.trim() } : s,
+    ),
+  });
+}
+
 /** The changelog a published plugin carries: the released versions, without `[Unreleased]`. */
 export function publishedChangelog(text: string): string {
   const log = parseChangelog(text);

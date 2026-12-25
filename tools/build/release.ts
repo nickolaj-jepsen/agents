@@ -14,6 +14,9 @@
  *
  * `--dry-run` prints the version and the section and writes nothing.
  *
+ * For a plugin that is on npm and that CI has not published there before, it says to run
+ * `pnpm npm-trust` before the push (npm-owner.ts).
+ *
  * `--status [--remote origin] [--summary <file>]` is a report, never a gate: a change may wait on
  * main for as long as its unit's version stays put. It lists each released unit that has lines under
  * `[Unreleased]`, whose version differs from dist's (it publishes on merge), or whose content
@@ -39,6 +42,7 @@ import {
 } from "./dist.ts";
 import { DOC_FILES, shippedDocs } from "./docs.ts";
 import * as git from "./git.ts";
+import { waitsForTrust } from "./npm-owner.ts";
 import { fetchState } from "./plan.ts";
 import { type Unit, findUnit, releasedUnits, writeVersion } from "./units.ts";
 import { LEVELS, type Level, type Tier, bump, compareSemver, isPlain, tierOf } from "./version.ts";
@@ -208,7 +212,7 @@ export function renderStatus(rows: StatusRow[]): string[] {
   });
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -247,11 +251,23 @@ function main(): void {
     process.exit(1);
   }
   try {
-    console.log(release(root, name, to, { dryRun: values["dry-run"] }).text);
+    const { unit, version, text } = release(root, name, to, { dryRun: values["dry-run"] });
+    console.log(text);
+    // The release is made by now, so an npm that does not answer is no failure of it.
+    const waits =
+      unit.kind === "plugin" && (await waitsForTrust(root, name, version).catch(() => "unknown"));
+    if (waits === "unknown")
+      console.log(
+        `\nnpm did not say whether it takes this from CI: ask \`pnpm npm-trust --dry-run\` before the push.`,
+      );
+    else if (waits)
+      console.log(
+        `\nnpm takes this from CI once it trusts it. Before the push, the owner runs:\n\n  npm login\n  pnpm npm-trust ${name}`,
+      );
   } catch (e) {
     console.error(`release: ${(e as Error).message}`);
     process.exit(1);
   }
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();

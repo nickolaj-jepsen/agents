@@ -326,3 +326,26 @@ describe("release command", () => {
     ]);
   });
 });
+
+describe("the command", () => {
+  it("has made the release, and says so, when npm does not answer", () => {
+    const root = checkout();
+    plugin(root, "answer", "0.2.0", { npm: true });
+    note(
+      root,
+      "plugins/answer/CHANGELOG.md",
+      read(root, "plugins/answer/CHANGELOG.md"),
+      "Opens with Ctrl+O.",
+    );
+    commit(root, "on npm");
+    const run = spawnSync("node", [join(import.meta.dirname, "release.ts"), "answer", "patch"], {
+      cwd: root,
+      encoding: "utf8",
+      // A port nothing listens on.
+      env: { ...process.env, npm_config_registry: "http://127.0.0.1:9" },
+    });
+    expect(run.stdout).toContain("committed release(answer): 0.2.1");
+    expect(run.stdout).toContain("npm did not say whether");
+    expect(run.status).toBe(0);
+  });
+});

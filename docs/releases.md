@@ -2,6 +2,27 @@
 
 How a plugin, a skill or a Pi Roam plugin is released, how its changelog is kept, and what CI publishes to the `dist` branch.
 
+## Do a release
+
+For the owner, or an agent the owner asked for a release. An agent does every step but the one marked **owner**, where npm asks for a second factor.
+
+1. **See what waits.** `git fetch`, `pnpm turbo run build --filter='./plugins/*'`, then `pnpm release --status`. It names each unit with unreleased lines, and each whose content differs from what is published. Release the units the owner named and no others; if they named none, show them the list and ask.
+2. **Check the changelog.** Every change a user will notice since the last release has [its line](#release-a-plugin-or-skill) under `## [Unreleased]`. The tags are on `dist`, so take the commit of `main` a unit was last released from out of `releases.json`; for a plugin, look at `packages` too, because a kit change reaches it without touching its folder:
+
+   ```bash
+   last=$(git show origin/dist:releases.json | jq -r '."<name>".source')
+   git log --oneline "$last".. -- plugins/<name> packages    # a skill: skills/<name>
+   ```
+
+3. **Bump each unit.** `pnpm release <name> <level>`: `patch` for a fix, `minor` for something new or, below `1.0.0`, breaking. Taking a unit from `0.0.x` to `0.1.0` says it is finished, which is for the owner to say.
+4. **Owner: let CI publish it to npm**, only when `pnpm release` printed that npm waits for it. An agent hands over the commands it printed and waits; the push has to follow within two days.
+5. **Push.** Run [`pnpm gate`](testing.md#tasks), get the release commits onto `main` and push it.
+6. **See it arrive.** The release is done when all of these hold for each unit:
+   - In the `CI` run of that push, `Publish releases` succeeded, and `gh release view <name>--v<version>` finds the release.
+   - For a plugin with `"npm": true`, `npm view @fireproofed/pi-<name> version` prints the new version. npm can take five minutes to serve it after CI is done. `Publish to npm` tries every plugin that is behind, so when it is red, read which one it names.
+
+To put a plugin on npm for the first time, see [its first version](#the-first-version).
+
 ## Release a plugin or skill
 
 A release is a version bump merged to `main`. Nothing else publishes: a change with no bump waits on `main`, and the people who installed the unit keep what they have.
@@ -15,7 +36,7 @@ A release is a version bump merged to `main`. Nothing else publishes: a change w
 
 The version is `version` in `plugins/<name>/package.json` (the build writes it into both the Claude and the pi manifest, so the `claude` object carries none), `metadata.version` in `skills/<name>/SKILL.md`, or `version` in `roam/<name>/plugin.json`, whose unit is named `roam-<name>`. There is no flag beside it: the loader refuses `status`.
 
-**Write the changelog as you go.** Each unit keeps a `CHANGELOG.md` in [Keep a Changelog](https://keepachangelog.com) form with flat bullets. A change someone using the unit will notice adds a line under `## [Unreleased]`, in the same commit, saying what changed for them and not what the commit did. A breaking change goes first, as `- **Breaking:** ...`. Two branches that each add a line both keep theirs (`.gitattributes` merges these files as a union).
+**Write the changelog as you go.** Each unit keeps a `CHANGELOG.md` in [Keep a Changelog](https://keepachangelog.com) form with flat bullets. A change someone using the unit will notice adds a line under `## [Unreleased]`, in the same commit, saying what changed for them and not what the commit did. A breaking change goes first, as `- **Breaking:** ...`. In a plugin with more than one half, a line about one of them starts with its host, `Claude Code: `, `pi: ` or `Antigravity: `: every host gets the whole file. Two branches that each add a line both keep theirs (`.gitattributes` merges these files as a union).
 
 ```markdown
 # Changelog
@@ -78,9 +99,9 @@ The workspace names (`@nickolaj-jepsen/<name>`, `@agents/*`) are not npm names. 
 
 ### What is ready
 
-A plugin at `0.1.0` or higher, when somebody else can install everything its README's `requires` names. `worktree` waits on a public `wt`, and `herdr-bridge` on Herdr's UI mods.
+A plugin at `0.1.0` or higher, when somebody else can install everything its README's `requires` names. One that is not there yet for that second reason has `"npm": false` in its `package.json`, and `pnpm npm-first` refuses it: `worktree` waits on a public `wt`, and `herdr-bridge` on Herdr's UI mods. Take the key out when the wait is over.
 
-The version on `dist` must also declare the packages it imports. The build has checked that only since npm was added, so a plugin last released before then may have to be released again first: `pnpm npm-package <name>` says so.
+The version on `dist` must also declare the packages it imports. The build has checked that only since npm was added, so a plugin last released before then has to be released again first: `pnpm npm-first <name> --dry-run` says so.
 
 ### Once, before the first `npm trust`
 
@@ -95,34 +116,47 @@ gh api -X POST repos/nickolaj-jepsen/agents/environments/npm/deployment-branch-p
 
 ### The first version
 
-npm lets CI publish only to a package that exists, so a person publishes the first version, from what `dist` holds:
+npm lets CI publish only to a package that exists, so the owner publishes the first version of each, as many at once as are ready.
 
-```bash
-npm login
-pnpm npm-package <name>       # writes the released package and prints the next command
-npm publish <the folder>      # asks for your second factor
-```
+1. **Check them.** `pnpm npm-first <name...> --dry-run` says what it would publish, or why it cannot. A plugin that needs a release for it gets [one](#do-a-release) first, a `patch` when nothing else changed, with this line in its changelog (`pi: on npm` when the plugin has other halves). Wait until CI has it on `dist`: the package is made from there.
 
-Then set `"npm": true` in the plugin's `package.json` and push it: the site shows the npm install, and CI takes over the versions after this one. Tell the people who have the plugin from the `dist` clone, in its changelog, to run `pi remove ~/.nickolaj-agents/<name>` first. pi tells packages apart by where they came from, so it would load both.
+   ```markdown
+   - On npm: `pi install npm:@fireproofed/pi-<name>`. If you installed it from `~/.nickolaj-agents` before, run `pi remove ~/.nickolaj-agents/<name>` first, or pi loads both.
+   ```
 
-To try a package before a release, `pnpm npm-package <name> --build plugins/<name>/dist` makes it from a build. Don't publish that one.
+2. **Owner: publish them**, in a terminal. npm's page can skip the second factor for the next five minutes, which covers the whole list.
+
+   ```bash
+   npm login
+   pnpm npm-first <name...>
+   ```
+
+   [`npm-owner.ts`](../tools/build/npm-owner.ts) publishes what npm lacks, has npm refuse every token for them, waits until npm serves them, and marks each plugin: `"npm": true` in its `package.json`, and the line above under `## [Unreleased]` where no release has said it yet. If it stops halfway, run the same command again.
+
+3. **Commit the marks and push them.** The site then shows the npm install, and CI publishes the versions after this one. A mark that is pushed before npm has the package fails `Make the npm packages`.
+
+`pnpm npm-package <name>` writes a package without publishing it, to look at. With `--build plugins/<name>/dist` it is made from a build, to try before a release.
 
 ### Every version after it
 
-A release publishes to npm by itself: after `dist` has it, `npm-stage` in [`ci.yml`](../.github/workflows/ci.yml) makes the packages npm lacks from what `dist` holds ([`npm.ts`](../tools/build/npm.ts)), and `npm` publishes them, with provenance. No token is stored: npm trusts the workflow. Say so once per package, **just before you merge its second release**, because npm drops a trust that has published nothing within two days:
+A release publishes to npm by itself: after `dist` has it, `npm-stage` in [`ci.yml`](../.github/workflows/ci.yml) makes the packages npm lacks from what `dist` holds ([`npm.ts`](../tools/build/npm.ts)), and `npm` publishes them, with provenance. No token is stored: npm trusts the workflow.
+
+The owner sets that trust once per package, **just before the push of its second release**, because npm drops one that has published nothing within two days. `pnpm release` says when a unit needs it:
 
 ```bash
 npm login
-npm trust github @fireproofed/pi-<name> --repo nickolaj-jepsen/agents --file ci.yml --env npm --allow-publish
+pnpm npm-trust <name...>    # without names, every release in this checkout that waits for it
 ```
-
-After that release, set the package's publishing access on npmjs.com to "Require two-factor authentication and disallow tokens".
 
 When `Make the npm packages` or `Publish to npm` fails, fix what it names and rerun it, or run the workflow on `main`: it asks npm what is missing each time. A plugin that fails holds back none of the others.
 
+### What the package holds
+
+The pi half, the licence, and `dist`'s README and changelog. A README section whose heading is another host and nothing else (`In Claude Code`, `Claude Desktop and VS Code`, `In Antigravity`) is left out, so put what only that host does under such a heading. A README changes on npm with the next release, as it does on `dist`.
+
 ### Rename one
 
-To npm it is a new package. Take `"npm": true` out with the rename, publish the first version under the new name by hand, and deprecate the old name. Redirect the old page in [`astro.config.mjs`](../apps/site/astro.config.mjs): the READMEs already on npm link to it.
+To npm it is a new package. Take `"npm": true` out with the rename, publish [the first version](#the-first-version) under the new name, and deprecate the old name. Redirect the old page in [`astro.config.mjs`](../apps/site/astro.config.mjs): the READMEs already on npm link to it.
 
 ### Retire one
 

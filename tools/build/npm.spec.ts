@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Ledger } from "./dist.ts";
 import { cleanup, commit, folder, plugin, repo, write } from "./fixtures.ts";
-import { absoluteLinks, type Files, missing, npmPackage, stage } from "./npm.ts";
+import { absoluteLinks, type Files, missing, npmPackage, piSections, stage } from "./npm.ts";
 
 afterEach(cleanup);
 
@@ -76,7 +76,7 @@ describe("npmPackage", () => {
     expect(readme).toContain(
       "It needs:\n\n- `git`\n- the [other](https://nickolaj-jepsen.github.io/agents/plugins/other/) plugin\n",
     );
-    expect(readme).toContain("Claude Code");
+    expect(readme).toContain("installs it in Claude Code and Antigravity.");
     expect(readme).not.toContain("order: 3");
     expect(text(files, "CHANGELOG.md")).toContain(
       "[other](https://nickolaj-jepsen.github.io/agents/plugins/other/)",
@@ -90,6 +90,39 @@ describe("npmPackage", () => {
     expect(() =>
       npmPackage("demo", held({ "pi/index.ts": 'import x from "chokidar/lib.js";\n' })),
     ).toThrow(/imports chokidar without a peerDependency/);
+  });
+});
+
+describe("piSections", () => {
+  it("drops a section headed by another host with all under it, and links to its page instead", () => {
+    const body = [
+      "Lead, and [more](#in-antigravity).",
+      "## Use",
+      "### Claude Code",
+      "ctrl+q",
+      "#### Its keys",
+      "```md",
+      "## pi",
+      "```",
+      "### pi",
+      "alt+q",
+      "### Claude Desktop and VS Code",
+      "buttons",
+      "## Not beside Claude Code's own line",
+      "stays",
+      "## In Antigravity",
+      "a skill",
+    ];
+    expect(piSections(body.join("\n"), "https://page/")).toBe(
+      [
+        "Lead, and [more](https://page/#in-antigravity).",
+        "## Use",
+        "### pi",
+        "alt+q",
+        "## Not beside Claude Code's own line",
+        "stays",
+      ].join("\n"),
+    );
   });
 });
 
@@ -114,6 +147,7 @@ describe("absoluteLinks", () => {
 });
 
 describe("missing", () => {
+  const has = (...versions: string[]) => ({ versions: new Set(versions), byCi: true });
   const released = (version: string): Ledger[string] => ({
     kind: "plugin",
     version,
@@ -136,7 +170,7 @@ describe("missing", () => {
     const { root, ledger } = world();
     write(root, "demo/pi/index.ts", "// edited since the release\n");
     const { packages, problems } = await missing(root, "HEAD", ledger, async (name) =>
-      name === "@fireproofed/pi-demo" ? new Set(["0.1.0"]) : new Set(["0.1.0", "0.2.0"]),
+      name === "@fireproofed/pi-demo" ? has("0.1.0") : has("0.1.0", "0.2.0"),
     );
     expect(problems).toEqual([]);
     expect(packages.map((pkg) => pkg.name)).toEqual(["@fireproofed/pi-demo"]);
@@ -151,12 +185,12 @@ describe("missing", () => {
   it("names a package that is not on npm yet, and makes the others", async () => {
     const { root, ledger } = world();
     const { packages, problems } = await missing(root, "HEAD", ledger, async (name) =>
-      name === "@fireproofed/pi-demo" ? undefined : new Set(["0.1.0"]),
+      name === "@fireproofed/pi-demo" ? undefined : has("0.1.0"),
     );
     expect(packages.map((pkg) => pkg.name)).toEqual(["@fireproofed/pi-other"]);
     expect(problems).toEqual([
       expect.stringMatching(
-        /^@fireproofed\/pi-demo is not on npm: publish its first version by hand/,
+        /^@fireproofed\/pi-demo is not on npm: publish its first version with `pnpm npm-first demo`/,
       ),
     ]);
   });

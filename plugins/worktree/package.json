@@ -46,6 +46,7 @@
       "name": "Nickolaj Jepsen"
     }
   },
+  "npm": false,
   "pi": {
     "extensions": [
       "./src/pi.ts"

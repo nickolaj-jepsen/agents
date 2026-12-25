@@ -387,7 +387,7 @@ jobs:
             if [ -n "$(npm view "$name@$version" version 2>/dev/null </dev/null)" ]; then
               echo "$name $version is there already"
             elif ! npm publish "./npm/$folder" </dev/null; then
-              echo "::error::npm refused $name $version. Is its trusted publisher set up, and not expired? See docs/releases.md, then rerun this job."
+              echo "::error::npm refused $name $version. If CI never published it before, the owner runs \`pnpm npm-trust\` (docs/releases.md) and then reruns this job."
               failed=1
             fi
           done < <(jq -r '.[] | "\(.name) \(.version) \(.folder)"' <<<"$PACKAGES")

@@ -7,15 +7,16 @@
  *   package.json   dist's, under the npm name, with where it comes from and who may install it
  *   pi/            the extension
  *   README.md      dist's, with a title, the install command and what it needs in place of the
- *                  frontmatter; its relative links lead to the site and the repo
+ *                  frontmatter, and without the sections headed by another host; its relative links
+ *                  lead to the site and the repo
  *   CHANGELOG.md   dist's, which pi shows after an update; its links too
  *   LICENSE
  *
  * The Claude and Antigravity halves stay out: their hosts install from `dist`.
  *
- * `<plugin>` makes one package's folder, to publish by hand. That is how a package starts: npm
- * lets CI publish only to one that exists. `--build <folder>` makes it from a build
- * (`plugins/<name>/dist`) to try before a release; never publish that one.
+ * `<plugin>` makes one package's folder, to look at. `--build <folder>` makes it from a build
+ * (`plugins/<name>/dist`) to try before a release. A package's first version is published with
+ * npm-owner.ts, since npm lets CI publish only to a package that exists.
  *
  * `--missing --out <folder> [--result <file>]` makes the folder of every plugin that is on npm
  * (`"npm": true` in its package.json) and whose version on `dist` npm does not have, and writes
@@ -76,8 +77,47 @@ export function absoluteLinks(text: string, from: string): string {
     .join("\n");
 }
 
-/** The README npm shows: the site puts the title, the one line and the needs around the body itself. */
-function readme(plugin: string, description: string, text: string, hasClaude: boolean): string {
+const HOST = "(?:Claude Code|Claude Desktop|Desktop|VS Code|Antigravity)";
+/** A heading that is a place other than pi and nothing else: `In Antigravity`, `VS Code and Desktop`. */
+const ELSEWHERE = new RegExp(`^(?:In )?${HOST}(?:(?:,| and| or| in)+ ${HOST})*$`);
+
+/** The id a heading gets on the plugin's page. */
+const slug = (heading: string): string =>
+  heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/\s/g, "-");
+
+/**
+ * A README body without the sections headed by a host the package is not for, each with what is
+ * under it. A link to a heading that went leads to `page`, which has it.
+ */
+export function piSections(body: string, page: string): string {
+  const gone: string[] = [];
+  let fence: string | undefined;
+  let dropping = 0;
+  const kept = body.split("\n").filter((line) => {
+    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]?.[0];
+    if (mark) fence = fence === undefined ? mark : fence === mark ? undefined : fence;
+    const [, level, heading] = (!fence && /^(#{2,6}) (.+?)\s*$/.exec(line)) || [];
+    if (level && heading) {
+      if (dropping === 0 || level.length <= dropping)
+        dropping = ELSEWHERE.test(heading) ? level.length : 0;
+      if (dropping > 0) gone.push(slug(heading));
+    }
+    return dropping === 0;
+  });
+  return gone.reduce(
+    (text, id) => text.replaceAll(`](#${id})`, `](${page}#${id})`),
+    kept.join("\n"),
+  );
+}
+
+/**
+ * The README npm shows: the site puts the title, the one line and the needs around the body itself.
+ * `others` names the hosts whose halves the plugin has besides pi's.
+ */
+function readme(plugin: string, description: string, text: string, others: string[]): string {
   const from = `plugins/${plugin}/README.md`;
   const { data, body } = frontmatter(from, text);
   const needs = ((data.requires ?? []) as string[]).map((need) => `- ${need}`);
@@ -87,11 +127,11 @@ function readme(plugin: string, description: string, text: string, hasClaude: bo
       `# pi-${plugin}`,
       description,
       `\`\`\`bash\n${npmInstall(plugin)}\n\`\`\``,
-      hasClaude
-        ? `This package is the pi half. [Its page](${page}) shows it in use, and installs it in Claude Code.`
+      others.length > 0
+        ? `This package is the pi half. [Its page](${page}) shows it in use, and installs it in ${others.join(" and ")}.`
         : `See it in use on [its page](${page}).`,
       ...(needs.length > 0 ? [`It needs:\n\n${needs.join("\n")}`] : []),
-      body.trimEnd(),
+      piSections(body, page).trimEnd(),
     ].join("\n\n") + "\n",
     from,
   );
@@ -151,12 +191,10 @@ export function npmPackage(plugin: string, held: Files): NpmPackage {
       [
         "README.md",
         Buffer.from(
-          readme(
-            plugin,
-            pkg.description,
-            need("README.md"),
-            held.has(".claude-plugin/plugin.json"),
-          ),
+          readme(plugin, pkg.description, need("README.md"), [
+            ...(held.has(".claude-plugin/plugin.json") ? ["Claude Code"] : []),
+            ...(held.has("agy/plugin.json") ? ["Antigravity"] : []),
+          ]),
         ),
       ],
       [
@@ -195,17 +233,46 @@ export const npmPlugins = (root: string): string[] =>
       return (JSON.parse(readFileSync(file, "utf8")) as { npm?: unknown }).npm === true;
     });
 
-/** The versions npm has of a package, or undefined when it has no such package. */
-export type Versions = (name: string) => Promise<ReadonlySet<string> | undefined>;
+/** Where npm itself publishes and installs, when it is told another than the public one. */
+const REGISTRY = (process.env.npm_config_registry ?? "https://registry.npmjs.org").replace(
+  /\/$/,
+  "",
+);
 
-const onNpm: Versions = async (name) => {
-  const response = await fetch(`https://registry.npmjs.org/${name.replace("/", "%2f")}`, {
+/** What npm has of a package. */
+export type Published = {
+  versions: ReadonlySet<string>;
+  /** Whether CI published one of them, so that npm trusts it for good: only CI's carry provenance. */
+  byCi: boolean;
+};
+
+/** npm's own stand-in for a package whose first version waits for its second factor. */
+const STAND_IN = "0.0.0-stage";
+
+/** What npm has of a package, or undefined when it has no version of it. */
+export async function npmHas(name: string): Promise<Published | undefined> {
+  const response = await fetch(`${REGISTRY}/${name.replace("/", "%2f")}`, {
     headers: { accept: "application/vnd.npm.install-v1+json" },
   });
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`npm answered ${response.status} for ${name}`);
-  return new Set(Object.keys(((await response.json()) as { versions: object }).versions));
-};
+  const { versions } = (await response.json()) as {
+    versions: Record<string, { dist?: { attestations?: object } }>;
+  };
+  const have = Object.entries(versions).filter(([version]) => version !== STAND_IN);
+  if (have.length === 0) return undefined;
+  return {
+    versions: new Set(have.map(([version]) => version)),
+    byCi: have.some(([, { dist }]) => dist?.attestations !== undefined),
+  };
+}
+
+/** Whether npm lists a version and hands out its file: after a publish, each takes minutes. */
+export async function served(name: string, version: string): Promise<boolean> {
+  if (!(await npmHas(name))?.versions.has(version)) return false;
+  const file = `${name.split("/")[1]}-${version}.tgz`;
+  return (await fetch(`${REGISTRY}/${name}/-/${file}`, { method: "HEAD" })).ok;
+}
 
 /**
  * The packages of the plugins on npm whose version on `dist` (at `ref`) npm does not have, and what
@@ -215,7 +282,7 @@ export async function missing(
   root: string,
   ref: string,
   ledger: Ledger,
-  versions: Versions = onNpm,
+  has: typeof npmHas = npmHas,
 ): Promise<{ packages: NpmPackage[]; problems: string[] }> {
   const packages: NpmPackage[] = [];
   const problems: string[] = [];
@@ -224,12 +291,13 @@ export async function missing(
     // Marked and not released yet: the next run after its release finds it.
     if (!version) continue;
     try {
-      const have = await versions(npmName(plugin));
+      const have = await has(npmName(plugin));
       if (!have)
         throw new Error(
-          `${npmName(plugin)} is not on npm: publish its first version by hand (docs/releases.md), then run this again`,
+          `${npmName(plugin)} is not on npm: publish its first version with \`pnpm npm-first ${plugin}\`, then run this again`,
         );
-      if (!have.has(version)) packages.push(npmPackage(plugin, releasedFiles(root, ref, plugin)));
+      if (!have.versions.has(version))
+        packages.push(npmPackage(plugin, releasedFiles(root, ref, plugin)));
     } catch (e) {
       problems.push((e as Error).message);
     }
@@ -309,7 +377,7 @@ async function main(): Promise<void> {
   const pkg = npmPackage(plugin!, releasedFiles(root, "FETCH_HEAD", plugin!));
   const out = resolve(values.out ?? join(root, `.out/npm/${pkg.version}`));
   const dir = join(out, stage(pkg, out));
-  console.log(`${pkg.name} ${pkg.version}, as released:\n\n  npm publish ${dir}`);
+  console.log(`${dir}\nAs released. \`pnpm npm-first ${plugin}\` publishes a first version.`);
 }
 
 if (import.meta.main)
