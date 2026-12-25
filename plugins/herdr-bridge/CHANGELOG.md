@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 - **Breaking:** needs Claude Code 2.1.352 or later.
 - Added Antigravity (`agy`) hook support to publish `agents.session`, `agents.ask`, and `agents.children` labels in Herdr terminals.
 - Its page lists Herdr's UI mods as a requirement: the Answer control and the subagent rows need them.

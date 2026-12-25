@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/herdr-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lets you answer Claude Code's and pi's questions from Herdr's sidebar, and lists their subagents.",
   "keywords": [
     "pi-package"
