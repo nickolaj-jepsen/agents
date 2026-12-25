@@ -8,11 +8,10 @@ export interface Heading {
   text: string;
 }
 
-/** The sentences of a description that say when the agent uses the skill, else the description itself. */
-export function whenToUse(description: string): string {
+/** The sentences of a description that say when the agent uses the skill; nothing when none does. */
+export function whenToUse(description: string): string | undefined {
   const sentences = description.split(/(?<=[.?!])\s+(?=[A-Z])/);
-  const when = sentences.filter((s) => /^Use\b/.test(s));
-  return (when.length ? when : sentences).join(" ");
+  return sentences.filter((s) => /^Use\b/.test(s)).join(" ") || undefined;
 }
 
 /** The bullets of a `## Requirements` section (outside code fences), each as one line of markdown. */

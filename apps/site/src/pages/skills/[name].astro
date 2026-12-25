@@ -21,6 +21,7 @@ import {
   skillInstall,
   type Skill,
 } from '../../lib/content.ts';
+import { examples } from '../../lib/examples.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
 import { headings, linkReferences, requirements, whenToUse } from '../../lib/skill.ts';
 import '../../styles/skill.css';
@@ -28,6 +29,8 @@ import '../../styles/skill.css';
 export const getStaticPaths = (async () => {
   const c = await content();
   const files = await skillFiles();
+  for (const name of examples.keys())
+    if (!c.skills.some((s) => s.name === name)) throw new Error(`src/examples/${name}.md: no skill has that name`);
   // The order of the home page: by category, unfinished last in each.
   const order = c.categories.flatMap((cat) => cat.skills.map((skill) => ({ skill, cat })));
   return order.map(({ skill, cat }, i) => ({
@@ -66,7 +69,10 @@ const lines = s.lines;
 // Whether the file is long enough to fold to its first screen: decided here, by how much there is
 // to read, where a script used to measure it on the page.
 const folds = rendered.replace(/<[^>]*>/g, '').length > 1800;
-const when = await renderInline(whenToUse(s.description), file);
+const use = whenToUse(s.description);
+const when = use && (await renderInline(use, file));
+const example = examples.get(s.name);
+const inUse = example && (await renderMarkdown(example, `apps/site/src/examples/${s.name}.md`));
 const needs = await Promise.all(requirements(s.body).map((r) => renderInline(r, file)));
 const usage = `/${s.name}${s.argumentHint ? ` ${s.argumentHint}` : ''}`;
 const inst = skillInstall(s);
@@ -115,8 +121,14 @@ const related = [
     }
     <dt>Command</dt>
     <dd><code>{usage}</code></dd>
-    <dt>Used when</dt>
-    <dd set:html={when} />
+    {
+      when && (
+        <>
+          <dt>Used when</dt>
+          <dd set:html={when} />
+        </>
+      )
+    }
     {
       needs.length > 0 && (
         <>
@@ -159,6 +171,15 @@ const related = [
 
   <div class="spread">
     <div class="main">
+      {
+        inUse && (
+          <section class="in-use" aria-labelledby="use-h">
+            <h2 id="use-h">In use</h2>
+            <p class="sub">An example, made up and shortened.</p>
+            <div class="prose use-body" set:html={inUse} />
+          </section>
+        )
+      }
       <section class="agent-reads" aria-labelledby="reads-h">
         <h2 id="reads-h">The skill, as the agent reads it</h2>
         <p class="sub">The description decides when the agent uses the skill. The rest is what it then follows.</p>
@@ -209,16 +230,25 @@ const related = [
 <style>
   /* ---- skill page: the SKILL.md as a file ------------------------------------------------- */
 
+  .in-use {
+    margin-bottom: calc(8 * var(--u));
+  }
+  .in-use > h2,
   .agent-reads h2 {
     font-size: var(--fs-h2);
     line-height: var(--l);
     font-weight: 600;
     color: var(--white);
   }
+  .in-use > .sub,
   .agent-reads > .sub {
     font-size: var(--fs-ui);
     line-height: calc(3 * var(--u));
     margin-top: var(--u);
+  }
+
+  .use-body {
+    margin-top: calc(2 * var(--u));
   }
 
   /* A long SKILL.md shows its first screen, faded into the ground, until it is opened: by the
