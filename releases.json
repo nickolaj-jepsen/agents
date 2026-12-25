@@ -25,8 +25,8 @@
   },
   "bg": {
     "kind": "plugin",
-    "version": "0.2.2",
-    "source": "58b7e66e89964fa1b21c3b3126aade95d6a249b5",
+    "version": "0.2.3",
+    "source": "4aef3c66493b4d5ace63263b1ede9cbc5171b755",
     "date": "2026-12-25"
   },
   "brainstorm": {
