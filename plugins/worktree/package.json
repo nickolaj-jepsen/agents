@@ -7,6 +7,9 @@
   ],
   "license": "GPL-3.0-or-later",
   "type": "module",
+  "scripts": {
+    "prepublishOnly": "echo 'Publish the built package, not its source: docs/releases.md' >&2; exit 1"
+  },
   "devDependencies": {
     "@agents/agy": "workspace:*",
     "@agents/build": "workspace:*",
@@ -19,7 +22,8 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
   },
   "agy": {
     "name": "worktree",

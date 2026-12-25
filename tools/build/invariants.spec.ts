@@ -9,6 +9,7 @@ import { readBundles } from "./bundles.ts";
 import { checkChangelog } from "./changelog.ts";
 import { lineProblems, loadContent, repoRoot } from "./content.ts";
 import { planRelease } from "./plan.ts";
+import { readProducts } from "./products.ts";
 import { checkReadme } from "./readme.ts";
 import { releasedUnits } from "./units.ts";
 
@@ -34,6 +35,18 @@ describe("versions and changelogs", () => {
   it("could publish every unit as it stands: plain versions, one name each, notes for each", () => {
     // The cutover plan compares against nothing, so it holds only what the checkout itself decides.
     expect(planRelease(repoRoot, undefined).problems.join("\n")).toBe("");
+  });
+});
+
+// A plugin's source imports the workspace, and `private` is taken: it means unreleased (units.ts).
+describe("plugin sources", () => {
+  it("refuse to be published to npm, which takes the built package (npm.ts)", () => {
+    const open = Object.keys(readProducts(repoRoot).plugins).filter((name) => {
+      const file = join(repoRoot, `plugins/${name}/package.json`);
+      const pkg = JSON.parse(readFileSync(file, "utf8")) as { scripts?: Record<string, string> };
+      return !pkg.scripts?.prepublishOnly?.endsWith("exit 1");
+    });
+    expect(open, "copy `scripts.prepublishOnly` from another plugin's package.json").toEqual([]);
   });
 });
 

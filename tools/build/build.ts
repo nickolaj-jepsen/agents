@@ -39,6 +39,7 @@ import { build, type InlineConfig } from "tsdown";
 import { contractOf, ContractError } from "./contract.ts";
 import { shippedDocs } from "./docs.ts";
 import { engines } from "./engine.ts";
+import { undeclaredImports } from "./imports.ts";
 
 type Pkg = {
   name: string;
@@ -257,6 +258,7 @@ if (pi)
     entry: { "pi/index": pi },
     // pi supplies its own packages and TypeBox to an extension (`getAliases` in its extension loader),
     // so they are never bundled, whatever the package lists as peers: the kit's painter imports pi's.
+    // It asks for them to be declared all the same, which the end of this file holds a plugin to.
     deps: {
       neverBundle: [
         /^@earendil-works\/pi-(ai|agent-core|coding-agent|tui)(\/.*)?$/,
@@ -312,3 +314,15 @@ if (!watch) prune();
 await makeContract();
 if (configs.length === 0) writeMetadata();
 else await Promise.all(configs.map((c) => build(c)));
+
+if (pi && !watch) {
+  const out = join(dist, "pi");
+  const code = readdirSync(out).map((file) => readFileSync(join(out, file), "utf8"));
+  const undeclared = undeclaredImports(code.join("\n"), pkg.peerDependencies);
+  if (undeclared.length > 0) {
+    console.error(
+      `build: ${pkg.name} imports ${undeclared.join(", ")}: add to its package.json's peerDependencies, as "*"`,
+    );
+    process.exit(1);
+  }
+}

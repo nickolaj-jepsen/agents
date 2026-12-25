@@ -7,6 +7,9 @@
   ],
   "license": "GPL-3.0-or-later",
   "type": "module",
+  "scripts": {
+    "prepublishOnly": "echo 'Publish the built package, not its source: docs/releases.md' >&2; exit 1"
+  },
   "devDependencies": {
     "@agents/build": "workspace:*",
     "@agents/kit-buttons": "workspace:*",
@@ -23,7 +26,8 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-tui": "*"
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
   },
   "pi": {
     "extensions": [
