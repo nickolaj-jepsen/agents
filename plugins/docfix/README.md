@@ -16,7 +16,7 @@ or in the [footer](../footer/README.md) plugin's row when that is installed.
 
 ### In the terminal
 
-`/docfix`, or `ctrl+x d` at the prompt in Claude Code, opens a sidebar on the right: the queue grouped by doc, and at the bottom the suggestion
+`/docfix`, or `ctrl+x v` at the prompt in Claude Code, opens a sidebar on the right: the queue grouped by doc, and at the bottom the suggestion
 the keyboard is on, with its newest evidence. Drag the sidebar's left edge to resize it.
 
 | Key                | What it does                                                                                                              |

@@ -39,7 +39,7 @@ export default scenarios({
       steps: [...open, { wait: "No open suggestions" }],
     },
     chord: {
-      about: "ctrl+x d at the prompt opens the pane /docfix does",
+      about: "ctrl+x v at the prompt opens the pane /docfix does",
       test: "steps",
       setup: (ctx) => {
         checkout(ctx);
@@ -51,7 +51,7 @@ export default scenarios({
         { wait: "Review the doc suggestions" },
         { press: "Ctrl+u" },
         { press: "Ctrl+x" },
-        { press: "d" },
+        { press: "v" },
         { wait: "Close ×" },
       ],
     },
@@ -143,7 +143,7 @@ export default scenarios({
     },
     chordKeeps: {
       about:
-        "ctrl+x d in the open pane, one key from its own d: the rows that are set stay set, and the pane keeps the keyboard",
+        "ctrl+x v in the open pane: the rows that are set stay set, and the pane keeps the keyboard",
       test: "steps",
       from: "queue",
       sizes: [[160, 45]],
@@ -152,7 +152,7 @@ export default scenarios({
         { press: "a" },
         { wait: "● 1 ·" },
         { press: "Ctrl+x" },
-        { press: "d" },
+        { press: "v" },
         { sleep: 500 },
         { wait: "● 1 ·" },
         // The keyboard is the pane's still: `d` dismisses the row it is on.

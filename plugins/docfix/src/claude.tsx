@@ -227,8 +227,7 @@ async function openPane($: EngineInterface, known?: readonly Suggestion[]) {
 
 /**
  * What `/docfix` and its chord do. A pane that is already up is given the keyboard and left as it
- * is: opening it anew would throw away every row set to apply or dismiss with no question asked,
- * and the chord is one key from the pane's own `d`.
+ * is: opening it anew would throw away every row set to apply or dismiss with no question asked.
  */
 async function showPane($: EngineInterface) {
   // Both asked at once: one wait before the pane is asked for.
@@ -466,7 +465,7 @@ export const register: Register = (on) => {
     return { text: "Opened the doc suggestions pane." };
   }).catch((_$, _e, next) => ({ text: `docfix: ${String(next.error)}` }));
 
-  // `ctrl+x d` opens what `/docfix` does. No `component` filter: a filter keeps the chord from
+  // `ctrl+x v` opens what `/docfix` does. No `component` filter: a filter keeps the chord from
   // arriving at the prompt. The `key` matcher keeps every other key from waiting on this hook.
   on("ui.key", { key: chordKey("docfix") }, async ($) => {
     await showPane($);

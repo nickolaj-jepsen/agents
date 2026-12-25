@@ -14,14 +14,14 @@ describe("chords", () => {
   });
 
   it("keeps clear of the letters Claude Code takes for itself", () => {
-    const taken = ["a", "o", "r", "y"];
+    const taken = ["a", "b", "d", "h", "m", "o", "p", "r", "x", "y"];
     for (const name of names) expect(taken).not.toContain(CHORDS[name]);
   });
 
   it("holds the seven chords of the plan", () => {
     expect(CHORDS).toEqual({
       answer: "q",
-      docfix: "d",
+      docfix: "v",
       linear: "l",
       notes: "n",
       open: "f",

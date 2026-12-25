@@ -372,8 +372,7 @@ test("`/docfix` or its chord while the pane is up keeps the rows that are set", 
   const { world, ui } = await twoOpen($, on);
   await ui.press({ key: "apply" });
   expect(await shows(ui, /● 1 · 1 left/)).toBe(true);
-  // `ctrl+x d` is one key from the pane's own `d`; a test cannot raise `ui.key`, and the chord
-  // does what the command does.
+  // A test cannot raise `ui.key`; the chord does what the command does.
   await $.command.run(COMMAND);
   expect(await shows(ui, /● 1 · 1 left/)).toBe(true);
   expect(world.fills).toHaveLength(0);

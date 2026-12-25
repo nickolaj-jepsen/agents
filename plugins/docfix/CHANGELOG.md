@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** Claude Code: `ctrl+x v` opens the suggestions pane, in place of `ctrl+x d`, which Claude Code 2.1.353 took to deny a blocked command.
+
 ## [0.0.6] - 2026-12-22
 
 - **Breaking:** needs Claude Code 2.1.352 or later.
