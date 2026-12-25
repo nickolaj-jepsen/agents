@@ -120,7 +120,7 @@ async function drawTwo($: Engine) {
   }
 }
 
-test("each picture the transcript drew is a card, and a press on one seats it without opening anything", async ($, on) => {
+test("each picture of a folded Read group is a card, and a press on one seats it without opening anything", async ($, on) => {
   const runs: string[][] = [];
   world(on, [], runs);
   await drawTwo($);

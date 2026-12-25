@@ -21,20 +21,21 @@ itself; the plugin doesn't add a second copy of those previews.
 
 ## In Claude Code
 
-- **A file Claude reads.** A folded `Read` group shows its first picture at up to a third of the
-  terminal's height. Press `Ctrl+O` to see each result fitted to the viewport.
+- **A file Claude reads.** Press `Ctrl+O` to see each picture in a `Read` group fitted to the
+  viewport, with a link to its original. The folded group is left to Claude, which on some accounts
+  adds a thumbnail of its own in Ghostty, kitty and iTerm2.
 - **A file Claude sends you.** `SendUserFile` adds previews below Claude's attachment list, unless
   it uses attach-only mode.
 - **Files Claude links in a reply.** Ask for links, for example `[Before](before.png)` and
   `[After](after.png)`, to see them together. Select **Show N more** to reveal the next three, up to
   24 distinct local links per reply.
-- **A picture you paste, or one a tool returns.** Claude's terminal also previews PNG and JPEG bytes
-  pasted into a prompt or returned in tool results, such as MCP screenshots.
-
-- **`/images`, or `ctrl+x i`.** Opens a pane with one card for each picture the session drew, the oldest first.
-  Tab or the arrows move between cards; Enter or a click shows that picture full in the pane, with
-  **Open original**, and Escape returns to the sheet. A second Escape closes the pane. The sheet keeps the newest 12 pictures, and no more than 8 MiB of inline
-  picture bytes between them; the oldest fall out first. Pi has no sheet.
+- **A picture a tool returns.** PNG and JPEG bytes in a tool result, such as an MCP screenshot, are
+  drawn below it. Pictures you paste are left to Claude.
+- **`/images`, or `ctrl+x i`.** Opens a pane with one card for each of these pictures, the oldest
+  first, including those in a folded `Read` group. Tab or the arrows move between cards; Enter or a
+  click shows that picture full in the pane, with **Open original**, and Escape returns to the sheet.
+  A second Escape closes the pane. The sheet keeps the newest 12 pictures, and no more than 8 MiB of
+  inline picture bytes between them; the oldest fall out first. Pi has no sheet.
 
 Select **Open original** beneath a local picture to open the source file, not a resized preview.
 It's a terminal file link: use your terminal's link gesture, often Ctrl-click or Cmd-click. If file
@@ -44,7 +45,7 @@ links aren't supported or you're connected over SSH, the full path is there to c
 
 A file Claude reads, or sends you with `SendUserFile`, is drawn from its PNG bytes, a JPEG once it is
 converted, up to 2 MiB of pictures together in one result. Past that, or for a file that is neither,
-you get the picture's name. There is no **Open original** and no `/images`, and links in replies and pasted pictures are
+you get the picture's name. There is no **Open original** and no `/images`, and links in replies are
 not drawn there yet. This has not been looked at in Desktop by the owner.
 
 ## Configure
@@ -58,6 +59,4 @@ If images don't appear in tmux, enable `allow-passthrough` and `focus-events`.
 - A gallery of linked files keeps their paths, not copies: scrolling back shows the files as they
   are now.
 - Bare paths, code blocks and remote URLs in a reply don't trigger file access.
-- Pasted and tool-returned bytes aren't necessarily files, so they have no **Open original**. To
-  bound memory, inline pastes are kept for the four most recent prompts that carried an image, in
-  the running session. Clipboard images are never saved to disk.
+- A picture a tool returns isn't necessarily a file, so it has no **Open original**.

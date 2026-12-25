@@ -72,6 +72,14 @@ describe("createShots", () => {
     expect(shots.all().map((s) => s.key)).toEqual(["d", "e", "f"]);
   });
 
+  it("leaves out a skipped picture when its row is drawn later, and keeps one already there", () => {
+    const shots = createShots(3);
+    shots.skip("a");
+    for (const k of ["b", "c", "a"]) shots.add(shot(k));
+    shots.skip("b");
+    expect(shots.all().map((s) => s.key)).toEqual(["b", "c"]);
+  });
+
   it("replaces a kept picture where it stands, and leaves out one the byte bound let go", () => {
     const png = "A".repeat(400); // 300 bytes
     const shots = createShots(12, 700);

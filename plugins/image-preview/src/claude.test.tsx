@@ -4,6 +4,7 @@ import "./claude/replies.test";
 import "./claude/media.test";
 import type { On } from "claude-code";
 import { expect, test } from "claude-code/testing";
+import type { Engine } from "claude-code/testing";
 import { notice } from "@agents/kit-notice/terminal.ts";
 import { paintLines } from "@agents/kit-core/paint/claude.tsx";
 
@@ -57,6 +58,28 @@ const call = (id: string, output: unknown, isRunning = false) => ({
   isInterrupted: false,
   output,
 });
+
+/** The names of the pictures `/images` has a card for, in the order it shows them. */
+async function sheetAlts($: Engine) {
+  const pane = await $.ui.mount({
+    plugin: "image-preview",
+    component: "Pane",
+    requestId: "images",
+    surface: "terminal",
+    viewport,
+    props: {
+      title: "Images",
+      isFocused: true,
+      bodyColumns: 80,
+      placement: "dock",
+      scroll: { offset: 0, bodyRows: 40 },
+      view: {},
+    },
+  });
+  const alts = (await pane.findAll({ type: "Image" })).map((image) => image.props.alt);
+  await pane.unmount();
+  return alts;
+}
 
 test("standalone Read grows with the terminal viewport; Desktop draws png bytes, VS Code stays native", async ($, on) => {
   world(on);
@@ -200,7 +223,7 @@ test("Desktop falls back to the alt when a tree's pictures pass 2 MiB", async ($
   await ui.unmount();
 });
 
-test("folded Read keeps the native summary, one thumbnail and the remaining image count", async ($, on) => {
+test("a folded Read group is left to Claude, and its pictures are kept for /images", async ($, on) => {
   world(on);
   const ui = await $.ui.mount({
     plugin: "image-preview",
@@ -214,35 +237,39 @@ test("folded Read keeps the native summary, one thumbnail and the remaining imag
     },
   });
   expect(await ui.find({ type: "Text", text: "host ToolGroup" })).toBeDefined();
-  expect(await ui.find({ type: "Text", text: "+1 more" })).toBeDefined();
-  const images = await ui.findAll({ type: "Image" });
-  expect(images).toHaveLength(1);
-  expect(images[0]?.props).toMatchObject({ columns: 53, rows: 15, alt: "[image] one.png" });
-  expect((await ui.find({ type: "Link" }))?.props).toMatchObject({
-    href: "file:///project/one.png",
-  });
+  expect(await ui.find({ type: "Image" })).toBeUndefined();
+  expect(await ui.find({ type: "Link" })).toBeUndefined();
   await ui.unmount();
+  expect(await sheetAlts($)).toEqual(["[image] one.png", "[image] two.png"]);
 });
 
-test("folded Read finds its first picture after more text files than the sheet keeps pictures", async ($, on) => {
+test("a folded Read group of more pictures than /images keeps leaves it the newest", async ($, on) => {
   world(on);
   const texts = Array.from({ length: 13 }, (_, i) => call(`text-${i}`, { type: "text" }));
+  const pictures = Array.from({ length: 14 }, (_, i) => call(`p${i}`, READ));
   const ui = await $.ui.mount({
     plugin: "image-preview",
     component: "ToolGroup",
     surface: "terminal",
     viewport,
-    props: {
-      calls: [...texts, call("one", READ), call("two", JPEG)],
-      isActive: false,
-      isExpanded: false,
-    },
+    props: { calls: [...texts, ...pictures], isActive: false, isExpanded: false },
   });
-  expect(await ui.find({ type: "Text", text: "+1 more" })).toBeDefined();
-  const images = await ui.findAll({ type: "Image" });
-  expect(images).toHaveLength(1);
-  expect(images[0]?.props).toMatchObject({ alt: "[image] one.png" });
   await ui.unmount();
+  const newest = Array.from({ length: 12 }, (_, i) => `[image] p${i + 2}.png`);
+  expect(await sheetAlts($)).toEqual(newest);
+  // Opening the group draws every picture: the oldest do not come back as the newest.
+  for (const props of pictures)
+    for (const component of ["ToolUse", "ToolResult"] as const) {
+      const row = await $.ui.mount({
+        plugin: "image-preview",
+        component,
+        surface: "terminal",
+        viewport,
+        props,
+      });
+      await row.unmount();
+    }
+  expect(await sheetAlts($)).toEqual(newest);
 });
 
 test("expanded JPEG uses the same ToolResult path as standalone Read", async ($, on) => {

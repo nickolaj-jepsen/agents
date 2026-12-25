@@ -47,11 +47,6 @@ const gallery = (
     { press: opening($, images) },
   );
 
-const foldedSize = (viewport?: { columns: number; rows: number }) => ({
-  columns: fullSize(viewport).columns,
-  rows: Math.max(1, Math.floor((viewport?.rows ?? 48) / 3)),
-});
-
 const inputPath = (input: unknown) => {
   const path = (input as { file_path?: unknown } | null)?.file_path;
   return typeof path === "string" ? path : undefined;
@@ -125,55 +120,36 @@ export const register: Register = (on) => {
     return result;
   }).catch(($, e, next) => next(e));
 
+  // Claude draws a folded group itself. Its pictures are only kept, for `/images`.
   on("ui.render", { component: "ToolGroup" }, async ($, e, next) => {
     if (e.surface !== "terminal" || e.props.isExpanded) return next(e);
-    let first: Preview | null = null;
-    let count = 0;
-    let tries = 0;
+    const pictures: { output: unknown; path?: string; key: string }[] = [];
     for (const [index, call] of e.props.calls.entries()) {
       if (call.tool !== "Read" || call.isRunning || call.isErrored || call.isInterrupted) continue;
       const key = call.tool_use_id ?? `${e.requestId}:${index}`;
       const path = readPaths.get(key) ?? (await pathFor($, inputPath(call.input)));
-      // Only a Read of a picture is a try: a group's text files, however many come first, cost none.
-      const isPicture =
+      if (
         readOriginal(call.output, path, key) ||
         readPreview(call.output, path, key) ||
-        readJpeg(call.output);
-      if (!isPicture) continue;
-      // The sheet keeps the newest few, so a group's pictures past them are only counted.
-      // Attempts are bounded, not successes: a picture that will not convert still costs a try.
-      if (tries >= SHEET_PICTURES) {
-        count++;
-        continue;
-      }
-      tries++;
-      const preview = await fromRead($, call.output, path, key, readJpegCache);
-      if (preview) {
-        first ??= preview;
-        sheet.add([preview]);
-        count++;
-      }
+        readJpeg(call.output)
+      )
+        pictures.push({ output: call.output, path, key });
     }
-    const native = await next(e);
-    if (!first) return native;
-    const els = $.ui.resolve(e);
-    const thumbnail = foldedSize(e.viewport);
-    const columns = thumbnail.columns;
-    const lines = [
-      ...imageGallery({
-        images: pressable([{ ...first, linkLabel: ORIGINAL_LABEL }]),
-        ...thumbnail,
-      }),
-      ...(count > 1 ? notice({ text: `+${count - 1} more`, width: columns, status: "dim" }) : []),
-    ];
-    return stack(els, native, paintLines(els, lines, { indent: 2, press: opening($, [first]) }));
+    // The sheet keeps the newest few, so a longer group's earlier pictures are never converted.
+    const newest = pictures.splice(-SHEET_PICTURES);
+    for (const { key } of pictures) sheet.skip(key);
+    for (const { output, path, key } of newest) {
+      const preview = await fromRead($, output, path, key, readJpegCache);
+      if (preview) sheet.add([preview]);
+    }
+    return next(e);
   });
 
   on("ui.render", { component: "ToolResult" }, async ($, e, next) => {
     if (e.props.isErrored) return next(e);
     if (e.surface === "desktop") {
       // Claude Desktop: the same pictures from png bytes alone (see `desktopItems`), no press, no
-      // way to open the original, and none of the sheet, the folded group or the pasted pictures.
+      // way to open the original, and no sheet.
       const els = $.ui.resolve(e);
       const box = fullSize(e.viewport);
       if (e.props.tool === "Read") {

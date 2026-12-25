@@ -8,9 +8,9 @@ import { gridLines, region } from "@agents/testkit/screen.ts";
 /** A 1x1 WebP: a raster Claude reads but the terminal cannot draw, so it offers its original. */
 const WEBP = "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=";
 
-/** Read through a relative path with wide characters, so the thumbnail's own name has to wrap. */
+/** Read through a relative path with wide characters, so the picture's own path has to wrap. */
 const READ_WIDE = "a-very-long-directory-name/with-several-levels/picture#1-日本語.png";
-/** The second Read, which the folded group counts rather than draws. */
+/** The second Read of the same group. */
 const READ_SQUARE = "extra.png";
 /** The reply's two pictures: one wide, one tall, under a long relative path that has to wrap. */
 const REPLY_WIDE = "result.png";
@@ -95,7 +95,7 @@ export default scenarios({
   scenarios: {
     read: {
       about:
-        "a folded Read group counts the image it hides; two reply pictures draw with their originals, a third waits behind the expander",
+        "a folded Read group is left to Claude; two reply pictures draw with their originals, a third waits behind the expander",
       setup,
       start: {
         hermetic: true,
@@ -113,12 +113,9 @@ export default scenarios({
         {
           run: async (s) => {
             const screen = await s.text();
-            if (rows(screen, "[image] picture#1-日本語.png") !== 1)
-              throw new Error(`Expected the folded group's one thumbnail\n${screen}`);
-            if (!screen.includes("+1 more"))
-              throw new Error(`Expected the folded group to count what it hides\n${screen}`);
-            if (rows(screen, "[image] extra.png"))
-              throw new Error(`The folded group drew its second image\n${screen}`);
+            for (const name of ["[image] picture#1-日本語.png", "[image] extra.png"])
+              if (screen.includes(name))
+                throw new Error(`The plugin drew ${name} under the folded group\n${screen}`);
           },
         },
         { wait: "[image] picture-two.png", timeout: 20_000 },
@@ -132,10 +129,8 @@ export default scenarios({
               throw new Error(`The reply drew a still it can only open\n${screen}`);
             if (!screen.includes("Show 1 more"))
               throw new Error(`Expected the reply's expander for its third link\n${screen}`);
-            if (rows(screen, "Open original") !== 3)
-              throw new Error(
-                `Expected an original link for the thumbnail and both pictures\n${screen}`,
-              );
+            if (rows(screen, "Open original") !== 2)
+              throw new Error(`Expected an original link for each picture\n${screen}`);
           },
         },
         { resize: [70, 24] },
@@ -172,16 +167,15 @@ export default scenarios({
                 throw new Error(`Expected the opened group to draw ${name} once\n${screen}`);
             if (rows(screen, "Open original") < 2)
               throw new Error(`Expected a link to each Read image's original\n${screen}`);
-            if (screen.includes("+1 more"))
-              throw new Error(`The opened group still reads as folded\n${screen}`);
           },
         },
       ],
       extreme: true,
     },
-    thumbPress: {
-      about: "a click on the folded thumbnail runs the platform opener with its original's path",
-      from: "read",
+    press: {
+      about:
+        "a click on an opened Read's picture runs the platform opener with its original's path",
+      from: "expanded",
       test: "steps",
       start: { bin: { "xdg-open": OPENER, open: OPENER } },
       steps: [
@@ -196,7 +190,7 @@ export default scenarios({
               const text = existsSync(file) ? readFileSync(file, "utf8") : "";
               if (want.test(text)) return;
               if (Date.now() > deadline)
-                throw new Error(`opened.log has no line for the thumbnail; it holds:\n${text}`);
+                throw new Error(`opened.log has no line for the picture; it holds:\n${text}`);
               await new Promise((r) => setTimeout(r, 100));
             }
           },
@@ -249,7 +243,7 @@ export default scenarios({
             for (const name of ["[image] picture#1-日本語.png", "[image] extra.png"])
               if (rows(screen, name) < 1)
                 throw new Error(`The sheet has no card for ${name}\n${screen}`);
-            if (rows(screen, "Open original") < 3)
+            if (rows(screen, "Open original") !== 2)
               throw new Error(`Each card should offer its original\n${screen}`);
           },
         },
@@ -287,8 +281,7 @@ export default scenarios({
             const screen = await s.text();
             if (!/Images\s+─+\s+1 of 2/.test(screen) || screen.includes("2 of 2"))
               throw new Error(`Expected the first picture alone, seated\n${screen}`);
-            // The transcript's own link above, and the seated picture's.
-            if (rows(screen, "Open original") !== 2)
+            if (rows(screen, "Open original") !== 1)
               throw new Error(`Expected Open original on the seated picture\n${screen}`);
           },
         },

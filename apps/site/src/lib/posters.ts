@@ -48,10 +48,10 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
     claude: { rect: R(0, 50, 660, 410) },
     pi: { rect: R(0, 50, 480, 270) },
   },
-  // The demo's poster is the session before the read; the still has the thumbnail under its group.
-  // pi's poster is the reply with its two linked pictures: the reply and the first of them.
+  // The demo's poster is wider than the plate; the still has the `/images` pane, down to its first
+  // card's picture. pi's is the reply with its two linked pictures: the reply and the first of them.
   "image-preview": {
-    claude: { still: "read.png", rect: R(16, 146, 620, 276) },
+    claude: { still: "images.png", rect: R(686, 30, 546, 294) },
     pi: { rect: R(16, 64, 620, 262) },
   },
   // The demo's poster is the reader over the whole terminal; the still has the list in its pane, the

@@ -1,5 +1,5 @@
 /**
- * `/images`: a pane with one card for each picture the session drew, the oldest first. A card is a
+ * `/images`: a pane with one card for each picture of the session, the oldest first. A card is a
  * picture as one Button (the engine's own focus and hover mark, a left bar): Tab and the arrows
  * move between cards, and a press seats that picture full in the pane, with Open original (which
  * goes through `openOriginal`); Escape returns to the sheet, and the next one closes the pane. The
@@ -29,6 +29,8 @@ const EMPTY = "No pictures yet. The ones Claude reads or sends this session are 
 export type Sheet = {
   /** Keeps what is needed to draw these pictures again. */
   add(pictures: readonly Shot[]): void;
+  /** Leaves a picture out for good, by its key: one with more newer ones after it than are kept. */
+  skip(key: string): void;
   all(): readonly Shot[];
 };
 
@@ -38,6 +40,7 @@ export function createSheet(): Sheet {
     add(pictures) {
       for (const p of pictures) if (p.source || p.path) shots.add(shotOf(p));
     },
+    skip: shots.skip,
     all: shots.all,
   };
 }

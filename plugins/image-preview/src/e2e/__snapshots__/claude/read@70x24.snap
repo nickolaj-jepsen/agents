@@ -1,9 +1,9 @@
 # image-preview/claude/read 70x24 @0,0 (70x19)
 
-  Open original
-  <tmp>
-  /picture#1-日本語.png
-  +1 more
+
+❯ show the preview
+
+  Read 2 files
 
 ● preview ready: result, the tall one and the animation
  [image] result.png
@@ -20,25 +20,29 @@ re-two.png
 Show 1 more
 --- styles
 -
-.x2 1x13
-.x2 1x5
-.x2 1x21
-.x2 1x7
 -
-2 .x16 3x6 .x2 3x12 .x5 3x13
-. 1x18
+1x2 2x16 3x52
 -
-1x13
-1x5
+.x2 4x5 5 4x6
 -
-. 1x23
+6 .x16 7x6 .x2 7x12 .x5 7x13
+. 4x18
 -
-1x13
-1x5
-1x10
+4x13
+4x5
 -
-1x11
+. 4x23
+-
+4x13
+4x5
+4x10
+-
+4x11
 --- legend
-1 fg=#a8a8a8
-2 fg=#ffffff
-3 fg=p12
+1 fg=#a8a8a8 bg=#323232
+2 fg=#ffffff bg=#323232
+3 bg=#323232
+4 fg=#a8a8a8
+5 fg=#a8a8a8 bold
+6 fg=#ffffff
+7 fg=p12

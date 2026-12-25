@@ -58,12 +58,17 @@ export function keepShots(
 export function createShots(maxPictures = SHEET_PICTURES, maxBytes = SHEET_BYTES) {
   let list: Shot[] = [];
   const seen = new Set<string>();
+  const see = (key: string) => {
+    seen.add(key);
+    if (seen.size > SEEN_KEYS) seen.delete(seen.values().next().value!);
+  };
   return {
+    /** Counts a picture as one that fell out, without its ever being made: newer ones fill the list. */
+    skip: see,
     add(shot: Shot): void {
       // Seen and not kept is a picture the bound let go.
       if (seen.has(shot.key) && !list.some((s) => s.key === shot.key)) return;
-      seen.add(shot.key);
-      if (seen.size > SEEN_KEYS) seen.delete(seen.values().next().value!);
+      see(shot.key);
       list = keepShots(list, shot, maxPictures, maxBytes);
     },
     all: (): readonly Shot[] => list,

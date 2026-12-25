@@ -1,4 +1,4 @@
-# image-preview/claude/more 160x45 @0,0 (160x30)
+# image-preview/claude/more 160x45 @0,0 (160x25)
 
  ▐▛███▛█   Claude Code <ver>
 ▝▜██████▀  <model>
@@ -8,11 +8,6 @@
 ❯ show the preview
 
   Read 2 files
-   [image] picture#1-日本語.png
-
-  Open original
-  <tmp>
-  +1 more
 
 ● preview ready: result, the tall one and the animation
  [image] result.png
@@ -39,11 +34,6 @@ Open original
 5x2 6x16 7x142
 -
 .x2 4x5 8 4x6
-.x3 4x28
--
-.x2 4x13
-.x2 4x5 .x73 4 . 4 . 4
-.x2 4x7
 -
 9 .x16 ax6 .x2 ax12 .x5 ax13
 . 4x18

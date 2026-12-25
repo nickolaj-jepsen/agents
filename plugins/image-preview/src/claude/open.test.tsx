@@ -1,5 +1,6 @@
-import type { On } from "claude-code";
+import type { On, RenderSurface } from "claude-code";
 import { expect, test } from "claude-code/testing";
+import type { Engine } from "claude-code/testing";
 import { DETACH } from "@agents/launch/apps.ts";
 import { openTarget } from "./open";
 
@@ -10,21 +11,21 @@ const PNG =
 const READ = { type: "image", file: { type: "image/png", base64: PNG, originalSize: 176 } };
 const HOSTILE = `/tmp/a b"$(touch pwned) -rf; \`x\`.png`;
 
-const group = (path: string) => ({
-  calls: [
-    {
-      tool_use_id: "one",
-      tool: "Read",
-      input: { file_path: path },
-      isRunning: false,
-      isErrored: false,
-      isInterrupted: false,
-      output: READ,
-    },
-  ],
-  isActive: false,
-  isExpanded: false,
-});
+/** A Read of `path` as `surface` draws it, its path known from the call's row in the terminal. */
+async function drawRead($: Engine, path: string, surface: RenderSurface = "terminal") {
+  const props = {
+    tool_use_id: "one",
+    tool: "Read",
+    input: { file_path: path },
+    isRunning: false,
+    isErrored: false,
+    isInterrupted: false,
+    output: READ,
+  };
+  const row = { plugin: "image-preview", viewport: { columns: 120, rows: 45 }, props };
+  await (await $.ui.mount({ ...row, component: "ToolUse", surface: "terminal" })).unmount();
+  return $.ui.mount({ ...row, component: "ToolResult", surface });
+}
 
 function world(
   on: On,
@@ -67,16 +68,10 @@ function world(
   on("ui.render", ($, e) => $.ui.resolve(e).Box({ children: [] }));
 }
 
-test("a press on a thumbnail opens its original with the path as one argv element", async ($, on) => {
+test("a press on a preview opens its original with the path as one argv element", async ($, on) => {
   const opened: string[][] = [];
   world(on, opened);
-  const ui = await $.ui.mount({
-    plugin: "image-preview",
-    component: "ToolGroup",
-    surface: "terminal",
-    viewport: { columns: 120, rows: 45 },
-    props: group(HOSTILE),
-  });
+  const ui = await drawRead($, HOSTILE);
   await ui.press({ key: "open:0" });
   expect(opened).toHaveLength(1);
   expect(opened[0]).toEqual([...DETACH, "xdg-open", HOSTILE]);
@@ -87,14 +82,7 @@ test("nothing is a button, and nothing is opened, off the terminal", async ($, o
   const opened: string[][] = [];
   world(on, opened);
   for (const surface of ["desktop", "vscode"] as const) {
-    const ui = await $.ui.mount({
-      plugin: "image-preview",
-      component: "ToolGroup",
-      surface,
-      viewport: { columns: 120, rows: 45 },
-      props: group(HOSTILE),
-    });
-    expect(await ui.find({ type: "Image" })).toBeUndefined();
+    const ui = await drawRead($, HOSTILE, surface);
     expect(await ui.find({ type: "Button" })).toBeUndefined();
     await ui.unmount();
   }
@@ -111,13 +99,7 @@ test("a path that starts with a dash is set under ./ so the opener reads it as a
 test("a rejected opener is not followed by a second program", async ($, on) => {
   const opened: string[][] = [];
   world(on, opened, true);
-  const ui = await $.ui.mount({
-    plugin: "image-preview",
-    component: "ToolGroup",
-    surface: "terminal",
-    viewport: { columns: 120, rows: 45 },
-    props: group("/tmp/shot.png"),
-  });
+  const ui = await drawRead($, "/tmp/shot.png");
   await ui.press({ key: "open:0" });
   await new Promise((r) => setTimeout(r, 50));
   expect(opened).toEqual([[...DETACH, "xdg-open", "/tmp/shot.png"]]);
@@ -133,13 +115,7 @@ for (const [name, stat] of [
   test(`a press on a path that now resolves to ${name} opens nothing`, async ($, on) => {
     const opened: string[][] = [];
     world(on, opened, false, stat);
-    const ui = await $.ui.mount({
-      plugin: "image-preview",
-      component: "ToolGroup",
-      surface: "terminal",
-      viewport: { columns: 120, rows: 45 },
-      props: group("/tmp/link.png"),
-    });
+    const ui = await drawRead($, "/tmp/link.png");
     await ui.press({ key: "open:0" });
     await new Promise((r) => setTimeout(r, 50));
     expect(opened).toEqual([]);
@@ -150,13 +126,7 @@ for (const [name, stat] of [
 test("a press on a symlinked picture opens the resolved path", async ($, on) => {
   const opened: string[][] = [];
   world(on, opened, false, () => ({ kind: "file", realPath: "/real/target.png" }));
-  const ui = await $.ui.mount({
-    plugin: "image-preview",
-    component: "ToolGroup",
-    surface: "terminal",
-    viewport: { columns: 120, rows: 45 },
-    props: group("/tmp/link.png"),
-  });
+  const ui = await drawRead($, "/tmp/link.png");
   await ui.press({ key: "open:0" });
   expect(opened).toEqual([[...DETACH, "xdg-open", "/real/target.png"]]);
   await ui.unmount();

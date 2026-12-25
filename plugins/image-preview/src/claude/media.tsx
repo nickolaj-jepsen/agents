@@ -1,21 +1,14 @@
 /**
- * A picture the person pasted into their prompt, and the pictures an MCP tool sent back with its
- * result: the row the engine draws stays exactly as it draws it, and the pictures go under it,
- * because the terminal's own renderer draws none of them.
+ * The pictures an MCP tool sent back with its result: the row the engine draws stays exactly as it
+ * draws it, and the pictures go under it.
  *
- * A pasted picture belongs to one row and no other, so it is bound to that row's own id: the uuid
- * the session appends the row under, which is what the row is later drawn as. Nothing is matched by
- * the prompt's words, which two prompts can share, and no submission is tracked, which a queued one
- * could race.
+ * The payload has no file of its own, so nothing here reads the disk or makes a path out of words: a
+ * picture is drawn from the base64 bytes the result carries, and one the terminal cannot draw (a
+ * GIF, a WebP, a payload past 2 MiB) leaves its row as it was. A path that an output happens to
+ * mention in text is text, and is left to the engine.
  *
- * Neither kind of payload has a file of its own, so nothing here reads the disk or makes a path out
- * of words: a picture is drawn from the base64 bytes the row or the result carries, and one the
- * terminal cannot draw (a GIF, a WebP, a payload past 2 MiB) leaves its row as it was. A path that
- * an output happens to mention in text is text, and is left to the engine.
- *
- * Work is bounded: one row's paste is a handful of blocks, only bytes that can be drawn are kept,
- * and only the last few rows are held. A result is searched to a fixed number of blocks and drawn to
- * a fixed number of pictures, and a JPEG is converted once and remembered for its row's redraws.
+ * Work is bounded: a result is searched to a fixed number of blocks and drawn to a fixed number of
+ * pictures, and a JPEG is converted once and remembered for its row's redraws.
  */
 import type { EngineInterface as Engine, On } from "claude-code";
 import {
@@ -39,16 +32,14 @@ type Layout = (viewport?: { columns: number; rows: number }) => {
   rows: number;
 };
 
-/** The pictures one row draws at most, and the blocks of one result searched at most. */
+/** The pictures one row draws at most. */
 const MAX_DRAWN = 4;
 /** A result's text blocks can come before its pictures, so the search is wider than the drawing. */
 const MAX_BLOCKS = 64;
-/** The rows whose pasted pictures are held, and the conversions held for their redraws. */
-const KEEP_ROWS = 4;
+/** The conversions held for their rows' redraws. */
 const KEEP_JPEGS = 8;
 
 /** What a terminal that draws no pictures shows in one's place. */
-const PASTED_ALT = "[image] pasted image";
 const TOOL_ALT = "[image] tool output";
 
 /** The two types the terminal draws. Anything else has no file here to open instead. */
@@ -69,7 +60,7 @@ const asText = (value: Record<string, unknown> | null, ...keys: string[]) => {
   return undefined;
 };
 
-/** An image's base64 bytes and MIME type, in the shapes a row's block and an MCP block arrive in. */
+/** An image's base64 bytes and MIME type, in the shapes a result's block arrives in. */
 function payloadOf(block: unknown): { data: string; mime: string } | null {
   const own = asRecord(block);
   const source = asRecord(own?.source);
@@ -134,59 +125,14 @@ async function mediaPicture(
 }
 
 /**
- * Registers the transcript's own pictures on `on`: the ones a person pastes, drawn under the row of
- * the prompt they came with, and the ones a tool result carries, drawn under its row.
+ * Registers the pictures a tool result carries on `on`, drawn under its row.
  *
  * `layout` is the box one picture is fitted in, as the mod's other previews take it, so a picture
  * is as large as the viewport allows and several of them simply make the row taller.
  */
 export function registerMedia(on: On, layout: Layout, sheet: Sheet) {
-  /** The payloads of each row's paste, by that row's uuid, newest last. */
-  const pasted = new Map<string, Picture[]>();
   /** The PNG each JPEG payload converted to, so a redraw converts it no more. */
   const converted = new Map<string, Converted>();
-
-  // The row of a prompt, as the session keeps it: `content` carries the pasted picture's own bytes,
-  // which nothing else reaches once the row is stored. Keep them under the row's own id and pass the
-  // row on as it arrived: nothing here converts, so the prompt is stored as fast as without this.
-  on("session.append", async ($, e, next) => {
-    if (e.door !== "prompt" || e.agentId || e.message.type !== "user") return next(e);
-    const blocks = Array.isArray(e.message.content) ? e.message.content : [];
-    const pictures = blocks
-      .flatMap((block) => {
-        const payload = payloadOf(block);
-        return payload ? [payload] : [];
-      })
-      .slice(0, MAX_DRAWN)
-      // The row's own id and the block's place address its picture: no picture is another's.
-      .map((payload, index): Picture => ({
-        key: `paste:${e.uuid}:${index}`,
-        alt: PASTED_ALT,
-        ...payload,
-      }));
-    if (pictures.length === 0 || !(await $.session.surfaces()).includes("terminal")) return next(e);
-    remember(pasted, e.uuid, pictures, KEEP_ROWS);
-    return next(e);
-  }).catch(($, e, next) => next(e));
-
-  // The row itself: the engine's own drawing, with its pasted pictures under it. A picture the
-  // terminal does not draw drops out here, and an empty lot leaves the row as the engine drew it.
-  on("ui.render", { component: "UserMessage" }, async ($, e, next) => {
-    if (e.surface !== "terminal") return next(e);
-    const held = pasted.get(e.requestId);
-    if (!held?.length) return next(e);
-    const drawn = await Promise.all(held.map((picture) => mediaPicture($, converted, picture)));
-    const pictures = drawn.flatMap((picture) => (picture ? [picture] : []));
-    const native = await next(e);
-    if (pictures.length === 0) return native;
-    sheet.add(pictures);
-    const els = $.ui.resolve(e);
-    return stack(
-      els,
-      native,
-      paintLines(els, [blank(), ...imageGallery({ images: pictures, ...layout(e.viewport) })]),
-    );
-  });
 
   // A tool result that carries pictures, as an MCP server's screenshot does: its own row, then the
   // pictures it sent. Only a result whose blocks carry image bytes reaches this, so the Read and

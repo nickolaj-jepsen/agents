@@ -113,6 +113,8 @@ const pair: SiteScenario["setup"] = (ctx) => {
   writeFileSync(join(ctx.cwd, BEFORE), signups(EARLIER, true));
   writeFileSync(join(ctx.cwd, AFTER), signups(WEEKS, true));
 };
+/** Each picture takes the width, so two of them and their reply need a taller terminal. */
+const PAIR: [number, number] = [120, 54];
 const COMPARE = "Compare signups before and after the banner";
 const linked: Turn[] = [
   {
@@ -169,25 +171,20 @@ export default site({
   plugin: "image-preview",
   demo: [
     {
-      caption: "A folded Read group keeps Claude’s summary and adds a thumbnail.",
+      caption:
+        "Claude Code previews the pictures Claude links in a reply, each with a link to its original.",
       capture: "kitty",
       project: "growth-report",
-      setup,
-      start: {
-        hermetic: true,
-        plugins: ["image-preview"],
-        turns,
-        args: ["--allowedTools", "Read"],
-        env: { CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1" },
-      },
+      size: PAIR,
+      setup: pair,
+      start: claudeLinked,
       // The recording holds only the pictures drawn after it starts, so it starts before the first.
-      prepare: [{ type: ASK }],
+      prepare: [{ type: COMPARE }],
       steps: [
         { press: "Enter" },
-        { wait: /Read 1 file/, timeout: 20_000 },
-        { sleep: 3000 },
-        { wait: "steepest run", timeout: 20_000 },
-        { sleep: 4000 },
+        { wait: COMPARED, timeout: 20_000 },
+        { wait: "Open original", timeout: 20_000 },
+        { sleep: 5000 },
       ],
     },
     {
@@ -210,9 +207,11 @@ export default site({
   stills: {
     read: {
       caption:
-        "The folded thumbnail preserves the image’s aspect ratio, within the terminal’s width and a third of its height.",
+        "Ctrl+O shows each picture Claude read, fitted to the terminal, with Open original for the source file.",
       capture: "kitty",
       project: "growth-report",
+      // Tall enough for the whole picture above the answer.
+      size: [120, 50],
       setup,
       start: {
         hermetic: true,
@@ -221,15 +220,20 @@ export default site({
         args: ["--allowedTools", "Read"],
         env: { CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1" },
       },
-      steps: [{ type: ASK }, { press: "Enter" }, { wait: "steepest run", timeout: 20_000 }],
+      steps: [
+        { type: ASK },
+        { press: "Enter" },
+        { wait: "steepest run", timeout: 20_000 },
+        { press: "Ctrl+o" },
+        { wait: "Open original", timeout: 20_000 },
+      ],
     },
     linked: {
       caption:
         "Pictures Claude links in a reply are drawn under it at the terminal's width, each with Open original for the source file.",
       capture: "kitty",
       project: "growth-report",
-      // Each picture takes the width, so two of them and their reply need a taller terminal.
-      size: [120, 54],
+      size: PAIR,
       setup: pair,
       start: claudeLinked,
       steps: [
@@ -241,7 +245,7 @@ export default site({
     },
     images: {
       caption:
-        "/images, or ctrl+x i, opens a pane with a card for each picture the session drew, each with a link to its original.",
+        "/images, or ctrl+x i, opens a pane with a card for each picture Claude read, sent or linked, each with a link to its original.",
       capture: "kitty",
       project: "growth-report",
       // Tall enough that both cards show whole.
