@@ -26,6 +26,7 @@
   "agentTools": {
     "subagents": true
   },
+  "npm": true,
   "pi": {
     "extensions": [
       "./src/pi.ts"
