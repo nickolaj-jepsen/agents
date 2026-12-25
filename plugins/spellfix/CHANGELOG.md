@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
 - **Breaking:** needs Claude Code 2.1.358 or later.
 - pi: on npm: `pi install npm:@fireproofed/pi-spellfix`. If you installed it from `~/.nickolaj-agents` before, run `pi remove ~/.nickolaj-agents/spellfix` first, or pi loads both.
 
