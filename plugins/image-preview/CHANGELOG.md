@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 - **Breaking:** needs Claude Code 2.1.358 or later.
 - In Claude Code, a folded `Read` group no longer gets a thumbnail from the plugin, as Claude can now draw its own there and the picture showed twice. `Ctrl+O` and `/images` still show the pictures.
 - In Claude Code, pictures you paste are left to Claude; the plugin's own preview of them never appeared.
