@@ -42,10 +42,9 @@ export default site({
     project: "sync-worker",
     setup,
     start,
+    prepare: [{ type: DRAFT }],
     steps: [
-      { sleep: 600 },
-      slow(DRAFT),
-      { sleep: 1200 },
+      { sleep: 1500 },
       { press: "Ctrl+s" },
       { wait: "stashed (ctrl+s restores)" },
       { sleep: 2200 },

@@ -109,11 +109,8 @@ export default site({
       project: "sync-worker",
       setup: repo,
       start: start(NONE),
+      prepare: DRAFTED,
       steps: [
-        { sleep: 500 },
-        slow(`/linear ${NOTE}`),
-        { press: "Enter" },
-        { wait: "Then open in Linear", timeout: 60_000 },
         { sleep: 2800 },
         poster,
         // A field's letter opens its choices under it; a choice's letter picks.
@@ -145,12 +142,8 @@ export default site({
       project: "sync-worker",
       setup: repo,
       start: piStart,
+      prepare: PI_DRAFTED,
       steps: [
-        { sleep: 500 },
-        slow(`/linear ${NOTE}`),
-        { press: "Enter" },
-        { wait: "Then open in Linear", timeout: 60_000 },
-        { wait: "Looking for an issue", gone: true, timeout: 30_000 },
         { sleep: 2800 },
         poster,
         // A field's letter opens its choices under it; a choice's letter picks.

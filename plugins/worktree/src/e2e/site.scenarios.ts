@@ -24,11 +24,12 @@ export default site({
     harness: "pi",
     setup,
     start: { hermetic: true, plugins: ["worktree"], turns, bin: { wt: WT } },
-    steps: [
-      { sleep: 600 },
-      slow("Make the retry back off in a worktree named spike."),
+    prepare: [
+      { type: "Make the retry back off in a worktree named spike." },
       { press: "Enter" },
       { wait: /The retry change is ready/, timeout: 60_000 },
+    ],
+    steps: [
       { sleep: 3200 },
       poster,
       slow("Return to the main checkout, but leave spike open."),

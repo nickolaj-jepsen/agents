@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import type { Turn } from "@agents/testkit/harness.ts";
 import { slashCommand, type Step } from "@agents/testkit/scenario.ts";
-import { site, slow, type SiteScenario } from "@agents/testkit/site.ts";
+import { site, type SiteScenario } from "@agents/testkit/site.ts";
 
 type Rgb = [number, number, number];
 
@@ -180,9 +180,9 @@ export default site({
         args: ["--allowedTools", "Read"],
         env: { CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1" },
       },
+      // The recording holds only the pictures drawn after it starts, so it starts before the first.
+      prepare: [{ type: ASK }],
       steps: [
-        { sleep: 500 },
-        slow(ASK),
         { press: "Enter" },
         { wait: /Read 1 file/, timeout: 20_000 },
         { sleep: 3000 },
@@ -198,9 +198,8 @@ export default site({
       project: "growth-report",
       setup: pair,
       start: piLinked,
+      prepare: [{ type: COMPARE }],
       steps: [
-        { sleep: 500 },
-        slow(COMPARE),
         { press: "Enter" },
         { wait: COMPARED, timeout: 20_000 },
         { wait: "Open original", timeout: 20_000 },

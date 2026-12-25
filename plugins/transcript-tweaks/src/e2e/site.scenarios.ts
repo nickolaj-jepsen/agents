@@ -1,6 +1,6 @@
 import type { Turn } from "@agents/testkit/harness.ts";
 import type { Step } from "@agents/testkit/scenario.ts";
-import { poster, site, slow, type SiteScenario } from "@agents/testkit/site.ts";
+import { poster, site, type SiteScenario } from "@agents/testkit/site.ts";
 
 const SYNC = `const MAX_TRIES = 5;
 
@@ -70,11 +70,8 @@ export default site({
     project: "sync-worker",
     setup,
     start,
+    prepare: [{ type: ask }, { press: "Enter" }, { wait: "All four tests pass", timeout: 30_000 }],
     steps: [
-      { sleep: 600 },
-      slow(ask),
-      { press: "Enter" },
-      { wait: "All four tests pass", timeout: 30_000 },
       { sleep: 3500 },
       poster,
       { press: "Ctrl+o" },

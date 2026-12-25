@@ -54,6 +54,13 @@ const OPENED: Step[] = [slashCommand("docfix", "Review the doc suggestions"), { 
 /** The first row to apply; the keyboard moves on by itself, and the next one is applied too. */
 const ROWS = [{ press: "a" }, { sleep: 1500 }, { press: "a" }];
 
+/** The agent's turn, in which it files the suggestion. */
+const TURN: Step[] = [
+  { type: ask },
+  { press: "Enter" },
+  { wait: "Filed. The install steps", timeout: 20_000 },
+];
+
 export default site({
   plugin: "docfix",
   demo: [
@@ -71,11 +78,8 @@ export default site({
       // The whole story, to the two resolves at its end, weighs more than a tour is allowed:
       // Claude Code's spinner redraws for as long as the model works.
       budget: 2 * 1024 * 1024,
+      prepare: TURN,
       steps: [
-        { sleep: 800 },
-        slow(ask),
-        { press: "Enter" },
-        { wait: "Filed. The install steps", timeout: 20_000 },
         { sleep: 1500 },
         slow("/docfix"),
         { press: "Enter" },
@@ -101,11 +105,8 @@ export default site({
       project: "shop-api",
       setup,
       start: { hermetic: true, plugins: ["docfix"], turns: PI_TURNS },
+      prepare: TURN,
       steps: [
-        { sleep: 800 },
-        slow(ask),
-        { press: "Enter" },
-        { wait: "Filed. The install steps", timeout: 20_000 },
         { sleep: 1500 },
         slow("/docfix"),
         { press: "Enter" },

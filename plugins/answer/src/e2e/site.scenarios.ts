@@ -1,6 +1,6 @@
 import type { Turn } from "@agents/testkit/harness.ts";
 import type { Step } from "@agents/testkit/scenario.ts";
-import { poster, site, slow } from "@agents/testkit/site.ts";
+import { poster, site } from "@agents/testkit/site.ts";
 
 /** One step per key: a key sent before the last one settled can be lost. */
 const keys = (...names: string[]): Step[] => names.map((press) => ({ press }));
@@ -41,11 +41,8 @@ export default site({
         "A turn ends on three questions. Pick in the transcript, move with the focused control bar, and fill the prompt from the live review.",
       project: "orders-api",
       start: { hermetic: true, plugins: ["answer"], turns },
+      prepare: [{ type: ask }, { press: "Enter" }, { wait: "Q1/3", timeout: 20_000 }],
       steps: [
-        { sleep: 400 },
-        slow(ask),
-        { press: "Enter" },
-        { wait: "Q1/3", timeout: 20_000 },
         { sleep: 1800 },
         { type: "/answer" },
         ...keys("Enter", "Alt+a"),
@@ -75,11 +72,8 @@ export default site({
         "In fullscreen pi, choose directly on the question cards or use the key guide. Fill prompt puts the reviewed reply above your draft.",
       project: "orders-api",
       start: { hermetic: true, plugins: ["answer"], turns },
+      prepare: [{ type: ask }, { press: "Enter" }, { wait: "Answer [alt+a]", timeout: 20_000 }],
       steps: [
-        { sleep: 400 },
-        slow(ask),
-        { press: "Enter" },
-        { wait: "Answer [alt+a]", timeout: 20_000 },
         { sleep: 1800 },
         { press: "Alt+a" },
         { wait: "jk move" },

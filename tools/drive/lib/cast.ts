@@ -149,7 +149,9 @@ export async function playCast(cast: string, scratch: string) {
           }
         }
       }
-      await delay(1600); // Leave the final screen visible before taking the lossless still.
+      // The cast ends at its last output, so the hold on the result is made here: long enough to
+      // read it before the site's demo loops, and before the lossless still is taken.
+      await delay(4000);
     };
     await Promise.race([
       replay(),

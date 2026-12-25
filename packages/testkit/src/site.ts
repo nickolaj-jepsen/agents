@@ -18,8 +18,12 @@ export type SiteScenario = Scenario & {
 };
 
 export type SiteDemo = SiteScenario & {
-  /** Played before the recording starts: the part of the tour a viewer need not sit through. */
-  prepare?: Scenario["steps"];
+  /**
+   * Played before the recording starts, up to where the plugin shows. The site plays a demo as soon
+   * as it is on screen, in place of its poster, so a tour that opens on an empty prompt hides the
+   * plugin from a visitor for as long as the typing takes.
+   */
+  prepare: Scenario["steps"];
   /**
    * What the recording may weigh, in bytes, when the tour is worth more than `BUDGET.mp4`. Shorten
    * a tour before giving it one.

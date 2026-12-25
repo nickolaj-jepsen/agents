@@ -1,7 +1,7 @@
 import type { Turn } from "@agents/testkit/harness.ts";
 import type { Step } from "@agents/testkit/scenario.ts";
 import type { Size } from "@agents/testkit/session.ts";
-import { poster, site, slow, type SiteScenario } from "@agents/testkit/site.ts";
+import { poster, site, type SiteScenario } from "@agents/testkit/site.ts";
 import { clickRow } from "./claude-fixture.ts";
 import { checkout, dirty, GH_CHECKS_FAILING, GH_NONE, merging } from "./fixture.ts";
 
@@ -58,13 +58,14 @@ export default site({
         "The line under the prompt names the model, the checkout and its branch, and after a reply the effort, the share of the window used and the cost. A click on the effort or the model opens Claude Code's own picker.",
       ...scene,
       start: claude,
-      steps: [
+      prepare: [
         UP,
-        { sleep: 1500 },
-        slow(ASK),
+        { type: ASK },
         { press: "Enter" },
         { wait: "gives up after five tries", timeout: 20_000 },
         { wait: "medium" },
+      ],
+      steps: [
         { sleep: 3000 },
         poster,
         clickRow("medium"),
@@ -85,12 +86,13 @@ export default site({
         "pi's footer becomes the same line, with the provider in front. A click on the model opens pi's picker, and one on the effort chip moves pi's thinking level.",
       ...scene,
       start: pi,
-      steps: [
-        { sleep: 1500 },
-        slow(ASK),
+      prepare: [
+        { type: ASK },
         { press: "Enter" },
         { wait: "gives up after five tries", timeout: 20_000 },
         { wait: "$0.42" },
+      ],
+      steps: [
         { sleep: 3000 },
         poster,
         { click: PI_MODEL },

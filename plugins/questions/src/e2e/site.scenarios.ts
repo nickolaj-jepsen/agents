@@ -1,6 +1,6 @@
 import type { Turn } from "@agents/testkit/harness.ts";
 import type { Step } from "@agents/testkit/scenario.ts";
-import { poster, site, slow } from "@agents/testkit/site.ts";
+import { poster, site } from "@agents/testkit/site.ts";
 
 const QUESTIONS = [
   {
@@ -45,11 +45,12 @@ export default site({
     project: "orders-api",
     harness: "pi",
     start: { hermetic: true, plugins: ["questions"], turns },
-    steps: [
-      { sleep: 400 },
-      slow(ask),
+    prepare: [
+      { type: ask },
       { press: "Enter" },
       { wait: /Where should the session store live\?/, timeout: 20_000 },
+    ],
+    steps: [
       { sleep: 2200 },
       { press: "Enter" },
       { wait: /How much of each session/, timeout: 10_000 },

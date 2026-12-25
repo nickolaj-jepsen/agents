@@ -1,6 +1,6 @@
 import type { Turn } from "@agents/testkit/harness.ts";
 import { slashCommand } from "@agents/testkit/scenario.ts";
-import { poster, site, slow } from "@agents/testkit/site.ts";
+import { poster, site } from "@agents/testkit/site.ts";
 import { APPS, ENV, withMemory, withNotes, WRITTEN } from "./fixture.ts";
 
 /** The turn writes a plan under `.agents/store`; the band names it, and a click reads it. */
@@ -37,15 +37,15 @@ export default site({
         turns: turns("Write"),
         ...APPS,
       },
-      steps: [
-        { sleep: 800 },
-        slow(ask),
+      prepare: [
+        { type: ask },
         { press: "Enter" },
         // The link leads outside the working folder, so Claude Code asks before the write.
         { wait: "Do you want to create backoff.md?", timeout: 20_000 },
-        { sleep: 1200 },
         { press: "Enter" },
         { wait: "Note written: plans/backoff.md", timeout: 20_000 },
+      ],
+      steps: [
         { sleep: 2000 },
         { click: "Note written" },
         { wait: "Back ↵" },
