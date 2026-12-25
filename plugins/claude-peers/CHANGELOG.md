@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
 - Antigravity: joins the local peer registry with `list_agents` and `send_message` MCP tools and delivers inbound messages on `PreInvocation`.
 
 ## [0.2.2] - 2026-12-15
