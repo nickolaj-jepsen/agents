@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "claude-peers": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec node \"${PLUGIN_ROOT:-.}/mcp.mjs\""
+      ]
+    }
+  }
+}

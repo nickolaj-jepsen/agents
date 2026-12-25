@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0] - 2026-12-25
+
+- **Breaking:** needs Claude Code 2.1.352 or later.
+- pi 1.8 and later: the model call that writes the draft counts in the footer's cost and in `/session`.
+- Antigravity: ships a `linear-issue` skill that drafts issues, checks Linear MCP for duplicates, and confirms via `ask_question` before filing.
+- Opens filed issue URLs with `open` first on macOS and `rundll32.exe` on Windows.
+
 ## [0.3.1] - 2026-12-15
 
 - Claude Code: the draft pane's "keys here" hint is right after it opens on a busy machine, instead of staying wrong until you press a key.

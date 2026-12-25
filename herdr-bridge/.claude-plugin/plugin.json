@@ -3,10 +3,10 @@
   "author": {
     "name": "Nickolaj Jepsen"
   },
-  "description": "Tells Herdr what Claude Code and pi ask you and which subagents they run, through terminal labels.",
-  "version": "0.1.0",
+  "description": "Lets you answer Claude Code's and pi's questions from Herdr's sidebar, and lists their subagents.",
+  "version": "0.2.0",
   "license": "GPL-3.0-or-later",
   "engines": {
-    "claude-code": ">=2.1.337"
+    "claude-code": ">=2.1.352"
   }
 }

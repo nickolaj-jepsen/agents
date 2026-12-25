@@ -1,5 +1,5 @@
 import { expect, mock, test } from "claude-code/testing";
-import { t as tokens } from "./tokens-BXQEE6ml.js";
+import { t as tokens } from "./tokens-A0f4lXU0.js";
 
 // ../../packages/ui/core/src/paint/checks.tsx
 /**

@@ -67,23 +67,26 @@ const ASK_CAPS = {
 	question: 2e3,
 	description: 1e3
 };
-const plain = isRecord$1;
 /**
 * The label value of one question call (`ASK_TOOLS`), or nothing if its input has no questions.
 * A label holds 100 KB, so the caps only bound the noise.
 */
 function askValue(id, args) {
-	const raw = plain(args) ? args.questions : void 0;
+	const raw = isRecord$1(args) ? args.questions : void 0;
 	if (!Array.isArray(raw)) return void 0;
 	const questions = raw.slice(0, 4).map((q) => {
-		const question = plain(q) ? q : {};
+		const question = isRecord$1(q) ? q : {};
 		const options = Array.isArray(question.options) ? question.options.slice(0, 4) : [];
 		return {
 			header: written(question.header, ASK_CAPS.header),
 			question: written(question.question, ASK_CAPS.question),
-			multi: question.multiSelect === true,
+			multi: question.multiSelect === true || question.is_multi_select === true,
 			options: options.map((o) => {
-				const option = plain(o) ? o : {};
+				if (typeof o === "string") return {
+					label: written(o, ASK_CAPS.label),
+					description: ""
+				};
+				const option = isRecord$1(o) ? o : {};
 				return {
 					label: written(option.label, ASK_CAPS.label),
 					description: written(option.description, ASK_CAPS.description)

@@ -1,7 +1,7 @@
 {
   "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
   "name": "fireproof.oidc",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": "OpenID Connect sign-in",
-  "description": "Signs a Pi's owner in with an OpenID Connect provider, such as Kanidm or Keycloak."
+  "description": "Signs a Pi's owner and others in with an OpenID Connect provider, with roles by group."
 }

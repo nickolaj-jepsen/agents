@@ -1,8 +1,7 @@
 ---
-featured: true
 requires:
-  - "A Linear MCP server, connected and signed in"
-order: 1
+  - "a Linear MCP server, connected and signed in"
+order: 4
 ---
 
 Run `/linear [what to file]` and you get a draft issue to review: a title, a description and the
@@ -37,9 +36,8 @@ prompt.
 ### Claude Code
 
 The pane takes no `Esc` or `Space` of its own. There `0` goes back from a list of choices, `1` ticks
-the label under the pointer, and `Esc` leaves the title's field without saving. In the description's
-field `Esc` keeps what you typed: `Enter` then saves it, an arrow goes back into the field, and a
-second `Esc` closes the pane without saving. **Cancel** takes a click.
+the label under the pointer, and `Esc` leaves the title's or the description's field without saving:
+what you typed there is dropped, and the draft stays open. **Cancel** does the same with a click.
 
 In the terminal, `8` also reopens a draft put aside and `9` twice discards it.
 
@@ -49,9 +47,9 @@ In the terminal, `8` also reopens a draft put aside and `9` twice discards it.
 
 ### Claude Desktop and VS Code
 
-The draft reads as the issue it will file. Press the title's **Edit**, or a property (team, status,
-priority, labels, project), to change it in place. A property with nothing set reads _None_ beside
-**Set**, and **Done** closes the one that is open. Open the suggested issue and choose **Comment
+The draft reads as the issue it will file. Press the title's **Edit** to change it in place, and
+**Done** to close it. The other properties (team, status, priority, labels, project) need no opening:
+each is its own control, and one with nothing set reads _None_. Open the suggested issue and choose **Comment
 instead** to comment on it. The **Open** and **Discard** buttons on the line above the prompt bring
 back or drop a draft put aside.
 
@@ -59,3 +57,9 @@ back or drop a draft put aside.
 
 pi drafts with the session's model and reaches Linear through the servers named like `linear` in
 `mcp.json`. Sign in once with `/mcp`.
+
+## In Antigravity
+
+The plugin ships a `linear-issue` skill that guides the agent to draft an issue from the
+conversation or a note, search the connected Linear MCP server for duplicates, confirm via
+`ask_question`, and file only after approval.

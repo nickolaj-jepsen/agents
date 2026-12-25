@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code";
-import { t as tokens } from "./tokens-BXQEE6ml.js";
+import { t as tokens } from "./tokens-A0f4lXU0.js";
 
 // src/lib/draft.ts
 const NO_LINEAR = "Linear MCP unavailable or signed out, re-authenticate with /mcp";
@@ -438,10 +438,15 @@ function toolResult(tool, content, isError) {
 		return text;
 	}
 }
-/** Tries `xdg-open`, then `open`; `say` is told when neither could. `run` gives an exit code. */
-async function openUrl$1(url, run, say) {
-	for (const opener of ["xdg-open", "open"]) try {
-		if (await run(opener, [url], 5e3) === 0) return;
+/** Opens a URL with the platform's opener; `say` is told when none could. `run` gives an exit code. */
+async function openUrl$1(url, run, say, platform) {
+	const candidates = platform === "darwin" || platform === "mac" ? [["open", [url]], ["xdg-open", [url]]] : platform === "win32" || platform === "windows" ? [["rundll32.exe", ["url.dll,FileProtocolHandler", url]]] : [
+		["xdg-open", [url]],
+		["open", [url]],
+		["rundll32.exe", ["url.dll,FileProtocolHandler", url]]
+	];
+	for (const [opener, args] of candidates) try {
+		if (await run(opener, args, 5e3) === 0) return;
 	} catch {}
 	say(`Couldn't open ${url}`);
 }
@@ -984,6 +989,20 @@ function scrolled(lines, scroll) {
 const scrollBy = (window, by) => Math.max(0, Math.min(window.max, window.top + by));
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
+/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
+const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** Markdown's own characters in words that are only words. */
 const escapeMarkdown = (text) => text.replace(/([\\`*_{}[\]<>()#+!|~-])/g, "\\$1");
 
@@ -1161,109 +1180,6 @@ function can(ctx, need) {
 	return holds(ctx.surface, need);
 }
 
-// ../../packages/ui/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-/** The row id of a list's item, as a drawn line's `hit`. */
-const choiceHit = (index) => `choice:${index}`;
-/** The item a `hit` names, or -1. */
-const choiceOf = (hit) => hit?.startsWith("choice:") ? Number(hit.slice(7)) : -1;
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP$5 = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
-const keyRole$2 = (state) => state.active ? "accent" : "dim";
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-/** The pointer column of one row: the pointer where the keyboard is, else blank. */
-const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
-	role: "text",
-	bold: true
-}), span(" ")] : [span(CARD_INSET)];
-/**
-* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
-* first line. Only a chosen one takes a colour, the accent.
-*/
-function choice(c, width) {
-	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
-	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
-	const isLit = chosen || focused || hovered;
-	const label = controlStyle({
-		primary: chosen,
-		highlighted: focused || hovered,
-		rest: isLiteral ? "dim" : "text"
-	});
-	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
-	const mark = chosen ? {
-		role: "accent",
-		bold: true
-	} : { role: "dim" };
-	const lead = [
-		...pointerLead(focused),
-		span(c.key || " ", { role: keyRole$2(c) }),
-		span(" "),
-		span(chosen ? marks.on : marks.off, mark),
-		span(" ")
-	];
-	const hang = [span(" ".repeat(spansWidth(lead)))];
-	return [...block(words, width, {
-		lead,
-		hang,
-		hit: c.hit
-	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
-		lead: hang,
-		hang,
-		max: c.detailLines ?? 3,
-		hit: c.hit
-	}) : []];
-}
-/** A list of answers the keyboard moves through: `choice` rows, each a control. */
-function choiceList(list, width) {
-	return list.items.flatMap((item, i) => choice({
-		active: list.active,
-		key: item.key,
-		text: item.text,
-		detail: item.detail,
-		chosen: list.chosen.includes(i),
-		focused: list.focus === i,
-		hovered: list.hover === i,
-		multiple: list.multiple,
-		literal: item.writeIn,
-		hit: choiceHit(i)
-	}, width));
-}
-
 // ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
@@ -1272,8 +1188,6 @@ function choiceList(list, width) {
 */
 /** How a button's key is printed after its label: `↵` for Enter, else in brackets; nothing for none. */
 const shortcutOf = (b) => b.hit === void 0 || !b.hotkey ? b.hotkey : b.hotkey === "enter" ? tokens.glyph.enter : `[${b.hotkey}]`;
-/** `word` with its first letter in capitals: a graphical button's label, which has no key beside it. */
-const capital$1 = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /**
 * The buttons as a screen shows them. One button of a screen is lit, the first that asks, so a
 * screen never has two suggested actions; while Close asks, none is lit and every control is
@@ -1309,7 +1223,7 @@ function view$6(model, surface) {
 			}] : [];
 			const key = hasKeys ? shortcutOf(b) : "";
 			return [{
-				label: isGui && !b.isLiteral ? capital$1(b.label) : b.label,
+				label: isGui && !b.isLiteral ? capital(b.label) : b.label,
 				hit: b.hit,
 				...key ? { key } : {},
 				tone: b.isLit ? "lit" : b.isChosen && isGui && !model.confirming ? "chosen" : b.isQuiet ? "quiet" : isGui ? "quiet" : "plain"
@@ -1375,6 +1289,97 @@ function buttonRow$1(keys, width, { wrap = false, lead = [], hover } = {}) {
 	}
 	rows.push(line(spans));
 	return rows;
+}
+
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
+
+// ../../packages/ui/components/card/src/contract.ts
+/**
+* The question card's contract: its model, what each drawing is given, and the intents a list of
+* choices sends back. No host imports.
+*/
+const cardFields = modelFields()([
+	"heading",
+	"choices",
+	"note",
+	"steps",
+	"summaries",
+	"closing",
+	"width"
+]);
+/** The row id of a list's item, as a drawn line's `hit`. */
+const choiceHit = (index) => `choice:${index}`;
+/** The item a `hit` names, or -1. */
+const choiceOf = (hit) => hit?.startsWith("choice:") ? Number(hit.slice(7)) : -1;
+
+// ../../packages/ui/components/card/src/terminal.ts
+/** The question card's parts as styled lines: the one drawing both terminals paint. */
+const GAP$5 = " ".repeat(tokens.gutter);
+/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
+const keyRole$2 = (state) => state.active ? "accent" : "dim";
+/**
+* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
+* before a row of its own, such as an input, to line it up with the card's.
+*/
+const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
+/** The pointer column of one row: the pointer where the keyboard is, else blank. */
+const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
+	role: "text",
+	bold: true
+}), span(" ")] : [span(CARD_INSET)];
+/**
+* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
+* first line. Only a chosen one takes a colour, the accent.
+*/
+function choice(c, width) {
+	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
+	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
+	const isLit = chosen || focused || hovered;
+	const label = controlStyle({
+		primary: chosen,
+		highlighted: focused || hovered,
+		rest: isLiteral ? "dim" : "text"
+	});
+	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
+	const mark = chosen ? {
+		role: "accent",
+		bold: true
+	} : { role: "dim" };
+	const lead = [
+		...pointerLead(focused),
+		span(c.key || " ", { role: keyRole$2(c) }),
+		span(" "),
+		span(chosen ? marks.on : marks.off, mark),
+		span(" ")
+	];
+	const hang = [span(" ".repeat(spansWidth(lead)))];
+	return [...block(words, width, {
+		lead,
+		hang,
+		hit: c.hit
+	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
+		lead: hang,
+		hang,
+		max: c.detailLines ?? 3,
+		hit: c.hit
+	}) : []];
+}
+/** A list of answers the keyboard moves through: `choice` rows, each a control. */
+function choiceList(list, width) {
+	return list.items.flatMap((item, i) => choice({
+		active: list.active,
+		key: item.key,
+		text: item.text,
+		detail: item.detail,
+		chosen: list.chosen.includes(i),
+		focused: list.focus === i,
+		hovered: list.hover === i,
+		multiple: list.multiple,
+		literal: item.writeIn,
+		hit: choiceHit(i)
+	}, width));
 }
 
 // ../../packages/ui/components/fields/src/contract.ts
@@ -2995,7 +3000,6 @@ function meaning(g, name, o = {}) {
 const statusMeaning = (status) => `state:${status}`;
 
 // ../../packages/ui/components/band/src/model.ts
-const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 function view$5(model, surface) {
 	if (holds(surface, "cells")) return {
 		mark: void 0,
@@ -3008,7 +3012,7 @@ function view$5(model, surface) {
 		mark: model.mark ?? statusMeaning(model.status ?? "warning"),
 		text: model.words ?? model.text,
 		buttons: [{
-			label: capital(model.hint),
+			label: model.hint,
 			hit: model.hit
 		}, ...actions].map((b) => ({
 			label: capital(b.label),
@@ -3301,7 +3305,7 @@ function input(g, props) {
 
 // ../../packages/ui/components/buttons/src/gui.tsx
 /** Before the label of the chosen button. */
-const CHECK = "✓";
+const CHECK = tokens.glyph.done;
 /**
 * The buttons of a screen's footer: a row each, every row starting at the same edge, a Button
 * per action. The view model decides what is lit (one only), what is quiet while Close asks, and
@@ -3867,15 +3871,16 @@ function guiBand(base, p) {
 const CHORD_PREFIX = "ctrl+x";
 /**
 * Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
-* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
-* The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself, and 2.1.352 `ctrl+x o` and `ctrl+x y`
+* too (allow once, always allow): none of them ever reaches a `ui.key` hook. The other letters
+* probed (`d`, `f`, `g`, `i`, `l`, `n`, `q`, `w`) arrive.
 */
 const CHORDS = {
 	answer: "q",
 	docfix: "d",
 	linear: "l",
 	notes: "n",
-	open: "o",
+	open: "f",
 	git: "g",
 	images: "i"
 };

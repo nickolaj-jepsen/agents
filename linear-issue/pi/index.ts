@@ -94,8 +94,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -695,6 +695,18 @@ function scrolled(lines, scroll) {
 const scrollBy = (window, by) => Math.max(0, Math.min(window.max, window.top + by));
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
 
 // ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
@@ -1427,109 +1439,6 @@ function drafter(host, teamOptions = /* @__PURE__ */ new Map()) {
 	};
 }
 
-// ../../packages/ui/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-/** The row id of a list's item, as a drawn line's `hit`. */
-const choiceHit = (index) => `choice:${index}`;
-/** The item a `hit` names, or -1. */
-const choiceOf = (hit) => hit?.startsWith("choice:") ? Number(hit.slice(7)) : -1;
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP$5 = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
-const keyRole$2 = (state) => state.active ? "accent" : "dim";
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-/** The pointer column of one row: the pointer where the keyboard is, else blank. */
-const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
-	role: "text",
-	bold: true
-}), span(" ")] : [span(CARD_INSET)];
-/**
-* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
-* first line. Only a chosen one takes a colour, the accent.
-*/
-function choice(c, width) {
-	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
-	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
-	const isLit = chosen || focused || hovered;
-	const label = controlStyle({
-		primary: chosen,
-		highlighted: focused || hovered,
-		rest: isLiteral ? "dim" : "text"
-	});
-	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
-	const mark = chosen ? {
-		role: "accent",
-		bold: true
-	} : { role: "dim" };
-	const lead = [
-		...pointerLead(focused),
-		span(c.key || " ", { role: keyRole$2(c) }),
-		span(" "),
-		span(chosen ? marks.on : marks.off, mark),
-		span(" ")
-	];
-	const hang = [span(" ".repeat(spansWidth(lead)))];
-	return [...block(words, width, {
-		lead,
-		hang,
-		hit: c.hit
-	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
-		lead: hang,
-		hang,
-		max: c.detailLines ?? 3,
-		hit: c.hit
-	}) : []];
-}
-/** A list of answers the keyboard moves through: `choice` rows, each a control. */
-function choiceList(list, width) {
-	return list.items.flatMap((item, i) => choice({
-		active: list.active,
-		key: item.key,
-		text: item.text,
-		detail: item.detail,
-		chosen: list.chosen.includes(i),
-		focused: list.focus === i,
-		hovered: list.hover === i,
-		multiple: list.multiple,
-		literal: item.writeIn,
-		hit: choiceHit(i)
-	}, width));
-}
-
 // ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
@@ -1616,7 +1525,7 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 }
 
 // src/lib/chip.ts
-const GAP$4 = " ".repeat(tokens.gutter);
+const GAP$5 = " ".repeat(tokens.gutter);
 /** The glyph a draft put aside is marked with. */
 const DRAFT_MARK = "✎";
 /** Below this many columns the line drops its name for the draft's title. */
@@ -1633,14 +1542,14 @@ function chip(mark, words, buttons, width) {
 	return line([
 		...mark,
 		span(truncate(words, Math.max(4, room)), { role: "text" }),
-		span(GAP$4),
+		span(GAP$5),
 		...actions
 	]);
 }
 /** A draft put aside: its title, Open and Discard. */
 function draftChip(form, width, o) {
 	const what = form.phase === "drafting" ? "being written…" : form.phase === "failed" ? "was not written" : form.title || "Untitled";
-	return chip([span(`${"✎"} `, { role: "dim" }), ...width < NARROW ? [] : [span(`Linear draft${GAP$4}`, { bold: true })]], what, [{
+	return chip([span(`${"✎"} `, { role: "dim" }), ...width < NARROW ? [] : [span(`Linear draft${GAP$5}`, { bold: true })]], what, [{
 		hotkey: o.openKey,
 		label: "Open",
 		hit: CHIP.open,
@@ -1698,10 +1607,15 @@ function toolResult(tool, content, isError) {
 		return text;
 	}
 }
-/** Tries `xdg-open`, then `open`; `say` is told when neither could. `run` gives an exit code. */
-async function openUrl(url, run, say) {
-	for (const opener of ["xdg-open", "open"]) try {
-		if (await run(opener, [url], 5e3) === 0) return;
+/** Opens a URL with the platform's opener; `say` is told when none could. `run` gives an exit code. */
+async function openUrl(url, run, say, platform) {
+	const candidates = platform === "darwin" || platform === "mac" ? [["open", [url]], ["xdg-open", [url]]] : platform === "win32" || platform === "windows" ? [["rundll32.exe", ["url.dll,FileProtocolHandler", url]]] : [
+		["xdg-open", [url]],
+		["open", [url]],
+		["rundll32.exe", ["url.dll,FileProtocolHandler", url]]
+	];
+	for (const [opener, args] of candidates) try {
+		if (await run(opener, args, 5e3) === 0) return;
 	} catch {}
 	say(`Couldn't open ${url}`);
 }
@@ -1748,7 +1662,7 @@ function effectRunner() {
 * repeated: the message, the `error` and `aborted` stop reasons, and a call that throws.
 */
 /** Asks `model` once; never throws. A call that threw, ended `error` or was `aborted` is an `error`. */
-async function oneShot(registry, model, { system, prompt, options }) {
+async function oneShot(registry, model, { system, prompt, options, record }) {
 	try {
 		const reply = await registry.streamSimple(model, {
 			systemPrompt: system,
@@ -1761,6 +1675,7 @@ async function oneShot(registry, model, { system, prompt, options }) {
 				timestamp: Date.now()
 			}]
 		}, options).result();
+		if (record && reply.usage) recordUsage(record, reply);
 		const cost = reply.usage?.cost?.total ?? 0;
 		if (reply.stopReason === "error" || reply.stopReason === "aborted") return {
 			error: reply.errorMessage ?? reply.stopReason,
@@ -1777,11 +1692,26 @@ async function oneShot(registry, model, { system, prompt, options }) {
 		};
 	}
 }
+/** A session that is gone or cannot be written takes no record, and the answer stands. */
+function recordUsage({ pi, kind, note }, reply) {
+	try {
+		pi.appendUsage({
+			kind,
+			note,
+			provider: reply.provider,
+			model: reply.model,
+			usage: reply.usage
+		});
+	} catch {}
+}
 
 // src/pi/complete.ts
 /** The shared drafting's model call, asked of pi's selected model. */
-/** `Host.complete` on pi: `signal` is handed to the stream, which then ends `aborted`. */
-async function piComplete(ctx, { system, prompt, maxTokens, signal }) {
+/**
+* `Host.complete` on pi: `signal` is handed to the stream, which then ends `aborted`. The usage goes
+* to the session through `pi`, so pi's cost counts the draft.
+*/
+async function piComplete(pi, ctx, { system, prompt, maxTokens, signal }) {
 	const model = ctx.model;
 	if (!model) return { error: "no model is selected" };
 	const answer = await oneShot(ctx.modelRegistry, model, {
@@ -1791,9 +1721,105 @@ async function piComplete(ctx, { system, prompt, maxTokens, signal }) {
 			maxTokens,
 			signal,
 			sessionId: ctx.sessionManager.getSessionId()
+		},
+		record: {
+			pi,
+			kind: "linear-issue",
+			note: "issue draft"
 		}
 	});
 	return answer.error === void 0 ? { text: answer.text } : { error: answer.error };
+}
+
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
+
+// ../../packages/ui/components/card/src/contract.ts
+/**
+* The question card's contract: its model, what each drawing is given, and the intents a list of
+* choices sends back. No host imports.
+*/
+const cardFields = modelFields()([
+	"heading",
+	"choices",
+	"note",
+	"steps",
+	"summaries",
+	"closing",
+	"width"
+]);
+/** The row id of a list's item, as a drawn line's `hit`. */
+const choiceHit = (index) => `choice:${index}`;
+/** The item a `hit` names, or -1. */
+const choiceOf = (hit) => hit?.startsWith("choice:") ? Number(hit.slice(7)) : -1;
+
+// ../../packages/ui/components/card/src/terminal.ts
+/** The question card's parts as styled lines: the one drawing both terminals paint. */
+const GAP$4 = " ".repeat(tokens.gutter);
+/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
+const keyRole$2 = (state) => state.active ? "accent" : "dim";
+/**
+* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
+* before a row of its own, such as an input, to line it up with the card's.
+*/
+const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
+/** The pointer column of one row: the pointer where the keyboard is, else blank. */
+const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
+	role: "text",
+	bold: true
+}), span(" ")] : [span(CARD_INSET)];
+/**
+* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
+* first line. Only a chosen one takes a colour, the accent.
+*/
+function choice(c, width) {
+	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
+	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
+	const isLit = chosen || focused || hovered;
+	const label = controlStyle({
+		primary: chosen,
+		highlighted: focused || hovered,
+		rest: isLiteral ? "dim" : "text"
+	});
+	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
+	const mark = chosen ? {
+		role: "accent",
+		bold: true
+	} : { role: "dim" };
+	const lead = [
+		...pointerLead(focused),
+		span(c.key || " ", { role: keyRole$2(c) }),
+		span(" "),
+		span(chosen ? marks.on : marks.off, mark),
+		span(" ")
+	];
+	const hang = [span(" ".repeat(spansWidth(lead)))];
+	return [...block(words, width, {
+		lead,
+		hang,
+		hit: c.hit
+	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
+		lead: hang,
+		hang,
+		max: c.detailLines ?? 3,
+		hit: c.hit
+	}) : []];
+}
+/** A list of answers the keyboard moves through: `choice` rows, each a control. */
+function choiceList(list, width) {
+	return list.items.flatMap((item, i) => choice({
+		active: list.active,
+		key: item.key,
+		text: item.text,
+		detail: item.detail,
+		chosen: list.chosen.includes(i),
+		focused: list.focus === i,
+		hovered: list.hover === i,
+		multiple: list.multiple,
+		literal: item.writeIn,
+		hit: choiceHit(i)
+	}, width));
 }
 
 // ../../packages/ui/components/fields/src/contract.ts
@@ -3537,7 +3563,7 @@ function sheet(s) {
 		...s.body.map(row),
 		...s.notice ? [row(s.notice)] : [],
 		...(s.footer ?? []).map(row),
-		...s.foot === "none" ? [] : [line([edge(EDGE.bottomLeft + "─".repeat(Math.max(0, width - 2)) + EDGE.bottomRight)])]
+		...s.foot === "none" ? [] : [line([edge(EDGE.bottomLeft + tokens.glyph.rule.repeat(Math.max(0, width - 2)) + EDGE.bottomRight)])]
 	];
 }
 
@@ -3884,7 +3910,7 @@ function linearIssue(pi) {
 	const hostFor = (ctx) => ({
 		now: () => Date.now(),
 		linear: (tool, args) => linear.call(ctx, tool, args),
-		complete: (ask) => piComplete(ctx, ask),
+		complete: (ask) => piComplete(pi, ctx, ask),
 		origin: () => origin(ctx),
 		last: async () => readLast(),
 		async remember(change) {
@@ -3927,7 +3953,7 @@ function linearIssue(pi) {
 			close();
 			pi.appendEntry(FILED, filed);
 		},
-		open: (url) => openUrl(url, async (command, args, timeout) => (await pi.exec(command, args, { timeout })).code, (message) => ctx.ui.notify(message, "warning"))
+		open: (url) => openUrl(url, async (command, args, timeout) => (await pi.exec(command, args, { timeout })).code, (message) => ctx.ui.notify(message, "warning"), process.platform)
 	});
 	function show(ctx) {
 		if (open) return;

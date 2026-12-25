@@ -4,9 +4,9 @@
     "name": "Nickolaj Jepsen"
   },
   "description": "Moves a pi session into a git worktree and back, and makes Claude's worktrees with wt.",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "license": "GPL-3.0-or-later",
   "engines": {
-    "claude-code": ">=2.1.337"
+    "claude-code": ">=2.1.352"
   }
 }

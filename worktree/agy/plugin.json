@@ -1,0 +1,6 @@
+{
+  "name": "worktree",
+  "version": "0.5.0",
+  "description": "Moves a pi session into a git worktree and back, and makes Claude's worktrees with wt.",
+  "license": "GPL-3.0-or-later"
+}

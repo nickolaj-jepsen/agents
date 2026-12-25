@@ -53,6 +53,18 @@ async function newWorktree(run, { name, base, cwd }) {
 	} };
 }
 
+// src/node.ts
+/** `wt` and git as the shared helper runs them: a program that can't run answers exit -1 with why. */
+const run = (argv, init) => new Promise((resolve) => execFile(argv[0], argv.slice(1), {
+	cwd: init?.cwd,
+	encoding: "utf8",
+	timeout: init?.timeoutMs ?? 12e4
+}, (error, stdout, stderr) => resolve({
+	exitCode: !error ? 0 : typeof error.code === "number" ? error.code : -1,
+	stdout,
+	stderr: error && typeof error.code !== "number" ? stderr || error.message : stderr
+})));
+
 // src/pi.ts
 /**
 * pi's adapter for `wt`: moves a running session into a worktree, or back to
@@ -80,16 +92,6 @@ const wt = (args, cwd) => new Promise((resolve, reject) => execFile("wt", args, 
 	encoding: "utf8",
 	timeout: 12e4
 }, (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout.trim())));
-/** `wt` and git as the shared helper runs them: a program that can't run answers exit -1 with why. */
-const run = (argv, init) => new Promise((resolve) => execFile(argv[0], argv.slice(1), {
-	cwd: init?.cwd,
-	encoding: "utf8",
-	timeout: init?.timeoutMs ?? 12e4
-}, (error, stdout, stderr) => resolve({
-	exitCode: !error ? 0 : typeof error.code === "number" ? error.code : -1,
-	stdout,
-	stderr: error && typeof error.code !== "number" ? stderr || error.message : stderr
-})));
 /**
 * A worktree's path for a name: open, reopened, or created off `base` (default: the default
 * branch). A folder of that name that holds another branch, or none, is not entered.

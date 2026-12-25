@@ -1,0 +1,6 @@
+{
+  "name": "herdr-bridge",
+  "version": "0.2.0",
+  "description": "Lets you answer Claude Code's and pi's questions from Herdr's sidebar, and lists their subagents.",
+  "license": "GPL-3.0-or-later"
+}

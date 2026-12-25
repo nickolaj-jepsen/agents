@@ -1,5 +1,4 @@
 ---
-featured: true
 requires:
   - "`git`"
   - "`wt`, the worktree manager (a home-manager module, not this flake)"
@@ -61,3 +60,8 @@ without this plugin.
   conversation to carry over. The tools say so before a worktree is made.
 - A move that doesn't happen, because another extension cancelled it or the host can't switch
   sessions, is reported to the agent and leaves no session file behind.
+
+## In Antigravity
+
+A stdio MCP server exposes `wt_list`, `wt_new`, `wt_close`, and `wt_land` over `wt`, alongside an
+`AGENTS.md` rule reminding the agent to use them instead of raw `git worktree add`.

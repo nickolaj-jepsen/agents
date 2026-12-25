@@ -1,0 +1,49 @@
+{
+  "herdr-bridge": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hook.mjs",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question|invoke_subagent|manage_subagents|swarm|run_workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ask_question|invoke_subagent|manage_subagents|swarm|run_workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hook.mjs",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hook.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}
