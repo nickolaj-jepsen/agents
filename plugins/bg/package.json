@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/bg",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Runs shell commands that outlive the tool call and never wake the agent.",
   "keywords": [
     "pi-package"

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-25
+
 - The npm package now has provenance: npm shows which commit and CI run it was built from.
 
 ## [0.2.2] - 2026-12-25
