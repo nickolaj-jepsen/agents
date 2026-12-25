@@ -1,7 +1,6 @@
 ---
-featured: false
 requires:
-  - "A terminal that resumes programs (OSC 7577): Herdr 0.1.23 or later, or Rex"
+  - "a terminal that resumes programs (OSC 7577): Herdr 0.1.23 or later, or Rex"
 order: 13
 ---
 

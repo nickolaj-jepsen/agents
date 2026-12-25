@@ -2,6 +2,7 @@
  * What every page does in the browser: copy buttons, a switch's choice kept for the next page, and
  * a demo video that plays while it is on screen. None of it moves anything on the page.
  */
+import { say } from "./say.ts";
 
 // A copy button carries what it copies (Command.astro, and a shell listing's head from markdown.ts).
 document.addEventListener("click", (e) => {
@@ -12,6 +13,7 @@ document.addEventListener("click", (e) => {
       const label = button.textContent;
       button.textContent = "copied";
       button.dataset.done = "";
+      say("Copied");
       setTimeout(() => {
         button.textContent = label;
         delete button.dataset.done;
@@ -23,13 +25,21 @@ document.addEventListener("click", (e) => {
 
 // A switch is radio buttons that CSS reads (Pick.astro), so it works without this. What script adds
 // is memory: the choice is kept under the switch's `store`, and Pick puts it back on the next page.
+// A page's other switches of the same `store` ask the same thing, so they follow, where they have
+// that choice.
 document.addEventListener("change", (e) => {
   const radio = e.target;
   if (!(radio instanceof HTMLInputElement) || !radio.checked) return;
   const store = radio.closest<HTMLElement>("[data-store]")?.dataset.store;
   if (!store) return;
+  const as = radio.dataset.as;
+  if (as)
+    for (const other of document.querySelectorAll<HTMLInputElement>(
+      `[data-store="${store}"] input[data-as="${as}"]`,
+    ))
+      other.checked = true;
   try {
-    if (radio.dataset.as) localStorage.setItem(store, radio.dataset.as);
+    if (as) localStorage.setItem(store, as);
     else localStorage.removeItem(store);
   } catch {}
 });
@@ -65,5 +75,3 @@ if (videos.length && "IntersectionObserver" in window) {
     seen.observe(v);
   }
 }
-
-export {};

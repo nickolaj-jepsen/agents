@@ -1,6 +1,7 @@
 ---
-featured: true
-order: 4
+requires:
+  - "pi 1.10 or later, when it runs in pi"
+order: 1
 ---
 
 When a turn ends with questions, each one becomes a card in the transcript. Click a choice, write

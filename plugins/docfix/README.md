@@ -1,7 +1,6 @@
 ---
-featured: true
 requires:
-  - "A git repository"
+  - "a git repository"
 order: 7
 ---
 

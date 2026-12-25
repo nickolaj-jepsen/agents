@@ -1,5 +1,4 @@
 ---
-featured: false
 requires:
   - "`git`, for the branch and its status"
   - "`gh`, when a branch's pull request should be named, or its checks shown"

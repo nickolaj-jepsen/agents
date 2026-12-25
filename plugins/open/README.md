@@ -1,5 +1,4 @@
 ---
-featured: true
 requires:
   - "`git`"
   - "`gh`, for the pull request"

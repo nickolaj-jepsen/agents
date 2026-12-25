@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { type Bundle as BundleSpec, membersOf, readBundles } from "./bundles.ts";
 import { parseChangelog, type Section } from "./changelog.ts";
+import { CLAUDE_CODE } from "./engine.ts";
 import { frontmatter as parseFrontmatter } from "./frontmatter.ts";
 import { readProducts, repoRoot } from "./products.ts";
 import { isSemver, tagName, tierOf, type Tier } from "./version.ts";
@@ -57,7 +58,6 @@ export type Plugin = {
   changes: Section[];
   /** Its one line: `description` in its package.json, which its manifests carry too. */
   tagline: string;
-  featured: boolean;
   requires: string[];
   order: number;
   /** How finished it is, read from the version: an unfinished one is listed last, under a notice. */
@@ -134,6 +134,8 @@ export type Meta = {
   siteUrl: string;
   inProgress: string;
   marketplaceAdd: string;
+  /** The lowest Claude Code every mod's manifest asks for (engine.ts). */
+  claudeCode: string;
   /** The repo's own licence; absent in a checkout that states none. */
   license?: License;
 };
@@ -316,14 +318,8 @@ function loadPlugins(root: string): Plugin[] {
       const pluginVersion = version(pkgFile, pkg.version, "`version`");
       const file = join(dir, "README.md");
       const { data, body } = frontmatter(file);
-      if (
-        !Array.isArray(data.requires ?? []) ||
-        typeof data.featured !== "boolean" ||
-        !Number.isInteger(data.order)
-      )
-        throw new Error(
-          `${file}: frontmatter needs \`featured\` (boolean), \`requires\` (list) and \`order\` (integer)`,
-        );
+      if (!Array.isArray(data.requires ?? []) || !Number.isInteger(data.order))
+        throw new Error(`${file}: frontmatter needs \`requires\` (list) and \`order\` (integer)`);
       noStatus(file, data, "`status`");
       // The one line is the package's `description`, which the manifests carry too: a second copy
       // in the README said something else within a release.
@@ -354,7 +350,6 @@ function loadPlugins(root: string): Plugin[] {
           ...(existsSync(changelog) ? { changelog: `plugins/${name}/CHANGELOG.md` } : {}),
           changes: readChanges(changelog),
           tagline: pkg.description,
-          featured: data.featured,
           requires: (data.requires ?? []).map(String),
           order: data.order,
           tier: tierOf(pluginVersion),
@@ -540,6 +535,7 @@ export function loadContent(root: string = repoRoot): Content {
       siteUrl: SITE_URL,
       inProgress: IN_PROGRESS,
       marketplaceAdd: MARKETPLACE_ADD,
+      claudeCode: CLAUDE_CODE,
       ...(repo ? { license: repo } : {}),
     },
     intro: readPart(root, "_intro.md"),

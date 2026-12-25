@@ -119,8 +119,7 @@ describe("content", () => {
   });
 
   it("refuses a README that still carries a tagline, and a plugin with no description", () => {
-    const tagged =
-      "---\ntagline: A plugin.\nfeatured: false\nrequires: []\norder: 1\n---\n\nText.\n";
+    const tagged = "---\ntagline: A plugin.\nrequires: []\norder: 1\n---\n\nText.\n";
     expect(() =>
       loadContent(
         checkout({ "plugins/real/package.json": pkg("real"), "plugins/real/README.md": tagged }),
@@ -197,7 +196,7 @@ function checkout(files: Record<string, string>): string {
   return root;
 }
 
-const readme = "---\nfeatured: false\nrequires: []\norder: 1\n---\n\nText.\n";
+const readme = "---\nrequires: []\norder: 1\n---\n\nText.\n";
 
 const pkg = (name: string, extra: Record<string, unknown> = {}) =>
   JSON.stringify({
@@ -269,7 +268,6 @@ describe("page fields", () => {
     }),
     "plugins/demo/README.md": [
       "---",
-      "featured: false",
       "requires: []",
       "order: 1",
       "---",

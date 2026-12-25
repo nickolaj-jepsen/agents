@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- The picture a shared link to the site shows: social.sh photographs it at 1200x630. -->
+<html lang="en">
+  <meta charset="utf-8" />
+  <style>
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2");
+      font-weight: 200 900;
+    }
+    @font-face {
+      font-family: "Hack";
+      src: url("../src/assets/fonts/hack-bold.woff2");
+      font-weight: 700;
+    }
+    /* The colours are tokens.css's: --bg, --white, --fg-alt, --accent. */
+    body {
+      box-sizing: border-box;
+      width: 1200px;
+      height: 630px;
+      margin: 0;
+      padding: 0 96px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: #1c1b1a;
+      color: #b7b5ac;
+    }
+    h1 {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      margin: 0 0 44px;
+      font: 700 104px/1 Hack;
+      color: #f2f0e5;
+    }
+    h1::before {
+      content: "";
+      width: 22px;
+      height: 104px;
+      background: #cf6a4c;
+    }
+    p {
+      margin: 0;
+      font: 400 52px/1.35 "Source Serif 4";
+    }
+  </style>
+  <h1>agents</h1>
+  <p>Plugins and skills for<br />Claude Code and pi</p>
+</html>

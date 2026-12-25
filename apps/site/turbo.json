@@ -41,6 +41,7 @@
         "$TURBO_ROOT$/tools/build/content.ts",
         "$TURBO_ROOT$/tools/build/products.ts",
         "$TURBO_ROOT$/tools/build/version.ts",
+        "$TURBO_ROOT$/tools/build/engine.ts",
         "$TURBO_ROOT$/tools/build/bundles.ts",
         "$TURBO_ROOT$/tools/build/frontmatter.ts",
         "$TURBO_ROOT$/plugins/*/README.md",

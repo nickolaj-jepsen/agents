@@ -1,8 +1,7 @@
 ---
-featured: true
 requires:
-  - "A Linear MCP server, connected and signed in"
-order: 1
+  - "a Linear MCP server, connected and signed in"
+order: 4
 ---
 
 Run `/linear [what to file]` and you get a draft issue to review: a title, a description and the

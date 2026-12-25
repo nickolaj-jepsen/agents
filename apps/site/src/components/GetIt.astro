@@ -6,14 +6,18 @@
  * visitor chose before (Pick.astro).
  */
 import Command from './Command.astro';
+import Needs from './Needs.astro';
 import Pick from './Pick.astro';
+import type { Harness } from '../lib/content.ts';
 
 interface Way {
   /** The harness this is for, so the visitor's own is the one first shown. */
-  h?: 'claude' | 'pi';
+  h?: Harness;
   /** The harness or way, on the switch and over the command. */
   label?: string;
   command: string;
+  /** What it needs to work this way, each as HTML. */
+  needs?: { html: string }[];
   /** A line under this command, as HTML. */
   note?: string;
 }
@@ -45,6 +49,7 @@ const several = ways.length > 1;
       <div class="getit-way" data-way={i}>
         {several && w.label && <span class="cmd-label">{w.label}</span>}
         <Command command={w.command} what={`${what}${w.label ? ` for ${w.label}` : ''}`} />
+        {w.needs && <Needs needs={w.needs} />}
         {w.note && <p class="inst-note" set:html={w.note} />}
       </div>
     ))
@@ -89,7 +94,8 @@ const several = ways.length > 1;
   .getit:has(input[name="way"]:checked) .getit-way .cmd-label {
     display: none;
   }
-  .getit .inst-note {
+  .getit .inst-note,
+  .getit :global(.needs) {
     margin-top: var(--u);
     max-width: var(--measure);
   }

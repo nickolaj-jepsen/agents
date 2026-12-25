@@ -1,5 +1,4 @@
 ---
-featured: false
 requires:
   - "`git`, when a frame's footer is installed beside it (the [`footer`](../footer/) plugin reads it)"
 order: 1

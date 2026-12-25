@@ -1,5 +1,4 @@
 ---
-featured: true
 requires:
   - "`git`"
 order: 2

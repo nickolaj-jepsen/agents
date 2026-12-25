@@ -14,10 +14,14 @@ interface Props {
   /** Nav entry marked current. */
   nav?: 'plugins' | 'roam' | 'skills' | 'dev';
   noindex?: boolean;
+  /** The picture a shared link shows; the site's card when omitted. */
+  image?: { src: string; width: number; height: number; alt: string };
   /** Class on <main>. */
   mainClass?: string;
 }
-const { title, description, nav, noindex = false, mainClass } = Astro.props;
+// Drawn by scripts/social.sh.
+const CARD = { src: href('social.png'), width: 1200, height: 630, alt: 'agents: plugins and skills for Claude Code and pi' };
+const { title, description, nav, noindex = false, image = CARD, mainClass } = Astro.props;
 const docTitle = title ? `${title} · agents` : 'agents: plugins and skills for Claude Code and pi';
 const canonical = noindex ? undefined : new URL(Astro.url.pathname, Astro.site).href;
 const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
@@ -39,6 +43,11 @@ const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     {canonical && <meta property="og:url" content={canonical} />}
+    <meta property="og:image" content={new URL(image.src, Astro.site).href} />
+    <meta property="og:image:width" content={String(image.width)} />
+    <meta property="og:image:height" content={String(image.height)} />
+    <meta property="og:image:alt" content={image.alt} />
+    <meta name="twitter:card" content="summary_large_image" />
     <Font cssVariable="--serif" preload={[{ style: 'normal' }]} />
     <Font cssVariable="--mono" preload={[{ weight: '400' }, { weight: '700' }]} />
     {/* What only script can work (`data-js`) is drawn from the start, so nothing moves when the script
@@ -88,6 +97,8 @@ const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
         </p>
       </footer>
     </div>
+    {/* What script says to a screen reader (client/say.ts): it has to be on the page before it is written to. */}
+    <p class="vh" role="status" data-say></p>
     <script>
       import '../client/site.ts';
     </script>

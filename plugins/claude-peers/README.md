@@ -1,5 +1,4 @@
 ---
-featured: false
 requires:
   - "Claude Code, for the sessions on the other end of a message"
 order: 11

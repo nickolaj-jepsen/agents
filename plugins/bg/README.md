@@ -1,5 +1,4 @@
 ---
-featured: false
 order: 11
 ---
 

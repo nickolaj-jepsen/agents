@@ -3,6 +3,7 @@
  * what is typed, and a link to a folded group, which opens it. The harness switch and the number
  * beside "Plugins" are CSS (index.astro).
  */
+import { say } from "./say.ts";
 
 const input = document.querySelector<HTMLInputElement>("[data-filter]");
 const skills = document.getElementById("skills");
@@ -21,10 +22,11 @@ if (input && skills) {
   // A folded group opens while it holds a match, and goes back to how it stood after.
   const stood = new Map<HTMLDetailsElement, boolean>();
 
+  let pause: ReturnType<typeof setTimeout> | undefined;
   const apply = (): void => {
     const q = input.value.trim().toLowerCase();
     let shown = 0;
-    let any = false;
+    let bundles = 0;
     for (const { group, rows } of groups) {
       let hits = 0;
       for (const { row, text } of rows) {
@@ -33,8 +35,8 @@ if (input && skills) {
         if (hit) hits++;
       }
       group.hidden = hits === 0;
-      any ||= hits > 0;
-      if (group.id !== "bundles") shown += hits;
+      if (group.id === "bundles") bundles += hits;
+      else shown += hits;
       if (!(group instanceof HTMLDetailsElement)) continue;
       if (q !== "") {
         if (!stood.has(group)) stood.set(group, group.open);
@@ -45,7 +47,17 @@ if (input && skills) {
       }
     }
     if (count) count.textContent = q === "" ? total : `${shown} of ${total}`;
-    if (none) none.hidden = any;
+    if (none) none.hidden = shown + bundles > 0;
+    // Said once the typing pauses, not at every key.
+    clearTimeout(pause);
+    if (q !== "")
+      pause = setTimeout(
+        () =>
+          say(
+            shown + bundles ? `Skills: ${shown}, bundles: ${bundles}` : (none?.textContent ?? ""),
+          ),
+        500,
+      );
   };
   input.addEventListener("input", apply);
   input.addEventListener("keydown", (e) => {
@@ -78,5 +90,3 @@ const unfold = (): void => {
 };
 addEventListener("hashchange", unfold);
 unfold();
-
-export {};

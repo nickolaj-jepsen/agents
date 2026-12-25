@@ -1,7 +1,6 @@
 ---
-featured: false
 requires:
-  - "A terminal with inline graphics for pictures; other terminals show a readable image label"
+  - "a terminal with inline graphics for pictures; other terminals show a readable image label"
   - "ImageMagick (`magick` on PATH) for JPEG previews in Claude Code"
 order: 12
 ---

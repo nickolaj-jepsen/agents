@@ -11,6 +11,7 @@ import {
   harnesses,
   pluginHref,
   pluginInstall,
+  pluginNeeds,
   bundleHref,
   bundleInstall,
   roamHref,
@@ -24,6 +25,17 @@ const c = await content();
 const intro = await renderInline(c.intro, 'docs/_intro.md');
 const inline = (md: string, file = 'README.md') => renderInline(md, file);
 const taglines = new Map(await Promise.all(c.plugins.map(async (p) => [p.name, await inline(p.tagline)] as const)));
+const needs = new Map(
+  await Promise.all(
+    c.plugins.map(
+      async (p) =>
+        [
+          p.name,
+          await Promise.all(pluginNeeds(p).map(async (n) => ({ h: n.h, html: await inline(n.text, `${p.path}/README.md`) }))),
+        ] as const,
+    ),
+  ),
+);
 const summaries = new Map(await Promise.all(c.skills.map(async (s) => [s.name, await inline(s.summary)] as const)));
 const bundleLines = new Map(await Promise.all(c.bundles.map(async (b) => [b.name, await inline(b.tagline, `${b.path}/README.md`)] as const)));
 const roamLines = new Map(await Promise.all(c.roam.map(async (r) => [r.name, await inline(r.tagline, `${r.path}/README.md`)] as const)));
@@ -38,6 +50,7 @@ if (cropless.length > 0)
 ---
 
 <Base description="Plugins for Claude Code and the pi coding agent, and agent skills for any agent that reads them.">
+  <h1 class="vh">Plugins and skills for Claude Code and pi</h1>
   <section class="intro" aria-label="About">
     <p class="lead" set:html={intro} />
   </section>
@@ -100,7 +113,7 @@ if (cropless.length > 0)
                   <Marks harnesses={harnesses(p)} short />
                 </div>
                 {pluginInstall(p).length > 0 && (
-                  <Install what={p.name} commands={pluginInstall(p)} note={p.install.claude ? CLAUDE_NOTE(p.version) : undefined} align="end" />
+                  <Install what={p.name} commands={pluginInstall(p)} needs={needs.get(p.name)} note={p.install.claude ? CLAUDE_NOTE(p.version) : undefined} align="end" />
                 )}
               </div>
               <p class="tagline" set:html={taglines.get(p.name)} />
@@ -121,7 +134,7 @@ if (cropless.length > 0)
                   {p.tier === 'unfinished' && <Wip />}
                   <Marks harnesses={harnesses(p)} short />
                   {pluginInstall(p).length > 0 && (
-                    <Install what={p.name} commands={pluginInstall(p)} note={p.install.claude ? CLAUDE_NOTE(p.version) : undefined} align="end" />
+                    <Install what={p.name} commands={pluginInstall(p)} needs={needs.get(p.name)} note={p.install.claude ? CLAUDE_NOTE(p.version) : undefined} align="end" />
                   )}
                 </span>
               </li>
@@ -326,9 +339,9 @@ if (cropless.length > 0)
   #plugins:has(input[name="harness"][value="pi"]:checked) .count [data-n="pi"] {
     display: inline;
   }
-  /* an install panel lists only the chosen harness's command, unlabelled: */
-  #plugins:has(input[name="harness"][value="claude"]:checked) :global(.inst-cmd[data-h="pi"]),
-  #plugins:has(input[name="harness"][value="pi"]:checked) :global(.inst-cmd[data-h="claude"]) {
+  /* an install panel lists only the chosen harness's command, unlabelled, and what it needs: */
+  #plugins:has(input[name="harness"][value="claude"]:checked) :global(:is(.inst-cmd, .needs li)[data-h]:not([data-h="claude"])),
+  #plugins:has(input[name="harness"][value="pi"]:checked) :global(:is(.inst-cmd, .needs li)[data-h]:not([data-h="pi"])) {
     display: none;
   }
   #plugins:has(input[name="harness"]:not([value="both"]):checked) :global(.cmd-label) {

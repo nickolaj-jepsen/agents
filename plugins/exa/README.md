@@ -1,7 +1,6 @@
 ---
-featured: false
 requires:
-  - "An Exa key in the file `PI_EXA_KEY_FILE` names"
+  - "an Exa key in the file `PI_EXA_KEY_FILE` names"
 order: 10
 ---
 

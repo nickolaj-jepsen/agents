@@ -6,10 +6,12 @@
  * inside the page. A browser without anchor positioning opens it in the middle of the screen.
  */
 import Command from './Command.astro';
+import Needs from './Needs.astro';
+import type { Harness } from '../lib/content.ts';
 
 interface Cmd {
   /** The harness this is for, so a page's harness switch can show only its own. */
-  h?: 'claude' | 'pi';
+  h?: Harness;
   /** The harness or way, over the command when there is more than one. */
   label?: string;
   command: string;
@@ -20,12 +22,14 @@ interface Props {
   commands: Cmd[];
   /** Other ways, behind a second disclosure. */
   more?: Cmd[];
+  /** What it needs to work, each as HTML. */
+  needs?: { h?: Harness; html: string }[];
   /** A line under the commands, as HTML. */
   note?: string;
   /** Which edge of the button the panel lines up with. */
   align?: 'start' | 'end';
 }
-const { what, commands, more = [], note, align = 'start' } = Astro.props;
+const { what, commands, more = [], needs = [], note, align = 'start' } = Astro.props;
 const labelled = commands.length > 1;
 // One id per control on the page, for the button to name its panel and the panel its anchor.
 const locals = Astro.locals as { installs?: number };
@@ -56,6 +60,7 @@ const id = `inst-${(locals.installs = (locals.installs ?? 0) + 1)}`;
         </details>
       )
     }
+    <Needs needs={needs} />
     {note && <p class="inst-note" set:html={note} />}
   </div>
 </span>
@@ -118,7 +123,7 @@ const id = `inst-${(locals.installs = (locals.installs ?? 0) + 1)}`;
       left: max(var(--gutter), min(calc(anchor(right) - var(--w)), calc(100% - var(--w) - var(--gutter))));
     }
   }
-  .inst-pop > * + * {
+  .inst-pop > :global(* + *) {
     margin-top: calc(1.5 * var(--u));
   }
   .inst-pop :global(.cmd pre) {

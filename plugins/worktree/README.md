@@ -1,5 +1,4 @@
 ---
-featured: true
 requires:
   - "`git`"
   - "`wt`, the worktree manager (a home-manager module, not this flake)"

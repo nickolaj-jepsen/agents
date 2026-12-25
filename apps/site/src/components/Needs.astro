@@ -1,0 +1,55 @@
+---
+/**
+ * What a plugin needs, on one line under its install command: a visitor reads it before copying.
+ * A need of one harness carries it (`data-h`), so a page's harness switch can leave it out.
+ */
+import type { Harness } from '../lib/content.ts';
+
+interface Props {
+  /** The needs, each as HTML that reads after "Needs". */
+  needs: { h?: Harness; html: string }[];
+}
+const { needs } = Astro.props;
+---
+
+{
+  needs.length > 0 && (
+    <div class="needs">
+      <span>Needs</span>{' '}
+      <ul>
+        {needs.map((n) => (
+          <li data-h={n.h} set:html={n.html} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+<style>
+  .needs {
+    max-width: var(--measure);
+    font-size: var(--fs-sm);
+    line-height: calc(3 * var(--u));
+    color: var(--text-2);
+  }
+  .needs span {
+    color: var(--white);
+  }
+  .needs ul,
+  .needs li {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .needs li:not(:last-child)::after {
+    content: " · ";
+    color: var(--text-3);
+  }
+  .needs :global(a) {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    text-decoration-color: var(--link-line);
+  }
+</style>

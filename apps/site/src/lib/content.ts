@@ -62,6 +62,7 @@ const { meta } = (await getEntry("site", "site"))!.data;
 export const REPO_URL = meta.repoUrl;
 export const IN_PROGRESS = meta.inProgress;
 export const MARKETPLACE_ADD = meta.marketplaceAdd;
+export const CLAUDE_CODE = meta.claudeCode;
 /** The repo's own licence, which covers every unit that carries none of its own. */
 export const LICENSE = meta.license;
 
@@ -139,6 +140,17 @@ export const pluginInstall = (p: Plugin) =>
   harnesses(p)
     .filter((h) => p.install[h])
     .map((h) => ({ h, label: HARNESS[h], command: p.install[h]! }));
+
+/**
+ * What a plugin needs, as markdown that reads after "Needs": its README's `requires`, then the
+ * lowest Claude Code its manifest takes. That one is Claude's alone, so it carries the harness.
+ */
+export const pluginNeeds = (p: Plugin): { h?: Harness; text: string }[] => [
+  ...p.requires.map((text) => ({ text })),
+  ...(p.install.claude
+    ? [{ h: "claude" as const, text: `Claude Code ${CLAUDE_CODE} or later` }]
+    : []),
+];
 
 /** Said under a Claude install: the version Claude Code keeps, and what CI checks that it doesn't. */
 export const CLAUDE_NOTE = (version: string) =>

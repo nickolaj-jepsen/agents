@@ -1,5 +1,4 @@
 ---
-featured: true
 requires:
   - "`hunspell` and its dictionaries"
 order: 3

@@ -18,7 +18,9 @@ import {
   harnesses,
   href,
   pluginHref,
+  pluginNeeds,
   pluginWays,
+  posterOf,
   type Plugin,
 } from '../../lib/content.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
@@ -38,16 +40,17 @@ interface Props {
 const { plugin: p, prev, next } = Astro.props;
 const file = `${p.path}/README.md`;
 const tagline = await renderInline(p.tagline, file);
-const requires = await Promise.all(p.requires.map((r) => renderInline(r, file)));
+const needs = await Promise.all(pluginNeeds(p).map(async (n) => ({ h: n.h, html: await renderInline(n.text, file) })));
 const body = await renderMarkdown(bodyAfterTagline(p), file);
-const ways = pluginWays(p);
+const ways = pluginWays(p).map((w) => ({ ...w, needs: needs.filter((n) => !n.h || n.h === w.h) }));
+const poster = posterOf(p);
 const changes = changesOf(p.changes);
 // A page of several sections gets its contents in the rail; a short one is read in one go.
 const sections = headings(body);
 const toc = sections.filter((h) => h.level === 2).length >= 2 ? sections : [];
 ---
 
-<Base title={p.name} description={p.tagline.replace(/`/g, '')} nav="plugins">
+<Base title={p.name} description={p.tagline.replace(/`/g, '')} nav="plugins" image={poster && { ...poster, alt: `${p.name} in use` }}>
   <header class="lede wide">
     <p class="crumb"><a href={href('#plugins')}>Plugins</a></p>
     <div class="title-row">
@@ -73,20 +76,6 @@ const toc = sections.filter((h) => h.level === 2).length >= 2 ? sections : [];
       <dl class="facts">
         <dt>Version</dt>
         <dd><Version version={p.version} tier={p.tier} changes={changes} /></dd>
-        {
-          requires.length > 0 && (
-            <>
-              <dt>Requires</dt>
-              <dd>
-                <ul class="plain">
-                  {requires.map((r) => (
-                    <li set:html={r} />
-                  ))}
-                </ul>
-              </dd>
-            </>
-          )
-        }
         {
           p.license && (
             <>
