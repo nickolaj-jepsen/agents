@@ -6,7 +6,7 @@ import { runProgram } from "@earendil-works/pi-roam/v1/server/shell-env";
 export async function readSecret(reference: string): Promise<string> {
   if (!reference.startsWith("!")) {
     const value = process.env[reference.slice(1)];
-    if (!value) throw new Error("oidc: the client secret's variable is not set");
+    if (!value) throw new Error("the client secret's variable is not set");
     return value;
   }
   const { code, stdout } = await runProgram("/bin/sh", ["-c", reference.slice(1)], {
@@ -17,13 +17,13 @@ export async function readSecret(reference: string): Promise<string> {
     signal: AbortSignal.timeout(15_000),
     // None of these says the command or what it printed.
     texts: {
-      start: "oidc: the client secret's command could not start",
-      long: "oidc: the client secret's command took too long",
-      much: "oidc: the client secret's command printed too much",
-      stopped: "oidc: the client secret's command was stopped",
+      start: "the client secret's command could not start",
+      long: "the client secret's command took too long",
+      much: "the client secret's command printed too much",
+      stopped: "the client secret's command was stopped",
     },
   });
   const value = stdout.toString("utf8").trim();
-  if (code !== 0 || value === "") throw new Error("oidc: the client secret's command gave none");
+  if (code !== 0 || value === "") throw new Error("the client secret's command gave none");
   return value;
 }
