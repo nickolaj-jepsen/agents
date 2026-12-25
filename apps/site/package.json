@@ -5,9 +5,9 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "dependencies": {
-    "@astrojs/markdown-remark": "^7.3.9",
-    "@fontsource-variable/source-serif-4": "^5.3.1",
-    "astro": "^7.4.12"
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
+    "astro": "^7.5.3"
   },
   "devDependencies": {
     "@agents/build": "workspace:*",
