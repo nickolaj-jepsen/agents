@@ -429,6 +429,16 @@ describe("page fields", () => {
     );
   });
 
+  it("installs a pi half from npm once it is there", () => {
+    const file = "plugins/demo/package.json";
+    const pkg = JSON.parse(PLUGIN[file]!) as object;
+    const content = loadContent(
+      checkout({ ...PLUGIN, [file]: JSON.stringify({ ...pkg, npm: true }) }),
+    );
+    expect(content.plugins[0]?.npm).toBe("@fireproofed/pi-demo");
+    expect(content.plugins[0]?.install.pi).toBe("pi install npm:@fireproofed/pi-demo");
+  });
+
   it("links a skill's changelog and keeps it out of the files the skill installs", () => {
     const content = loadContent(
       checkout({

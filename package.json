@@ -12,6 +12,7 @@
     "gate:pages": "turbo run check:pages --concurrency=2",
     "gate:all": "pnpm gate && pnpm gate:nix && pnpm gate:pages",
     "hooks": "git config core.hooksPath .githooks",
+    "npm-package": "node tools/build/npm.ts",
     "release": "node tools/build/release.ts",
     "roam": "nix run .#roam --",
     "test": "turbo run test"

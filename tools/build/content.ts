@@ -64,6 +64,8 @@ export type Plugin = {
   tier: Tier;
   harness: { claude: boolean; pi: boolean; agy: boolean };
   install: { claude?: string; pi?: string; agy?: string };
+  /** Its package on npm, which pi then installs it from; absent for one that is not there. */
+  npm?: string;
   body: string;
   path: string;
   media?: Media;
@@ -211,6 +213,17 @@ const CHECKOUT = "~/.nickolaj-agents";
  */
 const FETCH = `git clone --branch dist ${REPO_URL} ${CHECKOUT} || git -C ${CHECKOUT} pull`;
 
+/** The npm org a pi half is published in. An org cannot be renamed, nor a package moved out of it. */
+const NPM_SCOPE = "@fireproofed";
+
+/**
+ * The npm name of a plugin's pi half. The org holds more than this repo, so a name says first what
+ * it is for; docs/releases.md has the rule.
+ */
+export const npmName = (plugin: string): string => `${NPM_SCOPE}/pi-${plugin}`;
+
+export const npmInstall = (plugin: string): string => `pi install npm:${npmName(plugin)}`;
+
 /** Installs every Roam plugin here at its released version: Roam takes a git source whole. */
 export const ROAM_INSTALL = `pi-roam plugin install git:github.com/${SKILLS_REPO}@dist`;
 
@@ -343,8 +356,10 @@ function loadPlugins(root: string): Plugin[] {
       // A released Claude half is on the marketplace (marketplace.ts), which is written from the same facts.
       if (harness.claude)
         install.claude = `${MARKETPLACE_ADD} && claude plugin install ${name}@nickolaj-jepsen`;
-      // The built package on dist, at its released version: an app's source imports the workspace.
-      if (harness.pi) install.pi = `${FETCH} && pi install ${CHECKOUT}/${name}`;
+      // The built package at its released version, from npm or dist: a plugin's source imports the workspace.
+      const onNpm = pkg.npm === true;
+      if (harness.pi)
+        install.pi = onNpm ? npmInstall(name) : `${FETCH} && pi install ${CHECKOUT}/${name}`;
       if (harness.agy) install.agy = `${FETCH} && agy plugin install ${CHECKOUT}/${name}/agy`;
       const changelog = join(dir, "CHANGELOG.md");
       const license = licenseOf(root, `plugins/${name}`, repo);
@@ -361,6 +376,7 @@ function loadPlugins(root: string): Plugin[] {
           tier: tierOf(pluginVersion),
           harness,
           install,
+          ...(onNpm ? { npm: npmName(name) } : {}),
           body: body.trimEnd(),
           path: `plugins/${name}`,
           media: readMedia(root, name),

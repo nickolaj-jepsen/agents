@@ -160,11 +160,22 @@ export const CLAUDE_NOTE = (version: string) =>
 const PI_NOTE =
   "pi runs it from that folder, so keep it. Run the command again to update everything installed from there.";
 
+/**
+ * Said under a pi install from npm, for whoever installed the plugin before it was there. The folder
+ * is not named: one installed before a rename has the old name.
+ */
+const NPM_NOTE =
+  "If pi list shows a copy of it under ~/.nickolaj-agents, run pi remove with that path first: pi would load both.";
+
 /** The same, for a page's header: a command carries its note under it. */
 export const pluginWays = (p: Plugin) =>
   pluginInstall(p).map((w) => ({
     ...w,
-    note: { claude: CLAUDE_NOTE(p.version), pi: PI_NOTE, agy: undefined }[w.h],
+    note: {
+      claude: CLAUDE_NOTE(p.version),
+      pi: p.npm ? NPM_NOTE : PI_NOTE,
+      agy: undefined,
+    }[w.h],
   }));
 
 /** A bundle's install: one command per way, each labelled. */

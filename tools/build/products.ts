@@ -121,6 +121,10 @@ function plugin(root: string, name: string, problems: string[]): PluginFacts | u
     problems.push(`${file}: \`agentTools.subagents\` is not true or false`);
   if (pkg.private !== undefined && typeof pkg.private !== "boolean")
     problems.push(`${file}: \`private\` is not true or false`);
+  if (pkg.npm !== undefined && typeof pkg.npm !== "boolean")
+    problems.push(`${file}: \`npm\` is not true or false`);
+  if (pkg.npm === true && (!("pi" in pkg) || pkg.private === true))
+    problems.push(`${file}: \`npm\` is for a released plugin with a \`pi\` half`);
   if (problems.length > before) return undefined;
   return {
     dir,

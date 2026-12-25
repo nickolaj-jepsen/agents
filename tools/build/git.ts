@@ -19,6 +19,14 @@ export function git(root: string, args: string[], env?: NodeJS.ProcessEnv): stri
   }
 }
 
+/** A file as a ref holds it, byte for byte. */
+export function fileAt(root: string, ref: string, path: string): Buffer {
+  return execFileSync("git", ["-C", root, "cat-file", "blob", `${ref}:${path}`], {
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
 /** The root of the work tree `cwd` is in. */
 export function rootOf(cwd: string = process.cwd()): string {
   return git(cwd, ["rev-parse", "--show-toplevel"]);
