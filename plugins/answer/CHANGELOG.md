@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.358 or later.
 - `Enter` on a question fills the prompt with the answers so far, as it does on the closing row.
 - `Enter` on a question that takes only your own words opens its write-in.
 - Claude Code: after a write-in or note you opened with a key, saved or cancelled, the cards keep the keys, as in pi. `Esc` gives them to the prompt. Before, you had to press `Alt+a` again.

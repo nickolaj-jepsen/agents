@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.358 or later.
 - Antigravity on macOS: walks parent processes via `ps` so resume reporting finds `agy` when launched through a wrapper or subshell.
 
 ## [0.0.2] - 2026-12-22

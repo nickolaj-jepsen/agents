@@ -74,7 +74,7 @@ const pushed = (ctx: SetupContext) => {
 };
 
 /** The model's word in the row; the same at every width, since it is the last thing to give way. */
-const MODEL = "claude-sonnet-5-5";
+const MODEL = "claude-sonnet-5-6";
 
 /** One canned reply, so the readings a turn produces are real ones the host computed. */
 const turn = { turns: [{ text: "ok", usage: { cacheWrite: 1 } }] };
@@ -162,16 +162,16 @@ export default scenarios({
       setup: withPet(checkout),
       start: { env: { CLAUDE_CODE_PLUGIN_DIRS: "{run}/pet" } },
       steps: [
-        { wait: /^ {2}claude-sonnet-5-5 .* footer-row {3,}Pet *$/m },
+        { wait: /^ {2}claude-sonnet-5-6 .* footer-row {3,}Pet *$/m },
         slashCommand("pet", "Hide or show the pet"),
         { press: "Enter" },
         { wait: "The pet is gone." },
         // The row's last word is two cells from the screen's edge again.
-        { wait: /^ {2}claude-sonnet-5-5 .{127} footer-row *$/m },
+        { wait: /^ {2}claude-sonnet-5-6 .{127} footer-row *$/m },
         slashCommand("pet", "Hide or show the pet"),
         { press: "Enter" },
         { wait: "The pet is back." },
-        { wait: /^ {2}claude-sonnet-5-5 .* footer-row {3,}Pet *$/m },
+        { wait: /^ {2}claude-sonnet-5-6 .* footer-row {3,}Pet *$/m },
       ],
     },
     petMenu: {
@@ -180,7 +180,7 @@ export default scenarios({
       setup: withPet(checkout),
       start: { env: { CLAUDE_CODE_PLUGIN_DIRS: "{run}/pet" } },
       steps: [
-        { wait: /^ {2}claude-sonnet-5-5 .* footer-row {3,}Pet *$/m },
+        { wait: /^ {2}claude-sonnet-5-6 .* footer-row {3,}Pet *$/m },
         clickRow("footer-row"),
         { wait: /╭─ Git ─+╮/ },
         { wait: /│ {2}Create pull request .*│/ },

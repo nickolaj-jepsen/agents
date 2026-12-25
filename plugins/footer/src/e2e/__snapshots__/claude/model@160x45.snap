@@ -6,7 +6,7 @@
 
 
 ❯ /model
-  ⎿  Kept model as Sonnet 5.5
+  ⎿  Kept model as Sonnet 5.6
 
 
 
@@ -43,7 +43,7 @@
 ❯ keep me
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ⏸ manual mode on
-  claude-sonnet-5-5                                                                                                           <tmp>                footer-row
+  claude-sonnet-5-6                                                                                                           <tmp>                footer-row
 --- styles
 -
 1x2 2x6 .x3 3x11 . 4x5

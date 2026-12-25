@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.358 or later.
+
 ## [0.5.0] - 2026-12-22
 
 - Claude Code: the count of misspellings or ready fixes moves from the line above the prompt to the footer plugin's row when that plugin is installed; a click on it, or `ctrl+q`, opens the review above the prompt as before.

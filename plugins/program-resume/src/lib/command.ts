@@ -5,7 +5,7 @@
  *
  * A flag this table does not hold ends it: whether the word after it is its value or the prompt
  * cannot be known, and a session that comes back with a restriction dropped is worse than one that
- * does not come back. The table is `claude --help` of Claude Code 2.1.352.
+ * does not come back. The table is `claude --help` of Claude Code 2.1.358.
  */
 
 /** How a flag takes what follows it, in commander's terms. */

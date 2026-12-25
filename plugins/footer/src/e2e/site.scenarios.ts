@@ -13,7 +13,7 @@ const REPLY =
 const turns: Turn[] = [{ text: REPLY, usage: { input: 84_000, output: 320, cost: 0.4213 } }];
 
 /** The model's id, as Claude's row says it; the header above the transcript gives its name. */
-const CLAUDE_MODEL = "claude-sonnet-5-5";
+const CLAUDE_MODEL = "claude-sonnet-5-6";
 /** The replay model's name in pi's row, which is also what says the prompt is ready. */
 const PI_MODEL = "Replay (fixture)";
 /** pi's effort chip: the nerd-font bolt and the level. */

@@ -115,7 +115,7 @@ To add the optional Claude Code binding, merge this entry into `~/.claude/keybin
 
 ## Limits
 
-- Needs Claude Code 2.1.352 or later, or pi 1.10 or later. A release that needs a newer one says so
+- Needs Claude Code 2.1.358 or later, or pi 1.10 or later. A release that needs a newer one says so
   first in its changelog.
 - Claude Desktop is experimental: the cards are tested for it, but not in the app itself.
 - An update keeps a round you have not sent, with its answers, when you resume the conversation.

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- **Breaking:** needs Claude Code 2.1.358 or later.
 - macOS: VS Code, Zed and Sublime Merge run their CLIs (falling back to the app bundle binary) so file links jump to the right line.
 - Windows: adds built-in VS Code, Sublime Merge, Explorer, Windows Terminal and browser entries.
 

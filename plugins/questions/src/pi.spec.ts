@@ -32,7 +32,7 @@ function host() {
   );
   reporter.handleEvent({ type: "agent_start" } as never);
   const terminalHost = Object.assign(Object.create(InteractiveMode.prototype), {
-    editor: { getText: () => "Existing prompt draft", setText: vi.fn() },
+    editor: { getText: () => "Existing prompt draft", setText: vi.fn(), invalidate: vi.fn() },
     editorContainer: { clear: vi.fn(), addChild: vi.fn() },
     ui: { ...tui, setFocus: vi.fn() },
     programStatus: reporter,

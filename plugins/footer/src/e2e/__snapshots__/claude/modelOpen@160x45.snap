@@ -35,10 +35,10 @@
   Select model
   Your pick is the default for new sessions. For other models, use --model.
 
-    1. Default (recommended)  Use the default model (currently Opus 5.5) · ••/••• per Mtok
-    2. Opus                   Opus 5.5 · For complex work and everyday tasks · ••/••• per Mtok
+    1. Default (recommended)  Use the default model (currently Opus 5.6) · ••/••• per Mtok
+    2. Opus                   Opus 5.6 · For complex work and everyday tasks · ••/••• per Mtok
     3. Fable                  Fable 5.2 · For your toughest challenges · ••/••• per Mtok
-  ❯ 4. Sonnet ✔               Sonnet 5.5 · Most efficient for simpler tasks · ••/••• per Mtok
+  ❯ 4. Sonnet ✔               Sonnet 5.6 · Most efficient for simpler tasks · ••/••• per Mtok
     5. Haiku                  Haiku 5.5 · Fastest for quick answers · •••••/••••• per Mtok (•••••/••••• for prompts over 100k)
 
   ◐ Medium effort (default) ←/→ to adjust
@@ -81,9 +81,9 @@
 .x2 3x12
 .x2 4x73
 -
-.x4 4x3 .x23 4x60
-.x4 4x3 .x23 4x64
-.x4 4x3 .x23 1x9 4x49
+.x4 4x3 .x23 4x33 1x8 4x19
+.x4 4x3 .x23 1x8 4x56
+.x4 4x3 .x23 4x58
 .x2 5 . 4x3 6x6 . 6 .x15 4x63
 .x4 4x3 .x23 4x96
 -

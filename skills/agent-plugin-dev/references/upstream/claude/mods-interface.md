@@ -22,7 +22,7 @@ A mod can draw its own interface in Claude Code and change parts of the interfac
 
 This map shows where a mod can draw in a terminal session:
 
-![Map of a Claude Code terminal session in fullscreen rendering. A mod can add a pane as a sidebar on the right, a toast at the top right of the transcript, a log line in the transcript, a band above the prompt, and a status line under the prompt. A mod can redraw messages, tool call rows, and the spinner. The prompt is Claude Code's own.](https://mintcdn.com/claude-code/dgiVO_Od1X1faduV/images/mods-screen-map.svg?fit=max\&auto=format\&n=dgiVO_Od1X1faduV\&q=85\&s=5fda26b6609c62b68c6f9e528c1590ea)
+![Map of a Claude Code terminal session in fullscreen rendering. A mod can add a pane as a sidebar on the right, a toast at the top right of the transcript, a log line in the transcript, a band above the prompt, and a status line under the prompt. A mod can redraw messages, tool call rows, and the spinner. The prompt is Claude Code's own.](https://mintcdn.com/claude-code/gL7ZNMqlDOLl_1GR/images/mods-screen-map.svg?fit=max\&auto=format\&n=gL7ZNMqlDOLl_1GR\&q=85\&s=438ce26d480d03ad19dc153987a97a83)
 
 In a narrower terminal, the pane sits above the prompt instead of beside the transcript.
 
@@ -191,7 +191,9 @@ To clear the count, have the mod call `$.store.delete('count')`. [Keep state](#k
 
 To choose the render site a `ui.render` hook draws in, pass a filter, called a [matcher](mods-events.md#filter-which-events-a-hook-handles), as the second argument to `on`. `{ component: 'Pane' }` runs the hook only for panes. In the hook, `e.component` names the site, `e.surface` says which app is drawing, and `e.props` holds the site's own data. For a pane, `e.requestId` is the `id` you opened it with.
 
-The pane and the band are empty until a mod fills them. Select a tab to see what each one is and how to draw in it:
+The pane, the band above the prompt, and the space beside the prompt are empty until a mod fills them.
+
+Select a tab to see what each site is and how to draw in it:
 
 > [tab] Pane
 >
@@ -208,6 +210,33 @@ The pane and the band are empty until a mod fills them. Select a tab to see what
 > To draw your mod's row, filter on `{ component: 'AbovePrompt' }` and return a [tree](#build-a-tree-from-elements). To draw nothing, return `next(e)`.
 >
 > Before v2.1.323, all mods shared one drawing in the band, and your tree replaced what the mods after yours drew. To support those releases too, put the result of `await next(e)` among the children of a [`Box` that stays valid](https://code.claude.com/docs/en/plugins/mods/troubleshoot#another-mods-band-shows-and-yours-doesnt). On v2.1.323 or later, that child doesn't draw other mods' rows.
+
+> [tab] Beside the prompt
+>
+> Draw in [`BesidePrompt`](https://code.claude.com/docs/en/plugins/mods/reference#render-sites) to keep a short status in view beside the prompt, at the bottom right of the terminal. Keep the status within `e.props.maxColumns` columns.
+>
+> You need Claude Code v2.1.331 or later. In the terminal, you also need [fullscreen rendering](https://code.claude.com/docs/en/fullscreen.md), so run `/tui fullscreen` at the Claude Code prompt.
+>
+> This example shows `busy` or `idle` with a count of tool calls:
+>
+> ```javascript theme={null}
+> let calls = 0
+>
+> on('tool.call', async ($, e, next) => {
+>   calls += 1
+>   // Redraw with the new count
+>   $.ui.invalidate('ui.render')
+>   return next(e)
+> })
+>
+> on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+>   const { Text } = $.ui.resolve(e)
+>   const status = (e.props.isWorking ? 'busy ' : 'idle ') + calls
+>   // Pass the event on when the status is too wide
+>   if (status.length > e.props.maxColumns) return next(e)
+>   return Text({ children: [status] })
+> })
+> ```
 
 A mod can also [place a row of its own in the transcript](#place-a-row-in-the-transcript).
 
@@ -645,6 +674,21 @@ To use your own colors, replace the hex values with other six-digit hex colors.
 **4. Check the colors**
 
 Start a new local session in the Code tab. With the example's values, the background is cream in light mode and dark brown in dark mode. If nothing changes, see [Fix missing mod colors](#fix-missing-mod-colors-in-the-desktop-app).
+
+#### Color the title bar of a session window
+
+To tint the title bar of a session [in its own window](https://code.claude.com/docs/en/desktop.md#work-in-parallel-with-sessions), add a six-digit hex color named `bg-title-bar` to the light and dark colors that [`makeColors`](#write-a-colors-mod-yourself) returns. This requires [Claude Desktop v19.28495.1 or later](https://code.claude.com/docs/en/desktop.md#check-your-version). With a [third-party provider](https://code.claude.com/docs/en/third-party-integrations.md), the title bar color requires v19.56994.1 or later.
+
+This example tints the title bar blue in the `paper` mod from [Write a colors mod yourself](#write-a-colors-mod-yourself). In that mod's `register.js`, add these lines right after the `makeColors` call:
+
+```javascript theme={null}
+Object.assign(theme.inputs.light, { 'bg-title-bar': '#1d5fd1' })
+Object.assign(theme.inputs.dark, { 'bg-title-bar': '#7fb0ff' })
+```
+
+Start a new local session, then open it in its own window. The title bar is a faint blue, because the app uses only a little of the color. If it stays gray, see [Fix missing mod colors](#fix-missing-mod-colors-in-the-desktop-app).
+
+To override the mod's tint, choose a color or no color with the **Window options** button in the window's title bar.
 
 ### Fix missing mod colors in the Desktop app
 
