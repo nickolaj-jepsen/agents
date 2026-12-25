@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
 - **Breaking:** needs Claude Code 2.1.358 or later.
 - `Enter` on a question fills the prompt with the answers so far, as it does on the closing row.
 - `Enter` on a question that takes only your own words opens its write-in.
