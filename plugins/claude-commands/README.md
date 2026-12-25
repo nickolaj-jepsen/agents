@@ -8,13 +8,13 @@ the model as a prompt.
 
 ## Use
 
-| You type or press | What happens                                                                                          |
-| ----------------- | ----------------------------------------------------------------------------------------------------- |
-| `/clear`          | Starts a fresh session, as `/new` does.                                                               |
-| `/new`            | Starts a fresh session that keeps the model and thinking level you were on, not the startup defaults. |
-| `/effort <level>` | Sets the thinking level.                                                                              |
-| `/skill-name`     | Runs that skill from anywhere in a prompt. pi's own form is `/skill:name` at the start.               |
-| `ctrl+s`          | Stashes the draft and clears the editor. On an empty editor it brings the draft back.                 |
+| You type or press | What happens                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `/clear`          | Starts a fresh session, as `/new` does.                                                                               |
+| `/new`            | Starts a fresh session that keeps the model and thinking level you were on, not the startup defaults.                 |
+| `/effort <level>` | Sets the thinking level.                                                                                              |
+| `/skill-name`     | Runs that skill from anywhere in a prompt. pi's own form is `/skill:name` at the start.                               |
+| `ctrl+s`          | Stashes the draft and clears the editor. On an empty editor it brings the draft back; on another draft, the two swap. |
 
 Type `/` after a space to see matching skills as you type. For example, type `Please /gri`,
 choose `/grill-me` with the arrow keys and press Tab to keep writing. Esc dismisses the menu.

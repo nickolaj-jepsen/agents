@@ -1,6 +1,7 @@
 ---
 requires:
   - "`hunspell` and its dictionaries"
+  - "in pi, a sign-in to Anthropic, or another model named in `PI_SPELLFIX_MODEL`"
 order: 3
 ---
 
@@ -88,6 +89,6 @@ Configuration is in the environment, so a pi install sets it once:
 - In pi it runs in the session you started, not in subagents.
 - In pi a large paste stays its `[paste #n]` marker, and a draft that starts with `!` (a shell
   command) is not checked.
-- With pi's stock editor, use the commands or the shortcut to open the review. Inline underlines and
-  automatic rechecks need an editor that publishes itself on pi's event bus, as the
+- With pi's stock editor, use the commands or the shortcut to open the review, which then asks for the
+  fixes. Inline underlines, automatic rechecks and fixes prepared in the background need an editor that publishes itself on pi's event bus, as the
   [prompt-frame](../prompt-frame/README.md) plugin's does.

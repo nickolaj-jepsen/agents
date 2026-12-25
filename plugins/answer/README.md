@@ -9,7 +9,7 @@ your own answer or add a note, and leave any question unanswered. **Fill prompt*
 reply above your draft, so you answer five questions without typing "Q1: yes, Q2: B…" yourself.
 
 In pi, filling again replaces that reply without touching the draft, its whitespace included.
-**Send reply**, where available, sends it without disturbing the draft.
+**Send reply** in Claude Code, or `s` on the closing row, sends it without disturbing the draft.
 
 ## Use
 

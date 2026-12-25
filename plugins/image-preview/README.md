@@ -50,7 +50,8 @@ not drawn there yet. This has not been looked at in Desktop by the owner.
 
 ## Configure
 
-If images don't appear in tmux, enable `allow-passthrough` and `focus-events`.
+In tmux, Claude Code's pictures need `allow-passthrough` and `focus-events` on. pi draws none there:
+you get each picture's label and path.
 
 ## Limits
 
