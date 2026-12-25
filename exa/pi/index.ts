@@ -162,14 +162,14 @@ let apiKey;
 function exaKey() {
 	if (apiKey) return apiKey;
 	const file = process.env.PI_EXA_KEY_FILE;
-	if (!file) throw new Error("PI_EXA_KEY_FILE is unset (secret: exa-api-key).");
+	if (!file) throw new Error("PI_EXA_KEY_FILE is unset: point it at a file that holds an Exa key.");
 	let key;
 	try {
 		key = readFileSync(file, "utf8").trim();
 	} catch (err) {
-		throw new Error(`Can't read the Exa key (secret: exa-api-key): ${err.message}`);
+		throw new Error(`Can't read the Exa key PI_EXA_KEY_FILE points at: ${err.message}`);
 	}
-	if (!key) throw new Error(`The Exa key file ${file} is empty (secret: exa-api-key).`);
+	if (!key) throw new Error(`The Exa key file ${file} is empty.`);
 	return apiKey = key;
 }
 async function post(path, body, signal) {

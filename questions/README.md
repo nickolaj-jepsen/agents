@@ -1,5 +1,4 @@
 ---
-featured: true
 order: 5
 ---
 

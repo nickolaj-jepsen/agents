@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/exa",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Gives pi's agent web search and page reading through Exa.",
   "license": "GPL-3.0-or-later",
   "keywords": [
@@ -16,6 +16,7 @@
     "subagents": true
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
   }
 }

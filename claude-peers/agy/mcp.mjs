@@ -658,7 +658,7 @@ ensureRegistered();
 serveMcpStdio({
 	info: {
 		name: "claude-peers",
-		version: "0.3.0"
+		version: "0.3.1"
 	},
 	tools: [{
 		name: "list_agents",

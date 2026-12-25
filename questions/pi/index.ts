@@ -92,8 +92,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -597,6 +597,11 @@ function block(spans, width, options = {}) {
 	}
 	return rows.map((row, i) => line([...i ? hang : lead, ...row], options.hit));
 }
+/** A line with each of its spans marked as part of `hit`, where the row holds other things too. */
+const hitSpans = (spans, hit) => spans.map((s) => ({
+	...s,
+	hit
+}));
 /** `spans` cut to `width` cells, the last ending in `…` when they were longer. */
 function truncateSpans(spans, width) {
 	if (spansWidth(spans) <= width) return [...spans];
@@ -621,6 +626,18 @@ function truncateSpans(spans, width) {
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
 
 // ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
@@ -747,191 +764,6 @@ const surfaces = {
 	}
 };
 
-// ../../packages/ui/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-/** A digit picks by a row's place, not by the letter printed on it. */
-function digitChoice(key) {
-	return /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
-}
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP$1 = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
-const keyRole = (state) => state.active ? "accent" : "dim";
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
-/** The pointer column of one row: the pointer where the keyboard is, else blank. */
-const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
-	role: "text",
-	bold: true
-}), span(" ")] : [span(CARD_INSET)];
-/**
-* The question: the pointer column, its label, then the title hanging from it. That it is
-* answered is the rail's to say.
-*/
-function heading(h, width) {
-	return block(inline(h.title, {
-		role: "text",
-		bold: true
-	}), width, { lead: [...pointerLead(h.focused), ...h.label ? [span(h.label + GAP$1, { role: keyRole(h) })] : []] });
-}
-/**
-* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
-* first line. Only a chosen one takes a colour, the accent.
-*/
-function choice(c, width) {
-	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
-	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
-	const isLit = chosen || focused || hovered;
-	const label = controlStyle({
-		primary: chosen,
-		highlighted: focused || hovered,
-		rest: isLiteral ? "dim" : "text"
-	});
-	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
-	const mark = chosen ? {
-		role: "accent",
-		bold: true
-	} : { role: "dim" };
-	const lead = [
-		...pointerLead(focused),
-		span(c.key || " ", { role: keyRole(c) }),
-		span(" "),
-		span(chosen ? marks.on : marks.off, mark),
-		span(" ")
-	];
-	const hang = [span(" ".repeat(spansWidth(lead)))];
-	return [...block(words, width, {
-		lead,
-		hang,
-		hit: c.hit
-	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
-		lead: hang,
-		hang,
-		max: c.detailLines ?? 3,
-		hit: c.hit
-	}) : []];
-}
-const NOTE_LABEL = "Note: ";
-/** The card's note after the pointer column and its label, or the invitation to add one. */
-function note(n, width) {
-	const isLit = n.focused || n.hovered;
-	const style = controlStyle({
-		highlighted: isLit,
-		rest: "dim"
-	});
-	const room = width - cellWidth(CARD_INSET) - cellWidth(NOTE_LABEL);
-	const words = isLit ? style : { role: n.value ? "text" : "dim" };
-	return clamp(n.value || "Add a note", room, { max: n.max }).map((text, i) => line([...i ? [span(CARD_INSET + " ".repeat(cellWidth(NOTE_LABEL)))] : [...pointerLead(n.focused), span(NOTE_LABEL, isLit ? style : { role: "dim" })], span(text, words)], n.hit));
-}
-/**
-* The steps of several questions on one row, each a control: the longest name is shortened
-* first, and with no room for names only the short labels stay. `undefined` when even those do
-* not fit.
-*/
-function steps(all, width) {
-	const rule = tokens.glyph.rule;
-	const gaps = Math.max(0, all.length - 1);
-	const marked = all.filter(({ name }) => name).length;
-	const fixed = all.reduce((n, step) => n + cellWidth(step.short), 0) + 2 * marked;
-	const roomy = ` ${rule.repeat(tokens.gutter)} `;
-	const tight = ` ${rule} `;
-	const gap = width >= fixed + gaps * cellWidth(roomy) + marked * 2 ? roomy : width >= fixed - marked + gaps * cellWidth(tight) ? tight : rule;
-	const base = fixed + gaps * cellWidth(gap);
-	const widths = all.map((step) => step.name ? cellWidth(step.name) + 1 : 0);
-	const isCompact = width < base + widths.filter(Boolean).length * 2;
-	if (width < base - marked) return void 0;
-	let overflow = base + widths.reduce((n, w) => n + w, 0) - width;
-	while (!isCompact && overflow > 0) {
-		widths[widths.indexOf(Math.max(...widths))]--;
-		overflow--;
-	}
-	const spans = [];
-	all.forEach((step, i) => {
-		if (i) spans.push(span(gap, { role: "border" }));
-		const mark = step.current ? tokens.glyph.pointer : step.done ? tokens.glyph.done : " ";
-		const label = step.short + (!isCompact && step.name ? ` ${truncate(step.name, (widths[i] ?? 1) - 1)}` : "");
-		const caption = controlStyle({
-			primary: step.current,
-			highlighted: step.hovered,
-			rest: step.done || !step.name ? "text" : "dim"
-		});
-		if (step.name) {
-			spans.push(span(mark, {
-				role: step.current ? "accent" : "dim",
-				hit: step.hit
-			}));
-			if (!isCompact) spans.push(span(" ", { hit: step.hit }));
-		}
-		spans.push(span(label, {
-			...caption,
-			hit: step.hit
-		}));
-	});
-	return line(spans);
-}
-/** A numbered question's answers, one per line, then its note. */
-function summary(s, width) {
-	const prefix = s.label + GAP$1;
-	const indent = span(" ".repeat(cellWidth(prefix)));
-	const room = width - cellWidth(prefix);
-	if (room < 1) return [];
-	const label = controlStyle({ highlighted: s.hovered });
-	const head = clamp(s.title, room).map((text, i) => line([i ? indent : span(prefix, { role: "dim" }), span(text, {
-		role: "text",
-		bold: true
-	})], s.hit));
-	const bullet = s.values.length > 1 && room > 2 ? `${tokens.glyph.bullet} ` : "";
-	const answers = s.values.flatMap(({ text, literal: isLiteral }) => block(isLiteral ? literal(text, s.hovered ? label : {}) : inline(text, s.hovered ? label : {}), width, {
-		lead: [indent, ...bullet ? [span(bullet, { role: "dim" })] : []],
-		hang: [indent, ...bullet ? [span(" ".repeat(cellWidth(bullet)))] : []],
-		hit: s.hit
-	}));
-	const missing = clamp("Not answered", room).map((text) => line([indent, span(text, s.hovered ? label : { role: "dim" })], s.hit));
-	const noted = s.note ? clamp(s.note, room - cellWidth(NOTE_LABEL)).map((text, i) => line([indent, span((i ? " ".repeat(cellWidth(NOTE_LABEL)) : NOTE_LABEL) + text, { role: "dim" })], s.hit)) : [];
-	return [
-		...head,
-		...answers.length ? answers : missing,
-		...noted
-	];
-}
-/** The nonempty sections of a card, `gap` between them: for rows that are not lines yet. */
-function sectionsOf(gap, ...parts) {
-	return parts.filter((part) => part.length > 0).flatMap((part, i) => i ? [gap, ...part] : part);
-}
-
 // ../../packages/ui/components/buttons/src/model.ts
 /**
 * The button row's view model: what is lit, what goes quiet and what is drawn on a surface.
@@ -1015,6 +847,197 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 	}
 	rows.push(line(spans));
 	return rows;
+}
+
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
+
+// ../../packages/ui/components/card/src/contract.ts
+/**
+* The question card's contract: its model, what each drawing is given, and the intents a list of
+* choices sends back. No host imports.
+*/
+const cardFields = modelFields()([
+	"heading",
+	"choices",
+	"note",
+	"steps",
+	"summaries",
+	"closing",
+	"width"
+]);
+/** A digit picks by a row's place, not by the letter printed on it. */
+function digitChoice(key) {
+	return /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
+}
+
+// ../../packages/ui/components/card/src/terminal.ts
+/** The question card's parts as styled lines: the one drawing both terminals paint. */
+const GAP$1 = " ".repeat(tokens.gutter);
+/** What a person can press on a card: in the accent on the keyboard's card, quiet elsewhere. */
+const keyRole = (state) => state.active ? "accent" : "dim";
+/**
+* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
+* before a row of its own, such as an input, to line it up with the card's.
+*/
+const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
+/** The pointer column of one row: the pointer where the keyboard is, else blank. */
+const pointerLead = (isFocused = false) => isFocused ? [span(tokens.glyph.pointer, {
+	role: "text",
+	bold: true
+}), span(" ")] : [span(CARD_INSET)];
+/**
+* The question: the pointer column, its label, then the title hanging from it. That it is
+* answered is the rail's to say.
+*/
+function heading(h, width) {
+	return block(inline(h.title, {
+		role: "text",
+		bold: true
+	}), width, { lead: [...pointerLead(h.focused), ...h.label ? [span(h.label + GAP$1, { role: keyRole(h) })] : []] });
+}
+/**
+* One answer: the pointer column, its key, its mark and its words, wrapped to hang under their
+* first line. Only a chosen one takes a colour, the accent.
+*/
+function choice(c, width) {
+	const { chosen = false, literal: isLiteral = false, focused = false, hovered = false } = c;
+	const marks = c.multiple ? tokens.glyph.multi : tokens.glyph.single;
+	const isLit = chosen || focused || hovered;
+	const label = controlStyle({
+		primary: chosen,
+		highlighted: focused || hovered,
+		rest: isLiteral ? "dim" : "text"
+	});
+	const words = [...isLiteral ? literal(c.text, label) : inline(c.text, isLit ? label : {}), ...c.aside ? [span(c.aside, { role: "dim" })] : []];
+	const mark = chosen ? {
+		role: "accent",
+		bold: true
+	} : { role: "dim" };
+	const lead = [
+		...pointerLead(focused),
+		span(c.key || " ", { role: keyRole(c) }),
+		span(" "),
+		span(chosen ? marks.on : marks.off, mark),
+		span(" ")
+	];
+	const hang = [span(" ".repeat(spansWidth(lead)))];
+	return [...block(words, width, {
+		lead,
+		hang,
+		hit: c.hit
+	}), ...c.detail ? block(inline(c.detail, { role: "dim" }), width, {
+		lead: hang,
+		hang,
+		max: c.detailLines ?? 3,
+		hit: c.hit
+	}) : []];
+}
+const NOTE_LABEL = "Note: ";
+/**
+* The card's note after the pointer column and its label, or the invitation to add one, with the
+* card's other control (`aside`) after it where the row has room.
+*/
+function note(n, width) {
+	const isLit = n.focused || n.hovered;
+	const style = controlStyle({
+		highlighted: isLit,
+		rest: "dim"
+	});
+	const label = n.label ?? "Note: ";
+	const room = width - cellWidth(CARD_INSET) - cellWidth(label);
+	const words = isLit ? style : { role: n.value ? "text" : "dim" };
+	const rows = clamp(n.value || (n.invitation ?? "Add a note"), room, { max: n.max }).map((text, i) => [...i ? [span(CARD_INSET + " ".repeat(cellWidth(label)))] : [...pointerLead(n.focused), span(label, isLit ? style : { role: "dim" })], span(text, words)]);
+	const { aside } = n;
+	const [first] = rows;
+	if (!(aside && !n.value && rows.length === 1 && first && spansWidth(first) + tokens.gutter + cellWidth(aside.text) <= width)) return rows.map((spans) => line(spans, n.hit));
+	return [line([
+		...n.hit ? hitSpans(first, n.hit) : first,
+		span(GAP$1),
+		span(aside.text, {
+			...controlStyle({
+				highlighted: aside.hovered,
+				rest: "dim"
+			}),
+			hit: aside.hit
+		})
+	])];
+}
+/**
+* The steps of several questions on one row, each a control: the longest name is shortened
+* first, and with no room for names only the short labels stay. `undefined` when even those do
+* not fit.
+*/
+function steps(all, width) {
+	const rule = tokens.glyph.rule;
+	const gaps = Math.max(0, all.length - 1);
+	const marked = all.filter(({ name }) => name).length;
+	const fixed = all.reduce((n, step) => n + cellWidth(step.short), 0) + 2 * marked;
+	const roomy = ` ${rule.repeat(tokens.gutter)} `;
+	const tight = ` ${rule} `;
+	const gap = width >= fixed + gaps * cellWidth(roomy) + marked * 2 ? roomy : width >= fixed - marked + gaps * cellWidth(tight) ? tight : rule;
+	const base = fixed + gaps * cellWidth(gap);
+	const widths = all.map((step) => step.name ? cellWidth(step.name) + 1 : 0);
+	const isCompact = width < base + widths.filter(Boolean).length * 2;
+	if (width < base - marked) return void 0;
+	let overflow = base + widths.reduce((n, w) => n + w, 0) - width;
+	while (!isCompact && overflow > 0) {
+		widths[widths.indexOf(Math.max(...widths))]--;
+		overflow--;
+	}
+	const spans = [];
+	all.forEach((step, i) => {
+		if (i) spans.push(span(gap, { role: "border" }));
+		const mark = step.current ? tokens.glyph.pointer : step.done ? tokens.glyph.done : " ";
+		const label = step.short + (!isCompact && step.name ? ` ${truncate(step.name, (widths[i] ?? 1) - 1)}` : "");
+		const caption = controlStyle({
+			primary: step.current,
+			highlighted: step.hovered,
+			rest: step.done || !step.name ? "text" : "dim"
+		});
+		if (step.name) {
+			spans.push(span(mark, {
+				role: step.current ? "accent" : "dim",
+				hit: step.hit
+			}));
+			if (!isCompact) spans.push(span(" ", { hit: step.hit }));
+		}
+		spans.push(span(label, {
+			...caption,
+			hit: step.hit
+		}));
+	});
+	return line(spans);
+}
+/** A numbered question's answers, one per line, then its note. */
+function summary(s, width) {
+	const prefix = s.label + GAP$1;
+	const indent = span(" ".repeat(cellWidth(prefix)));
+	const room = width - cellWidth(prefix);
+	if (room < 1) return [];
+	const label = controlStyle({ highlighted: s.hovered });
+	const head = clamp(s.title, room).map((text, i) => line([i ? indent : span(prefix, { role: "dim" }), span(text, {
+		role: "text",
+		bold: true
+	})], s.hit));
+	const bullet = s.values.length > 1 && room > 2 ? `${tokens.glyph.bullet} ` : "";
+	const answers = s.values.flatMap(({ text, literal: isLiteral }) => block(isLiteral ? literal(text, s.hovered ? label : {}) : inline(text, s.hovered ? label : {}), width, {
+		lead: [indent, ...bullet ? [span(bullet, { role: "dim" })] : []],
+		hang: [indent, ...bullet ? [span(" ".repeat(cellWidth(bullet)))] : []],
+		hit: s.hit
+	}));
+	const missing = clamp("Not answered", room).map((text) => line([indent, span(text, s.hovered ? label : { role: "dim" })], s.hit));
+	const noted = s.note ? clamp(s.note, room - cellWidth(NOTE_LABEL)).map((text, i) => line([indent, span((i ? " ".repeat(cellWidth(NOTE_LABEL)) : NOTE_LABEL) + text, { role: "dim" })], s.hit)) : [];
+	return [
+		...head,
+		...answers.length ? answers : missing,
+		...noted
+	];
+}
+/** The nonempty sections of a card, `gap` between them: for rows that are not lines yet. */
+function sectionsOf(gap, ...parts) {
+	return parts.filter((part) => part.length > 0).flatMap((part, i) => i ? [gap, ...part] : part);
 }
 
 // ../../packages/ui/components/frame/src/contract.ts

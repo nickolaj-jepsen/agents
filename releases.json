@@ -43,8 +43,8 @@
   },
   "claude-peers": {
     "kind": "plugin",
-    "version": "0.3.0",
-    "source": "0d255e977169e5b288613d1eddf9a65159db3529",
+    "version": "0.3.1",
+    "source": "e23f6f4d8e39dc110e72993c5c7c2693796693c6",
     "date": "2026-12-25"
   },
   "clean-up": {
@@ -91,9 +91,9 @@
   },
   "exa": {
     "kind": "plugin",
-    "version": "0.2.1",
-    "source": "d01304af2de00eb1bd1b741325a0957a027dde75",
-    "date": "2026-12-02"
+    "version": "0.2.2",
+    "source": "e23f6f4d8e39dc110e72993c5c7c2693796693c6",
+    "date": "2026-12-25"
   },
   "fast-ci": {
     "kind": "skill",
@@ -253,9 +253,9 @@
   },
   "questions": {
     "kind": "plugin",
-    "version": "0.2.2",
-    "source": "fb0f7d63fa577cde2ba348572bc23486476137eb",
-    "date": "2026-12-15"
+    "version": "0.2.3",
+    "source": "e23f6f4d8e39dc110e72993c5c7c2693796693c6",
+    "date": "2026-12-25"
   },
   "retro": {
     "kind": "skill",
