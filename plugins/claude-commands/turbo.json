@@ -1,0 +1,23 @@
+{
+  "extends": ["//", "@nickolaj-jepsen/answer"],
+  "tasks": {
+    "test:claude": {
+      "extends": false
+    },
+    "e2e": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@nickolaj-jepsen/prompt-frame#build"]
+    },
+    "e2e:update": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@nickolaj-jepsen/prompt-frame#build"]
+    },
+    "types": {
+      "extends": false
+    },
+    "check-types": {
+      "command": ["./node_modules/.bin/tsc", "-b"]
+    },
+    "media:vscode": {
+      "extends": false
+    }
+  }
+}

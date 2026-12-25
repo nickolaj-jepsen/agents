@@ -83,8 +83,8 @@ The palette itself, the models pi may use and what a session does with them stay
 this file only says how the row draws what pi reports.
 
 `$PI_CHROME_CONFIG` is still read when `$PI_FOOTER_CONFIG` is not set: the line was the
-[chrome](../chrome/README.md) plugin's footer before it moved here, under that name. A machine that
-names both reads `$PI_FOOTER_CONFIG`.
+[prompt-frame](../prompt-frame/README.md) plugin's footer before it moved here, when that plugin was
+named `chrome`. A machine that names both reads `$PI_FOOTER_CONFIG`.
 
 ### Claude profile and plan warnings
 
@@ -141,9 +141,9 @@ the experience registered. In pi, `/open` and `/git` are invoked through
 [`@agents/actions`](../../packages/runtime/actions/README.md), so the plugin that owns each experience
 draws the menu.
 
-### Beside the chrome plugin, in pi
+### Beside the prompt-frame plugin, in pi
 
-[chrome](../chrome/README.md) draws pi's editor top border, and the readings are its natural place
+[prompt-frame](../prompt-frame/README.md) draws pi's editor top border, and the readings are its natural place
 when it is installed: the border renders before the footer, asks this plugin for them each time it
 draws (`agents:footer:readings:request`, answered on `agents:footer:readings:offer`), and says which
 of them it had room for. Those this row leaves out of that frame, and no others: the share of the

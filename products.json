@@ -25,16 +25,8 @@
       "subagents": true,
       "private": false
     },
-    "chrome": {
-      "dir": "plugins/chrome",
-      "claude": false,
-      "pi": true,
-      "agy": false,
-      "subagents": false,
-      "private": false
-    },
-    "claude-compat": {
-      "dir": "plugins/claude-compat",
+    "claude-commands": {
+      "dir": "plugins/claude-commands",
       "claude": false,
       "pi": true,
       "agy": false,
@@ -118,6 +110,14 @@
       "claude": true,
       "pi": false,
       "agy": true,
+      "subagents": false,
+      "private": false
+    },
+    "prompt-frame": {
+      "dir": "plugins/prompt-frame",
+      "claude": false,
+      "pi": true,
+      "agy": false,
       "subagents": false,
       "private": false
     },

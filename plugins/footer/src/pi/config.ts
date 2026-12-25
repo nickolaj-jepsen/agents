@@ -5,7 +5,7 @@
  * setting. Reading it at the boundary is what keeps a typo a notification rather than a broken
  * row: what does not parse falls back to the neutral value.
  *
- * The line was `plugins/chrome`'s footer before it moved here, so `$PI_CHROME_CONFIG` is still read
+ * The line was `plugins/prompt-frame`'s footer, then named `chrome`, before it moved here, so `$PI_CHROME_CONFIG` is still read
  * when `$PI_FOOTER_CONFIG` is not set: a machine that names the old variable keeps the row it had.
  * A session that sets neither gets the neutral row, so the plugin is installable with no
  * configuration at all.

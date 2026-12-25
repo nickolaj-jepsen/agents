@@ -24,10 +24,10 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   "claude-peers": { pi: { rect: R(16, 150, 620, 250) } },
   // The border is as wide as the terminal, so the still from a narrow one holds it whole: the name,
   // the chips and the share of the window, under the reply that filled it.
-  chrome: { pi: { still: "narrow.png", rect: R(16, 146, 640, 264) } },
+  "prompt-frame": { pi: { still: "narrow.png", rect: R(16, 146, 640, 264) } },
   // The poster is pi's empty startup screen; the still has the stashed-draft line beside the editor.
   // A short crop, centred in the plate, so it is the stash and the editor and not black.
-  "claude-compat": { pi: { still: "stashed.png", rect: R(0, 586, 640, 120) } },
+  "claude-commands": { pi: { still: "stashed.png", rect: R(0, 586, 640, 120) } },
   // Panes start at their own left rule (x 680), so no neighbouring pane shows; pi's sidebar starts
   // at its own (x 660), with nothing but the empty transcript to its left. Claude's ends under
   // the card the keyboard is on, which is two rows and would be cut through at the default height.

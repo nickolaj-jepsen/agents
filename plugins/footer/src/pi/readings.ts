@@ -3,7 +3,7 @@
  * window the session has used and the window itself, then what it was priced at and how fast the
  * model answered.
  *
- * The row draws them itself, and so does a frame's editor top border (`plugins/chrome`) when one is
+ * The row draws them itself, and so does a frame's editor top border (`plugins/prompt-frame`) when one is
  * installed: the border renders before the footer, so it asks here each time it draws and says
  * which of them it had room for — a border that fits only the share claims only the share, and one
  * that fits none claims none, so the row keeps whatever the border could not draw. Nothing is

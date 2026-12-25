@@ -4,7 +4,7 @@
  * canonical command, so a click and a typed one reach the same sheet.
  *
  * It is the row's own extension and needs no other: pi's stock editor above it is enough. Beside
- * `plugins/chrome` the frame draws the readings on the editor's top border instead (`./pi/readings.ts`
+ * `plugins/prompt-frame` the frame draws the readings on the editor's top border instead (`./pi/readings.ts`
  * offers them), and the row leaves them out, so nothing is measured or drawn twice.
  *
  * Only the session a person started draws it: a headless one (`pi -p`, RPC) shows no footer, so it

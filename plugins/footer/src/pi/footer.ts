@@ -281,7 +281,7 @@ export const createFooter = (
           const clicked = { column: event.x, columns: columns || event.width };
           void Promise.resolve()
             .then(() => action(ctx, clicked))
-            .catch((error: unknown) => ctx.ui.notify(`chrome: ${String(error)}`, "error"));
+            .catch((error: unknown) => ctx.ui.notify(`footer: ${String(error)}`, "error"));
           return { handled: true };
         },
         dispose: () => {

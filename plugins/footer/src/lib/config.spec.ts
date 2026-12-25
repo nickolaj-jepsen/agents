@@ -27,7 +27,7 @@ describe("the row's own defaults", () => {
 });
 
 describe("which file a host names", () => {
-  it("is the row's own variable, or the one it was configured with while it was chrome's footer", () => {
+  it("is the row's own variable, or the one it was configured with while it was the frame's footer", () => {
     expect(configFile({})).toBeUndefined();
     expect(configFile({ [CONFIG_ENV]: "/one.json" })).toEqual({
       variable: CONFIG_ENV,

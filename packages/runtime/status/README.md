@@ -50,7 +50,7 @@ part that is optional — and the row draws the words it has rather than a place
 pnpm turbo run test --filter=@agents/status   # the specs
 ```
 
-`plugins/footer` (pi's footer and Claude's hint row) and `plugins/chrome` (pi's editor top border,
+`plugins/footer` (pi's footer and Claude's hint row) and `plugins/prompt-frame` (pi's editor top border,
 which draws the footer's readings there) draw the line; a change to a word or to the ladder is
 felt by both, which is the point. `plugins/open` takes its git and pull-request readings from `gather.ts`,
 and `plugins/claude-peers` an age's words from `format.ts`.

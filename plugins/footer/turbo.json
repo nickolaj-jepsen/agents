@@ -4,7 +4,7 @@
     "e2e": {
       "dependsOn": [
         "$TURBO_EXTENDS$",
-        "@nickolaj-jepsen/chrome#build",
+        "@nickolaj-jepsen/prompt-frame#build",
         "@nickolaj-jepsen/docfix#build",
         "@nickolaj-jepsen/open#build",
         "@nickolaj-jepsen/notes#build",
@@ -14,7 +14,7 @@
     "e2e:update": {
       "dependsOn": [
         "$TURBO_EXTENDS$",
-        "@nickolaj-jepsen/chrome#build",
+        "@nickolaj-jepsen/prompt-frame#build",
         "@nickolaj-jepsen/docfix#build",
         "@nickolaj-jepsen/open#build",
         "@nickolaj-jepsen/notes#build",

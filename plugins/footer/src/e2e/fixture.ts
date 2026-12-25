@@ -178,7 +178,7 @@ export const withConfig = (config: string) => (ctx: SetupContext) => {
 /** Where a scenario's `PI_FOOTER_CONFIG` points: the run's own folder, never the person's. */
 export const CONFIG_ENV = { PI_FOOTER_CONFIG: `${RUN_DIR}/footer.json` };
 
-/** The same file named by the variable the row was configured with while it was chrome's footer. */
+/** The same file named by the variable the row was configured with while it was the frame's footer. */
 export const LEGACY_CONFIG_ENV = { PI_CHROME_CONFIG: `${RUN_DIR}/footer.json` };
 
 /**

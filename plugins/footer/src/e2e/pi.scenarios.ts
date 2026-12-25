@@ -193,7 +193,7 @@ const releaseChecks: Step = {
  * The row with the frame beside it, which is the pair a person installs: the frame draws the
  * editor's top border and the row the line under it.
  */
-const both = { ...start, plugins: ["chrome", "footer"] };
+const both = { ...start, plugins: ["prompt-frame", "footer"] };
 
 /** Waits until the opener has been run `times` times with the failed check's own page. */
 const openedFailing = (times: number): Step => ({
@@ -228,7 +228,7 @@ const withChecks = { ...both, bin: { ...machine.bin, gh: GH_CHECKS }, hide: mach
  */
 const companions = {
   ...both,
-  plugins: ["chrome", "footer", "open", "notes", "spellfix"],
+  plugins: ["prompt-frame", "footer", "open", "notes", "spellfix"],
   args: ["-e", INVOKE_ACTION],
   bin: {
     ...machine.bin,
@@ -462,11 +462,11 @@ export default scenarios({
         { wait: "Model Name:" },
       ],
     },
-    "order-chrome-first": {
+    "order-frame-first": {
       about:
         "the frame loaded before the row: the same screen, with the readings on the border and out of the row",
       setup: checkout,
-      start: { ...start, plugins: ["chrome", "footer"] },
+      start: { ...start, plugins: ["prompt-frame", "footer"] },
       steps: [...name, { wait: BRANCH }, { wait: /\d+% \/ 200k/ }],
       sizes: [[160, 45]],
     },
@@ -475,7 +475,7 @@ export default scenarios({
         "the row loaded before the frame: the same screen, so load order alone decides nothing",
       test: "steps",
       setup: checkout,
-      start: { ...start, plugins: ["footer", "chrome"] },
+      start: { ...start, plugins: ["footer", "prompt-frame"] },
       steps: [
         ...name,
         { wait: BRANCH },
@@ -944,7 +944,7 @@ export default scenarios({
     notes: {
       about: "the notes plugin's own panel over the row, with no second command registered here",
       setup: withRemote,
-      start: { ...companions, plugins: ["chrome", "footer", "open", "notes"] },
+      start: { ...companions, plugins: ["prompt-frame", "footer", "open", "notes"] },
       region: surface,
       sizes: [[160, 45]],
       steps: [
@@ -961,7 +961,7 @@ export default scenarios({
         "a click on the checkout opens the folder menu as a popover, whose Notes row runs /notes: the notes plugin's own sidebar over the draft",
       test: "steps",
       setup: withRemote,
-      start: { ...companions, plugins: ["chrome", "footer", "open", "notes"] },
+      start: { ...companions, plugins: ["prompt-frame", "footer", "open", "notes"] },
       region: surface,
       steps: [
         ...name,
@@ -993,7 +993,7 @@ export default scenarios({
         "/open plan, which the personal frame offered before /open owned the name: the checkout's notes, through their own plugin",
       test: "steps",
       setup: withRemote,
-      start: { ...companions, plugins: ["chrome", "footer", "open", "notes"] },
+      start: { ...companions, plugins: ["prompt-frame", "footer", "open", "notes"] },
       region: surface,
       steps: [
         ...name,
@@ -1331,7 +1331,7 @@ export default scenarios({
     },
     "configured-legacy": {
       about:
-        "the same file named by `PI_CHROME_CONFIG`, the variable the row was configured with while it was chrome's footer: its roles are applied all the same",
+        "the same file named by `PI_CHROME_CONFIG`, the variable the row was configured with while it was the frame's footer: its roles are applied all the same",
       setup: withConfig(JSON.stringify({ roles: { path: "warning", model: "accent" } })),
       start: { ...both, env: LEGACY_CONFIG_ENV },
       sizes: [[70, 24]],

@@ -1,6 +1,6 @@
 /**
  * The channel the footer (`plugins/footer`) offers its readings on and the frame's editor border
- * (`plugins/chrome`) asks for them over. The two plugins meet only here, so neither imports the
+ * (`plugins/prompt-frame`) asks for them over. The two plugins meet only here, so neither imports the
  * other: the event names and the shape of the offer are their one contract.
  */
 

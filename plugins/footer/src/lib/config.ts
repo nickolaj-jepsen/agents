@@ -8,9 +8,9 @@
  * neutral configuration renders the row with pi's own words and no assumptions about an account.
  *
  * It is read from the file `$PI_FOOTER_CONFIG` names (or the `$PI_CHROME_CONFIG` it was called
- * while this was chrome's footer), as JSON, and validated at that boundary: a field that does not
- * parse is reported and the neutral value stands in for it, so a typo costs a notification rather
- * than the row.
+ * while this was the footer of `prompt-frame`, then named `chrome`), as JSON, and validated at that
+ * boundary: a field that does not parse is reported and the neutral value stands in for it, so a
+ * typo costs a notification rather than the row.
  */
 import type { Role } from "@agents/kit-core/lines.ts";
 
@@ -188,14 +188,14 @@ export const readConfig = (text: string | undefined): ConfigResult => {
 /** The variable a host names the configuration file with. */
 export const CONFIG_ENV = "PI_FOOTER_CONFIG";
 /**
- * The name the same file had while the row was chrome's footer: read when `CONFIG_ENV` is unset, so
+ * The name the same file had while the row was the frame's footer: read when `CONFIG_ENV` is unset, so
  * a machine that names it keeps the row it had.
  */
 export const LEGACY_CONFIG_ENV = "PI_CHROME_CONFIG";
 
 /**
  * The file a host's environment names, and the variable that named it: the row's own first, and the
- * one it was configured with before the row moved out of chrome second.
+ * one it was configured with before the row moved out of the frame second.
  */
 export const configFile = (
   env: Readonly<Record<string, string | undefined>>,

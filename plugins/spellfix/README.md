@@ -90,4 +90,4 @@ Configuration is in the environment, so a pi install sets it once:
   command) is not checked.
 - With pi's stock editor, use the commands or the shortcut to open the review. Inline underlines and
   automatic rechecks need an editor that publishes itself on pi's event bus, as the
-  [chrome](../chrome/README.md) plugin's does.
+  [prompt-frame](../prompt-frame/README.md) plugin's does.

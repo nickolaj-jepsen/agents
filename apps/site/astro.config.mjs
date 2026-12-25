@@ -79,6 +79,9 @@ export default defineConfig({
   redirects: {
     "/dev/layout/": `${base}/dev/development/#change-or-add-a-plugin`,
     "/dev/testing-plugins/": `${base}/dev/development/#try-the-answer-form`,
+    // Renamed plugins. READMEs that are released, or on npm, link to the old pages.
+    "/plugins/chrome/": `${base}/plugins/prompt-frame/`,
+    "/plugins/claude-compat/": `${base}/plugins/claude-commands/`,
   },
   // GitHub Pages serves a folder's index.html at the folder's URL with its slash.
   trailingSlash: "always",
