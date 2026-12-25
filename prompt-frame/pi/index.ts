@@ -22,7 +22,7 @@ const appActionFor = (find, prefix) => (id, hint) => (ctx) => {
 * Runs one of pi's own keybinding actions, or says what to press when the editor has none: `hint`
 * is pi's default key, or the sentence to print for an action pi binds no key to.
 */
-const keyAction = (state, id, hint) => appActionFor((key) => state.editor?.actionHandlers.get(key), "chrome")(id, hint);
+const keyAction = (state, id, hint) => appActionFor((key) => state.editor?.actionHandlers.get(key), "prompt-frame")(id, hint);
 const createActions = (state) => ({
 	tools: ((ctx) => ctx.ui.setToolsExpanded(!ctx.ui.getToolsExpanded())),
 	thinking: keyAction(state, "app.thinking.toggle", "press ctrl+t"),
@@ -119,8 +119,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -749,7 +749,7 @@ var PromptEditor = class extends CustomEditor {
 			const ctx = this.chrome.ctx;
 			const action = region && ctx ? this.controls[region.action] : void 0;
 			if (ctx && action) {
-				Promise.resolve().then(() => action(ctx)).catch((error) => ctx.ui.notify(`chrome: ${String(error)}`, "error"));
+				Promise.resolve().then(() => action(ctx)).catch((error) => ctx.ui.notify(`prompt-frame: ${String(error)}`, "error"));
 				return { handled: true };
 			}
 		}
@@ -1019,7 +1019,7 @@ const createMeasurements = (pi, state) => {
 // ../../packages/runtime/status/src/channel.ts
 /**
 * The channel the footer (`plugins/footer`) offers its readings on and the frame's editor border
-* (`plugins/chrome`) asks for them over. The two plugins meet only here, so neither imports the
+* (`plugins/prompt-frame`) asks for them over. The two plugins meet only here, so neither imports the
 * other: the event names and the shape of the offer are their one contract.
 */
 /** Emitted by the footer for a frame that draws its readings, carrying its offer. */
@@ -1251,7 +1251,7 @@ waitingOnUser(ctx) {
 };
 
 // src/pi.ts
-function chrome(pi) {
+function promptFrame(pi) {
 	const state = createState();
 	const userWait = createUserWait(pi);
 	const identity = createIdentity(pi, userWait);
@@ -1295,4 +1295,4 @@ function chrome(pi) {
 	});
 }
 
-export { chrome as default };
+export { promptFrame as default };

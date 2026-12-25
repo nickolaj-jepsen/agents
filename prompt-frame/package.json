@@ -1,7 +1,7 @@
 {
-  "name": "@nickolaj-jepsen/claude-compat",
-  "version": "0.3.0",
-  "description": "Brings Claude Code's `/clear`, `/effort`, `/skill-name` and `ctrl+s` stash to pi.",
+  "name": "@nickolaj-jepsen/prompt-frame",
+  "version": "0.0.4",
+  "description": "Frames pi's prompt with the session's name, its readings and the terminal title.",
   "license": "GPL-3.0-or-later",
   "keywords": [
     "pi-package"
@@ -13,7 +13,6 @@
     ]
   },
   "peerDependencies": {
-    "@earendil-works/pi-ai": "*",
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*"
   }

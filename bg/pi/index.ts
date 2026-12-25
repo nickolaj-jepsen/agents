@@ -8,8 +8,7 @@ import { join } from "node:path";
 // src/lib/protocol.ts
 /**
 * What this package publishes on pi's shared event bus, so that another
-* package can follow this session's background tasks without importing it
-* (Herdr's child terminals are one such consumer).
+* package can follow this session's background tasks without importing it.
 *
 * Every change is one complete snapshot: a consumer holds no state of its own
 * and cannot drift. Finished tasks stay in the list until the session ends, so
@@ -525,8 +524,8 @@ const setUnrefTimer = (run, ms) => {
 * Tasks belong to the session that started them: a shutdown (exit, `/new`,
 * `/reload`, a worktree move) kills them, ends their timers and stops their
 * waits, and a late exit reaches nothing. Every change is also published on
-* pi's event bus as one snapshot (`bg:state`), which is how Herdr's child
-* terminals follow them without this package knowing they exist.
+* pi's event bus as one snapshot (`bg:state`), so another package can follow
+* them without this one knowing it exists.
 */
 /** How long `bg_wait` waits before it hands back a task that is still running. */
 const WAIT_SECONDS = 30;

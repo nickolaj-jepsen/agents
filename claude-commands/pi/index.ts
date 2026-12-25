@@ -12,7 +12,7 @@ import { Markdown, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui"
 * exact name, so muscle memory from other agents would land as a prompt.
 */
 const SKILL_TOKEN = /(?<=^|\s)\/(?:skill:)?([a-z0-9-]+)(?:$|[\s.,;:!?)])/g;
-const SELECTIONS = Symbol.for("agents.claude-compat.new-session-selections");
+const SELECTIONS = Symbol.for("agents.claude-commands.new-session-selections");
 const handoffs = globalThis;
 function aliases_default(pi) {
 	pi.on("session_shutdown", (event, ctx) => {
@@ -243,8 +243,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -990,7 +990,7 @@ function pi_default(pi) {
 		feature(pi);
 	} catch (error) {
 		pi.on("session_start", (_event, ctx) => {
-			ctx.ui.notify(`claude-compat failed to load: ${error instanceof Error ? error.message : String(error)}`, "error");
+			ctx.ui.notify(`claude-commands failed to load: ${error instanceof Error ? error.message : String(error)}`, "error");
 		});
 	}
 }
