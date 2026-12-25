@@ -27,6 +27,8 @@ pnpm roam dev             # a throwaway Pi with every plugin of roam/ in it; pri
 pnpm roam check [name]    # tsc, `pi-roam plugin check` and the tests
 ```
 
+A test that needs a browser runs in `pnpm roam check` when `chromium` is on the PATH, and is skipped otherwise. Skip it with `BROWSER_SKIP` of Roam's `v1/testing`.
+
 `check:nix` runs the same check on every plugin (`checks.roam`); `pnpm gate` does not. `roam/package.json` has no `version`, so run `pi-roam plugin check` through `pnpm roam check`: Roam wants a repository of one plugin to carry that plugin's version, and the tool writes it.
 
 `nix run .#update-pi-roam` moves the pinned Roam (`nix/pi-roam/manifest.json`) to the stable channel's build. Nothing else moves it.

@@ -64,6 +64,10 @@ case "$command" in
     if [ $# -eq 0 ]; then
       for manifest in "$root"/roam/*/plugin.json; do set -- "$@" "$(basename "$(dirname "$manifest")")"; done
     fi
+    # Roam's browser tests run only where there is a Chromium, which this tool doesn't bring.
+    if chromium=$(command -v chromium); then
+      export PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=${CHROMIUM_BIN:-$chromium}
+    fi
     temporary
     assemble "$root/roam" "$scratch/roam" "$@"
     verify "$scratch/roam"
