@@ -11,6 +11,7 @@
 - Claude Code: an image pasted in a write-in or note is sent with your reply. It is saved to your temporary folder and the answer names the file. Before, only the words `[Image #1]` were sent.
 - Claude Code: `Enter` takes a file from the `@` list in a write-in, a note or a question. Before, it saved the half-typed name.
 - Claude Code: **Send reply** and `s` put a reply that names a file in the prompt for you to send with `Enter`, which attaches the file. Before, only its name was sent.
+- pi: on npm: `pi install npm:@fireproofed/pi-answer`. If you installed it from `~/.nickolaj-agents` before, run `pi remove ~/.nickolaj-agents/answer` first, or pi loads both.
 
 ## [0.7.0] - 2026-12-22
 

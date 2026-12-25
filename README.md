@@ -21,7 +21,13 @@ claude plugin marketplace add nickolaj-jepsen/agents
 claude plugin install spellfix@nickolaj-jepsen
 ```
 
-**More at once.** In Claude Code, `skills@nickolaj-jepsen` from the same marketplace is every skill, and a [bundle](https://nickolaj-jepsen.github.io/agents/#bundles) such as `plan-build-ship@nickolaj-jepsen` is a set of skills that work together. For pi, each [plugin’s page](https://nickolaj-jepsen.github.io/agents/plugins/) has its install command.
+**A pi plugin.** Install it from npm by its name. A plugin that is not on npm yet has another command on [its page](https://nickolaj-jepsen.github.io/agents/plugins/).
+
+```bash
+pi install npm:@fireproofed/pi-questions
+```
+
+**More at once.** In Claude Code, `skills@nickolaj-jepsen` from the same marketplace is every skill, and a [bundle](https://nickolaj-jepsen.github.io/agents/#bundles) such as `plan-build-ship@nickolaj-jepsen` is a set of skills that work together.
 
 ## Development
 

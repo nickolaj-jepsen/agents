@@ -26,6 +26,7 @@
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*"
   },
+  "npm": true,
   "pi": {
     "extensions": [
       "./src/pi.ts"

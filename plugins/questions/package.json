@@ -29,6 +29,7 @@
     "@earendil-works/pi-tui": "*",
     "typebox": "*"
   },
+  "npm": true,
   "pi": {
     "extensions": [
       "./src/pi.ts"

@@ -6,6 +6,7 @@
 - In Claude Code, a folded `Read` group no longer gets a thumbnail from the plugin, as Claude can now draw its own there and the picture showed twice. `Ctrl+O` and `/images` still show the pictures.
 - In Claude Code, pictures you paste are left to Claude; the plugin's own preview of them never appeared.
 - `/images` lists the newest 12 pictures of a longer folded `Read` group, not its first 12.
+- pi: on npm: `pi install npm:@fireproofed/pi-image-preview`. If you installed it from `~/.nickolaj-agents` before, run `pi remove ~/.nickolaj-agents/image-preview` first, or pi loads both.
 
 ## [0.4.1] - 2026-12-15
 

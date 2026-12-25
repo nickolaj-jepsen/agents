@@ -50,6 +50,7 @@
     },
     "types": "./src/claude/types.d.ts"
   },
+  "npm": true,
   "pi": {
     "extensions": [
       "./src/pi.ts"

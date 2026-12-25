@@ -53,6 +53,7 @@
       }
     }
   },
+  "npm": true,
   "pi": {
     "extensions": [
       "./src/pi.ts"
