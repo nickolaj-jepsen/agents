@@ -1850,7 +1850,9 @@ function forSurface(e, drawings) {
 function platformOfUname(ran) {
 	if (ran?.exitCode !== 0) return void 0;
 	const name = ran.stdout.trim();
-	return name === "Darwin" ? "mac" : name ? "linux" : void 0;
+	if (name === "Darwin") return "mac";
+	if (/^(?:MINGW|MSYS|CYGWIN)/i.test(name)) return "windows";
+	return name ? "linux" : void 0;
 }
 
 // src/lib/words.ts

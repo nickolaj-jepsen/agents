@@ -1,5 +1,5 @@
-import { expect, mock, test } from "claude-code/testing";
-import { g as openTarget, n as notice, r as paintLines, y as DETACH } from "./terminal-Dn7U4jAh.js";
+import { expect, test } from "claude-code/testing";
+import { _ as openTarget, b as DETACH, n as notice, r as paintLines } from "./terminal-BwjaiP7c.js";
 
 // src/claude/sheet.test.tsx
 const PNG$3 = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAkCAYAAAA5DDySAAAAdklEQVR42u3ZsRGAIAwFUIZxAAtHsLO2ZyVXYyHcAAu5Q8wrfpm78JrkQtqOXFtZ1r2Z2esTAAAAAAAAEBjg7w98qgfQo4FyncMCAAAAAADeAPQYMyMBPrEJAgAAAAAAAJMC2AQBAHARAgAAQFwAP0MAAIQGuAEhKJcojry0RgAAAABJRU5ErkJggg==";
@@ -11,7 +11,7 @@ const READ$2 = {
 		originalSize: 176
 	}
 };
-const group$1 = (id, path) => ({
+const group = (id, path) => ({
 	calls: [{
 		tool_use_id: id,
 		tool: "Read",
@@ -110,7 +110,7 @@ async function drawOne($, id, path) {
 			columns: 120,
 			rows: 45
 		},
-		props: group$1(id, path)
+		props: group(id, path)
 	})).unmount();
 }
 async function drawTwo($) {
@@ -122,10 +122,10 @@ async function drawTwo($) {
 			columns: 120,
 			rows: 45
 		},
-		props: group$1(id, path)
+		props: group(id, path)
 	})).unmount();
 }
-test("each picture the transcript drew is a card, and a press on one seats it without opening anything", async ($, on) => {
+test("each picture of a folded Read group is a card, and a press on one seats it without opening anything", async ($, on) => {
 	const runs = [];
 	world$4(on, [], runs);
 	await drawTwo($);
@@ -234,19 +234,35 @@ const READ$1 = {
 	}
 };
 const HOSTILE = `/tmp/a b"$(touch pwned) -rf; \`x\`.png`;
-const group = (path) => ({
-	calls: [{
-		tool_use_id: "one",
-		tool: "Read",
-		input: { file_path: path },
-		isRunning: false,
-		isErrored: false,
-		isInterrupted: false,
-		output: READ$1
-	}],
-	isActive: false,
-	isExpanded: false
-});
+/** A Read of `path` as `surface` draws it, its path known from the call's row in the terminal. */
+async function drawRead($, path, surface = "terminal") {
+	const row = {
+		plugin: "image-preview",
+		viewport: {
+			columns: 120,
+			rows: 45
+		},
+		props: {
+			tool_use_id: "one",
+			tool: "Read",
+			input: { file_path: path },
+			isRunning: false,
+			isErrored: false,
+			isInterrupted: false,
+			output: READ$1
+		}
+	};
+	await (await $.ui.mount({
+		...row,
+		component: "ToolUse",
+		surface: "terminal"
+	})).unmount();
+	return $.ui.mount({
+		...row,
+		component: "ToolResult",
+		surface
+	});
+}
 function world$3(on, opened, fail = false, stat = (path) => ({
 	kind: "file",
 	realPath: path
@@ -280,19 +296,10 @@ function world$3(on, opened, fail = false, stat = (path) => ({
 	});
 	on("ui.render", ($, e) => $.ui.resolve(e).Box({ children: [] }));
 }
-test("a press on a thumbnail opens its original with the path as one argv element", async ($, on) => {
+test("a press on a preview opens its original with the path as one argv element", async ($, on) => {
 	const opened = [];
 	world$3(on, opened);
-	const ui = await $.ui.mount({
-		plugin: "image-preview",
-		component: "ToolGroup",
-		surface: "terminal",
-		viewport: {
-			columns: 120,
-			rows: 45
-		},
-		props: group(HOSTILE)
-	});
+	const ui = await drawRead($, HOSTILE);
 	await ui.press({ key: "open:0" });
 	expect(opened).toHaveLength(1);
 	expect(opened[0]).toEqual([
@@ -306,17 +313,7 @@ test("nothing is a button, and nothing is opened, off the terminal", async ($, o
 	const opened = [];
 	world$3(on, opened);
 	for (const surface of ["desktop", "vscode"]) {
-		const ui = await $.ui.mount({
-			plugin: "image-preview",
-			component: "ToolGroup",
-			surface,
-			viewport: {
-				columns: 120,
-				rows: 45
-			},
-			props: group(HOSTILE)
-		});
-		expect(await ui.find({ type: "Image" })).toBeUndefined();
+		const ui = await drawRead($, HOSTILE, surface);
 		expect(await ui.find({ type: "Button" })).toBeUndefined();
 		await ui.unmount();
 	}
@@ -331,16 +328,7 @@ test("a path that starts with a dash is set under ./ so the opener reads it as a
 test("a rejected opener is not followed by a second program", async ($, on) => {
 	const opened = [];
 	world$3(on, opened, true);
-	const ui = await $.ui.mount({
-		plugin: "image-preview",
-		component: "ToolGroup",
-		surface: "terminal",
-		viewport: {
-			columns: 120,
-			rows: 45
-		},
-		props: group("/tmp/shot.png")
-	});
+	const ui = await drawRead($, "/tmp/shot.png");
 	await ui.press({ key: "open:0" });
 	await new Promise((r) => setTimeout(r, 50));
 	expect(opened).toEqual([[
@@ -367,16 +355,7 @@ for (const [name, stat] of [
 ]) test(`a press on a path that now resolves to ${name} opens nothing`, async ($, on) => {
 	const opened = [];
 	world$3(on, opened, false, stat);
-	const ui = await $.ui.mount({
-		plugin: "image-preview",
-		component: "ToolGroup",
-		surface: "terminal",
-		viewport: {
-			columns: 120,
-			rows: 45
-		},
-		props: group("/tmp/link.png")
-	});
+	const ui = await drawRead($, "/tmp/link.png");
 	await ui.press({ key: "open:0" });
 	await new Promise((r) => setTimeout(r, 50));
 	expect(opened).toEqual([]);
@@ -388,16 +367,7 @@ test("a press on a symlinked picture opens the resolved path", async ($, on) => 
 		kind: "file",
 		realPath: "/real/target.png"
 	}));
-	const ui = await $.ui.mount({
-		plugin: "image-preview",
-		component: "ToolGroup",
-		surface: "terminal",
-		viewport: {
-			columns: 120,
-			rows: 45
-		},
-		props: group("/tmp/link.png")
-	});
+	const ui = await drawRead($, "/tmp/link.png");
 	await ui.press({ key: "open:0" });
 	expect(opened).toEqual([[
 		...DETACH,
@@ -730,8 +700,6 @@ test("a press on a symlinked picture opens the resolved file that was judged, no
 
 // src/claude/media.test.tsx
 const PNG$1 = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAkCAYAAAA5DDySAAAAdklEQVR42u3ZsRGAIAwFUIZxAAtHsLO2ZyVXYyHcAAu5Q8wrfpm78JrkQtqOXFtZ1r2Z2esTAAAAAAAAEBjg7w98qgfQo4FyncMCAAAAAADeAPQYMyMBPrEJAgAAAAAAAJMC2AQBAHARAgAAQFwAP0MAAIQGuAEhKJcojry0RgAAAABJRU5ErkJggg==";
-/** A second picture whose bytes are its own, as another paste's would be. */
-const OTHER = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAI0lEQVR42mNkYPjPwMDAwMDAxMDAwMDAxMDAwMDAxMDAAAAA6gAB0lq3SgAAAABJRU5ErkJggg==";
 const JPEG$1 = "/9j/4A==";
 const viewport$1 = {
 	columns: 120,
@@ -756,8 +724,6 @@ const bareImage = (mimeType = "image/png", data = PNG$1) => ({
 function world$1(on, options = {}) {
 	/** Each conversion the mod asked for. */
 	const conversions = [];
-	on("session.surfaces", () => ({ value: ["terminal"] }));
-	mock.session(on);
 	on("process.run", () => {
 		conversions.push("jpeg");
 		return { value: {
@@ -775,19 +741,6 @@ function world$1(on, options = {}) {
 	})));
 	return { conversions };
 }
-/** The row of a message as its surface draws it, and of a tool result. */
-const message = (requestId, text = "what is this", surface = "terminal") => ({
-	plugin: "image-preview",
-	component: "UserMessage",
-	surface,
-	requestId,
-	viewport: viewport$1,
-	props: {
-		text,
-		origin: { kind: "composer" },
-		isExpanded: true
-	}
-});
 const result = (tool, output, id = "call-1") => ({
 	plugin: "image-preview",
 	component: "ToolResult",
@@ -799,164 +752,6 @@ const result = (tool, output, id = "call-1") => ({
 		output,
 		isErrored: false
 	}
-});
-/** The person's prompt as the session appends it, carrying whatever blocks the prompt held. */
-async function append($, uuid, content = [{
-	type: "text",
-	text: "what is this"
-}], door = "prompt") {
-	return $.session.append({
-		message: {
-			type: "user",
-			content
-		},
-		door,
-		origin: { kind: "composer" },
-		uuid
-	});
-}
-/** One row of a prompt that pasted one picture of these bytes. */
-const pasted = (data) => [{
-	type: "text",
-	text: "what is this"
-}, {
-	type: "image",
-	source: {
-		type: "base64",
-		media_type: "image/png",
-		data
-	}
-}];
-test("a pasted picture draws under its prompt's row, which the engine still draws", async ($, on) => {
-	world$1(on);
-	await append($, "row-1", pasted(PNG$1));
-	const ui = await $.ui.mount(message("row-1"));
-	expect(await ui.find({
-		type: "Text",
-		text: "host UserMessage"
-	})).toBeDefined();
-	const images = await ui.findAll({ type: "Image" });
-	expect(images).toHaveLength(1);
-	expect(images[0]?.props).toMatchObject({
-		source: { png: PNG$1 },
-		alt: "[image] pasted image"
-	});
-	await ui.redraw(message("row-1").props);
-	expect(await ui.findAll({ type: "Image" })).toHaveLength(1);
-	await ui.unmount();
-});
-test("two prompts that read alike keep their own picture", async ($, on) => {
-	world$1(on);
-	await append($, "row-1", pasted(PNG$1));
-	await append($, "row-2", pasted(OTHER));
-	const first = await $.ui.mount(message("row-1"));
-	expect((await first.find({ type: "Image" }))?.props).toMatchObject({ source: { png: PNG$1 } });
-	await first.unmount();
-	const second = await $.ui.mount(message("row-2"));
-	const images = await second.findAll({ type: "Image" });
-	expect(images).toHaveLength(1);
-	expect(images[0]?.props).toMatchObject({ source: { png: OTHER } });
-	await second.unmount();
-});
-test("a prompt of words, a row other than the person's, and an agent's keep the engine's row", async ($, on) => {
-	world$1(on);
-	await append($, "row-words");
-	const words = await $.ui.mount(message("row-words", "just words"));
-	expect(await words.find({
-		type: "Text",
-		text: "host UserMessage"
-	})).toBeDefined();
-	expect(await words.find({ type: "Image" })).toBeUndefined();
-	await words.unmount();
-	await append($, "row-attachment", pasted(PNG$1), "attachment");
-	const attachment = await $.ui.mount(message("row-attachment"));
-	expect(await attachment.find({ type: "Image" })).toBeUndefined();
-	await attachment.unmount();
-	await $.session.append({
-		message: {
-			type: "user",
-			content: pasted(PNG$1)
-		},
-		door: "prompt",
-		origin: { kind: "composer" },
-		uuid: "row-agent",
-		agentId: "a1"
-	});
-	const agent = await $.ui.mount(message("row-agent"));
-	expect(await agent.find({ type: "Image" })).toBeUndefined();
-	await agent.unmount();
-});
-test("a JPEG paste is converted once and drawn as the PNG the terminal takes", async ($, on) => {
-	const w = world$1(on);
-	await append($, "row-1", [{
-		type: "image",
-		source: {
-			type: "base64",
-			media_type: "image/jpeg",
-			data: JPEG$1
-		}
-	}]);
-	expect(w.conversions).toHaveLength(0);
-	const ui = await $.ui.mount(message("row-1"));
-	expect((await ui.find({ type: "Image" }))?.props).toMatchObject({ source: { png: PNG$1 } });
-	expect(w.conversions).toHaveLength(1);
-	await ui.redraw(message("row-1").props);
-	expect(w.conversions).toHaveLength(1);
-	await ui.unmount();
-});
-test("a paste the terminal cannot draw leaves its row as the engine draws it", async ($, on) => {
-	const w = world$1(on, { conversionFails: true });
-	await append($, "row-webp", [{
-		type: "image",
-		source: {
-			type: "base64",
-			media_type: "image/webp",
-			data: PNG$1
-		}
-	}]);
-	await append($, "row-jpeg", [{
-		type: "image",
-		source: {
-			type: "base64",
-			media_type: "image/jpeg",
-			data: JPEG$1
-		}
-	}]);
-	for (const id of ["row-webp", "row-jpeg"]) {
-		const ui = await $.ui.mount(message(id));
-		expect(await ui.find({ type: "Image" })).toBeUndefined();
-		expect(await ui.find({
-			type: "Text",
-			text: "host UserMessage"
-		})).toBeDefined();
-		await ui.unmount();
-	}
-	expect(w.conversions).toHaveLength(1);
-});
-test("a paste past the bytes a picture is drawn from, or of no picture at all, is left out", async ($, on) => {
-	world$1(on);
-	await append($, "row-big", pasted(`${PNG$1}${"A".repeat(3145728)}`));
-	await append($, "row-garbage", pasted("not base64 at all"));
-	for (const id of ["row-big", "row-garbage"]) {
-		const ui = await $.ui.mount(message(id));
-		expect(await ui.find({ type: "Image" })).toBeUndefined();
-		expect(await ui.find({
-			type: "Text",
-			text: "host UserMessage"
-		})).toBeDefined();
-		await ui.unmount();
-	}
-});
-test("a paste holds for the terminal, and another surface keeps the engine's row", async ($, on) => {
-	world$1(on);
-	await append($, "row-1", pasted(PNG$1));
-	const desktop = await $.ui.mount(message("row-1", "what is this", "desktop"));
-	expect(await desktop.find({ type: "Image" })).toBeUndefined();
-	expect(await desktop.find({
-		type: "Text",
-		text: "host UserMessage"
-	})).toBeDefined();
-	await desktop.unmount();
 });
 test("an MCP result's image block draws under its row, its text blocks untouched", async ($, on) => {
 	world$1(on);
@@ -1044,6 +839,28 @@ test("an MCP result of nothing drawable, and a Read, are left to the engine", as
 	expect(await read.findAll({ type: "Image" })).toHaveLength(1);
 	await read.unmount();
 });
+test("a JPEG an MCP result carries is converted once and drawn as the PNG the terminal takes", async ($, on) => {
+	const w = world$1(on);
+	const row = result("mcp__shot__shot", [bareImage("image/jpeg", JPEG$1)]);
+	const ui = await $.ui.mount(row);
+	expect((await ui.find({ type: "Image" }))?.props).toMatchObject({ source: { png: PNG$1 } });
+	expect(w.conversions).toHaveLength(1);
+	await ui.redraw(row.props);
+	expect(await ui.findAll({ type: "Image" })).toHaveLength(1);
+	expect(w.conversions).toHaveLength(1);
+	await ui.unmount();
+});
+test("a JPEG that will not convert, and a WebP, leave an MCP result's row to the engine", async ($, on) => {
+	const w = world$1(on, { conversionFails: true });
+	const ui = await $.ui.mount(result("mcp__shot__shot", [bareImage("image/jpeg", JPEG$1), bareImage("image/webp")]));
+	expect(await ui.find({ type: "Image" })).toBeUndefined();
+	expect(await ui.find({
+		type: "Text",
+		text: "host ToolResult"
+	})).toBeDefined();
+	expect(w.conversions).toHaveLength(1);
+	await ui.unmount();
+});
 
 // src/claude.test.tsx
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAkCAYAAAA5DDySAAAAdklEQVR42u3ZsRGAIAwFUIZxAAtHsLO2ZyVXYyHcAAu5Q8wrfpm78JrkQtqOXFtZ1r2Z2esTAAAAAAAAEBjg7w98qgfQo4FyncMCAAAAAADeAPQYMyMBPrEJAgAAAAAAAJMC2AQBAHARAgAAQFwAP0MAAIQGuAEhKJcojry0RgAAAABJRU5ErkJggg==";
@@ -1118,6 +935,30 @@ const call = (id, output, isRunning = false) => ({
 	isInterrupted: false,
 	output
 });
+/** The names of the pictures `/images` has a card for, in the order it shows them. */
+async function sheetAlts($) {
+	const pane = await $.ui.mount({
+		plugin: "image-preview",
+		component: "Pane",
+		requestId: "images",
+		surface: "terminal",
+		viewport,
+		props: {
+			title: "Images",
+			isFocused: true,
+			bodyColumns: 80,
+			placement: "dock",
+			scroll: {
+				offset: 0,
+				bodyRows: 40
+			},
+			view: {}
+		}
+	});
+	const alts = (await pane.findAll({ type: "Image" })).map((image) => image.props.alt);
+	await pane.unmount();
+	return alts;
+}
 test("standalone Read grows with the terminal viewport; Desktop draws png bytes, VS Code stays native", async ($, on) => {
 	world(on);
 	for (const [surface, columns, rows] of [
@@ -1288,7 +1129,7 @@ test("Desktop falls back to the alt when a tree's pictures pass 2 MiB", async ($
 	})).toBeDefined();
 	await ui.unmount();
 });
-test("folded Read keeps the native summary, one thumbnail and the remaining image count", async ($, on) => {
+test("a folded Read group is left to Claude, and its pictures are kept for /images", async ($, on) => {
 	world(on);
 	const ui = await $.ui.mount({
 		plugin: "image-preview",
@@ -1310,46 +1151,36 @@ test("folded Read keeps the native summary, one thumbnail and the remaining imag
 		type: "Text",
 		text: "host ToolGroup"
 	})).toBeDefined();
-	expect(await ui.find({
-		type: "Text",
-		text: "+1 more"
-	})).toBeDefined();
-	const images = await ui.findAll({ type: "Image" });
-	expect(images).toHaveLength(1);
-	expect(images[0]?.props).toMatchObject({
-		columns: 53,
-		rows: 15,
-		alt: "[image] one.png"
-	});
-	expect((await ui.find({ type: "Link" }))?.props).toMatchObject({ href: "file:///project/one.png" });
+	expect(await ui.find({ type: "Image" })).toBeUndefined();
+	expect(await ui.find({ type: "Link" })).toBeUndefined();
 	await ui.unmount();
+	expect(await sheetAlts($)).toEqual(["[image] one.png", "[image] two.png"]);
 });
-test("folded Read finds its first picture after more text files than the sheet keeps pictures", async ($, on) => {
+test("a folded Read group of more pictures than /images keeps leaves it the newest", async ($, on) => {
 	world(on);
 	const texts = Array.from({ length: 13 }, (_, i) => call(`text-${i}`, { type: "text" }));
-	const ui = await $.ui.mount({
+	const pictures = Array.from({ length: 14 }, (_, i) => call(`p${i}`, READ));
+	await (await $.ui.mount({
 		plugin: "image-preview",
 		component: "ToolGroup",
 		surface: "terminal",
 		viewport,
 		props: {
-			calls: [
-				...texts,
-				call("one", READ),
-				call("two", JPEG)
-			],
+			calls: [...texts, ...pictures],
 			isActive: false,
 			isExpanded: false
 		}
-	});
-	expect(await ui.find({
-		type: "Text",
-		text: "+1 more"
-	})).toBeDefined();
-	const images = await ui.findAll({ type: "Image" });
-	expect(images).toHaveLength(1);
-	expect(images[0]?.props).toMatchObject({ alt: "[image] one.png" });
-	await ui.unmount();
+	})).unmount();
+	const newest = Array.from({ length: 12 }, (_, i) => `[image] p${i + 2}.png`);
+	expect(await sheetAlts($)).toEqual(newest);
+	for (const props of pictures) for (const component of ["ToolUse", "ToolResult"]) await (await $.ui.mount({
+		plugin: "image-preview",
+		component,
+		surface: "terminal",
+		viewport,
+		props
+	})).unmount();
+	expect(await sheetAlts($)).toEqual(newest);
 });
 test("expanded JPEG uses the same ToolResult path as standalone Read", async ($, on) => {
 	world(on);

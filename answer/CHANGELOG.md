@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0] - 2026-12-25
+
+- **Breaking:** needs Claude Code 2.1.358 or later.
+- `Enter` on a question fills the prompt with the answers so far, as it does on the closing row.
+- `Enter` on a question that takes only your own words opens its write-in.
+- Claude Code: after a write-in or note you opened with a key, saved or cancelled, the cards keep the keys, as in pi. `Esc` gives them to the prompt. Before, you had to press `Alt+a` again.
+- Claude Code: on a busy machine, `Enter` no longer saves a write-in or note as empty.
+- Claude Code: typing in the prompt takes the keys back from the cards, and the row above the prompt says so.
+- Claude Code: an image pasted in a write-in or note is sent with your reply. It is saved to your temporary folder and the answer names the file. Before, only the words `[Image #1]` were sent.
+- Claude Code: `Enter` takes a file from the `@` list in a write-in, a note or a question. Before, it saved the half-typed name.
+- Claude Code: **Send reply** and `s` put a reply that names a file in the prompt for you to send with `Enter`, which attaches the file. Before, only its name was sent.
+- pi: on npm: `pi install npm:@fireproofed/pi-answer`. If you installed it from `~/.nickolaj-agents` before, run `pi remove ~/.nickolaj-agents/answer` first, or pi loads both.
+
 ## [0.7.0] - 2026-12-22
 
 - Answer from the prompt: type `1a 2b 3 yes, but only on main`, and in a terminal the cards fill in as you type. `Enter` sends the answers as the usual reply, with any text after a blank line under them.

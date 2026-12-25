@@ -11,8 +11,11 @@ import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 */
 /** What separates the reply from the person's own draft: one blank line. */
 const SEPARATOR = "\n\n";
-/** Whether the prompt's text carries `reply`: the text is the reply, or the reply above a draft. */
-const isReplyOf = (text, reply) => reply !== "" && (text === reply || text.startsWith(`${reply}\n`));
+/**
+* Whether the prompt's text carries `reply`: the text is the reply, with the space a fill puts after
+* a file's name, or the reply above a draft.
+*/
+const isReplyOf = (text, reply) => reply !== "" && (text === reply || text === `${reply} ` || text.startsWith(`${reply}\n`));
 /**
 * The prompt's text with `reply` above what the person had typed. Only an untouched prompt is
 * replaced: a draft of nothing but whitespace is still theirs, and stays under the reply.
@@ -24,7 +27,7 @@ const placeReply = (draft, reply) => draft === "" ? reply : `${reply}${SEPARATOR
 */
 function ownDraft(text, filled) {
 	if (!filled || !isReplyOf(text, filled)) return text;
-	return text.slice(filled.length).replace(/^\n{1,2}/, "");
+	return text.slice(filled.length).replace(/^(?: $|\n{1,2})/, "");
 }
 
 // src/lib/parse/doc.ts
@@ -1393,7 +1396,7 @@ function readTyped(held, text, isFilled = false) {
 /** The message typed answers are sent as: the round's reply, with what followed them under it. */
 const typedReply = ({ held, rest }) => [reply(held.form, held.draft), rest].filter(Boolean).join("\n\n");
 /** Whether `text` still opens with the reply a fill put there, and nothing was added to its answers. */
-const isAsFilled = (text, filled) => !!filled && (text === filled || text.startsWith(`${filled}\n\n`));
+const isAsFilled = (text, filled) => !!filled && (text === filled || text === `${filled} ` || text.startsWith(`${filled}\n\n`));
 /**
 * Whether `text` is the reply a fill put in the prompt, changed by hand: a line of it is still
 * there. Then it says every answer there is; typed anew, it adds to those on the cards.
@@ -1500,8 +1503,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -2967,6 +2970,8 @@ function cardRows(view, step, state) {
 * What a key does on a round's cards, for both harnesses: each names its keys as this file does
 * and carries out the action it gets back. Pure, as the rest of the core.
 */
+/** Whether a question's only row is its write-in, and it is still empty: Enter opens it. */
+const isOpenWriteIn = (item) => item.entries.length === 1 && item.entries[0]?.kind === "write" && !item.written;
 /**
 * What `key` does on the round `view` shows; nothing for a key it doesn't take. `key` is the
 * character typed, or `"escape"` and `"enter"` for those keys.
@@ -2974,7 +2979,9 @@ function cardRows(view, step, state) {
 * `j` and `k` move, `r` goes to the review and back, `n` opens the shown step's note. On the
 * review Enter fills the prompt (with nothing answered it goes to the top), `f` fills and `s`
 * sends, and `y` takes the recommendations left. On a question `?` asks the agent about it, `x`
-* clears its answer and `y` takes a recommendation of several; otherwise they are letters. A letter, in either case, picks the entry it keys, and a digit the entry at
+* clears its answer and `y` takes a recommendation of several; otherwise they are letters. Enter
+* there opens an empty write-in that is the question's only row, and else fills the prompt once
+* there is a reply. A letter, in either case, picks the entry it keys, and a digit the entry at
 * that place, the write-in included.
 */
 function keyAction(key, view) {
@@ -2996,6 +3003,14 @@ function keyAction(key, view) {
 	}
 	const { item } = view;
 	if (!item) return void 0;
+	if (key === "enter") {
+		if (isOpenWriteIn(item)) return {
+			kind: "pick",
+			step: view.step,
+			entry: 0
+		};
+		return view.reply ? { kind: "fill" } : void 0;
+	}
 	if (key === "?") return {
 		kind: "ask",
 		step: view.step
@@ -3332,11 +3347,13 @@ var AnswerGuide = class {
 			const write = letters.find((_, i) => item.entries[i]?.kind === "write");
 			const consecutive = picks.every((key, i) => i === 0 || key.charCodeAt(0) === picks[i - 1].charCodeAt(0) + 1);
 			if (picks.length) hints.push(hint(picks.length > 1 && consecutive ? `${picks[0]}–${picks.at(-1)}` : picks.join("/"), "pick"));
-			if (write) hints.push(action(write, "Write", {
+			const isOpen = isOpenWriteIn(item);
+			if (write) hints.push(action(isOpen ? "enter" : write, "Write", {
 				kind: "pick",
 				step: v.step,
 				entry: letters.indexOf(write)
 			}));
+			if (v.reply && !isOpen) hints.push(action("enter", "Fill", { kind: "fill" }));
 		} else {
 			hints.push({
 				...v.reply ? action("enter", "Fill", { kind: "fill" }) : action("enter", "First question", { kind: "top" }),

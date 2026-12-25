@@ -159,6 +159,8 @@ export type RoundEditor = {
   lines?: number;
   /** On a terminal the prompt is the field: what the person had in it, to put back after. */
   draft?: { text: string; cursor: number };
+  /** The cards had the keys when the prompt became the field, and get them back after. */
+  hadKeys?: boolean;
 };
 
 /** The last turn's form, while it can still be answered. */
@@ -172,8 +174,11 @@ export type Current = {
    * Whether the band holds the keyboard on a terminal: true only after a `ui.focus` that moved
    * the ring into it. A click in the transcript gives the keys back to the prompt and the band
    * is not told, so the actions that take them say so themselves.
+   *
+   * `"prompt"` after a field the cards' keys opened: the prompt has the keyboard, which no mod can
+   * give back to the band, and the mod takes the cards' keys there until Escape or other typing.
    */
-  hasKeys?: boolean;
+  hasKeys?: boolean | "prompt";
   /** Drawn as the form, not its one row. */
   isOpen: boolean;
   /** The reply the last fill put in the prompt, so the next one takes its place. */

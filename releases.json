@@ -13,9 +13,9 @@
   },
   "answer": {
     "kind": "plugin",
-    "version": "0.7.0",
-    "source": "9350aab15436d41beeb7b5c5480bf8048cd84e68",
-    "date": "2026-12-22"
+    "version": "0.8.0",
+    "source": "b02f71d39bba4cf82859baf05470133d4c495298",
+    "date": "2026-12-25"
   },
   "auto-name": {
     "kind": "plugin",
@@ -145,9 +145,9 @@
   },
   "image-preview": {
     "kind": "plugin",
-    "version": "0.4.1",
-    "source": "fb0f7d63fa577cde2ba348572bc23486476137eb",
-    "date": "2026-12-15"
+    "version": "0.5.0",
+    "source": "b02f71d39bba4cf82859baf05470133d4c495298",
+    "date": "2026-12-25"
   },
   "improve-codebase-architecture": {
     "kind": "skill",
@@ -163,8 +163,8 @@
   },
   "linear-issue": {
     "kind": "plugin",
-    "version": "0.4.0",
-    "source": "0d255e977169e5b288613d1eddf9a65159db3529",
+    "version": "0.5.0",
+    "source": "b02f71d39bba4cf82859baf05470133d4c495298",
     "date": "2026-12-25"
   },
   "mermaid": {
@@ -283,9 +283,9 @@
   },
   "spellfix": {
     "kind": "plugin",
-    "version": "0.5.0",
-    "source": "68aee9e070b10ac73077a62bfe2be455c250d2a4",
-    "date": "2026-12-22"
+    "version": "0.6.0",
+    "source": "b02f71d39bba4cf82859baf05470133d4c495298",
+    "date": "2026-12-25"
   },
   "tour": {
     "kind": "skill",

@@ -1,6 +1,7 @@
 ---
-featured: true
-order: 4
+requires:
+  - "pi 1.10 or later, when it runs in pi"
+order: 1
 ---
 
 When a turn ends with questions, each one becomes a card in the transcript. Click a choice, write
@@ -8,7 +9,7 @@ your own answer or add a note, and leave any question unanswered. **Fill prompt*
 reply above your draft, so you answer five questions without typing "Q1: yes, Q2: B…" yourself.
 
 In pi, filling again replaces that reply without touching the draft, its whitespace included.
-**Send reply**, where available, sends it without disturbing the draft.
+**Send reply** in Claude Code, or `s` on the closing row, sends it without disturbing the draft.
 
 ## Use
 
@@ -50,7 +51,7 @@ options, or whose title says to pick several, takes several: its marks are squar
 and **Take A, C** takes the recommended ones. A pick list's rows are lettered by place, with
 **Something else** last.
 
-To use the keys below, give the cards the keyboard first: in Claude Code press `Ctrl+x Tab` or `Ctrl+x q` (what `/answer` does), or bind
+To use the keys below, give the cards the keyboard first: in Claude Code press `Ctrl+x Tab`, or bind
 `Alt+a`; in pi press `Alt+a` or run `/answer`.
 
 | Key                        | Action                                                           |
@@ -60,8 +61,9 @@ To use the keys below, give the cards the keyboard first: in Claude Code press `
 | `n`                        | Add or edit a note; on the closing row, the round's note         |
 | `?`                        | Ask about the question; the round stays open                     |
 | `r`                        | Go to the closing row or back to the question                    |
+| `Enter`                    | Fill the prompt; open a write-in that is the only choice         |
 | `Enter` on the closing row | Fill the prompt; with nothing answered, go to the first question |
-| `f`                        | Fill the prompt without sending                                  |
+| `f` on the closing row     | Fill the prompt without sending                                  |
 | `x`                        | Clear the answer and keep its note                               |
 | `y`                        | Take the recommended options, where several are recommended      |
 | `s` on the closing row     | Send the answers you have                                        |
@@ -75,10 +77,17 @@ You type a write-in or a note in the prompt itself, with the keys you always use
 or press its key and start typing: the card shows the words as you type them, and the row above the
 prompt says which question they are for. `Enter` saves and `Esc` cancels; either way your draft comes
 back to the prompt and nothing is sent. A press on another control of the cards saves first. An
-answer may start with `/` or `!`: it is not run. In Claude Code, saving leaves the keyboard with the
-prompt, so press `Alt+a` again to go on with the keys; `Tab` takes a file from the `@` list, as
-`Enter` saves; and in vim mode `Esc` stays the prompt's, so click **Cancel**. In Claude Code,
-`/answer` brings the current card into view.
+answer may start with `/` or `!`: it is not run. If you opened the field with a key, the cards have
+the keys again after it; `Esc` gives them to the prompt. In Claude Code's vim mode `Esc` stays the
+prompt's, so click **Cancel**. In Claude Code, `/answer` or `Ctrl+x q` brings the current card into
+view, and leaves the keyboard where it is.
+
+An answer can name files. Type `@` and pick one from the list with `Tab` or `Enter`; in Claude Code
+the first `Enter` highlights a file and the next takes it. Claude Code attaches the files of a message
+only when you send it yourself, so **Send reply** and `s` put a reply that names a file in the prompt,
+and `Enter` there sends it. An image you paste in a write-in or note in Claude Code is saved as a file
+under your temporary folder (`claude-answer-…`), and the answer names that file. Save with `Enter`:
+nothing else can keep a pasted image. The plugin does not delete these files.
 
 In pi, a write-in or note you have typed but not saved stays with its round: after `/reload`,
 **Resume editing** opens it again, and it is kept when a new round takes the cards' place. An answer
@@ -106,7 +115,7 @@ To add the optional Claude Code binding, merge this entry into `~/.claude/keybin
 
 ## Limits
 
-- Needs Claude Code 2.1.352 or later, or pi 1.10 or later. A release that needs a newer one says so
+- Needs Claude Code 2.1.358 or later, or pi 1.10 or later. A release that needs a newer one says so
   first in its changelog.
 - Claude Desktop is experimental: the cards are tested for it, but not in the app itself.
 - An update keeps a round you have not sent, with its answers, when you resume the conversation.
@@ -145,8 +154,8 @@ each question:
 Options and recommendation are optional. `(pick several)`, or "Select all that apply", makes a
 question take more than one option. These are all the shapes it recognises:
 
-- **Numbered questions:** `**Q1. …?**`, `Question 2:`, `## Q3 — …`, or a numbered list where at
-  least half the items ask (a question mark anywhere in the item, options or a recommendation), or
+- **Numbered questions:** `**Q1. …?**`, `Question 2:`, `## Q3 — …`, or a numbered list where
+  more than half the items ask (a question mark anywhere in the item, options or a recommendation), or
   that sits under a line such as "Decisions for you:".
 - **One question with lettered options** and a closing question, or a recommendation, or a question
   followed by "Recommended:" or "My recommended answer:". The reply is the answer alone, such as `B`

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.0] - 2026-12-25
+
+- **Breaking:** needs Claude Code 2.1.358 or later.
+- pi: on npm: `pi install npm:@fireproofed/pi-spellfix`. If you installed it from `~/.nickolaj-agents` before, run `pi remove ~/.nickolaj-agents/spellfix` first, or pi loads both.
+
 ## [0.5.0] - 2026-12-22
 
 - Claude Code: the count of misspellings or ready fixes moves from the line above the prompt to the footer plugin's row when that plugin is installed; a click on it, or `ctrl+q`, opens the review above the prompt as before.

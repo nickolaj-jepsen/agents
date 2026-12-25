@@ -1,4 +1,4 @@
-import { A as readJpeg, C as attachmentImages, D as isJpeg, E as imageFormat, M as readPreview, N as replyLinks, O as localAbsolute, P as safeLocalPath, S as ORIGINAL_LABEL, T as imageAlt, _ as opening, a as stack, b as MAX_DIMENSION_READ_BYTES, c as blank, d as line, f as span, h as tokens, i as scrollPane, j as readOriginal, k as pngSize, l as cellWidth, m as truncateSpans, n as notice, o as can, p as spansWidth, r as paintLines, s as ctxOf, t as emptyState, u as clamp, v as pressable, w as base64ByteLength, x as MAX_INLINE_BYTES } from "./terminal-Dn7U4jAh.js";
+import { A as pngSize, C as ORIGINAL_LABEL, D as imageFormat, E as imageAlt, F as safeLocalPath, M as readOriginal, N as readPreview, O as isJpeg, P as replyLinks, S as MAX_INLINE_BYTES, T as base64ByteLength, a as stack, c as blank, d as controlStyle, f as line, g as tokens, h as truncateSpans, i as scrollPane, j as readJpeg, k as localAbsolute, l as cellWidth, m as spansWidth, n as notice, o as can, p as span, r as paintLines, s as ctxOf, t as emptyState, u as clamp, v as opening, w as attachmentImages, x as MAX_DIMENSION_READ_BYTES, y as pressable } from "./terminal-BwjaiP7c.js";
 
 // src/claude/local.ts
 function remember(map, key, value, cap) {
@@ -282,15 +282,13 @@ function registerReplies(on, cache, layout, sheet) {
 }
 
 // src/claude/media.tsx
-/** The pictures one row draws at most, and the blocks of one result searched at most. */
+/** The pictures one row draws at most. */
 const MAX_DRAWN = 4;
 /** A result's text blocks can come before its pictures, so the search is wider than the drawing. */
 const MAX_BLOCKS = 64;
-/** The rows whose pasted pictures are held, and the conversions held for their redraws. */
-const KEEP_ROWS = 4;
+/** The conversions held for their rows' redraws. */
 const KEEP_JPEGS = 8;
 /** What a terminal that draws no pictures shows in one's place. */
-const PASTED_ALT = "[image] pasted image";
 const TOOL_ALT = "[image] tool output";
 /** The two types the terminal draws. Anything else has no file here to open instead. */
 const DRAWN_MIMES = /* @__PURE__ */ new Set(["image/png", "image/jpeg"]);
@@ -303,7 +301,7 @@ const asText = (value, ...keys) => {
 		if (typeof field === "string" && field !== "") return field;
 	}
 };
-/** An image's base64 bytes and MIME type, in the shapes a row's block and an MCP block arrive in. */
+/** An image's base64 bytes and MIME type, in the shapes a result's block arrives in. */
 function payloadOf(block) {
 	const own = asRecord(block);
 	const source = asRecord(own?.source);
@@ -355,45 +353,14 @@ async function mediaPicture($, converted, picture) {
 	}) : null;
 }
 /**
-* Registers the transcript's own pictures on `on`: the ones a person pastes, drawn under the row of
-* the prompt they came with, and the ones a tool result carries, drawn under its row.
+* Registers the pictures a tool result carries on `on`, drawn under its row.
 *
 * `layout` is the box one picture is fitted in, as the mod's other previews take it, so a picture
 * is as large as the viewport allows and several of them simply make the row taller.
 */
 function registerMedia(on, layout, sheet) {
-	/** The payloads of each row's paste, by that row's uuid, newest last. */
-	const pasted = /* @__PURE__ */ new Map();
 	/** The PNG each JPEG payload converted to, so a redraw converts it no more. */
 	const converted = /* @__PURE__ */ new Map();
-	on("session.append", async ($, e, next) => {
-		if (e.door !== "prompt" || e.agentId || e.message.type !== "user") return next(e);
-		const pictures = (Array.isArray(e.message.content) ? e.message.content : []).flatMap((block) => {
-			const payload = payloadOf(block);
-			return payload ? [payload] : [];
-		}).slice(0, MAX_DRAWN).map((payload, index) => ({
-			key: `paste:${e.uuid}:${index}`,
-			alt: PASTED_ALT,
-			...payload
-		}));
-		if (pictures.length === 0 || !(await $.session.surfaces()).includes("terminal")) return next(e);
-		remember(pasted, e.uuid, pictures, KEEP_ROWS);
-		return next(e);
-	}).catch(($, e, next) => next(e));
-	on("ui.render", { component: "UserMessage" }, async ($, e, next) => {
-		if (e.surface !== "terminal") return next(e);
-		const held = pasted.get(e.requestId);
-		if (!held?.length) return next(e);
-		const pictures = (await Promise.all(held.map((picture) => mediaPicture($, converted, picture)))).flatMap((picture) => picture ? [picture] : []);
-		const native = await next(e);
-		if (pictures.length === 0) return native;
-		sheet.add(pictures);
-		const els = $.ui.resolve(e);
-		return stack(els, native, paintLines(els, [blank(), ...imageGallery({
-			images: pictures,
-			...layout(e.viewport)
-		})]));
-	});
 	on("ui.render", { component: "ToolResult" }, async ($, e, next) => {
 		if (e.surface !== "terminal" || e.props.isErrored) return next(e);
 		const payloads = blocksOf(e.props.output).slice(0, MAX_BLOCKS).flatMap((block) => {
@@ -425,46 +392,6 @@ function registerMedia(on, layout, sheet) {
 		return stack(els, native, paintLines(els, lines));
 	});
 }
-
-// ../../packages/ui/core/src/manifest.ts
-/** A contract's model fields, checked against the model type: a field left out is an error. */
-const modelFields = () => (keys) => keys;
-
-// ../../packages/ui/components/card/src/contract.ts
-/**
-* The question card's contract: its model, what each drawing is given, and the intents a list of
-* choices sends back. No host imports.
-*/
-const cardFields = modelFields()([
-	"heading",
-	"choices",
-	"note",
-	"steps",
-	"summaries",
-	"closing",
-	"width"
-]);
-
-// ../../packages/ui/components/card/src/terminal.ts
-/** The question card's parts as styled lines: the one drawing both terminals paint. */
-const GAP = " ".repeat(tokens.gutter);
-/**
-* One style for every label a person can act on. The keyboard's or the pointer's target is
-* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
-* the target too.
-*/
-function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
-	return {
-		role: primary ? primaryRole : highlighted ? "text" : rest,
-		bold: primary || highlighted || void 0,
-		underline: primary && highlighted || void 0
-	};
-}
-/**
-* The column every row of a card keeps for the focus pointer, as blank cells: what a host sets
-* before a row of its own, such as an input, to line it up with the card's.
-*/
-const CARD_INSET = " ".repeat(cellWidth(tokens.glyph.pointer) + 1);
 
 // ../../packages/ui/components/buttons/src/model.ts
 /**
@@ -550,6 +477,10 @@ function buttonRow(keys, width, { wrap = false, lead = [], hover } = {}) {
 	rows.push(line(spans));
 	return rows;
 }
+
+// ../../packages/ui/core/src/manifest.ts
+/** A contract's model fields, checked against the model type: a field left out is an error. */
+const modelFields = () => (keys) => keys;
 
 // ../../packages/ui/components/frame/src/contract.ts
 /** The control a close action is, as a drawn span's `hit`. */
@@ -713,16 +644,17 @@ function captionFrameParts(f) {
 /** The key every chord starts with. */
 const CHORD_PREFIX = "ctrl+x";
 /**
-* Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
-* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself: neither ever reaches a `ui.key` hook.
-* The other letters probed (`d`, `g`, `i`, `l`, `n`, `o`, `q`, `w`) arrive.
+* Each mod's chord: the letter after the prefix. A letter belongs to one mod. On Claude Code
+* 2.1.358 `a`, `b`, `d`, `h`, `m`, `o`, `p`, `r`, `x` and `y` never reach a `ui.key` hook: `d`, `o`
+* and `y` deny, allow once and always allow what was blocked, and `x` closes a pane. Every other
+* letter arrives.
 */
 const CHORDS = {
 	answer: "q",
-	docfix: "d",
+	docfix: "v",
 	linear: "l",
 	notes: "n",
-	open: "o",
+	open: "f",
 	git: "g",
 	images: "i"
 };
@@ -783,11 +715,16 @@ function keepShots(list, add, maxPictures = 12, maxBytes = SHEET_BYTES) {
 function createShots(maxPictures = 12, maxBytes = SHEET_BYTES) {
 	let list = [];
 	const seen = /* @__PURE__ */ new Set();
+	const see = (key) => {
+		seen.add(key);
+		if (seen.size > SEEN_KEYS) seen.delete(seen.values().next().value);
+	};
 	return {
+		/** Counts a picture as one that fell out, without its ever being made: newer ones fill the list. */
+		skip: see,
 		add(shot) {
 			if (seen.has(shot.key) && !list.some((s) => s.key === shot.key)) return;
-			seen.add(shot.key);
-			if (seen.size > SEEN_KEYS) seen.delete(seen.values().next().value);
+			see(shot.key);
 			list = keepShots(list, shot, maxPictures, maxBytes);
 		},
 		all: () => list
@@ -804,6 +741,7 @@ function createSheet() {
 		add(pictures) {
 			for (const p of pictures) if (p.source || p.path) shots.add(shotOf(p));
 		},
+		skip: shots.skip,
 		all: shots.all
 	};
 }
@@ -1017,10 +955,6 @@ const gallery = ($, els, images, options) => paintLines(els, imageGallery({
 	}))),
 	...options
 }), { press: opening($, images) });
-const foldedSize = (viewport) => ({
-	columns: fullSize(viewport).columns,
-	rows: Math.max(1, Math.floor((viewport?.rows ?? 48) / 3))
-});
 const inputPath = (input) => {
 	const path = input?.file_path;
 	return typeof path === "string" ? path : void 0;
@@ -1069,46 +1003,24 @@ const register = (on) => {
 	}).catch(($, e, next) => next(e));
 	on("ui.render", { component: "ToolGroup" }, async ($, e, next) => {
 		if (e.surface !== "terminal" || e.props.isExpanded) return next(e);
-		let first = null;
-		let count = 0;
-		let tries = 0;
+		const pictures = [];
 		for (const [index, call] of e.props.calls.entries()) {
 			if (call.tool !== "Read" || call.isRunning || call.isErrored || call.isInterrupted) continue;
 			const key = call.tool_use_id ?? `${e.requestId}:${index}`;
 			const path = readPaths.get(key) ?? await pathFor($, inputPath(call.input));
-			if (!(readOriginal(call.output, path, key) || readPreview(call.output, path, key) || readJpeg(call.output))) continue;
-			if (tries >= 12) {
-				count++;
-				continue;
-			}
-			tries++;
-			const preview = await fromRead($, call.output, path, key, readJpegCache);
-			if (preview) {
-				first ??= preview;
-				sheet.add([preview]);
-				count++;
-			}
+			if (readOriginal(call.output, path, key) || readPreview(call.output, path, key) || readJpeg(call.output)) pictures.push({
+				output: call.output,
+				path,
+				key
+			});
 		}
-		const native = await next(e);
-		if (!first) return native;
-		const els = $.ui.resolve(e);
-		const thumbnail = foldedSize(e.viewport);
-		const columns = thumbnail.columns;
-		const lines = [...imageGallery({
-			images: pressable([{
-				...first,
-				linkLabel: ORIGINAL_LABEL
-			}]),
-			...thumbnail
-		}), ...count > 1 ? notice({
-			text: `+${count - 1} more`,
-			width: columns,
-			status: "dim"
-		}) : []];
-		return stack(els, native, paintLines(els, lines, {
-			indent: 2,
-			press: opening($, [first])
-		}));
+		const newest = pictures.splice(-12);
+		for (const { key } of pictures) sheet.skip(key);
+		for (const { output, path, key } of newest) {
+			const preview = await fromRead($, output, path, key, readJpegCache);
+			if (preview) sheet.add([preview]);
+		}
+		return next(e);
 	});
 	on("ui.render", { component: "ToolResult" }, async ($, e, next) => {
 		if (e.props.isErrored) return next(e);

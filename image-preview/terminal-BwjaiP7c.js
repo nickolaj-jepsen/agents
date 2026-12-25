@@ -233,23 +233,35 @@ const DETACH = [
 	"sh"
 ];
 /**
-* The argv that opens `target` with the platform's opener, detached: `xdg-open`, or `open` on
-* `darwin`. The target is one positional argument after the opener, never part of the `sh -c`
-* text, so a space, a quote or a `$( )` in it is only a character. `undefined` for a target that
-* starts with `-`, which an opener would read as an option.
+* The argv that opens `target` with the platform's opener, detached: `xdg-open`, `open` on
+* `darwin`/`mac`, or `rundll32.exe` on `win32`/`windows`. The target is one positional argument
+* after the opener, never part of the `sh -c` text, so a space, a quote or a `$( )` in it is only
+* a character. `undefined` for a target that starts with `-`, which an opener would read as an
+* option.
 */
-const opener = (target, platform = globalThis.process?.platform ?? "") => target.startsWith("-") ? void 0 : [
-	...DETACH,
-	platform === "darwin" ? "open" : "xdg-open",
-	target
-];
+const opener = (target, platform = globalThis.process?.platform ?? "") => {
+	if (target.startsWith("-")) return void 0;
+	if (platform === "win32" || platform === "windows") return [
+		"rundll32.exe",
+		"url.dll,FileProtocolHandler",
+		target
+	];
+	const cmd = platform === "darwin" || platform === "mac" ? "open" : "xdg-open";
+	return [
+		...DETACH,
+		cmd,
+		target
+	];
+};
 
 // ../../packages/runtime/host/src/contract.ts
 /** The platform `uname -s` names; nothing for an answer that is no name. */
 function platformOfUname(ran) {
 	if (ran?.exitCode !== 0) return void 0;
 	const name = ran.stdout.trim();
-	return name === "Darwin" ? "mac" : name ? "linux" : void 0;
+	if (name === "Darwin") return "mac";
+	if (/^(?:MINGW|MSYS|CYGWIN)/i.test(name)) return "windows";
+	return name ? "linux" : void 0;
 }
 
 // ../../packages/runtime/host/src/engine.ts
@@ -378,7 +390,7 @@ async function openOriginal($, path) {
 			$.ui.log("image-preview: not opened, the path is no longer a picture file", { to: "debug" });
 			return;
 		}
-		const argv = opener(openTarget(file), await engineHost($).platform() === "mac" ? "darwin" : "linux");
+		const argv = opener(openTarget(file), await engineHost($).platform() ?? "linux");
 		if (!argv) return;
 		await $.process.run(argv, { timeoutMs: 5e3 });
 	} catch (error) {
@@ -493,8 +505,8 @@ const tokens = {
 		/** A long list shows this many rows, then an `N more` row. */
 		maxItems: 12,
 		/**
-		* The widest a choice's label may be, in cells, before a graphical surface sets it as text
-		* under a Button of its `short` word: a Button never wraps and runs off a 420-pixel pane.
+		* The widest a Button's label may be, in cells: a Button never wraps and runs off a 420-pixel
+		* pane. A longer field value is set as text, and a longer step's name is left out.
 		*/
 		maxLabel: 34,
 		/**
@@ -939,6 +951,18 @@ function truncateSpans(spans, width) {
 }
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
+/**
+* One style for every label a person can act on. The keyboard's or the pointer's target is
+* bold in the text colour; only what is chosen takes the accent, and is underlined when it is
+* the target too.
+*/
+function controlStyle({ primary = false, highlighted = false, rest = "text", primaryRole = "accent" } = {}) {
+	return {
+		role: primary ? primaryRole : highlighted ? "text" : rest,
+		bold: primary || highlighted || void 0,
+		underline: primary && highlighted || void 0
+	};
+}
 
 // ../../packages/ui/core/src/surfaces.ts
 const fact = (value, note, source) => ({
@@ -1358,4 +1382,4 @@ function emptyState({ text, width }) {
 	}]));
 }
 
-export { readJpeg as A, attachmentImages as C, isJpeg as D, imageFormat as E, readPreview as M, replyLinks as N, localAbsolute as O, safeLocalPath as P, ORIGINAL_LABEL as S, imageAlt as T, opening as _, stack as a, MAX_DIMENSION_READ_BYTES as b, blank as c, line as d, span as f, openTarget as g, tokens as h, scrollPane as i, readOriginal as j, pngSize as k, cellWidth as l, truncateSpans as m, notice as n, can as o, spansWidth as p, paintLines as r, ctxOf as s, emptyState as t, clamp as u, pressable as v, base64ByteLength as w, MAX_INLINE_BYTES as x, DETACH as y };
+export { pngSize as A, ORIGINAL_LABEL as C, imageFormat as D, imageAlt as E, safeLocalPath as F, readOriginal as M, readPreview as N, isJpeg as O, replyLinks as P, MAX_INLINE_BYTES as S, base64ByteLength as T, openTarget as _, stack as a, DETACH as b, blank as c, controlStyle as d, line as f, tokens as g, truncateSpans as h, scrollPane as i, readJpeg as j, localAbsolute as k, cellWidth as l, spansWidth as m, notice as n, can as o, span as p, paintLines as r, ctxOf as s, emptyState as t, clamp as u, opening as v, attachmentImages as w, MAX_DIMENSION_READ_BYTES as x, pressable as y };

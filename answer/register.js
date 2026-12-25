@@ -1,5 +1,5 @@
 import { atom, read as read$1, update } from "claude-code";
-import { n as widthCap, t as tokens } from "./tokens-CUJCPvxX.js";
+import { n as widthCap, t as tokens } from "./tokens-BgGE80GO.js";
 
 // src/lib/parse/doc.ts
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
@@ -1123,8 +1123,11 @@ function step$1(held, action, id) {
 */
 /** What separates the reply from the person's own draft: one blank line. */
 const SEPARATOR = "\n\n";
-/** Whether the prompt's text carries `reply`: the text is the reply, or the reply above a draft. */
-const isReplyOf = (text, reply) => reply !== "" && (text === reply || text.startsWith(`${reply}\n`));
+/**
+* Whether the prompt's text carries `reply`: the text is the reply, with the space a fill puts after
+* a file's name, or the reply above a draft.
+*/
+const isReplyOf = (text, reply) => reply !== "" && (text === reply || text === `${reply} ` || text.startsWith(`${reply}\n`));
 /**
 * The prompt's text with `reply` above what the person had typed. Only an untouched prompt is
 * replaced: a draft of nothing but whitespace is still theirs, and stays under the reply.
@@ -1136,8 +1139,37 @@ const placeReply = (draft, reply) => draft === "" ? reply : `${reply}${SEPARATOR
 */
 function ownDraft(text, filled) {
 	if (!filled || !isReplyOf(text, filled)) return text;
-	return text.slice(filled.length).replace(/^\n{1,2}/, "");
+	return text.slice(filled.length).replace(/^(?: $|\n{1,2})/, "");
 }
+
+// src/lib/files.ts
+/**
+* Files in what a person types for an answer: a mention (`@src/a.ts`), and a pasted image, which the
+* prompt shows as `[Image #1]`. Pure, as the rest of the core.
+*/
+const IMAGE = /\[Image #\d+\]/g;
+const hasImage = (text) => text.search(IMAGE) >= 0;
+/** `text` without its pasted images, for one that is kept where they cannot go along. */
+const withoutImages = (text) => hasImage(text) ? text.replace(/[ \t]*\[Image #\d+\]/g, "").trim() : text;
+/**
+* `text` with its pasted images as mentions of the files they were saved to: `paths` in the order
+* they were pasted, which their numbers tell and their places in the text may not. The same image
+* twice is one file; one that has no file is left out.
+*/
+function withImages(text, paths) {
+	const number = (name) => Number(name.replace(/\D/g, ""));
+	const names = [...new Set(text.match(IMAGE))].sort((a, b) => number(a) - number(b));
+	const kept = names.filter((_, i) => !paths[i]).reduce((words, name) => words.replaceAll(name, ""), text);
+	return kept.replace(IMAGE, (name, at) => {
+		const path = paths[names.indexOf(name)] ?? "";
+		const isFollowed = /^(?!\[Image #\d+\])\S/.test(kept.slice(at + name.length));
+		return `${at > 0 && /\S/.test(kept.charAt(at - 1)) ? " " : ""}@${isFollowed || /\s/.test(path) ? `"${path}"` : path}`;
+	}).trimEnd();
+}
+/** Whether the caret stands in a mention, where the prompt may offer files to take. */
+const isMentioning = (text, cursor) => /(?:^|\s)@(?:[^\s"]*|"[^"]*)$/.test(text.slice(0, cursor));
+/** The paths `text` mentions, less a range of lines and the punctuation after them. */
+const mentions = (text) => [...text.matchAll(/(?:^|\s)@(?:"([^"]+)"|([^\s"]+))/g)].map(([, quoted, bare = ""]) => quoted ?? bare.replace(/[.,;:!?)]+$/, "").replace(/#L[\d-]+$/, ""));
 
 // src/lib/held.ts
 const isRecord = (value) => typeof value === "object" && value !== null;
@@ -1370,6 +1402,8 @@ function digitChoice(key) {
 * What a key does on a round's cards, for both harnesses: each names its keys as this file does
 * and carries out the action it gets back. Pure, as the rest of the core.
 */
+/** Whether a question's only row is its write-in, and it is still empty: Enter opens it. */
+const isOpenWriteIn = (item) => item.entries.length === 1 && item.entries[0]?.kind === "write" && !item.written;
 /**
 * What `key` does on the round `view` shows; nothing for a key it doesn't take. `key` is the
 * character typed, or `"escape"` and `"enter"` for those keys.
@@ -1377,7 +1411,9 @@ function digitChoice(key) {
 * `j` and `k` move, `r` goes to the review and back, `n` opens the shown step's note. On the
 * review Enter fills the prompt (with nothing answered it goes to the top), `f` fills and `s`
 * sends, and `y` takes the recommendations left. On a question `?` asks the agent about it, `x`
-* clears its answer and `y` takes a recommendation of several; otherwise they are letters. A letter, in either case, picks the entry it keys, and a digit the entry at
+* clears its answer and `y` takes a recommendation of several; otherwise they are letters. Enter
+* there opens an empty write-in that is the question's only row, and else fills the prompt once
+* there is a reply. A letter, in either case, picks the entry it keys, and a digit the entry at
 * that place, the write-in included.
 */
 function keyAction(key, view) {
@@ -1399,6 +1435,14 @@ function keyAction(key, view) {
 	}
 	const { item } = view;
 	if (!item) return void 0;
+	if (key === "enter") {
+		if (isOpenWriteIn(item)) return {
+			kind: "pick",
+			step: view.step,
+			entry: 0
+		};
+		return view.reply ? { kind: "fill" } : void 0;
+	}
 	if (key === "?") return {
 		kind: "ask",
 		step: view.step
@@ -1663,7 +1707,7 @@ function readTyped(held, text, isFilled = false) {
 /** The message typed answers are sent as: the round's reply, with what followed them under it. */
 const typedReply = ({ held, rest }) => [reply(held.form, held.draft), rest].filter(Boolean).join("\n\n");
 /** Whether `text` still opens with the reply a fill put there, and nothing was added to its answers. */
-const isAsFilled = (text, filled) => !!filled && (text === filled || text.startsWith(`${filled}\n\n`));
+const isAsFilled = (text, filled) => !!filled && (text === filled || text === `${filled} ` || text.startsWith(`${filled}\n\n`));
 /**
 * Whether `text` is the reply a fill put in the prompt, changed by hand: a line of it is still
 * there. Then it says every answer there is; typed anew, it adds to those on the cards.
@@ -3612,18 +3656,17 @@ function controlBar(els, current, columns, home, press, jump, isTyped = false) {
 	const hint = (hotkey, label) => [span(`${hotkey} ${label}`, { role: "dim" })];
 	/** The parts of one row, a cell apart. */
 	const row = (parts) => line(parts.flatMap((part, i) => i ? [span(" "), ...part] : part));
-	/** A hint the row drops, the last one first, where the band has no room for it. */
+	/** A hint the row leaves out where the band has no room for it; the first ones go in first. */
 	const spare = /* @__PURE__ */ new Set();
 	const optional = (part) => {
 		spare.add(part);
 		return part;
 	};
 	const fitted = (parts) => {
-		let kept = parts;
-		const dropped = parts.filter((part) => spare.has(part));
-		while (dropped.length && cellWidth(textOf(row(kept))) > columns) {
-			const last = dropped.pop();
-			kept = kept.filter((part) => part !== last);
+		let kept = parts.filter((part) => !spare.has(part));
+		for (const part of spare) {
+			const wider = parts.filter((one) => one === part || kept.includes(one));
+			if (cellWidth(textOf(row(wider))) <= columns) kept = wider;
 		}
 		return kept;
 	};
@@ -3660,6 +3703,7 @@ function controlBar(els, current, columns, home, press, jump, isTyped = false) {
 		hit: "below"
 	})]]);
 	if (!current.hasKeys) return painted([here, hint("alt+a", "for the keys")]);
+	const holder = current.hasKeys === "prompt" ? hint("esc", "prompt") : [span("keys here", { role: "dim" })];
 	if (view.isReview) return painted([
 		[span(position, {
 			role: "accent",
@@ -3671,19 +3715,20 @@ function controlBar(els, current, columns, home, press, jump, isTyped = false) {
 		...view.rest ? [optional(hint("y", `take ${view.rest}`))] : [],
 		hint("n", "note"),
 		hint("r", "back"),
-		[span("keys here", { role: "dim" })]
+		holder
 	]);
 	return painted([
 		here,
 		hint("jk", "move"),
 		...picks ? [hint(picks, "pick")] : [],
-		hint(write, "write"),
+		hint(item && isOpenWriteIn(item) ? "enter" : write, "write"),
 		hint("n", "note"),
+		...view.reply && !(item && isOpenWriteIn(item)) ? [optional(hint("enter", "fill"))] : [],
 		...view.review[view.step]?.isAnswered ? [optional(hint("x", "clear"))] : [],
 		...item && takesMany(item) ? [optional(hint("y", "take"))] : [],
 		optional(hint("?", "ask")),
 		hint("r", "review"),
-		[span("keys here", { role: "dim" })]
+		holder
 	]);
 }
 /**
@@ -4198,14 +4243,14 @@ function statusBand(g, b) {
 /** The key every chord starts with. */
 const CHORD_PREFIX = "ctrl+x";
 /**
-* Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
-* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself, and 2.1.352 `ctrl+x o` and `ctrl+x y`
-* too (allow once, always allow): none of them ever reaches a `ui.key` hook. The other letters
-* probed (`d`, `f`, `g`, `i`, `l`, `n`, `q`, `w`) arrive.
+* Each mod's chord: the letter after the prefix. A letter belongs to one mod. On Claude Code
+* 2.1.358 `a`, `b`, `d`, `h`, `m`, `o`, `p`, `r`, `x` and `y` never reach a `ui.key` hook: `d`, `o`
+* and `y` deny, allow once and always allow what was blocked, and `x` closes a pane. Every other
+* letter arrives.
 */
 const CHORDS = {
 	answer: "q",
-	docfix: "d",
+	docfix: "v",
 	linear: "l",
 	notes: "n",
 	open: "f",
@@ -4309,7 +4354,10 @@ const live = atom({
 * stood at a rewind, past a compaction. Every write says so, as one without it would stop the
 * value coming back; `claude plugin validate` reads the atom at the call, so each has its own.
 */
-const keepCurrent = ($, change) => update($, current, change, { lasts: "transcript" });
+const keepCurrent = async ($, change) => {
+	latest = await update($, current, change, { lasts: "transcript" });
+	return latest;
+};
 /** Writes the round set aside so that it comes back with the conversation, as `keepCurrent`. */
 const keepAside = ($, change) => update($, aside, change, { lasts: "transcript" });
 /** Sets a round aside for `/answer`, in place of one set aside before. */
@@ -4339,6 +4387,29 @@ const queue = (work) => {
 };
 /** The band's id for `$.ui.focus`, known once it has drawn. */
 let band;
+/** The band says a question waits below: Enter brings it into view before it does anything else. */
+let isBelow = false;
+/**
+* `current` as last written, undefined before that. A key at the prompt has 50 ms to be answered:
+* a hook that waits for the state on a busy machine is aborted, and the key goes on as text.
+*/
+let latest;
+/** The round whose keys the prompt hands on to its cards. */
+const handedTo = () => latest?.hasKeys === "prompt" && !latest.writer && !isGuideHidden ? latest.transcript : void 0;
+/**
+* The last key, if it was handed on: answered past the 50 ms, it reaches the prompt as well, as an
+* edit or a send, which then is no typing.
+*/
+let handedLast;
+/** What the prompt holds while it is a card's field, as last seen, for a key to take at once. */
+let fieldText = "";
+/**
+* The list of files the prompt may show for a name being typed in it: `"open"` highlights none by
+* itself, `"lit"` has one that Enter takes. None once a file is taken, or for other words.
+*/
+let fileList;
+/** The guide is off the screen, so the prompt keeps the keys it would hand on to the cards. */
+let isGuideHidden = false;
 /** When a note was last asked for; the press that picked its answer moves the ring just after. */
 let askedAt = 0;
 const CLICK_MS = 500;
@@ -4379,7 +4450,7 @@ const focus = async ($, key) => band ? $.ui.focus({
 }).catch(() => void 0) : void 0;
 /** Only a focus that moved into the band says it holds the keyboard; nothing reports it leaving. */
 async function keysHeld($) {
-	await edit($, (c) => c && !c.hasKeys ? {
+	await edit($, (c) => c && c.hasKeys !== true ? {
 		...c,
 		hasKeys: true
 	} : c);
@@ -4424,9 +4495,16 @@ async function takeTyped($, inPlace = false) {
 	const c = await read$1($, current);
 	if (!c || c.writer) return;
 	const { text } = await $.prompt.read();
-	const answers = typedOn(c, text);
+	let answers = typedOn(c, text);
 	if (!answers || answers.isAsking) return;
 	if (!inPlace) {
+		const { rest } = answers;
+		const said = text.slice(0, text.length - rest.length);
+		if (hasImage(said)) {
+			answers = typedOn(c, [withoutImages(said), rest].filter(Boolean).join("\n\n"));
+			if (!answers) return;
+			$.ui.toast("The pasted image was left out of the card: send your answers with Enter to keep one.");
+		}
 		const { isFilled } = await $.prompt.fill({
 			text: answers.rest,
 			mode: "replace"
@@ -4442,6 +4520,12 @@ async function takeTyped($, inPlace = false) {
 	} : was);
 	if (!inPlace) await update($, live, () => "");
 }
+/** The prompt, a card's field, holds `text`: the card's row shows it. */
+async function showField($, text, cursor = text.length, isTyped = false) {
+	fieldText = text;
+	fileList = isTyped && isMentioning(text, cursor) ? /(?:^|\s)@"?[/~.][^\s]*$/.test(text.slice(0, cursor)) ? "lit" : "open" : void 0;
+	await update($, live, () => text);
+}
 /** The prompt is a card's field: on a terminal a write-in or a note is typed there. */
 const isPromptField = (c) => c?.writer?.surface === "terminal";
 /**
@@ -4451,6 +4535,10 @@ const isPromptField = (c) => c?.writer?.surface === "terminal";
 */
 async function writeInPrompt($, id, index, field, from) {
 	const draft = await $.prompt.read();
+	if (hasImage(draft.text)) {
+		$.ui.toast("Send or remove the pasted image in your prompt first: writing here would lose it.");
+		return;
+	}
 	isVim = (await $.config.list().catch(() => [])).some((row) => row.key === "editor" && row.value === "vim");
 	let isOpened = false;
 	const c = await keepCurrent($, (was) => {
@@ -4468,14 +4556,15 @@ async function writeInPrompt($, id, index, field, from) {
 				draft: {
 					text: draft.text,
 					cursor: draft.cursor
-				}
+				},
+				hadKeys: Boolean(was.hasKeys)
 			},
 			hasKeys: false
 		};
 	});
 	if (!c || !isOpened) return;
 	const saved = savedField(c);
-	await update($, live, () => saved);
+	await showField($, saved);
 	const { isFilled } = await $.prompt.fill({
 		text: saved,
 		mode: "replace"
@@ -4488,6 +4577,57 @@ async function writeInPrompt($, id, index, field, from) {
 		}));
 		$.ui.toast("The prompt can't take an answer now.");
 	}
+}
+const IMAGE_LOST = "The pasted image was left out: only Enter in the field keeps one.";
+/** The files the images pasted in a field are saved to, while its Enter is still being sent. */
+async function savedImages($, attachments = []) {
+	const none = () => void 0;
+	const folder = `${([
+		await $.env.get("CLAUDE_CODE_TMPDIR").catch(none),
+		await $.env.get("TMPDIR").catch(none),
+		await $.env.get("TEMP").catch(none)
+	].find(Boolean) ?? "/tmp").replace(/[\\/]+$/, "")}/claude-answer-${(await $.session.id()).slice(0, 8)}`;
+	const stamp = (await $.clock.now()).toString(36);
+	const images = attachments.filter((item) => item.type === "image");
+	return Promise.all(images.map(async ({ id }, i) => {
+		try {
+			if (!id) return void 0;
+			let base64 = "";
+			let type = "image/png";
+			for (let offset = 0; offset !== void 0;) {
+				const part = await $.prompt.media({
+					id,
+					offset
+				});
+				if (part.base64 === void 0) return void 0;
+				base64 += part.base64;
+				type = part.mediaType;
+				offset = part.next;
+			}
+			const path = `${folder}/${stamp}-${i + 1}.${type.replace(/^image\//, "").replace("jpeg", "jpg")}`;
+			await $.fs.write(path, { base64 });
+			return path;
+		} catch (error) {
+			complain($, error);
+			return;
+		}
+	}));
+}
+/** A field's words with the images pasted in them as mentions of their files. */
+async function withPasted($, text, attachments) {
+	if (!hasImage(text) || !attachments?.length) return text;
+	const paths = await savedImages($, attachments);
+	if (paths.includes(void 0)) $.ui.toast("A pasted image could not be saved with the answer.");
+	return withImages(text, paths);
+}
+/** Whether `text` mentions a file that is there: the engine attaches those for the person alone. */
+async function namesFile($, text) {
+	for (const path of mentions(text)) {
+		const home = path.startsWith("~/") ? await $.env.get("HOME").catch(() => void 0) : void 0;
+		const full = home ? `${home}${path.slice(1)}` : path;
+		if (await $.fs.exists(full).catch(() => false)) return true;
+	}
+	return false;
 }
 /**
 * Ends a field in the prompt: `text` is saved, or with none the answer is left as it was, and the
@@ -4506,7 +4646,8 @@ async function finishInPrompt($, id, text, isShown = true) {
 		mode: "replace"
 	});
 	if (!isFilled) return;
-	await finishWriting($, id, text, isShown);
+	if (text !== void 0 && hasImage(text)) $.ui.toast(IMAGE_LOST);
+	await finishWriting($, id, text && withoutImages(text), isShown);
 	await update($, live, () => "");
 }
 /** Enter in the prompt, or Save: what it holds is the answer, or the question to send. */
@@ -4516,6 +4657,11 @@ async function savePrompt($, id, words) {
 	if (c?.editing !== ASK) return finishInPrompt($, id, text);
 	await finishInPrompt($, id);
 	await sendAsk($, c, text);
+}
+/** Save, pressed: an image goes along only while the prompt is being sent, which a press cannot do. */
+async function pressSave($, id) {
+	if (hasImage((await $.prompt.read()).text)) $.ui.toast("Press Enter to keep the pasted image.");
+	else await savePrompt($, id);
 }
 /**
 * Ends the open field for something else, another control or a new round: what was typed is kept,
@@ -4547,11 +4693,21 @@ async function holdAsk($, c, text) {
 		text: placeReply(box.text, words),
 		mode: "replace"
 	});
+	await edit($, (was) => was.hasKeys === "prompt" ? {
+		...was,
+		hasKeys: false
+	} : was);
 }
+const FILES_BY_ENTER = "Press Enter to send it: files go along only from the prompt.";
 /** Sends a question about the shown item; the round stays open for its answers. */
 async function sendAsk($, c, text) {
 	const words = aboutShown(c, text);
 	if (!words) return;
+	if (await namesFile($, words)) {
+		await holdAsk($, c, text);
+		$.ui.toast(FILES_BY_ENTER);
+		return;
+	}
 	if (await $.prompt.submit({
 		text: words,
 		consent: ASKED_BY_PRESS,
@@ -4742,8 +4898,9 @@ async function toggle($, settle = 60) {
 async function fill($, text) {
 	const c = await read$1($, current);
 	const box = await $.prompt.read();
+	const draft = ownDraft(box.text, c?.filled ?? null);
 	const { isFilled } = await $.prompt.fill({
-		text: placeReply(ownDraft(box.text, c?.filled ?? null), text),
+		text: draft === "" && isMentioning(text, text.length) ? `${text} ` : placeReply(draft, text),
 		mode: "replace"
 	});
 	if (isFilled) {
@@ -4774,6 +4931,10 @@ const SENT_BY_KEY = "Pressed s on the answer card's review to send the answers";
 async function send($, text, consent = SENT_BY_PRESS) {
 	const c = await read$1($, current);
 	if (!c) return false;
+	if (await namesFile($, text)) {
+		if (await fill($, text)) $.ui.toast(FILES_BY_ENTER);
+		return false;
+	}
 	const box = await $.prompt.read();
 	const draft = ownDraft(box.text, c.filled);
 	typed = null;
@@ -4988,7 +5149,8 @@ async function finishWriting($, id, text, isShown = true) {
 		return {
 			...over(was, held),
 			writer: void 0,
-			editing: null
+			editing: null,
+			hasKeys: was.writer?.hadKeys ? "prompt" : was.hasKeys
 		};
 	});
 	if (isShown && surface === "terminal" && c?.transcript === id && !c.writer) {
@@ -5138,6 +5300,27 @@ async function roundKey($, id, key) {
 			if (action.kind === "top") return toTop($, id, "terminal");
 			return replyToRound($, id, "terminal", action.kind, SENT_BY_KEY);
 	}
+}
+/**
+* The key of the cards that `e` is while the prompt hands them on, as `keyAction` names it; none
+* for a key that stays the prompt's, which takes the keyboard back as it is typed.
+*/
+function cardKey(e) {
+	if (e.ctrl || e.meta) return void 0;
+	if (e.key === "return") return e.shift ? void 0 : "enter";
+	if (e.key === "escape") return "escape";
+	return /^[a-z1-9?]$/i.test(e.key) ? e.key.toLowerCase() : void 0;
+}
+/** A key the prompt hands on to the cards: Escape gives the prompt its keys back. */
+async function handedKey($, id, key) {
+	const c = await read$1($, current);
+	if (c?.transcript !== id || c.hasKeys !== "prompt" || c.writer) return;
+	if (key === "escape") return edit($, (was) => ({
+		...was,
+		hasKeys: false
+	}));
+	if (key === "enter" && isBelow) return moveRound($, id, "terminal", (view) => view.step);
+	return roundKey($, id, key);
 }
 /** `text` with line `line` replaced: a one-line field's part of a longer text. */
 function withLine(text, line, part) {
@@ -5303,6 +5486,7 @@ const register = (on) => {
 		key: "current"
 	}, async ($, e, next) => {
 		const was = next.origin.plugin === "engine" ? restored(e.value?.value) : null;
+		if (next.origin.plugin === "engine") latest = was;
 		if (!was) return next(e);
 		const set = await next({
 			...e,
@@ -5368,6 +5552,10 @@ const register = (on) => {
 		return next(e);
 	});
 	on("prompt.submit", async ($, e, next) => {
+		if (e.origin.kind === "composer" && handedLast === "return") {
+			handedLast = void 0;
+			return { drop: "that Enter was for the question cards" };
+		}
 		let c = PERSON.has(e.origin.kind) ? await read$1($, current) : null;
 		if (!c) return next(e);
 		if (isPromptField(c) && c.transcript) {
@@ -5387,7 +5575,15 @@ const register = (on) => {
 					}));
 					return sent;
 				}
-				$.clock.after(50, () => queue(() => savePrompt($, id, text)));
+				const draft = c.writer?.draft;
+				const answer = await withPasted($, text, e.attachments);
+				$.clock.after(50, () => queue(async () => {
+					await savePrompt($, id, answer);
+					if (draft && (await $.prompt.read()).text === text) await $.prompt.fill({
+						...draft,
+						mode: "replace"
+					});
+				}));
 				return { drop: "it is saved on the question card instead" };
 			}
 			await closeField($, id);
@@ -5421,7 +5617,7 @@ const register = (on) => {
 		}
 		const sent = await next(e);
 		if (own && !("drop" in sent)) {
-			const fromFill = c.filled && (text === c.filled || text.startsWith(`${c.filled}\n`));
+			const fromFill = c.filled && isReplyOf(text, c.filled);
 			await freezeRound($, c, (fromFill ? c.filledRound : void 0) ?? c.held);
 		}
 		return sent;
@@ -5478,6 +5674,7 @@ const register = (on) => {
 		return roundBody($.ui.resolve(e), columnsOf(e), held, active, index, actions, !active && round.sent, round.epilogue, isPromptField(active) ? await read$1($, live) : "") ?? next(e);
 	});
 	on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
+		if (e.surface === "terminal") isGuideHidden = e.props.hasSurvey || e.props.isCollapsed;
 		if (e.props.hasSurvey) return next(e);
 		const typing = await read$1($, live);
 		const c = withTyped(fresh(await read$1($, current)), typing);
@@ -5488,14 +5685,15 @@ const register = (on) => {
 			if (!c.transcript) return next(e);
 			const columns = columnsOf(e);
 			const id = c.transcript;
+			isBelow = e.props.view?.isScrolledBack === true && e.viewport?.rows !== void 0 && roundRows(c.held.form.items, columns) <= e.viewport.rows - 7;
 			if (isPromptField(c) && c.editing) return writingBar(els, columns, {
 				field: c.editing,
 				item: c.view.item,
 				hasEscape: !isVim,
-				save: () => savePrompt($, id),
+				save: () => pressSave($, id),
 				cancel: () => finishInPrompt($, id)
 			});
-			return controlBar(els, c, columns, () => c.view.isReview && c.hasKeys ? roundKey($, id, "enter") : moveRound($, id, "terminal", (view) => view.step), (key) => roundKey($, id, key), e.props.view?.isScrolledBack && e.viewport?.rows !== void 0 && roundRows(c.held.form.items, columns) <= e.viewport.rows - 7 ? () => revealRoundFoot($, id) : void 0, typing !== "");
+			return controlBar(els, c, columns, () => c.view.isReview && c.hasKeys ? roundKey($, id, "enter") : moveRound($, id, "terminal", (view) => view.step), (key) => roundKey($, id, key), isBelow ? () => revealRoundFoot($, id) : void 0, typing !== "");
 		}
 		if (c.transcript && !c.isOpen) return next(e);
 		const g = guiOf(els, e, (hit) => pressForm($, hit));
@@ -5549,16 +5747,34 @@ const register = (on) => {
 				hasKeys: false
 			} : c);
 			const c = await read$1($, current);
-			if (isPromptField(c)) await update($, live, () => e.text);
+			if (isPromptField(c)) await showField($, e.text, e.cursor);
 			else if (c) await showTyped($, c, e.text);
 		}
 		return next(e);
 	});
 	on("prompt.edit", async ($, e, next) => {
+		const isLate = handedLast !== void 0 && e.inputText === handedLast;
+		handedLast = void 0;
+		if (isLate) return {
+			text: e.text,
+			cursor: e.cursor
+		};
 		const c = await read$1($, current);
 		if (!c) return next(e);
 		if (!isPromptField(c)) {
+			const to = handedTo();
+			if (to && /^(?:jj+|kk+)$/.test(e.inputText)) {
+				for (const key of e.inputText) queue(() => handedKey($, to, key));
+				return {
+					text: e.text,
+					cursor: e.cursor
+				};
+			}
 			const edited = await next(e);
+			if (c.hasKeys) await edit($, (was) => ({
+				...was,
+				hasKeys: false
+			}));
 			await showTyped($, c, edited.text);
 			return edited;
 		}
@@ -5570,7 +5786,7 @@ const register = (on) => {
 					text: `${inputText}${text}`,
 					mode: "replace"
 				});
-				await update($, live, () => `${inputText}${text}`);
+				await showField($, `${inputText}${text}`);
 			}));
 			return {
 				text: "",
@@ -5578,12 +5794,32 @@ const register = (on) => {
 			};
 		}
 		const edited = await next(e);
-		await update($, live, () => edited.text);
+		await showField($, edited.text, edited.cursor, true);
 		return edited;
 	}).catch((_$, e, next) => next.called ? void 0 : next(e));
-	on("ui.key", { component: "Prompt" }, async ($, e, next) => {
-		if (e.action !== "chat:submit" && e.action !== "chat:cancel") return next(e);
+	on("ui.key", {
+		component: "AbovePrompt",
+		key: "return"
+	}, async ($, e, next) => {
+		if (e.plugin !== PLUGIN || e.ctrl || e.meta || e.shift || isBelow) return next(e);
 		const c = await read$1($, current);
+		const id = c?.transcript;
+		if (!id || !c.hasKeys || c.writer || c.view.isReview) return next(e);
+		queue(() => roundKey($, id, "enter"));
+		return {};
+	}).catch((_$, e, next) => next(e));
+	on("ui.key", { component: "Prompt" }, async ($, e, next) => {
+		const to = handedTo();
+		const key = to && cardKey(e);
+		handedLast = key ? e.key : void 0;
+		if (to && key) {
+			queue(() => handedKey($, to, key));
+			return {};
+		}
+		if (fileList && (e.key === "up" || e.key === "down")) fileList = "lit";
+		if (e.action !== "chat:submit" && e.action !== "chat:cancel") return next(e);
+		const atKey = fieldText;
+		const c = latest === void 0 ? await read$1($, current) : latest;
 		const id = c?.transcript;
 		if (!id || !isPromptField(c)) return next(e);
 		if (e.action === "chat:cancel") {
@@ -5591,10 +5827,22 @@ const register = (on) => {
 			queue(() => finishInPrompt($, id));
 			return {};
 		}
-		const { text, cursor } = await $.prompt.read();
-		if (text[cursor - 1] === "\\") return next(e);
-		if (c.editing === ASK && text.trim() && !text.startsWith("/")) return next(e);
-		queue(() => savePrompt($, id));
+		if (atKey.includes("\\")) {
+			const { text, cursor } = await $.prompt.read();
+			if (text[cursor - 1] === "\\") return next(e);
+		}
+		if (!/^\s*[/!]/.test(atKey)) {
+			if (fileList === "open") {
+				fileList = "lit";
+				return next({
+					...e,
+					action: "autocomplete:next"
+				});
+			}
+			if (hasImage(atKey) || fileList === "lit") return next(e);
+		}
+		if (c.editing === ASK && atKey.trim() && !atKey.startsWith("/")) return next(e);
+		queue(async () => savePrompt($, id, (await $.prompt.read()).text || atKey));
 		return {};
 	}).catch((_$, e, next) => next(e));
 };

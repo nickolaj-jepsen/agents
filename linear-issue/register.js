@@ -3870,14 +3870,14 @@ function guiBand(base, p) {
 /** The key every chord starts with. */
 const CHORD_PREFIX = "ctrl+x";
 /**
-* Each mod's chord: the letter after the prefix. A letter belongs to one mod. Claude Code
-* 2.1.337 keeps `ctrl+x a` and `ctrl+x r` for itself, and 2.1.352 `ctrl+x o` and `ctrl+x y`
-* too (allow once, always allow): none of them ever reaches a `ui.key` hook. The other letters
-* probed (`d`, `f`, `g`, `i`, `l`, `n`, `q`, `w`) arrive.
+* Each mod's chord: the letter after the prefix. A letter belongs to one mod. On Claude Code
+* 2.1.358 `a`, `b`, `d`, `h`, `m`, `o`, `p`, `r`, `x` and `y` never reach a `ui.key` hook: `d`, `o`
+* and `y` deny, allow once and always allow what was blocked, and `x` closes a pane. Every other
+* letter arrives.
 */
 const CHORDS = {
 	answer: "q",
-	docfix: "d",
+	docfix: "v",
 	linear: "l",
 	notes: "n",
 	open: "f",

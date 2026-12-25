@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0] - 2026-12-25
+
+- **Breaking:** needs Claude Code 2.1.358 or later.
+- pi: on npm: `pi install npm:@fireproofed/pi-linear-issue`. If you installed it from `~/.nickolaj-agents` before, run `pi remove ~/.nickolaj-agents/linear-issue` first, or pi loads both.
+
 ## [0.4.0] - 2026-12-25
 
 - **Breaking:** needs Claude Code 2.1.352 or later.
