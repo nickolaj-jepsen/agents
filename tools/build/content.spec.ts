@@ -423,8 +423,10 @@ describe("page fields", () => {
     expect(content.skills[0]?.install).toEqual([
       "npx skills add 'nickolaj-jepsen/agents#dist' --skill demo",
     ]);
-    expect(content.plugins[0]?.install.pi).toContain("--branch dist");
-    expect(content.plugins[0]?.install.pi).toContain("pi install ./agents/demo");
+    // One folder for every install, cloned the first time and pulled after that.
+    expect(content.plugins[0]?.install.pi).toBe(
+      "git clone --branch dist https://github.com/nickolaj-jepsen/agents ~/.nickolaj-agents || git -C ~/.nickolaj-agents pull && pi install ~/.nickolaj-agents/demo",
+    );
   });
 
   it("links a skill's changelog and keeps it out of the files the skill installs", () => {

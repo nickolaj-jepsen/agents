@@ -156,15 +156,24 @@ export const pluginNeeds = (p: Plugin): { h?: Harness; text: string }[] => [
 export const CLAUDE_NOTE = (version: string) =>
   `Claude Code keeps version ${version} until a release changes it. It is checked against the Claude Code version this repo pins, so a newer Claude Code can break it before the next check.`;
 
-/** The same, for a page's header: the Claude command carries its note under it. */
+/** Said under a pi install: pi runs a package from the folder it was installed from. */
+const PI_NOTE =
+  "pi runs it from that folder, so keep it. Run the command again to update everything installed from there.";
+
+/** The same, for a page's header: a command carries its note under it. */
 export const pluginWays = (p: Plugin) =>
-  pluginInstall(p).map((w) => (w.h === "claude" ? { ...w, note: CLAUDE_NOTE(p.version) } : w));
+  pluginInstall(p).map((w) => ({
+    ...w,
+    note: { claude: CLAUDE_NOTE(p.version), pi: PI_NOTE, agy: undefined }[w.h],
+  }));
 
 /** A bundle's install: one command per way, each labelled. */
-export const bundleInstall = (b: Bundle): { h?: Harness; label: string; command: string }[] => [
+export const bundleInstall = (
+  b: Bundle,
+): { h?: Harness; label: string; command: string; note?: string }[] => [
   { h: "claude", label: "Claude Code", command: b.install.claude },
   { label: "skills CLI", command: b.install.skills },
-  { h: "pi", label: "pi", command: b.install.pi },
+  { h: "pi", label: "pi", command: b.install.pi, note: PI_NOTE },
 ];
 
 /** A skill's install: one command, and the other ways behind "More ways". */

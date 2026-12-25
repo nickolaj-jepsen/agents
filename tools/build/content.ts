@@ -203,6 +203,14 @@ export const SKILLS_SOURCE = `'${SKILLS_REPO}#dist'`;
 /** Adds the marketplace once per machine; a plugin's Claude install runs it first. */
 export const MARKETPLACE_ADD = "claude plugin marketplace add nickolaj-jepsen/agents";
 
+/** Where a pi or Antigravity install keeps its clone of `dist`: pi runs a package from there. */
+const CHECKOUT = "~/.nickolaj-agents";
+/**
+ * Clones `dist`, or updates the clone an earlier install made. pi can't install one folder of a git
+ * source, so the clone is ours to keep. Cloning goes first: a first install then prints no error.
+ */
+const FETCH = `git clone --branch dist ${REPO_URL} ${CHECKOUT} || git -C ${CHECKOUT} pull`;
+
 /** Installs every Roam plugin here at its released version: Roam takes a git source whole. */
 export const ROAM_INSTALL = `pi-roam plugin install git:github.com/${SKILLS_REPO}@dist`;
 
@@ -336,10 +344,8 @@ function loadPlugins(root: string): Plugin[] {
       if (harness.claude)
         install.claude = `${MARKETPLACE_ADD} && claude plugin install ${name}@nickolaj-jepsen`;
       // The built package on dist, at its released version: an app's source imports the workspace.
-      if (harness.pi)
-        install.pi = `git clone --branch dist ${REPO_URL} && pi install ./agents/${name}`;
-      if (harness.agy)
-        install.agy = `git clone --branch dist ${REPO_URL} && agy plugin install ./agents/${name}/agy`;
+      if (harness.pi) install.pi = `${FETCH} && pi install ${CHECKOUT}/${name}`;
+      if (harness.agy) install.agy = `${FETCH} && agy plugin install ${CHECKOUT}/${name}/agy`;
       const changelog = join(dir, "CHANGELOG.md");
       const license = licenseOf(root, `plugins/${name}`, repo);
       return [
@@ -508,7 +514,7 @@ function loadBundles(root: string, skills: Skill[]): Bundle[] {
       install: {
         claude: `${MARKETPLACE_ADD} && claude plugin install ${b.name}@nickolaj-jepsen`,
         skills: `npx skills add ${REPO_URL}/tree/dist/${b.path}`,
-        pi: `git clone --branch dist ${REPO_URL} && pi install ./agents/${b.path}`,
+        pi: `${FETCH} && pi install ${CHECKOUT}/${b.path}`,
       },
     };
   });
