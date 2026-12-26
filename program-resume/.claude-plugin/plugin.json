@@ -5,9 +5,9 @@
   },
   "types": "./types.d.ts",
   "description": "Lets your terminal bring a Claude Code session back after a restart, with the flags it had.",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "license": "GPL-3.0-or-later",
   "engines": {
-    "claude-code": ">=2.1.352"
+    "claude-code": ">=2.1.358"
   }
 }

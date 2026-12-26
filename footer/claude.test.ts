@@ -1,4 +1,4 @@
-import { t as DETACH } from "./apps-CA-KHlHG.js";
+import { t as DETACH } from "./apps-BiOfB3jX.js";
 import { expect, mock, test } from "claude-code/testing";
 
 // src/claude.test.tsx
@@ -1726,4 +1726,302 @@ test("the row is laid out in the columns the ruler measures, and the band choose
 		text: "docs 2"
 	})).toBeDefined();
 	await ui.unmount();
+});
+test("moving to another checkout on the same branch clears stale checks and restarts the watch in the new checkout", async ($, on) => {
+	const openedIn = [];
+	const children = [];
+	const byToken = /* @__PURE__ */ new Map();
+	let closes = 0;
+	on("process.open", (_$, e) => {
+		openedIn.push(e.cwd ?? "");
+		const child = paced();
+		children.push(child);
+		return { value: { pid: 5e3 + children.length } };
+	});
+	on("process.read", async (_$, e) => {
+		const key = JSON.stringify(e.token);
+		if (!byToken.has(key)) byToken.set(key, children[byToken.size]);
+		return { value: await byToken.get(key).read() };
+	});
+	on("process.close", () => {
+		closes++;
+		return { value: void 0 };
+	});
+	const OTHER_CHECKOUT = "/work/other-repo";
+	let cwd = CWD;
+	const { clock } = world(on, USAGE, {
+		ownCwd: true,
+		ownWatch: true,
+		gitFiles: {}
+	});
+	on("session.cwd", () => ({ value: cwd }));
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	await children[0].give(table("build	fail	4s	https://x.invalid/old"));
+	await children[0].asked();
+	let ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: / ✗1$/
+	})).toBeDefined();
+	await ui.unmount();
+	cwd = OTHER_CHECKOUT;
+	await clock.advance(2e3);
+	expect(closes).toBe(1);
+	expect(openedIn).toEqual([CWD, OTHER_CHECKOUT]);
+	ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: /✗1/
+	})).toBeUndefined();
+	expect(await ui.find({
+		type: "Text",
+		text: /other-repo/
+	})).toBeDefined();
+	await ui.unmount();
+});
+test("a stale loadGit answer that lands after a checkout switch does not overwrite the new checkout's branch", async ($, on) => {
+	let cwd = CWD;
+	let releaseOldGit = () => {};
+	const oldGitHeld = new Promise((resolve) => releaseOldGit = resolve);
+	let holdNextOldGit = false;
+	mock.clock(on);
+	mock.env(on, { HOME });
+	on("session.cwd", () => ({ value: cwd }));
+	on("session.model", () => ({ value: MODEL }));
+	on("session.usage", () => ({ value: USAGE }));
+	on("process.open", () => ({ value: { pid: 1 } }));
+	on("process.read", () => ({ value: { exit: {
+		code: 1,
+		signal: null
+	} } }));
+	on("process.run", async (_$, e) => {
+		if (e.argv[0] === "git" && e.argv.includes(CWD) && holdNextOldGit) {
+			holdNextOldGit = false;
+			await oldGitHeld;
+			return { value: {
+				exitCode: 0,
+				stdout: statusOn("stale-old-branch"),
+				stderr: "",
+				isStdoutTruncated: false,
+				isStderrTruncated: false
+			} };
+		}
+		if (e.argv[0] === "git" && e.argv.includes("rev-parse")) return { value: {
+			exitCode: 0,
+			stdout: `${e.argv[3] ?? CWD}/.git\n`,
+			stderr: "",
+			isStdoutTruncated: false,
+			isStderrTruncated: false
+		} };
+		if (e.argv[0] === "git") {
+			const target = e.argv[3] ?? CWD;
+			return { value: {
+				exitCode: 0,
+				stdout: statusOn(target === WORKTREE ? "fix-row" : "feature/footer-row"),
+				stderr: "",
+				isStdoutTruncated: false,
+				isStderrTruncated: false
+			} };
+		}
+		return { value: {
+			exitCode: 1,
+			stdout: "",
+			stderr: "no pull requests found for branch\n",
+			isStdoutTruncated: false,
+			isStderrTruncated: false
+		} };
+	});
+	on("tool.call", { tool: "EnterWorktree" }, () => {
+		cwd = WORKTREE;
+		return {
+			result: {},
+			text: `Switched to ${WORKTREE}`
+		};
+	});
+	on("turn.complete", (_$, e) => ({ text: e.answer }));
+	on("session.start", () => ({ cwd: CWD }));
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	holdNextOldGit = true;
+	const staleTurn = $.turn.complete({
+		turnId: "t1",
+		answer: "ok",
+		durationMs: 10,
+		isAborted: false,
+		reason: "answer"
+	});
+	await $.tool.call({
+		tool: "EnterWorktree",
+		name: "fix-row"
+	});
+	releaseOldGit();
+	await staleTurn;
+	const ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: /fix-row/
+	})).toBeDefined();
+	expect(await ui.find({
+		type: "Text",
+		text: /stale-old-branch/
+	})).toBeUndefined();
+	await ui.unmount();
+});
+test("an in-flight loadReadings across session.end cannot resurrect the ended conversation's usage, and absent cost clears stale cost", async ($, on) => {
+	let releaseUsage = () => {};
+	let holdUsage;
+	let currentUsage = USAGE;
+	mock.clock(on);
+	mock.env(on, { HOME });
+	on("session.cwd", () => ({ value: CWD }));
+	on("session.model", () => ({ value: MODEL }));
+	on("session.usage", async () => {
+		const snap = currentUsage;
+		if (holdUsage) {
+			const gate = holdUsage;
+			holdUsage = void 0;
+			await gate;
+		}
+		return { value: snap };
+	});
+	on("turn.start", (_$, e) => ({ turnId: e.turnId }));
+	on("session.end", (_$, e) => ({ sessionId: e.sessionId }));
+	on("session.measure", (_$, e) => ({ changed: e.changed }));
+	on("process.run", (_$, e) => ({ value: {
+		exitCode: e.argv[0] === "git" ? 0 : 1,
+		stdout: e.argv.includes("rev-parse") ? `${CWD}/.git\n` : e.argv[0] === "git" ? gitStatus : "",
+		stderr: e.argv[0] === "gh" ? "no pull requests found for branch\n" : "",
+		isStdoutTruncated: false,
+		isStderrTruncated: false
+	} }));
+	on("process.open", () => ({ value: { pid: 1 } }));
+	on("process.read", () => ({ value: { exit: {
+		code: 1,
+		signal: null
+	} } }));
+	on("session.start", () => ({ cwd: CWD }));
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	holdUsage = new Promise((resolve) => releaseUsage = resolve);
+	const inFlight = $.turn.start({
+		turnId: "t1",
+		text: "hi"
+	});
+	await $.session.end({
+		reason: "clear",
+		sessionId: "ended"
+	});
+	releaseUsage();
+	await inFlight;
+	let ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: /30% \/ 200k/
+	})).toBeUndefined();
+	expect(await ui.find({
+		type: "Text",
+		text: /\$0\.42/
+	})).toBeUndefined();
+	await ui.unmount();
+	await $.session.measure({
+		context: {
+			tokens: 6e4,
+			window: 2e5,
+			percent: 30
+		},
+		rateLimits: [],
+		cost: { usd: 1.5 },
+		changed: ["context", "cost"]
+	});
+	ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: /\$1\.50/
+	})).toBeDefined();
+	await ui.unmount();
+	await $.session.measure({
+		context: {
+			tokens: 2e4,
+			window: 2e5,
+			percent: 10
+		},
+		rateLimits: [],
+		changed: ["context", "cost"]
+	});
+	ui = await $.ui.mount({
+		...HINT,
+		surface: "terminal",
+		viewport: {
+			columns: 160,
+			rows: 45
+		}
+	});
+	expect(await ui.find({
+		type: "Text",
+		text: /10% \/ 200k/
+	})).toBeDefined();
+	expect(await ui.find({
+		type: "Text",
+		text: /\$1\.50/
+	})).toBeUndefined();
+	await ui.unmount();
+});
+test("a non-finite CLAUDE_FOOTER_POLL_MS falls back to the default poll interval", async ($, on) => {
+	const { clock, gits } = world(on, USAGE, {
+		env: { CLAUDE_FOOTER_POLL_MS: "Infinity" },
+		gitFiles: {}
+	});
+	await $.session.start({
+		surface: "terminal",
+		isInteractive: true,
+		cwd: CWD
+	});
+	const before = gits.length;
+	await clock.advance(2e3);
+	expect(gits.length).toBeGreaterThan(before);
 });

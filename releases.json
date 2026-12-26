@@ -37,9 +37,9 @@
   },
   "claude-commands": {
     "kind": "plugin",
-    "version": "0.3.0",
-    "source": "58b7e66e89964fa1b21c3b3126aade95d6a249b5",
-    "date": "2026-12-25"
+    "version": "0.4.0",
+    "source": "3ec60d1c5155b295d529a3dc828aa201d1217b9e",
+    "date": "2026-12-26"
   },
   "claude-peers": {
     "kind": "plugin",
@@ -109,9 +109,9 @@
   },
   "footer": {
     "kind": "plugin",
-    "version": "0.0.6",
-    "source": "ddd097f2d13c40eb982dcacee8dbab80158f3ea2",
-    "date": "2026-12-23"
+    "version": "0.0.7",
+    "source": "3ec60d1c5155b295d529a3dc828aa201d1217b9e",
+    "date": "2026-12-26"
   },
   "grill-me": {
     "kind": "skill",
@@ -217,9 +217,9 @@
   },
   "program-resume": {
     "kind": "plugin",
-    "version": "0.0.2",
-    "source": "68aee9e070b10ac73077a62bfe2be455c250d2a4",
-    "date": "2026-12-22"
+    "version": "0.0.3",
+    "source": "3ec60d1c5155b295d529a3dc828aa201d1217b9e",
+    "date": "2026-12-26"
   },
   "prompt-frame": {
     "kind": "plugin",
@@ -253,9 +253,9 @@
   },
   "questions": {
     "kind": "plugin",
-    "version": "0.2.3",
-    "source": "e23f6f4d8e39dc110e72993c5c7c2693796693c6",
-    "date": "2026-12-25"
+    "version": "0.2.4",
+    "source": "3ec60d1c5155b295d529a3dc828aa201d1217b9e",
+    "date": "2026-12-26"
   },
   "retro": {
     "kind": "skill",

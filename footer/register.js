@@ -1,11 +1,13 @@
-import { n as opener } from "./apps-CA-KHlHG.js";
+import { n as opener } from "./apps-BiOfB3jX.js";
 
 // ../../packages/runtime/host/src/contract.ts
 /** The platform `uname -s` names; nothing for an answer that is no name. */
 function platformOfUname(ran) {
 	if (ran?.exitCode !== 0) return void 0;
 	const name = ran.stdout.trim();
-	return name === "Darwin" ? "mac" : name ? "linux" : void 0;
+	if (name === "Darwin") return "mac";
+	if (/^(?:MINGW|MSYS|CYGWIN)/i.test(name)) return "windows";
+	return name ? "linux" : void 0;
 }
 
 // ../../packages/runtime/host/src/engine.ts
@@ -1749,6 +1751,57 @@ const createChecksWatch = (options) => {
 	};
 };
 
+// src/claude/child.ts
+/** The child closes asked for and not yet done: the next child opens after them. */
+let closing = Promise.resolve();
+/**
+* Starts one held `$.process` child and serialises each close ahead of subsequent opens, so a new
+* `gh pr checks --watch` child never starts before the old one finishes closing.
+*/
+function engineChild($, argv, cwd) {
+	const data = [];
+	const errors = [];
+	const closes = [];
+	let killed = false;
+	let token;
+	const fail = (error) => {
+		if (!killed) errors.forEach((fn) => fn(error instanceof Error ? error : new Error(String(error))));
+	};
+	const pump = async (held) => {
+		for (;;) {
+			const piece = await $.process.read({ token: held });
+			if (killed) return;
+			if ("exit" in piece) return closes.forEach((fn) => fn());
+			if (piece.stream === "stdout" && "text" in piece) data.forEach((fn) => fn(piece.text));
+		}
+	};
+	const opened = (async () => {
+		await closing;
+		if (killed) return;
+		try {
+			token = (await $.process.open({
+				argv: [...argv],
+				cwd
+			})).token;
+		} catch (error) {
+			fail(error);
+		}
+	})();
+	opened.then(() => token && !killed ? pump(token).catch(fail) : void 0);
+	return {
+		stdout: { on: (_event, listener) => void data.push(listener) },
+		stderr: { resume: () => void 0 },
+		on: ((event, listener) => {
+			if (event === "error") errors.push(listener);
+			else closes.push(listener);
+		}),
+		kill: () => {
+			killed = true;
+			closing = Promise.all([closing, opened.then(() => token ? $.process.close({ token }).catch(() => void 0) : void 0)]).then(() => void 0);
+		}
+	};
+}
+
 // src/lib/plan.ts
 /** The plan's two windows, or nothing where the host reported neither. */
 const planWindows = (limits) => {
@@ -2001,13 +2054,16 @@ const layoutFooter = (width, input, hovered, inset = PAD) => {
 	if (layout.git) {
 		const start = rightEnd + layout.gitGap;
 		spans.push({ text: " ".repeat(layout.gitGap) });
-		const lit = layout.git.action !== void 0 && layout.git.id === hovered;
-		for (const s of spansOf(layout.git)) spans.push({
-			...s,
-			role: lit && s.role === "dim" ? "text" : s.role,
-			bold: lit ? true : s.bold,
-			hit: s.hit ?? (layout.git.action ? layout.git.id : void 0)
-		});
+		for (const s of spansOf(layout.git)) {
+			const hit = s.hit ?? (layout.git.action ? layout.git.id : void 0);
+			const lit = hit !== void 0 && hit === hovered;
+			spans.push({
+				...s,
+				role: lit && s.role === "dim" ? "text" : s.role,
+				bold: lit ? true : s.bold,
+				hit
+			});
+		}
 		if (layout.git.action) regions.push({
 			x0: start,
 			x1: start + layout.gitWidth,
@@ -2157,7 +2213,7 @@ const cacheWord = (reading) => {
 * | path, dimmed to its last segment | the same | `$.session.cwd()` and `$HOME` |
 * | branch: its glyph, dirty mark, operation, conflicts and upstream | the same | `gatherGit` (`git status`) |
 * | pull-request glyph | the same | one `gh pr view` per branch, again when its upstream changes, and after a `gh pr` command |
-* | absent | the pull request's checks at the end of the branch block: done over total (led by `✗` and the failed count once one failed), then `✓`, or `✗` and the count, a control of its own | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
+* | pull-request checks: done over total (led by `✗` and the failed count once one failed), then `✓`, or `✗` and the count, a control of its own | the same | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
 *
 * Nothing is filled in for a gap: a reading the host did not report is left out, never drawn as a
 * zero, and a model the host has not named yet is left out too rather than drawn as `no model` — the
@@ -2292,8 +2348,10 @@ let loading;
 * undefined until the first ask, which is never throttled.
 */
 let askedAt;
-/** The child closes asked for and not yet done: the next child opens after them. */
-let closing = Promise.resolve();
+/** Whether a periodic poll tick is already in flight. */
+let polling = false;
+/** Incremented when a conversation ends, so an in-flight usage read cannot restore stale figures. */
+let conversationGen = 0;
 /** The session's one `gh pr checks --watch`, made by `watching` at the first event. */
 let watch;
 /** What the last pull request lookup was made for and said, handed back so a branch is asked once. */
@@ -2386,32 +2444,44 @@ async function loadEssentials($, seed) {
 		ask($, "session.cwd", () => $.session.cwd(), host.cwd),
 		ask($, "env.get(HOME)", () => $.env.get("HOME").then((value) => value ?? host.home), host.home)
 	]);
-	updateHost((prev) => ({
-		...prev,
-		model: model.value,
-		cwd: cwd.value,
-		home: home.value
-	}));
+	const moved = cwd.read && cwd.value !== "" && host.cwd !== "" && cwd.value !== host.cwd;
+	if (moved) {
+		watch?.dispose();
+		prMemory = void 0;
+		gitDirOf = void 0;
+	}
+	updateHost((prev) => {
+		const base = moved ? withoutChecks(withoutPr(prev)) : { ...prev };
+		if (moved) delete base.git;
+		return {
+			...base,
+			model: model.value,
+			cwd: cwd.value,
+			home: home.value
+		};
+	});
 	ready = model.read && cwd.read;
 }
 /**
 * The session's directory, asked again: EnterWorktree, ExitWorktree and `/cd` move it without a
-* `session.start`. A new checkout drops the old one's branch and pull request, so the row never
-* draws one checkout's branch beside another's path; the caller reads git again. Only from the
-* timer or a main-loop hook: in a subagent's hook the call answers the subagent's own directory.
+* `session.start`. A new checkout drops the old one's branch, pull request, checks and watch, so
+* moving to another checkout (even on the same branch name) starts fresh. Only from the timer or a
+* main-loop hook: in a subagent's hook the call answers the subagent's own directory.
 */
 async function loadCwd($) {
 	const cwd = await ask($, "session.cwd", () => $.session.cwd(), host.cwd);
 	if (!cwd.read || cwd.value === "" || cwd.value === host.cwd) return;
+	watch?.dispose();
 	updateHost((prev) => {
-		const moved = withoutPr({
+		const moved = withoutChecks(withoutPr({
 			...prev,
 			cwd: cwd.value
-		});
+		}));
 		delete moved.git;
 		return moved;
 	});
 	prMemory = void 0;
+	gitDirOf = void 0;
 }
 /**
 * The checkout read again after the session may have moved, and the row redrawn if it did. It never
@@ -2432,23 +2502,31 @@ async function followSession($) {
 		$.ui.log(`footer: following the session: ${String(error)}`, { to: "debug" });
 	}
 }
+/** Writes a usage report into `host`, clearing stale `costUsd` when no cost ledger is present. */
+function applyUsage(value) {
+	const context = contextOf(value.context);
+	const limits = planWindows(value.rateLimits);
+	return updateHost((prev) => {
+		const next = {
+			...prev,
+			context,
+			limits,
+			cacheCold: cacheCold(value.promptCache)
+		};
+		if (value.cost) next.costUsd = value.cost.usd;
+		else delete next.costUsd;
+		return next;
+	});
+}
 /**
 * The context window's share, what the session has spent, and the plan's windows, as `/cost` totals
 * them and the status line has them.
 */
 async function loadReadings($) {
+	const gen = conversationGen;
 	const usage = await ask($, "session.usage", () => $.session.usage(), void 0);
-	if (!usage.read || usage.value === void 0) return;
-	const value = usage.value;
-	const context = contextOf(value.context);
-	const limits = planWindows(value.rateLimits);
-	updateHost((prev) => ({
-		...prev,
-		context,
-		...value.cost ? { costUsd: value.cost.usd } : {},
-		limits,
-		cacheCold: cacheCold(value.promptCache)
-	}));
+	if (!usage.read || usage.value === void 0 || gen !== conversationGen) return;
+	applyUsage(usage.value);
 }
 /** The files under `.git`, as the engine reads them; one it refuses is a file that is not there. */
 const engineFiles = ($) => ({
@@ -2467,6 +2545,7 @@ async function loadGit($) {
 		files: engineFiles($),
 		...known ? { gitDir: known } : {}
 	});
+	if (host.cwd !== cwd) return;
 	gitDirOf = reading.kind === "repo" && reading.gitDir ? {
 		cwd,
 		dir: reading.gitDir
@@ -2553,7 +2632,8 @@ const withoutPr = (snapshot) => without(snapshot, "pr");
 function refreshPr($, force = false) {
 	prQueue = prQueue.then(async () => {
 		const state = host.git;
-		if (!state || !host.cwd) {
+		const cwd = host.cwd;
+		if (!state || !cwd) {
 			prMemory = void 0;
 			if (host.pr) {
 				host = withoutPr(host);
@@ -2561,8 +2641,8 @@ function refreshPr($, force = false) {
 			}
 			return;
 		}
-		const lookup = await lookupPr(engineHost($).run, host.cwd, state, prMemory, { force });
-		if (!lookupIsCurrent(lookup, host.git)) return;
+		const lookup = await lookupPr(engineHost($).run, cwd, state, prMemory, { force });
+		if (host.cwd !== cwd || !lookupIsCurrent(lookup, host.git)) return;
 		prMemory = lookup;
 		if (JSON.stringify(lookup.pr ?? void 0) === JSON.stringify(host.pr)) return;
 		host = lookup.pr ? {
@@ -2574,55 +2654,6 @@ function refreshPr($, force = false) {
 		$.ui.log(`footer: gh pr view: ${String(error)}`, { to: "debug" });
 	});
 	return prQueue;
-}
-/**
-* A held child over the engine's process calls, in the shape `createChecksWatch` holds: its stdout
-* pieces to `data` listeners, a child that could not start or a read that failed to `error`, its
-* exit to `close`, and `kill` to close it, also when it is still being opened. Only stdout is
-* read; the engine keeps stderr apart.
-*/
-function engineChild($, argv, cwd) {
-	const data = [];
-	const errors = [];
-	const closes = [];
-	let killed = false;
-	let token;
-	const fail = (error) => {
-		if (!killed) errors.forEach((fn) => fn(error instanceof Error ? error : new Error(String(error))));
-	};
-	const pump = async (held) => {
-		for (;;) {
-			const piece = await $.process.read({ token: held });
-			if (killed) return;
-			if ("exit" in piece) return closes.forEach((fn) => fn());
-			if (piece.stream === "stdout" && "text" in piece) data.forEach((fn) => fn(piece.text));
-		}
-	};
-	const opened = (async () => {
-		await closing;
-		if (killed) return;
-		try {
-			token = (await $.process.open({
-				argv: [...argv],
-				cwd
-			})).token;
-		} catch (error) {
-			fail(error);
-		}
-	})();
-	opened.then(() => token && !killed ? pump(token).catch(fail) : void 0);
-	return {
-		stdout: { on: (_event, listener) => void data.push(listener) },
-		stderr: { resume: () => void 0 },
-		on: ((event, listener) => {
-			if (event === "error") errors.push(listener);
-			else closes.push(listener);
-		}),
-		kill: () => {
-			killed = true;
-			closing = Promise.all([closing, opened.then(() => token ? $.process.close({ token }).catch(() => void 0) : void 0)]).then(() => void 0);
-		}
-	};
 }
 /**
 * Opens what the checks' mark points at — the first failing check, else the pull request's checks
@@ -2637,7 +2668,7 @@ function openChecks($) {
 		try {
 			const platform = await engineHost($).platform();
 			if (!platform) throw new Error("the platform could not be asked");
-			const argv = opener(url, platform === "mac" ? "darwin" : "linux");
+			const argv = opener(url, platform);
 			if (argv) await $.process.run(argv, { timeoutMs: 5e3 });
 		} catch (error) {
 			$.ui.log(`footer: could not open ${url}: ${String(error)}`, { to: "debug" });
@@ -2713,6 +2744,7 @@ async function loadPlan($) {
 * account's and stays too.
 */
 async function forgetConversation($) {
+	conversationGen += 1;
 	host = {
 		model: host.model,
 		cwd: host.cwd,
@@ -2760,7 +2792,16 @@ const register = (on) => {
 		await $.ui.invalidate("ui.render");
 		timer?.cancel();
 		const every = Number(await $.env.get("CLAUDE_FOOTER_POLL_MS").catch(() => void 0));
-		timer = $.clock.every(every > 0 ? every : POLL_MS, () => redrawIfChanged($, () => refresh($)));
+		const interval = Number.isFinite(every) && every > 0 ? every : POLL_MS;
+		timer = $.clock.every(interval, async () => {
+			if (polling) return;
+			polling = true;
+			try {
+				await redrawIfChanged($, () => refresh($));
+			} finally {
+				polling = false;
+			}
+		});
 		return next(e);
 	});
 	on("turn.start", async ($, e, next) => {
@@ -2769,9 +2810,11 @@ const register = (on) => {
 	});
 	on("turn.step", async function* ($, e, next) {
 		if (e.agentId) return yield* next(e);
+		const gen = conversationGen;
 		const model = e.model;
 		const effort = e.effort;
 		const result = yield* next(e);
+		if (gen !== conversationGen) return result;
 		host = {
 			...host,
 			...model ? { model } : {},
@@ -2809,13 +2852,7 @@ const register = (on) => {
 		return next(e);
 	});
 	on("session.measure", async ($, e, next) => {
-		if (updateHost((prev) => ({
-			...prev,
-			context: contextOf(e.context),
-			...e.cost ? { costUsd: e.cost.usd } : {},
-			limits: planWindows(e.rateLimits),
-			cacheCold: cacheCold(e.promptCache)
-		}))) await $.ui.invalidate("ui.render");
+		if (applyUsage(e)) await $.ui.invalidate("ui.render");
 		return next(e);
 	});
 	on("config.set", async ($, e, next) => {
@@ -2842,17 +2879,22 @@ const register = (on) => {
 		return next(e);
 	});
 	on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
-		const els = $.ui.resolve(e);
 		if (!ready) await ensureHost($);
 		const columns = rowColumns(e.surface, e.viewport);
 		const row = footerRow(host, columns, plan, await readNotices($));
 		const theirs = await next(e);
-		const line = paintLines(els, [{ spans: row.spans }], {
+		const paintOpts = {
 			press: (hit) => runCanonical($, hit),
 			width: columns
-		});
-		if (e.surface !== "terminal") return stack(els, theirs, line);
-		return stack(els, theirs, ruler($.ui.resolve(e), measured, line));
+		};
+		if (e.surface === "terminal") {
+			const els = $.ui.resolve(e);
+			const line = paintLines(els, [{ spans: row.spans }], paintOpts);
+			return stack(els, theirs, ruler(els, measured, line));
+		}
+		const els = $.ui.resolve(e);
+		const line = paintLines(els, [{ spans: row.spans }], paintOpts);
+		return stack(els, theirs, line);
 	});
 };
 

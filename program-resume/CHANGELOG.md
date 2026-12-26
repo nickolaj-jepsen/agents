@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.3] - 2026-12-26
+
+- **Breaking:** needs Claude Code 2.1.358 or later.
+- Claude Code: overlapping startup hooks no longer drop `OSC7577_TOKEN`, disabling and reloading the plugin re-reports the session cleanly, downstream `SessionEnd` hooks no longer see the restored token, `/clear` no longer carries stale write-failure text into the next empty session, and running `/program-resume` in an empty session no longer reports it as resumable.
+- Claude Code: sessions started with `--file` are explicitly refused as non-resumable, and `.`/`..` are rejected as bare program names.
+- Antigravity on macOS: walks parent processes via `ps` so resume reporting finds `agy` when launched through a wrapper or subshell without splitting multi-word `ps` output into bogus flags.
+- Antigravity: strips `-c`/`--continue`, `-r=<id>`, and `-i`/`--prompt-interactive` from resumed commands, refuses non-interactive `-p`/`--print`/`--prompt` runs and malformed `AGY_PROGRAM_RESUME_ARGV`, and preserves empty-string arguments from Linux `/proc`.
+
 ## [0.0.2] - 2026-12-22
 
 - **Breaking:** needs Claude Code 2.1.352 or later.

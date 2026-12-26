@@ -11,7 +11,7 @@ import { Markdown, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui"
 * Claude Code's slash habits in pi, which matches built-in slash commands by
 * exact name, so muscle memory from other agents would land as a prompt.
 */
-const SKILL_TOKEN = /(?<=^|\s)\/(?:skill:)?([a-z0-9-]+)(?:$|[\s.,;:!?)])/g;
+const SKILL_TOKEN = /(?<=^|\s)\/(?:skill:)?([a-z0-9-]+)(?=$|[\s.,;:!?)])/g;
 const SELECTIONS = Symbol.for("agents.claude-commands.new-session-selections");
 const handoffs = globalThis;
 function aliases_default(pi) {
@@ -68,9 +68,10 @@ function aliases_default(pi) {
 		const skills = new Set(commands.filter((c) => c.source === "skill").map((c) => c.name.slice(6)));
 		const token = [...event.text.matchAll(SKILL_TOKEN)].find((m) => skills.has(m[1] ?? ""));
 		if (!token) return;
+		const rest = event.text.slice(token[0].length).replace(/^\s+/, "");
 		return {
 			action: "transform",
-			text: token.index === 0 ? `/skill:${token[1]} ${event.text.slice(token[0].length)}` : `/skill:${token[1]} ${event.text}`
+			text: token.index === 0 ? rest ? `/skill:${token[1]} ${rest}` : `/skill:${token[1]}` : `/skill:${token[1]} ${event.text}`
 		};
 	});
 }
@@ -83,7 +84,7 @@ function inlinePrefix(lines, line, col) {
 	if (!/^(?:$|[\s.,;:!?)])/.test(row.slice(col))) return;
 	return row.slice(0, col).match(/(?<=^|\s)\/[a-z0-9-]*$/)?.[0];
 }
-function withSkills(current) {
+function withSkills(current, onApplied) {
 	return {
 		...current.triggerCharacters && { triggerCharacters: current.triggerCharacters },
 		async getSuggestions(lines, line, col, options) {
@@ -103,34 +104,46 @@ function withSkills(current) {
 					prefix,
 					items
 				};
+				if (!options.force) return null;
 			}
 			return current.getSuggestions(lines, line, col, options);
 		},
 		applyCompletion(lines, line, col, item, prefix) {
 			if (!("inlineSkill" in item)) return current.applyCompletion(lines, line, col, item, prefix);
 			const row = lines[line] ?? "";
-			const before = row.slice(0, col - prefix.length);
+			const before = row.slice(0, Math.max(0, col - prefix.length));
 			const after = row.slice(col);
 			const completed = before + item.value + (after ? "" : " ");
 			const next = [...lines];
 			next[line] = completed + after;
-			return {
+			const result = {
 				lines: next,
 				cursorLine: line,
 				cursorCol: completed.length + (after.startsWith(" ") ? 1 : 0)
 			};
+			onApplied?.(result);
+			return result;
 		},
 		shouldTriggerFileCompletion: (...args) => current.shouldTriggerFileCompletion?.(...args) ?? true
 	};
 }
 function completion(pi) {
 	let previous;
+	let previousText = "";
+	function onApplied(result) {
+		previous = inlinePrefix(result.lines, result.cursorLine, result.cursorCol);
+		previousText = result.lines.join("\n");
+	}
 	function onEdit(editor) {
+		const lines = editor.getLines();
+		const text = lines.join("\n");
 		const { line, col } = editor.getCursor();
-		const prefix = inlinePrefix(editor.getLines(), line, col);
+		const prefix = inlinePrefix(lines, line, col);
+		const textChanged = text !== previousText;
 		const changed = prefix !== previous;
 		previous = prefix;
-		if (changed && prefix && !editor.isShowingAutocomplete?.() && "tryTriggerAutocomplete" in editor && typeof editor.tryTriggerAutocomplete === "function") editor.tryTriggerAutocomplete();
+		previousText = text;
+		if (textChanged && changed && prefix && !editor.isShowingAutocomplete?.() && "tryTriggerAutocomplete" in editor && typeof editor.tryTriggerAutocomplete === "function") editor.tryTriggerAutocomplete();
 	}
 	let bridge;
 	pi.events.on("fireproof:editor-hooks:offer", (offer) => {
@@ -139,9 +152,11 @@ function completion(pi) {
 		offer.add({ onEdit });
 	});
 	pi.on("session_start", (_event, ctx) => {
-		if (ctx.mode !== "tui") return;
+		if (ctx.mode !== "tui" || !ctx.hasUI) return;
+		previous = void 0;
+		previousText = "";
 		pi.events.emit("fireproof:editor-hooks:request", void 0);
-		ctx.ui.addAutocompleteProvider(withSkills);
+		ctx.ui.addAutocompleteProvider((current) => withSkills(current, onApplied));
 		if (bridge || ctx.ui.getEditorComponent()) return;
 		class SkillEditor extends CustomEditor {
 			handleInput(data) {
@@ -859,7 +874,7 @@ function paintLines(theme, lines, width, { fill = false, frame } = {}) {
 const WIDGET_KEY = "stash";
 const PREVIEW_CHARS = 60;
 const preview = (text) => {
-	const first = text.trim().split("\n")[0] ?? "";
+	const first = text.trim().split(/\r?\n/)[0] ?? "";
 	return first.length > PREVIEW_CHARS ? `${first.slice(0, PREVIEW_CHARS)}…` : first;
 };
 /** The stash's line: the words Claude Code uses, dim, cut to the width pi gives the widget. */
@@ -919,7 +934,7 @@ const fileFor = (cwd) => {
 const readStash = (path) => {
 	try {
 		const parsed = JSON.parse(readFileSync(path, "utf8"));
-		return typeof parsed.text === "string" && typeof parsed.at === "string" ? {
+		return parsed && typeof parsed === "object" && typeof parsed.text === "string" && parsed.text.trim().length > 0 && typeof parsed.at === "string" ? {
 			text: parsed.text,
 			at: parsed.at
 		} : void 0;
@@ -928,38 +943,54 @@ const readStash = (path) => {
 	}
 };
 const writeStash = (path, stash) => {
+	const tmp = `${path}.${process.pid}.tmp`;
 	try {
-		if (!stash) return rmSync(path, { force: true });
-		mkdirSync(dirname(path), { recursive: true });
-		const tmp = `${path}.${process.pid}.tmp`;
-		writeFileSync(tmp, `${JSON.stringify(stash, null, 2)}\n`);
+		if (!stash) {
+			rmSync(path, { force: true });
+			return true;
+		}
+		mkdirSync(dirname(path), {
+			recursive: true,
+			mode: 448
+		});
+		writeFileSync(tmp, `${JSON.stringify(stash, null, 2)}\n`, { mode: 384 });
 		renameSync(tmp, path);
-	} catch {}
+		return true;
+	} catch {
+		try {
+			rmSync(tmp, { force: true });
+		} catch {}
+		return false;
+	}
 };
 function stash_default(pi) {
 	let stash;
 	let file;
+	let persisted = true;
 	const show = (ctx) => {
 		const text = stash === void 0 ? void 0 : `stashed (ctrl+s restores): ${preview(stash.text)}`;
 		ctx.ui.setWidget(WIDGET_KEY, text === void 0 ? void 0 : (_tui, theme) => new StashLine(theme, text));
 	};
 	const park = (text) => {
-		if (!file) return;
 		stash = text === void 0 ? void 0 : {
 			text,
 			at: (/* @__PURE__ */ new Date()).toISOString()
 		};
-		writeStash(file, stash);
+		persisted = file ? writeStash(file, stash) : false;
 	};
 	pi.on("session_start", (_event, ctx) => {
 		if (!hasEditor(ctx)) return;
 		file = fileFor(ctx.sessionManager.getCwd());
 		stash = readStash(file);
+		persisted = true;
 		show(ctx);
 	});
 	pi.registerShortcut("ctrl+s", {
 		description: "Stash the prompt until the next submit",
 		handler: (ctx) => {
+			if (!hasEditor(ctx)) return;
+			file ??= fileFor(ctx.sessionManager.getCwd());
+			if (file && persisted) stash = readStash(file);
 			const text = ctx.ui.getEditorText();
 			if (text.trim()) {
 				ctx.ui.setEditorText(stash?.text ?? "");
@@ -972,8 +1003,17 @@ function stash_default(pi) {
 		}
 	});
 	pi.on("input", (event, ctx) => {
-		if (!hasEditor(ctx) || event.source !== "interactive" || !stash) return;
-		if (ctx.ui.getEditorText().trim()) return;
+		if (!hasEditor(ctx) || event.source !== "interactive") return;
+		const prev = stash;
+		if (file && persisted) stash = readStash(file);
+		if (!stash) {
+			if (prev) show(ctx);
+			return;
+		}
+		if (ctx.ui.getEditorText().trim()) {
+			if (stash.text !== prev?.text) show(ctx);
+			return;
+		}
 		ctx.ui.setEditorText(stash.text);
 		park(void 0);
 		show(ctx);

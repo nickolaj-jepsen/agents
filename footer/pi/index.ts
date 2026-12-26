@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { createLocalBashOperations } from "@earendil-works/pi-coding-agent";
-import "@earendil-works/pi-tui";
 import { execFile, spawn } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import "@earendil-works/pi-tui";
 
 // ../../packages/runtime/actions/src/invoke.ts
 /**
@@ -66,8 +66,8 @@ const promptEditor = (state) => {
 const keyAction = (state, id, hint) => appActionFor((key) => promptEditor(state)?.actionHandlers?.get(key), "footer")(id, hint);
 /**
 * Invokes the checkout action another plugin owns, through pi's own command path, saying where the
-* control was clicked: the owner draws its menu under that control, the folder's under the path and
-* the branch's under the branch itself.
+* control was clicked: the owner draws its menu above that control, the folder's above the path and
+* the branch's above the branch itself.
 *
 * A click reaches the owner even while its own menu holds the keyboard, which is how a second click
 * on the same control closes that menu and a click on the other control swaps one menu for the
@@ -81,7 +81,7 @@ const checkout = (pi, state, action) => (ctx, clicked) => {
 const createActions = (pi, state) => ({
 	/** Where the session is: the folder in an editor, a terminal or the file manager, and its path. */
 	folder: checkout(pi, state, "open"),
-	/** The branch, its repository and its pull request: the git menu, under the branch's own cell. */
+	/** The branch, its repository and its pull request: the git menu, above the branch's own cell. */
 	git: checkout(pi, state, "git"),
 	model: ((ctx) => {
 		const focus = state.tui?.getFocusedComponent?.();
@@ -268,13 +268,13 @@ const readConfig = (text) => {
 /** The variable a host names the configuration file with. */
 const CONFIG_ENV = "PI_FOOTER_CONFIG";
 /**
-* The name the same file had while the row was chrome's footer: read when `CONFIG_ENV` is unset, so
+* The name the same file had while the row was the frame's footer: read when `CONFIG_ENV` is unset, so
 * a machine that names it keeps the row it had.
 */
 const LEGACY_CONFIG_ENV = "PI_CHROME_CONFIG";
 /**
 * The file a host's environment names, and the variable that named it: the row's own first, and the
-* one it was configured with before the row moved out of chrome second.
+* one it was configured with before the row moved out of the frame second.
 */
 const configFile = (env) => {
 	for (const variable of [CONFIG_ENV, LEGACY_CONFIG_ENV]) {
@@ -298,7 +298,7 @@ const nameFor = (config, model, fallback) => config.names[model.id] ?? fallback;
 * setting. Reading it at the boundary is what keeps a typo a notification rather than a broken
 * row: what does not parse falls back to the neutral value.
 *
-* The line was `plugins/chrome`'s footer before it moved here, so `$PI_CHROME_CONFIG` is still read
+* The line was `plugins/prompt-frame`'s footer, then named `chrome`, before it moved here, so `$PI_CHROME_CONFIG` is still read
 * when `$PI_FOOTER_CONFIG` is not set: a machine that names the old variable keeps the row it had.
 * A session that sets neither gets the neutral row, so the plugin is installable with no
 * configuration at all.
@@ -710,235 +710,6 @@ function truncate(text, width) {
 /** Cells a panel's rail and its gap take: a row of a panel starts this far in. */
 const PANEL_INSET = cellWidth(tokens.glyph.rail) + tokens.gutter;
 
-// ../../packages/ui/core/src/surfaces.ts
-const fact = (value, note, source) => ({
-	value,
-	note,
-	source
-});
-const unverified = (hint) => ({
-	unverified: true,
-	hint
-});
-const README = "packages/ui/README.md, What still differs between the clients";
-const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
-const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
-/**
-* The table. Surfaces are the rows, capabilities the columns; each column's value type is
-* `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
-*/
-const surfaces = {
-	pi: {
-		drawing: "terminal",
-		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
-		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
-		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
-		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
-		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
-		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
-		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
-		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
-		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
-		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
-		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
-		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
-		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
-		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
-	},
-	"claude-terminal": {
-		drawing: "terminal",
-		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
-		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
-		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
-		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
-		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
-		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
-		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
-		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
-		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
-		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
-		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
-		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
-		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
-		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
-		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
-	},
-	vscode: {
-		drawing: "gui",
-		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
-		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
-		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
-		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
-		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
-		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
-		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
-		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
-		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
-		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
-		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
-		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
-		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
-		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
-		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
-		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
-	},
-	desktop: {
-		drawing: "gui",
-		keyFocus: unverified(),
-		hover: unverified(),
-		hotkeys: unverified(),
-		window: unverified(),
-		framesPane: unverified(),
-		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
-		inputRows: unverified(),
-		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
-		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
-		progress: unverified("the table has a `Progress`"),
-		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
-		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
-		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
-		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
-		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
-	},
-	mobile: {
-		drawing: "gui",
-		keyFocus: unverified(),
-		hover: unverified(),
-		hotkeys: unverified(),
-		window: unverified(),
-		framesPane: unverified(),
-		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
-		inputRows: unverified(),
-		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
-		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
-		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
-		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
-		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
-		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
-		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
-		labelWraps: unverified(),
-		transcriptKeyScroll: unverified(),
-		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
-		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
-	}
-};
-
-// ../../packages/ui/core/src/paint/pi.ts
-const ROLE = {
-	text: "text",
-	dim: "dim",
-	accent: "accent",
-	success: "success",
-	warning: "warning",
-	error: "error",
-	code: "mdCode",
-	link: "mdLink",
-	border: "borderMuted",
-	plan: "syntaxType",
-	edits: "syntaxKeyword"
-};
-/** One span in the theme: a span with no role keeps the terminal's own colour. */
-function paintSpan(theme, s) {
-	let out = s.role ? theme.fg(ROLE[s.role], s.text) : s.text;
-	if (s.bold) out = theme.bold(out);
-	if (s.italic) out = theme.italic(out);
-	if (s.underline) out = theme.underline(out);
-	if (s.inverse) out = theme.inverse(out);
-	return out;
-}
-
-// ../../packages/runtime/status/src/format.ts
-/**
-* What a status line says in words: a path as `~/a/b`, a coarse age, a token count, a cost, and a
-* line of text flattened. Pure, so a host's own tests can ask for a string instead of reading a
-* screen.
-*
-* `home` is handed in rather than read: a lib has no Node, and the session's own `$HOME` is what
-* decides whether a path is shown from `~`. Paths are the shell's, split on `/`.
-*/
-/** `text` on one line, whitespace collapsed. */
-const oneLine = (text) => text.replace(/\s+/g, " ").trim();
-const TERMINAL_SEQUENCE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_][\s\S]*?(?:\x07|\x1b\\)/g;
-const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
-/**
-* A label another extension, a repository, a model catalogue or a directory's own name supplied, as
-* one plain line: terminal sequences and every C0, DEL and C1 control gone, runs of spaces squeezed.
-* It is drawn in a row, so nothing it carries may move the cursor, clear a row or break the line.
-*/
-const sanitizeLabel = (text) => oneLine(text.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " "));
-/**
-* A token count as a person reads it: `840`, `12.5k`, `200k`, `1.5M`. The window and the meters
-* share it, so two readings on the same row are set the same way.
-*/
-const formatTokens = (count) => {
-	if (count < 1e3) return `${Math.round(count)}`;
-	if (count < 1e4) return `${(count / 1e3).toFixed(1)}k`;
-	if (count < 1e6) return `${Math.round(count / 1e3)}k`;
-	if (count < 1e7) {
-		const millions = count / 1e6;
-		return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`;
-	}
-	return `${Math.round(count / 1e6)}M`;
-};
-/**
-* What a host reports the session has cost, as dollars. It is the host's estimate from the model's
-* own prices, not a bill; below a tenth of a cent a rounded figure would read as nothing.
-*/
-const formatCost = (cost) => {
-	if (cost === 0) return "$0.00";
-	if (cost < .001) return "<$0.001";
-	if (cost < .01) return `$${cost.toFixed(3)}`;
-	return `$${cost.toFixed(2)}`;
-};
-/**
-* A path segment as a row may show it. A directory can be called anything — a `\u001b[2J` that clears
-* the screen, a newline that breaks the row in two — and this is display only: the path a command
-* runs git in, and the folder a branch is compared with, are never this one.
-*/
-const displaySegment = (segment) => segment.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " ").replace(/\s+/g, " ");
-/** The parts of `path` below `home`, or undefined when it is not under it. */
-const underHome = (path, home) => path === home ? [] : path.startsWith(`${home}/`) ? path.slice(home.length + 1).split("/").filter(Boolean) : void 0;
-/**
-* A directory as its parent prefix and final name, so a footer can dim the road and light the
-* place: the last segment is the worktree or checkout the session is on, the one part that has to
-* read. What it reads is the name cleaned for a terminal, never the path itself.
-*/
-const splitPath = (cwd, home) => {
-	const below = underHome(cwd, home);
-	if (below !== void 0) {
-		const parts = below.map(displaySegment);
-		if (parts.length === 0) return {
-			parent: "",
-			name: "~"
-		};
-		return {
-			parent: parts.length > 1 ? `~/${parts.slice(0, -1).join("/")}/` : "~/",
-			name: parts[parts.length - 1] ?? ""
-		};
-	}
-	const parts = cwd.split("/").filter(Boolean).map(displaySegment);
-	if (parts.length === 0) return {
-		parent: "/",
-		name: ""
-	};
-	return {
-		parent: `/${parts.slice(0, -1).join("/")}${parts.length > 1 ? "/" : ""}`,
-		name: parts[parts.length - 1] ?? ""
-	};
-};
-
 // ../../packages/runtime/status/src/line.ts
 /**
 * The vocabulary the frame's two lines share: one part of a row, and where on the row a control
@@ -977,320 +748,6 @@ const splitOverlaps = (regions) => {
 /** Cells `parts` take, with the gap between each two. */
 const partsWidth = (parts, gap = 2) => parts.reduce((sum, part, i) => sum + (i === 0 ? 0 : gap) + cellWidth(part.text), 0);
 
-// ../../packages/runtime/status/src/footer.ts
-/**
-* The line under the editor: what is answering on the left, where the session is on the right, and
-* git after it. Pure: it is given the parts and a width and says which spans to paint and where the
-* pointer may click, so a spec can ask what fits at 70 columns without a terminal.
-*
-* The model and the checkout it is working in, with the branch, are what the line is for, so a
-* narrow terminal keeps them and gives up everything else first: the extension's own statuses and
-* the steady meters go before the path is shortened, and the checkout keeps its own name after the
-* branch has collapsed to a glyph. The ladder is the two hosts' one list: pi's footer gives it
-* clicks and a hover, Claude's status line paints its spans and names no control.
-*/
-/** The line's own inset, left and right, where the host draws it to the edge. */
-const PAD = 2;
-/** Between the left zone and the right one. */
-const ZONE_GAP = 2;
-/** Git follows the path as one phrase (`~/nixos  branch`); the branch glyph is the separator. */
-const PATH_GIT_GAP = 1;
-const GIT_GAP = 3;
-/** The model keeps at least this many columns when it is the last thing to truncate. */
-const MODEL_MIN = 8;
-/** A part as the squeezed form reads, dropping spans painted for the longer text. */
-const squeezed = (part) => {
-	const text = shownText(part, true);
-	return {
-		...part,
-		text,
-		spans: text === part.text ? part.spans : void 0
-	};
-};
-/**
-* The line: words on the left, the path before git on the right, right-aligned as one block. When
-* it does not fit, parts give way in the order of `steps`: model and checkout last.
-*/
-const layoutFooter = (width, input, hovered, inset = PAD) => {
-	if (width <= inset * 2) return {
-		spans: [],
-		regions: []
-	};
-	const inner = width - inset * 2;
-	let provider = true;
-	let providerShort = false;
-	let statuses = true;
-	let notices = true;
-	let speed = true;
-	let cost = true;
-	let readings = true;
-	let effort = true;
-	let alarms = true;
-	let path = true;
-	let pathShort = false;
-	let shortModel = false;
-	let modelText = input.model?.text ?? "";
-	let branch = "full";
-	const compose = () => {
-		const left = [
-			provider && input.provider ? providerShort ? squeezed(input.provider) : input.provider : void 0,
-			input.model && {
-				...input.model,
-				text: modelText,
-				spans: modelText === input.model.text ? input.model.spans : void 0
-			},
-			effort ? input.effort : void 0,
-			...notices ? input.notices ?? [] : [],
-			...statuses ? input.statuses ?? [] : []
-		].filter((part) => part !== void 0);
-		const right = [
-			...alarms ? input.alarms ?? [] : [],
-			...readings ? input.readings ?? [] : [],
-			cost ? input.cost : void 0,
-			speed ? input.speed : void 0,
-			path && input.path ? pathShort ? squeezed(input.path) : input.path : void 0
-		].filter((part) => part !== void 0);
-		const git = input.git?.(branch) ?? null;
-		const leftWidth = partsWidth(left, ZONE_GAP);
-		const rightWidth = partsWidth(right, ZONE_GAP);
-		const gitWidth = git ? cellWidth(git.text) : 0;
-		const gitGap = path && input.path ? PATH_GIT_GAP : GIT_GAP;
-		return {
-			left,
-			right,
-			git,
-			leftWidth,
-			rightWidth,
-			gitWidth,
-			gitGap,
-			used: leftWidth + (rightWidth > 0 ? ZONE_GAP + rightWidth : 0) + (git ? gitGap + gitWidth : 0)
-		};
-	};
-	let layout = compose();
-	const steps = [
-		() => providerShort = true,
-		() => statuses = false,
-		() => speed = false,
-		() => cost = false,
-		() => readings = false,
-		() => effort = false,
-		() => provider = false,
-		() => {
-			if (!input.model) return;
-			shortModel = true;
-			modelText = input.model.short ?? input.model.text;
-		},
-		() => pathShort = true,
-		() => notices = false,
-		() => branch = "glyph",
-		() => alarms = false,
-		() => {
-			if (!input.model) return;
-			const room = inner - (layout.used - cellWidth(modelText));
-			modelText = truncate(shortModel ? input.model.short ?? input.model.text : input.model.text, Math.max(MODEL_MIN, room));
-		},
-		() => branch = "none",
-		() => path = false
-	];
-	for (const step of steps) {
-		if (layout.used <= inner) break;
-		step();
-		layout = compose();
-	}
-	if (layout.used > inner) {
-		const spans = [];
-		let used = 0;
-		for (const part of layout.left) {
-			const gap = spans.length > 0 ? ZONE_GAP : 0;
-			if (width - inset - used - gap <= 0) break;
-			if (spans.length > 0) spans.push({ text: " ".repeat(gap) });
-			used += gap;
-			for (const s of spansOf(part)) {
-				const w = cellWidth(s.text);
-				if (used + w <= width) {
-					spans.push({
-						...s,
-						hit: part.action ? part.id : s.hit
-					});
-					used += w;
-					continue;
-				}
-				const left = width - used;
-				if (left > 0) spans.push({
-					...s,
-					text: truncate(s.text, left),
-					hit: void 0
-				});
-				used = width;
-				break;
-			}
-			if (used >= width) break;
-		}
-		return {
-			spans: [{ text: " ".repeat(inset) }, ...spans],
-			regions: []
-		};
-	}
-	const spans = [{ text: " ".repeat(inset) }];
-	const regions = [];
-	const place = (parts, at) => {
-		let x = at;
-		parts.forEach((part, index) => {
-			if (index > 0) {
-				spans.push({ text: " ".repeat(ZONE_GAP) });
-				x += ZONE_GAP;
-			}
-			const partWidth = cellWidth(part.text);
-			const lit = part.action !== void 0 && part.id === hovered;
-			for (const s of spansOf(part)) spans.push({
-				...s,
-				role: lit && s.role === "dim" ? "text" : s.role,
-				bold: lit ? true : s.bold,
-				hit: part.action ? part.id : s.hit
-			});
-			if (part.action) {
-				const pad = part.hitPad ?? 0;
-				regions.push({
-					x0: x - pad,
-					x1: x + partWidth + pad,
-					id: part.id,
-					action: part.action
-				});
-			}
-			x += partWidth;
-		});
-		return x;
-	};
-	const leftEnd = place(layout.left, inset);
-	const fill = Math.max(0, inner - layout.leftWidth - layout.rightWidth - (layout.git ? layout.gitGap + layout.gitWidth : 0));
-	const rightStart = leftEnd + fill;
-	if (fill > 0) spans.push({ text: " ".repeat(fill) });
-	const rightEnd = place(layout.right, rightStart);
-	if (layout.git) {
-		const start = rightEnd + layout.gitGap;
-		spans.push({ text: " ".repeat(layout.gitGap) });
-		const lit = layout.git.action !== void 0 && layout.git.id === hovered;
-		for (const s of spansOf(layout.git)) spans.push({
-			...s,
-			role: lit && s.role === "dim" ? "text" : s.role,
-			bold: lit ? true : s.bold,
-			hit: s.hit ?? (layout.git.action ? layout.git.id : void 0)
-		});
-		if (layout.git.action) regions.push({
-			x0: start,
-			x1: start + layout.gitWidth,
-			id: layout.git.id,
-			action: layout.git.action
-		});
-	}
-	spans.push({ text: " ".repeat(inset) });
-	return {
-		spans,
-		regions: splitOverlaps(regions)
-	};
-};
-
-// ../../packages/runtime/status/src/readings.ts
-/** A fill at or above these is worth looking at. */
-const WARN_PCT = 60;
-const ERROR_PCT = 85;
-/** Only a context fill worth acting on leaves the neutral colour. */
-const contextRole = (percent) => percent !== void 0 && percent >= 85 ? "error" : percent !== void 0 && percent >= 60 ? "warning" : "dim";
-/**
-* The context reading: its share of the window, and the window itself dimmed after it. Absent when
-* the host reports no percentage, since a `?` would read as a measurement that went wrong; the
-* window is left out when the model declares none. `action` names what a click does, where the host
-* has a control there.
-*/
-const contextPart = (percent, window = 0, action) => {
-	if (percent === void 0 || percent === null || !Number.isFinite(percent)) return void 0;
-	const share = Math.max(0, Math.min(100, percent));
-	const pct = `${Math.floor(share)}%`;
-	const rest = window > 0 ? ` / ${formatTokens(window)}` : "";
-	return {
-		id: "context",
-		...action ? { action } : {},
-		text: `${pct}${rest}`,
-		spans: [{
-			text: pct,
-			role: contextRole(share)
-		}, ...rest ? [{
-			text: rest,
-			role: "dim"
-		}] : []]
-	};
-};
-const EFFORT_GLYPH = "";
-/** The effort level the session is reasoning at, as the chip both hosts draw it. */
-const effortPart = (level, style = {}) => {
-	const text = (level ?? "").trim();
-	if (!text) return void 0;
-	return {
-		id: "effort",
-		text: `${""} ${text}`,
-		...style
-	};
-};
-
-// src/lib/readings.ts
-/**
-* The readings the row draws: every one a frame's border did not claim. The window comes with the
-* share and gives way by the shared ladder, so a `42% / 200k` here and a `42% / 200k` on a border
-* are the same reading, and one the host did not measure is absent at either site.
-*/
-const unclaimedReadings = (measured, claimed) => ({
-	context: claimed.has("context") ? void 0 : contextPart(measured.percent, measured.window),
-	cost: measured.cost !== void 0 && !claimed.has("cost") ? {
-		id: "cost",
-		text: measured.cost
-	} : void 0,
-	speed: measured.speed !== void 0 && !claimed.has("speed") ? {
-		id: "speed",
-		text: measured.speed
-	} : void 0
-});
-
-// ../../packages/runtime/status/src/model-names.ts
-/**
-* Long, well-known lab names only; Qwen, GLM, Kimi, Nemotron and LongCat keep their catalogue
-* names. Claude is redundant next to the spelled-out provider.
-*/
-const ALIAS_PATTERNS = [
-	[/\bDeepSeek\b/gi, "DS"],
-	[/\bMiniMax\b/gi, "MM"],
-	[/\bClaude\s+/gi, ""]
-];
-/** The name as the catalogue spells it, e.g. `DeepSeek V4.1 Flash`. */
-const modelName = (model) => (model.name || model.id).trim();
-/** The provider squeezed for a narrow line: `OpenCode Go` collapses to its last word. */
-const providerShortName = (name) => name.slice(name.lastIndexOf(" ") + 1) || name;
-/** The name collapsed for a narrow line; the footer's second tier. */
-const modelAlias = (model) => {
-	let alias = modelName(model);
-	for (const [pattern, replacement] of ALIAS_PATTERNS) alias = alias.replace(pattern, replacement);
-	return alias.replace(/\s+/g, " ").trim() || modelName(model);
-};
-
-// ../../packages/runtime/status/src/words.ts
-/** A hit rate under these is worth a word, and under the second an alarm. */
-const CACHE_WARN_PCT = 90;
-const CACHE_ERROR_PCT = 50;
-/** `cache cold` or `cache N%`, only when the cache is no longer holding; otherwise nothing. */
-const cacheWord = (reading) => {
-	if (reading.isCold) return {
-		id: "cache",
-		text: "cache cold",
-		role: "warning"
-	};
-	const hit = reading.hitPercent;
-	if (hit === void 0 || !Number.isFinite(hit) || hit >= 90) return void 0;
-	return {
-		id: "cache",
-		text: `cache ${Math.round(hit)}%`,
-		role: hit < 50 ? "error" : "warning"
-	};
-};
-
 // ../../packages/runtime/launch/src/apps.ts
 /**
 * Put before a command, starts it without waiting: its output is closed and, where `setsid` is
@@ -1305,16 +762,26 @@ const DETACH = [
 	"sh"
 ];
 /**
-* The argv that opens `target` with the platform's opener, detached: `xdg-open`, or `open` on
-* `darwin`. The target is one positional argument after the opener, never part of the `sh -c`
-* text, so a space, a quote or a `$( )` in it is only a character. `undefined` for a target that
-* starts with `-`, which an opener would read as an option.
+* The argv that opens `target` with the platform's opener, detached: `xdg-open`, `open` on
+* `darwin`/`mac`, or `rundll32.exe` on `win32`/`windows`. The target is one positional argument
+* after the opener, never part of the `sh -c` text, so a space, a quote or a `$( )` in it is only
+* a character. `undefined` for a target that starts with `-`, which an opener would read as an
+* option.
 */
-const opener = (target, platform = globalThis.process?.platform ?? "") => target.startsWith("-") ? void 0 : [
-	...DETACH,
-	platform === "darwin" ? "open" : "xdg-open",
-	target
-];
+const opener = (target, platform = globalThis.process?.platform ?? "") => {
+	if (target.startsWith("-")) return void 0;
+	if (platform === "win32" || platform === "windows") return [
+		"rundll32.exe",
+		"url.dll,FileProtocolHandler",
+		target
+	];
+	const cmd = platform === "darwin" || platform === "mac" ? "open" : "xdg-open";
+	return [
+		...DETACH,
+		cmd,
+		target
+	];
+};
 
 // ../../packages/runtime/host/src/node.ts
 /**
@@ -1450,9 +917,89 @@ function nodeHost(env = process.env) {
 		list,
 		stat: statAt,
 		env: async (name) => env[name],
-		platform: async () => process.platform === "darwin" ? "mac" : "linux"
+		platform: async () => process.platform === "darwin" ? "mac" : process.platform === "win32" ? "windows" : "linux"
 	};
 }
+
+// ../../packages/runtime/status/src/format.ts
+/**
+* What a status line says in words: a path as `~/a/b`, a coarse age, a token count, a cost, and a
+* line of text flattened. Pure, so a host's own tests can ask for a string instead of reading a
+* screen.
+*
+* `home` is handed in rather than read: a lib has no Node, and the session's own `$HOME` is what
+* decides whether a path is shown from `~`. Paths are the shell's, split on `/`.
+*/
+/** `text` on one line, whitespace collapsed. */
+const oneLine = (text) => text.replace(/\s+/g, " ").trim();
+const TERMINAL_SEQUENCE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_][\s\S]*?(?:\x07|\x1b\\)/g;
+const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
+/**
+* A label another extension, a repository, a model catalogue or a directory's own name supplied, as
+* one plain line: terminal sequences and every C0, DEL and C1 control gone, runs of spaces squeezed.
+* It is drawn in a row, so nothing it carries may move the cursor, clear a row or break the line.
+*/
+const sanitizeLabel = (text) => oneLine(text.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " "));
+/**
+* A token count as a person reads it: `840`, `12.5k`, `200k`, `1.5M`. The window and the meters
+* share it, so two readings on the same row are set the same way.
+*/
+const formatTokens = (count) => {
+	if (count < 1e3) return `${Math.round(count)}`;
+	if (count < 1e4) return `${(count / 1e3).toFixed(1)}k`;
+	if (count < 1e6) return `${Math.round(count / 1e3)}k`;
+	if (count < 1e7) {
+		const millions = count / 1e6;
+		return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`;
+	}
+	return `${Math.round(count / 1e6)}M`;
+};
+/**
+* What a host reports the session has cost, as dollars. It is the host's estimate from the model's
+* own prices, not a bill; below a tenth of a cent a rounded figure would read as nothing.
+*/
+const formatCost = (cost) => {
+	if (cost === 0) return "$0.00";
+	if (cost < .001) return "<$0.001";
+	if (cost < .01) return `$${cost.toFixed(3)}`;
+	return `$${cost.toFixed(2)}`;
+};
+/**
+* A path segment as a row may show it. A directory can be called anything — a `\u001b[2J` that clears
+* the screen, a newline that breaks the row in two — and this is display only: the path a command
+* runs git in, and the folder a branch is compared with, are never this one.
+*/
+const displaySegment = (segment) => segment.replace(TERMINAL_SEQUENCE, "").replace(CONTROLS, " ").replace(/\s+/g, " ");
+/** The parts of `path` below `home`, or undefined when it is not under it. */
+const underHome = (path, home) => path === home ? [] : path.startsWith(`${home}/`) ? path.slice(home.length + 1).split("/").filter(Boolean) : void 0;
+/**
+* A directory as its parent prefix and final name, so a footer can dim the road and light the
+* place: the last segment is the worktree or checkout the session is on, the one part that has to
+* read. What it reads is the name cleaned for a terminal, never the path itself.
+*/
+const splitPath = (cwd, home) => {
+	const below = underHome(cwd, home);
+	if (below !== void 0) {
+		const parts = below.map(displaySegment);
+		if (parts.length === 0) return {
+			parent: "",
+			name: "~"
+		};
+		return {
+			parent: parts.length > 1 ? `~/${parts.slice(0, -1).join("/")}/` : "~/",
+			name: parts[parts.length - 1] ?? ""
+		};
+	}
+	const parts = cwd.split("/").filter(Boolean).map(displaySegment);
+	if (parts.length === 0) return {
+		parent: "/",
+		name: ""
+	};
+	return {
+		parent: `/${parts.slice(0, -1).join("/")}${parts.length > 1 ? "/" : ""}`,
+		name: parts[parts.length - 1] ?? ""
+	};
+};
 
 // ../../packages/runtime/status/src/git.ts
 const trim = (text) => text.trim();
@@ -1991,10 +1538,10 @@ const safeAddress = (url) => {
 
 // src/lib/checks-watch.ts
 /**
-* pi's half of the checks watch: one held `gh pr checks --watch` child, started, restarted and
-* ended as `stepWatch` says, and its output counted with `parseChecks`. The step function is the
-* one Claude's half uses; this holds the child the way a node process can, through an
-* injected start, and never through a shell string.
+* The shared checks watch for both Claude and pi: one held `gh pr checks --watch` child, started,
+* restarted and ended as `stepWatch` says, and its output counted with `parseChecks`. Each host
+* injects its own child starter (`$.process.open` in Claude, `spawn` in pi) and timer, never a
+* shell string.
 *
 * Without `gh`, without a pull request, or when `gh` fails, no check is printed and none is drawn;
 * a child that fails is not started again until the branch, a push or a `gh pr` command gives a
@@ -2167,8 +1714,34 @@ const gitFiles = {
 };
 /** The shared host: its `run` answers the shared gatherer, its `platform` picks the opener. */
 const host = nodeHost();
+const defaultSpawnWatch = (argv, cwd) => spawn(argv[0], argv.slice(1), {
+	cwd,
+	stdio: [
+		"ignore",
+		"pipe",
+		"pipe"
+	]
+});
+const defaultOpenDetached = (argv) => {
+	try {
+		const opening = spawn(argv[0], argv.slice(1), { stdio: "ignore" });
+		opening.on("error", () => {});
+		opening.unref();
+	} catch {}
+};
 /** Git branch, status and pull request for the footer, refreshed off the render path. */
-const createGit = (footer) => {
+const createGit = (footer, overrides = {}) => {
+	const deps = {
+		run: host.run,
+		platform: host.platform,
+		gitFiles,
+		gatherGit,
+		lookupPr,
+		spawnWatch: defaultSpawnWatch,
+		openDetached: defaultOpenDetached,
+		pollMs: POLL_MS,
+		...overrides
+	};
 	let gitState;
 	let gitBusy = false;
 	let gitQueued = false;
@@ -2184,16 +1757,10 @@ const createGit = (footer) => {
 	let commandRan = false;
 	const watch = createChecksWatch({
 		changed: () => footer.tui?.requestRender(),
-		start: (argv, cwd) => spawn(argv[0], argv.slice(1), {
-			cwd,
-			stdio: [
-				"ignore",
-				"pipe",
-				"pipe"
-			]
-		})
+		start: deps.spawnWatch,
+		...deps.later ? { later: deps.later } : {}
 	});
-	let closed = false;
+	let closed = true;
 	const setPr = (pr) => {
 		if (currentPr?.url === pr?.url && currentPr?.state === pr?.state) return;
 		currentPr = pr;
@@ -2204,17 +1771,21 @@ const createGit = (footer) => {
 	* for a command); a lookup that got no answer keeps the branch's last one.
 	*/
 	const refreshPr = (state, force) => {
+		if (closed || !activeCwd) return;
 		prQueue = prQueue.then(async () => {
+			if (closed || !activeCwd) return;
 			const cwd = activeCwd;
-			const lookup = await lookupPr(host.run, cwd, state, prMemory, { force });
+			const lookup = await deps.lookupPr(deps.run, cwd, state, prMemory, { force });
+			if (closed || activeCwd !== cwd) return;
 			if (!lookupIsCurrent(lookup, gitState)) return;
 			prMemory = lookup;
-			if (!closed) setPr(lookup.pr);
+			setPr(lookup.pr);
 		}).catch(() => {});
 	};
 	/** Serialized state, so a poll that learned nothing new does not repaint the TUI. */
 	const stateKey = (state) => state ? JSON.stringify(state) : "";
 	const refreshGit = async () => {
+		if (closed || !activeCwd) return;
 		if (gitBusy) {
 			gitQueued = true;
 			return;
@@ -2222,10 +1793,11 @@ const createGit = (footer) => {
 		gitBusy = true;
 		const cwd = activeCwd;
 		try {
-			const reading = await gatherGit(host.run, cwd, {
-				files: gitFiles,
+			const reading = await deps.gatherGit(deps.run, cwd, {
+				files: deps.gitFiles,
 				...gitDir ? { gitDir } : {}
 			});
+			if (closed || activeCwd !== cwd) return;
 			gitDir = reading.kind === "repo" ? reading.gitDir : void 0;
 			if (reading.kind === "silent") return;
 			if (reading.kind === "none") {
@@ -2234,7 +1806,7 @@ const createGit = (footer) => {
 				prDirty = false;
 				commandRan = false;
 				prMemory = void 0;
-				if (!closed) watch.feed({
+				watch.feed({
 					kind: "git",
 					branch: null,
 					pushed: null
@@ -2247,7 +1819,7 @@ const createGit = (footer) => {
 			const next = reading.state;
 			const changed = stateKey(previous) !== stateKey(next);
 			gitState = next;
-			if (!closed) watch.feed({
+			watch.feed({
 				kind: commandRan ? "command" : "git",
 				branch: next.detached ? null : next.branch,
 				pushed: pushedCommit(next)
@@ -2262,11 +1834,12 @@ const createGit = (footer) => {
 			gitBusy = false;
 			if (gitQueued) {
 				gitQueued = false;
-				scheduleGit(50);
+				if (!closed && activeCwd) scheduleGit(50);
 			}
 		}
 	};
 	const scheduleGit = (delay = 400) => {
+		if (closed || !activeCwd) return;
 		if (gitTimer) clearTimeout(gitTimer);
 		gitTimer = setTimeout(() => {
 			gitTimer = void 0;
@@ -2275,11 +1848,11 @@ const createGit = (footer) => {
 		gitTimer.unref?.();
 	};
 	const armPoll = () => {
-		if (!polling || pollTimer) return;
+		if (closed || !polling || pollTimer) return;
 		pollTimer = setTimeout(() => {
 			pollTimer = void 0;
 			refreshGit().catch(() => {}).finally(armPoll);
-		}, POLL_MS);
+		}, deps.pollMs);
 		pollTimer.unref?.();
 	};
 	return {
@@ -2292,18 +1865,15 @@ const createGit = (footer) => {
 		* of an argv: only an address `checksAddress` passes is handed over.
 		*/
 		openChecks: async () => {
-			const platform = await host.platform();
-			const argv = checksOpener(watch.checks, currentPr, platform === "mac" ? "darwin" : "linux");
+			const platform = await deps.platform();
+			const argv = checksOpener(watch.checks, currentPr, platform ?? "linux");
 			if (!argv) return;
-			try {
-				const opening = spawn(argv[0], argv.slice(1), { stdio: "ignore" });
-				opening.on("error", () => {});
-				opening.unref();
-			} catch {}
+			deps.openDetached(argv);
 		},
 		schedule: scheduleGit,
 		/** Keep asking while the footer is on screen; stops on `dispose`. */
 		startPolling: () => {
+			if (!activeCwd) return;
 			closed = false;
 			polling = true;
 			armPoll();
@@ -2323,7 +1893,9 @@ const createGit = (footer) => {
 		dispose: () => {
 			closed = true;
 			polling = false;
+			gitQueued = false;
 			if (gitTimer) clearTimeout(gitTimer);
+			gitTimer = void 0;
 			if (pollTimer) clearTimeout(pollTimer);
 			pollTimer = void 0;
 			watch.dispose();
@@ -2331,16 +1903,475 @@ const createGit = (footer) => {
 	};
 };
 
-// src/pi/footer.ts
+// ../../packages/ui/core/src/surfaces.ts
+const fact = (value, note, source) => ({
+	value,
+	note,
+	source
+});
+const unverified = (hint) => ({
+	unverified: true,
+	hint
+});
+const README = "packages/ui/README.md, What still differs between the clients";
+const CLAUDE_MD = "49167447:skills/agent-plugin-dev/references/claude.md, Graphical surfaces (extension 2.1.327)";
+const TYPES = "claude-code types, Elements (plugins/*/.claude-types/claude-code/index.d.ts, `pnpm drive types <app>`)";
 /**
-* pi's footer: the line under the editor, with the model answering and where the session is
-* working. The parts are the row's (`@agents/status/footer.ts`); this finds the words and paints
-* them, follows the pointer and sends a click to the action the part names.
+* The table. Surfaces are the rows, capabilities the columns; each column's value type is
+* `CapValues`, which the `satisfies` clause checks, and the literals stay for the types below.
+*/
+const surfaces = {
+	pi: {
+		drawing: "terminal",
+		keyFocus: fact("kit", "the extension owns every key and draws its own pointer", README),
+		hover: fact("kit", "pi reports the pointer; the kit bolds the label", README),
+		hotkeys: fact(true, "the caller owns the binding; the key is drawn dim after the label", "packages/ui/components/buttons/src/manifest.ts, feature `bind`"),
+		window: fact(true, "the kit draws ↑/↓ more and moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(false, "the kit draws a sheet's edges", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: fact(false, "pi draws cells and has no scrolling box: the kit cuts a window and draws ↑/↓ more", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		inputRows: fact(1, "pi's field is one row and follows the cursor", README + ", Blocks"),
+		input: fact(true, "pi's own field, in the row an `input` slot keeps", README + ", Blocks"),
+		select: unverified("pi draws cells and the kit has no pi Select widget; settled when a story needs one: probe in `pnpm drive goto <pkg> <scenario> --harness pi`"),
+		progress: unverified("pi draws cells and the kit has no pi Progress widget; probe in `pnpm drive goto <pkg> <scenario> --harness pi` when a story needs one"),
+		spinner: fact(true, "the painter draws a frame of a braille mark and the extension redraws on a timer while the work runs", "packages/ui/core/src/paint/pi.ts, `spinnerFrame`"),
+		svg: fact(false, "pi draws cells; there is no vector element", "pi-tui has no vector component"),
+		textSize: fact(false, "the terminal has one size", TYPES + ", TextProps.size"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: unverified("a pi row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("pi has no mod-addressable transcript elements; not probed"),
+		images: fact(true, "pi-tui's `Image` draws a PNG in the Kitty and iTerm protocols, in cells; the driver's terminal shows only blank cells, so the stream was checked, not a picture", "plugins/image-preview/src/pi.ts (`new Image(...)`); S1 probe: an overlay of five `Image`s emitted `a=T` per picture, `a=p` after a scroll and `a=d` on close"),
+		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
+	},
+	"claude-terminal": {
+		drawing: "terminal",
+		keyFocus: fact("ring", "a ring on nothing plus `ui.key` and `ui.focus` hooks put the kit's pointer on the row", README),
+		hover: fact("painter", "the engine inverts a Button under the pointer; the painter swaps the row's colours first", README),
+		hotkeys: fact(true, "a Button's `hotkey` presses it while the plugin's site holds the focus", TYPES + ", ButtonProps.hotkey"),
+		window: fact(true, "the wheel reaches the mod as `ui.scroll`; the kit moves `top`", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "a pane or box has the engine's frame and Close; a mod draws `sheetHead` and the body", README + ", A panel over the screen"),
+		scrollBody: fact(true, "a Box with `overflowY=\"scroll\"` in a pane: the engine scrolls it between the head and the foot and draws its own one count row (`↑ 38 more · ↓ 10 more`) under it; probed in 2.1.337, one per tree, no fixed height around it, and no count row when the pane is too short", TYPES + ", BoxProps.overflowY (terminal only)"),
+		inputRows: fact("many", "the engine's field wraps, and stands alone on its rows", README + ", Blocks"),
+		input: fact(true, "the engine's `Input`", TYPES + ", Elements.terminal"),
+		select: fact(true, "the engine's `Select`", TYPES + ", Elements.terminal"),
+		progress: fact(true, "the engine's `Progress`", TYPES + ", Elements.terminal"),
+		spinner: fact(true, "a `Progress` with no `value` spins in a terminal pane; probed in 2.1.337", TYPES + ", ProgressProps.value"),
+		svg: fact(false, "the terminal's table has no `Svg`", TYPES + ", Elements.terminal"),
+		textSize: fact(false, "the terminal has one size and ignores `size`", TYPES + ", TextProps.size"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: unverified("a terminal row is cut to its room (`cells`), so a label cannot wrap; not probed with a label longer than the pane"),
+		transcriptKeyScroll: unverified("the terminal wheel reaches a mod as `ui.scroll`; scrolling the transcript to an element key was not probed"),
+		images: fact(true, "the terminal's table has an `Image`", TYPES + ", Elements.terminal"),
+		cells: fact(true, "the kit lays out every line in cells: a row is cut to its room, and there is no toolbar line or element for a host to draw", README)
+	},
+	vscode: {
+		drawing: "gui",
+		keyFocus: fact("host", "the host draws a Button's focus itself", "packages/ui/components/band/src/manifest.ts, feature `focus`"),
+		hover: fact("host", "the host draws a Button's hover state itself", "packages/ui/components/buttons/src/manifest.ts, feature `hover`"),
+		hotkeys: fact(false, "the webview does not act on a Button's `hotkey` (checked live)", "packages/ui/components/buttons/src/manifest.ts, feature `bind`; VS Code extension 2.1.327; re-read in extension 2.1.334 webview/index.js: its one `hotkey` is the Button's style variant (`plain` with none is bare), and no key handler reads it"),
+		window: fact(false, "the surface scrolls the pane, so there is no window for the kit to move", "packages/ui/components/list/src/manifest.ts, feature `window`"),
+		framesPane: fact(true, "the host frames the pane and owns its Close", "packages/ui/components/sheet/src/manifest.ts, feature `edges`"),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
+		inputRows: fact(1, "an `Input` is one line", CLAUDE_MD),
+		input: fact(true, "the extension's table has an `Input`", TYPES + ", Elements.vscode"),
+		select: fact(true, "the extension's table has a `Select`", TYPES + ", Elements.vscode"),
+		progress: fact(true, "the extension's table has a `Progress`", TYPES + ", Elements.vscode"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
+		svg: fact(true, "drawn as an image, so it cannot take theme colours: check a light theme", TYPES + ", SvgProps (the editor draws an image)"),
+		textSize: fact(false, "the webview draws a Text's colour, dimColor, bold, italic and underline, and no `size`: every Text is the body's size. A Markdown heading has real sizes", "extension 2.1.334 webview/index.js, the Text style function (read); probed live on 2.1.334 with `textSize` set true for this surface: title, heading, section, body and caption all drew 13px (title, heading and section bold, the others 400), `drive eval` getComputedStyle"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: fact(false, "a Button's label never wraps; a long one overflows a narrow pane", CLAUDE_MD),
+		transcriptKeyScroll: fact(false, "scrolling to a key inside a mod's AssistantMessage is denied or does nothing", CLAUDE_MD),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.vscode, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
+		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
+	},
+	desktop: {
+		drawing: "gui",
+		keyFocus: unverified(),
+		hover: unverified(),
+		hotkeys: unverified(),
+		window: unverified(),
+		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
+		inputRows: unverified(),
+		input: fact(true, "the extension's table has an `Input`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
+		select: fact(true, "the extension's table has a `Select`, as VS Code's does; never driven", TYPES + ", Elements.desktop"),
+		progress: unverified("the table has a `Progress`"),
+		spinner: unverified("the table has a `Progress`; whether one with no `value` moves was not looked at"),
+		svg: fact(true, "drawn as an image, or in a sandboxed frame when `isInteractive`", TYPES + ", SvgProps; never driven"),
+		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: unverified(),
+		transcriptKeyScroll: fact(true, "the engine supports targeting element keys; Answer already relies on it for Desktop review, not verified live", TYPES + ", ui.scroll; plugins/answer/src/claude.tsx, roundActions"),
+		images: unverified("the table has an `Image` since 2.1.337: `png` and `rgba` bytes as a still picture, the `alt` for a `file` or `shm` source"),
+		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
+	},
+	mobile: {
+		drawing: "gui",
+		keyFocus: unverified(),
+		hover: unverified(),
+		hotkeys: unverified(),
+		window: unverified(),
+		framesPane: unverified(),
+		scrollBody: unverified("the types say `overflowY: 'scroll'` is the terminal's only"),
+		inputRows: unverified(),
+		input: fact(false, "an app is sent an `Input` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
+		select: fact(false, "an app is sent a `Select` only if it named it in `draws` on its `ui_attach`; the kit's apps name none", TYPES + ", Elements.mobile"),
+		progress: fact(false, "an app is sent a `Progress` only if it named it in `draws`; its Box and Text otherwise", TYPES + ", Elements.mobile"),
+		spinner: fact(false, "an app is sent a `Progress` only if it named it in `draws`", TYPES + ", Elements.mobile"),
+		svg: fact(true, "drawn in a web view", TYPES + ", SvgProps"),
+		textSize: fact(true, "`size` maps to the surface's type sizes", TYPES + ", TextProps.size"),
+		boxPress: fact(false, "a Box has no press handler", TYPES + ", BoxProps"),
+		labelWraps: unverified(),
+		transcriptKeyScroll: unverified(),
+		images: fact(false, "the table has an `Image` since 2.1.337, drawn as its `alt` alone: the host shows an image itself", TYPES + ", Elements.mobile, ImageProps (VS Code and the mobile apps always draw the `alt`)"),
+		cells: fact(false, "the host lays out and wraps; the kit sets no width in cells", README + ", Draw on Claude Desktop and VS Code")
+	}
+};
+
+// ../../packages/ui/core/src/paint/pi.ts
+const ROLE = {
+	text: "text",
+	dim: "dim",
+	accent: "accent",
+	success: "success",
+	warning: "warning",
+	error: "error",
+	code: "mdCode",
+	link: "mdLink",
+	border: "borderMuted",
+	plan: "syntaxType",
+	edits: "syntaxKeyword"
+};
+/** One span in the theme: a span with no role keeps the terminal's own colour. */
+function paintSpan(theme, s) {
+	let out = s.role ? theme.fg(ROLE[s.role], s.text) : s.text;
+	if (s.bold) out = theme.bold(out);
+	if (s.italic) out = theme.italic(out);
+	if (s.underline) out = theme.underline(out);
+	if (s.inverse) out = theme.inverse(out);
+	return out;
+}
+
+// ../../packages/runtime/status/src/footer.ts
+/**
+* The line under the editor: what is answering on the left, where the session is on the right, and
+* git after it. Pure: it is given the parts and a width and says which spans to paint and where the
+* pointer may click, so a spec can ask what fits at 70 columns without a terminal.
 *
-* The meters live on a frame's editor top border while one draws them, and come here when it does
-* not: a dialog over the editor takes the border with it, and the context pressure does not stop
-* being true because a picker is open. A session with no frame has no border at all, and the row
-* carries every reading.
+* The model and the checkout it is working in, with the branch, are what the line is for, so a
+* narrow terminal keeps them and gives up everything else first: the extension's own statuses and
+* the steady meters go before the path is shortened, and the checkout keeps its own name after the
+* branch has collapsed to a glyph. The ladder is the two hosts' one list: pi's footer gives it
+* clicks and a hover, Claude's status line paints its spans and names no control.
+*/
+/** The line's own inset, left and right, where the host draws it to the edge. */
+const PAD = 2;
+/** Between the left zone and the right one. */
+const ZONE_GAP = 2;
+/** Git follows the path as one phrase (`~/nixos  branch`); the branch glyph is the separator. */
+const PATH_GIT_GAP = 1;
+const GIT_GAP = 3;
+/** The model keeps at least this many columns when it is the last thing to truncate. */
+const MODEL_MIN = 8;
+/** A part as the squeezed form reads, dropping spans painted for the longer text. */
+const squeezed = (part) => {
+	const text = shownText(part, true);
+	return {
+		...part,
+		text,
+		spans: text === part.text ? part.spans : void 0
+	};
+};
+/**
+* The line: words on the left, the path before git on the right, right-aligned as one block. When
+* it does not fit, parts give way in the order of `steps`: model and checkout last.
+*/
+const layoutFooter = (width, input, hovered, inset = PAD) => {
+	if (width <= inset * 2) return {
+		spans: [],
+		regions: []
+	};
+	const inner = width - inset * 2;
+	let provider = true;
+	let providerShort = false;
+	let statuses = true;
+	let notices = true;
+	let speed = true;
+	let cost = true;
+	let readings = true;
+	let effort = true;
+	let alarms = true;
+	let path = true;
+	let pathShort = false;
+	let shortModel = false;
+	let modelText = input.model?.text ?? "";
+	let branch = "full";
+	const compose = () => {
+		const left = [
+			provider && input.provider ? providerShort ? squeezed(input.provider) : input.provider : void 0,
+			input.model && {
+				...input.model,
+				text: modelText,
+				spans: modelText === input.model.text ? input.model.spans : void 0
+			},
+			effort ? input.effort : void 0,
+			...notices ? input.notices ?? [] : [],
+			...statuses ? input.statuses ?? [] : []
+		].filter((part) => part !== void 0);
+		const right = [
+			...alarms ? input.alarms ?? [] : [],
+			...readings ? input.readings ?? [] : [],
+			cost ? input.cost : void 0,
+			speed ? input.speed : void 0,
+			path && input.path ? pathShort ? squeezed(input.path) : input.path : void 0
+		].filter((part) => part !== void 0);
+		const git = input.git?.(branch) ?? null;
+		const leftWidth = partsWidth(left, ZONE_GAP);
+		const rightWidth = partsWidth(right, ZONE_GAP);
+		const gitWidth = git ? cellWidth(git.text) : 0;
+		const gitGap = path && input.path ? PATH_GIT_GAP : GIT_GAP;
+		return {
+			left,
+			right,
+			git,
+			leftWidth,
+			rightWidth,
+			gitWidth,
+			gitGap,
+			used: leftWidth + (rightWidth > 0 ? ZONE_GAP + rightWidth : 0) + (git ? gitGap + gitWidth : 0)
+		};
+	};
+	let layout = compose();
+	const steps = [
+		() => providerShort = true,
+		() => statuses = false,
+		() => speed = false,
+		() => cost = false,
+		() => readings = false,
+		() => effort = false,
+		() => provider = false,
+		() => {
+			if (!input.model) return;
+			shortModel = true;
+			modelText = input.model.short ?? input.model.text;
+		},
+		() => pathShort = true,
+		() => notices = false,
+		() => branch = "glyph",
+		() => alarms = false,
+		() => {
+			if (!input.model) return;
+			const room = inner - (layout.used - cellWidth(modelText));
+			modelText = truncate(shortModel ? input.model.short ?? input.model.text : input.model.text, Math.max(MODEL_MIN, room));
+		},
+		() => branch = "none",
+		() => path = false
+	];
+	for (const step of steps) {
+		if (layout.used <= inner) break;
+		step();
+		layout = compose();
+	}
+	if (layout.used > inner) {
+		const spans = [];
+		let used = 0;
+		for (const part of layout.left) {
+			const gap = spans.length > 0 ? ZONE_GAP : 0;
+			if (width - inset - used - gap <= 0) break;
+			if (spans.length > 0) spans.push({ text: " ".repeat(gap) });
+			used += gap;
+			for (const s of spansOf(part)) {
+				const w = cellWidth(s.text);
+				if (used + w <= width) {
+					spans.push({
+						...s,
+						hit: part.action ? part.id : s.hit
+					});
+					used += w;
+					continue;
+				}
+				const left = width - used;
+				if (left > 0) spans.push({
+					...s,
+					text: truncate(s.text, left),
+					hit: void 0
+				});
+				used = width;
+				break;
+			}
+			if (used >= width) break;
+		}
+		return {
+			spans: [{ text: " ".repeat(inset) }, ...spans],
+			regions: []
+		};
+	}
+	const spans = [{ text: " ".repeat(inset) }];
+	const regions = [];
+	const place = (parts, at) => {
+		let x = at;
+		parts.forEach((part, index) => {
+			if (index > 0) {
+				spans.push({ text: " ".repeat(ZONE_GAP) });
+				x += ZONE_GAP;
+			}
+			const partWidth = cellWidth(part.text);
+			const lit = part.action !== void 0 && part.id === hovered;
+			for (const s of spansOf(part)) spans.push({
+				...s,
+				role: lit && s.role === "dim" ? "text" : s.role,
+				bold: lit ? true : s.bold,
+				hit: part.action ? part.id : s.hit
+			});
+			if (part.action) {
+				const pad = part.hitPad ?? 0;
+				regions.push({
+					x0: x - pad,
+					x1: x + partWidth + pad,
+					id: part.id,
+					action: part.action
+				});
+			}
+			x += partWidth;
+		});
+		return x;
+	};
+	const leftEnd = place(layout.left, inset);
+	const fill = Math.max(0, inner - layout.leftWidth - layout.rightWidth - (layout.git ? layout.gitGap + layout.gitWidth : 0));
+	const rightStart = leftEnd + fill;
+	if (fill > 0) spans.push({ text: " ".repeat(fill) });
+	const rightEnd = place(layout.right, rightStart);
+	if (layout.git) {
+		const start = rightEnd + layout.gitGap;
+		spans.push({ text: " ".repeat(layout.gitGap) });
+		for (const s of spansOf(layout.git)) {
+			const hit = s.hit ?? (layout.git.action ? layout.git.id : void 0);
+			const lit = hit !== void 0 && hit === hovered;
+			spans.push({
+				...s,
+				role: lit && s.role === "dim" ? "text" : s.role,
+				bold: lit ? true : s.bold,
+				hit
+			});
+		}
+		if (layout.git.action) regions.push({
+			x0: start,
+			x1: start + layout.gitWidth,
+			id: layout.git.id,
+			action: layout.git.action
+		});
+	}
+	spans.push({ text: " ".repeat(inset) });
+	return {
+		spans,
+		regions: splitOverlaps(regions)
+	};
+};
+
+// ../../packages/runtime/status/src/model-names.ts
+/**
+* Long, well-known lab names only; Qwen, GLM, Kimi, Nemotron and LongCat keep their catalogue
+* names. Claude is redundant next to the spelled-out provider.
+*/
+const ALIAS_PATTERNS = [
+	[/\bDeepSeek\b/gi, "DS"],
+	[/\bMiniMax\b/gi, "MM"],
+	[/\bClaude\s+/gi, ""]
+];
+/** The name as the catalogue spells it, e.g. `DeepSeek V4.1 Flash`. */
+const modelName = (model) => (model.name || model.id).trim();
+/** The provider squeezed for a narrow line: `OpenCode Go` collapses to its last word. */
+const providerShortName = (name) => name.slice(name.lastIndexOf(" ") + 1) || name;
+/** The name collapsed for a narrow line; the footer's second tier. */
+const modelAlias = (model) => {
+	let alias = modelName(model);
+	for (const [pattern, replacement] of ALIAS_PATTERNS) alias = alias.replace(pattern, replacement);
+	return alias.replace(/\s+/g, " ").trim() || modelName(model);
+};
+
+// ../../packages/runtime/status/src/readings.ts
+/** A fill at or above these is worth looking at. */
+const WARN_PCT = 60;
+const ERROR_PCT = 85;
+/** Only a context fill worth acting on leaves the neutral colour. */
+const contextRole = (percent) => percent !== void 0 && percent >= 85 ? "error" : percent !== void 0 && percent >= 60 ? "warning" : "dim";
+/**
+* The context reading: its share of the window, and the window itself dimmed after it. Absent when
+* the host reports no percentage, since a `?` would read as a measurement that went wrong; the
+* window is left out when the model declares none. `action` names what a click does, where the host
+* has a control there.
+*/
+const contextPart = (percent, window = 0, action) => {
+	if (percent === void 0 || percent === null || !Number.isFinite(percent)) return void 0;
+	const share = Math.max(0, Math.min(100, percent));
+	const pct = `${Math.floor(share)}%`;
+	const rest = window > 0 ? ` / ${formatTokens(window)}` : "";
+	return {
+		id: "context",
+		...action ? { action } : {},
+		text: `${pct}${rest}`,
+		spans: [{
+			text: pct,
+			role: contextRole(share)
+		}, ...rest ? [{
+			text: rest,
+			role: "dim"
+		}] : []]
+	};
+};
+const EFFORT_GLYPH = "";
+/** The effort level the session is reasoning at, as the chip both hosts draw it. */
+const effortPart = (level, style = {}) => {
+	const text = (level ?? "").trim();
+	if (!text) return void 0;
+	return {
+		id: "effort",
+		text: `${""} ${text}`,
+		...style
+	};
+};
+
+// ../../packages/runtime/status/src/words.ts
+/** A hit rate under these is worth a word, and under the second an alarm. */
+const CACHE_WARN_PCT = 90;
+const CACHE_ERROR_PCT = 50;
+/** `cache cold` or `cache N%`, only when the cache is no longer holding; otherwise nothing. */
+const cacheWord = (reading) => {
+	if (reading.isCold) return {
+		id: "cache",
+		text: "cache cold",
+		role: "warning"
+	};
+	const hit = reading.hitPercent;
+	if (hit === void 0 || !Number.isFinite(hit) || hit >= 90) return void 0;
+	return {
+		id: "cache",
+		text: `cache ${Math.round(hit)}%`,
+		role: hit < 50 ? "error" : "warning"
+	};
+};
+
+// src/lib/readings.ts
+/**
+* The readings the row draws: every one a frame's border did not claim. The window comes with the
+* share and gives way by the shared ladder, so a `42% / 200k` here and a `42% / 200k` on a border
+* are the same reading, and one the host did not measure is absent at either site.
+*/
+const unclaimedReadings = (measured, claimed) => ({
+	context: claimed.has("context") ? void 0 : contextPart(measured.percent, measured.window),
+	cost: measured.cost !== void 0 && !claimed.has("cost") ? {
+		id: "cost",
+		text: measured.cost
+	} : void 0,
+	speed: measured.speed !== void 0 && !claimed.has("speed") ? {
+		id: "speed",
+		text: measured.speed
+	} : void 0
+});
+
+// src/pi/render.ts
+/**
+* Pure footer part assembly, hit-region carving and line painting for pi's footer.
 */
 /**
 * The checks' mark is a control of its own at the end of the branch block: its cells leave the
@@ -2397,108 +2428,136 @@ const answeringProvider = (ctx) => {
 		return entry.message.provider;
 	}
 };
+/** The provider a router model reached, when the host named the model as a router. */
+const routedName = (ctx, model, config) => {
+	if (!config.routed.some((entry) => {
+		const name = routedModel(entry);
+		return name?.provider === model.provider && name.id === model.id;
+	})) return void 0;
+	const provider = answeringProvider(ctx);
+	if (!provider || provider === model.provider) return void 0;
+	return providerName(ctx, provider);
+};
+/** The parts the footer asks the layout for. */
+const buildFooterParts = ({ ctx, thinking, footerData, git, stats, config, readings, home = homedir() }) => {
+	const model = ctx.model;
+	const providerRaw = model ? providerName(ctx, model.provider) : void 0;
+	const providerText = providerRaw === void 0 ? "" : sanitizeLabel(providerRaw);
+	const path = splitPath(ctx.cwd, home);
+	const s = stats.statsFor(ctx, model);
+	const cache = cacheWord({ hitPercent: s.cacheHit });
+	const alarms = cache ? [cache] : [];
+	const claimed = readings.claimed();
+	const measured = readings.measure();
+	const { context, cost, speed } = unclaimedReadings(measured, claimed);
+	const reached = model ? routedName(ctx, model, config) : void 0;
+	const modelText = model ? sanitizeLabel(`${model.name || model.id}${reached ? ` (${reached})` : ""}`) : "no model";
+	const statuses = [...footerData.getExtensionStatuses()].sort(([a], [b]) => a.localeCompare(b)).flatMap(([, text], index) => {
+		const plain = sanitizeLabel(text);
+		return plain ? [{
+			id: `status-${index}`,
+			text: plain,
+			role: "dim"
+		}] : [];
+	});
+	return {
+		provider: providerText ? {
+			id: "model",
+			text: providerText,
+			short: providerShortName(providerText),
+			role: roleFor(config, "provider"),
+			action: "model"
+		} : void 0,
+		model: {
+			id: "model",
+			text: modelText,
+			...model ? { short: sanitizeLabel(nameFor(config, { id: model.id }, modelAlias(model))) } : {},
+			role: model && config.watched.includes(model.provider) ? "error" : roleFor(config, "model"),
+			bold: true,
+			action: "model"
+		},
+		effort: model?.reasoning && thinking ? effortPart(thinking, {
+			...roleFor(config, "effort") === "thinking" ? {} : { role: roleFor(config, "effort") },
+			action: "effort"
+		}) : void 0,
+		statuses,
+		alarms,
+		...context ? { readings: [context] } : {},
+		cost,
+		speed,
+		path: {
+			id: "path",
+			text: path.parent + path.name,
+			short: path.name,
+			role: "text",
+			spans: [{
+				text: path.parent,
+				role: roleFor(config, "path")
+			}, {
+				text: path.name,
+				role: "text"
+			}],
+			action: "open"
+		},
+		git: (mode) => {
+			const part = git.view(mode);
+			return part ? {
+				...part,
+				action: "git"
+			} : null;
+		}
+	};
+};
+/** Lays out, carves hit regions for, and paints one line of pi's footer. */
+const renderFooterLine = (width, theme, source, hovered) => {
+	const layout = layoutFooter(width, buildFooterParts(source), hovered);
+	const regions = withChecksRegion(layout.regions, layout.spans);
+	const levelColour = source.config.roles.effort === "thinking" ? thinkingBorderColour(theme, source.thinking) : void 0;
+	const paint = (span) => {
+		if (span.hit !== "effort") return paintSpan(theme, span);
+		if (hovered === "effort") return paintSpan(theme, {
+			...span,
+			role: span.role ?? "text",
+			bold: true
+		});
+		return levelColour ? levelColour(span.text) : paintSpan(theme, span);
+	};
+	return {
+		line: layout.spans.map(paint).join(""),
+		regions
+	};
+};
+
+// src/pi/footer.ts
+/**
+* pi's footer: the line under the editor, with the model answering and where the session is
+* working. The parts are the row's (`@agents/status/footer.ts`); this mounts the line, follows the
+* pointer, sends a click to the action the part names, and keeps it refreshed off the render path.
+*
+* The meters live on a frame's editor top border while one draws them, and come here when it does
+* not: a dialog over the editor takes the border with it, and the context pressure does not stop
+* being true because a picker is open. A session with no frame has no border at all, and the row
+* carries every reading.
+*/
 const createFooter = (pi, state, git, stats, config, controls, readings) => {
 	let regions = [];
-	/** The provider a router model reached, when the host named the model as a router. */
-	const routedName = (ctx, model) => {
-		if (!config.routed.some((entry) => {
-			const name = routedModel(entry);
-			return name?.provider === model.provider && name.id === model.id;
-		})) return void 0;
-		const provider = answeringProvider(ctx);
-		if (!provider || provider === model.provider) return void 0;
-		return providerName(ctx, provider);
-	};
-	/** The parts the footer asks the layout for. */
-	const partsFor = (ctx, footerData) => {
-		const model = ctx.model;
-		const thinking = ctx.thinkingLevel ?? pi.getThinkingLevel();
-		const provider = model ? providerName(ctx, model.provider) : void 0;
-		const path = splitPath(ctx.cwd, homedir());
-		const s = stats.statsFor(ctx, model);
-		const cache = cacheWord({ hitPercent: s.cacheHit });
-		const alarms = cache ? [cache] : [];
-		const claimed = readings.claimed();
-		const measured = readings.measure();
-		const { context, cost, speed } = unclaimedReadings(measured, claimed);
-		const reached = model ? routedName(ctx, model) : void 0;
-		const modelText = model ? sanitizeLabel(`${model.name || model.id}${reached ? ` (${reached})` : ""}`) : "no model";
-		const statuses = [...footerData.getExtensionStatuses()].sort(([a], [b]) => a.localeCompare(b)).flatMap(([, text], index) => {
-			const plain = sanitizeLabel(text);
-			return plain ? [{
-				id: `status-${index}`,
-				text: plain,
-				role: "dim"
-			}] : [];
-		});
-		return {
-			provider: provider === void 0 ? void 0 : {
-				id: "model",
-				text: sanitizeLabel(provider),
-				short: providerShortName(sanitizeLabel(provider)),
-				role: roleFor(config, "provider"),
-				action: "model"
-			},
-			model: {
-				id: "model",
-				text: modelText,
-				...model ? { short: sanitizeLabel(nameFor(config, { id: model.id }, modelAlias(model))) } : {},
-				role: model && config.watched.includes(model.provider) ? "error" : roleFor(config, "model"),
-				bold: true,
-				action: "model"
-			},
-			effort: model?.reasoning && thinking ? effortPart(thinking, {
-				...roleFor(config, "effort") === "thinking" ? {} : { role: roleFor(config, "effort") },
-				action: "effort"
-			}) : void 0,
-			statuses,
-			alarms,
-			...context ? { readings: [context] } : {},
-			cost,
-			speed,
-			path: {
-				id: "path",
-				text: path.parent + path.name,
-				short: path.name,
-				role: "text",
-				spans: [{
-					text: path.parent,
-					role: roleFor(config, "path")
-				}, {
-					text: path.name,
-					role: "text"
-				}],
-				action: "open"
-			},
-			git: (mode) => {
-				const part = git.view(mode);
-				return part ? {
-					...part,
-					action: "git"
-				} : null;
-			}
-		};
-	};
 	const renderLine = (width, theme, footerData) => {
 		const ctx = state.ctx;
 		if (!ctx) {
 			regions = [];
 			return "";
 		}
-		const layout = layoutFooter(width, partsFor(ctx, footerData), state.hover);
-		regions = withChecksRegion(layout.regions, layout.spans);
-		const thinking = ctx.thinkingLevel ?? pi.getThinkingLevel();
-		const levelColour = config.roles.effort === "thinking" ? thinkingBorderColour(theme, thinking) : void 0;
-		const paint = (span) => {
-			if (span.hit !== "effort") return paintSpan(theme, span);
-			if (state.hover === "effort") return paintSpan(theme, {
-				text: span.text,
-				role: "text",
-				bold: true
-			});
-			return levelColour ? levelColour(span.text) : paintSpan(theme, span);
-		};
-		return layout.spans.map(paint).join("");
+		const rendered = renderFooterLine(width, theme, {
+			ctx,
+			thinking: ctx.thinkingLevel ?? pi.getThinkingLevel(),
+			footerData,
+			git,
+			stats,
+			config,
+			readings
+		}, state.hover);
+		regions = rendered.regions;
+		return rendered.line;
 	};
 	const mount = (ctx) => {
 		ctx.ui.setFooter((tui, theme, footerData) => {
@@ -2528,11 +2587,14 @@ const createFooter = (pi, state, git, stats, config, controls, readings) => {
 						column: event.x,
 						columns: columns || event.width
 					};
-					Promise.resolve().then(() => action(ctx, clicked)).catch((error) => ctx.ui.notify(`chrome: ${String(error)}`, "error"));
+					Promise.resolve().then(() => action(ctx, clicked)).catch((error) => ctx.ui.notify(`footer: ${String(error)}`, "error"));
 					return { handled: true };
 				},
 				dispose: () => {
 					unsubscribe();
+					if (state.tui === tui) state.tui = void 0;
+					state.setHover(void 0);
+					regions = [];
 					git.dispose();
 				}
 			};
@@ -2548,6 +2610,7 @@ const createFooter = (pi, state, git, stats, config, controls, readings) => {
 		state.tui?.requestRender();
 	};
 	const repaintAndGit = () => {
+		if (!state.live) return;
 		repaint();
 		git.schedule();
 	};
@@ -2566,6 +2629,7 @@ const createFooter = (pi, state, git, stats, config, controls, readings) => {
 	pi.on("session_compact", rescan);
 	pi.on("session_tree", rescan);
 	pi.on("tool_result", (event) => {
+		if (!state.live) return;
 		const input = event.input;
 		if (event.toolName === "bash" && typeof input?.command === "string") {
 			if (PR_COMMAND.test(input.command)) git.markPrDirty();
@@ -2587,6 +2651,7 @@ const createFooter = (pi, state, git, stats, config, controls, readings) => {
 		} } };
 	});
 	pi.on("session_shutdown", () => {
+		state.setHover(void 0);
 		git.dispose();
 		regions = [];
 	});
@@ -2595,7 +2660,7 @@ const createFooter = (pi, state, git, stats, config, controls, readings) => {
 // ../../packages/runtime/status/src/channel.ts
 /**
 * The channel the footer (`plugins/footer`) offers its readings on and the frame's editor border
-* (`plugins/chrome`) asks for them over. The two plugins meet only here, so neither imports the
+* (`plugins/prompt-frame`) asks for them over. The two plugins meet only here, so neither imports the
 * other: the event names and the shape of the offer are their one contract.
 */
 /** Emitted by the footer for a frame that draws its readings, carrying its offer. */
@@ -2611,7 +2676,7 @@ const createReadings = (state, stats) => {
 	/** Cost and speed as text; `undefined` when there is nothing worth showing. */
 	const meterTexts = (ctx, model) => {
 		const s = stats.statsFor(ctx, model);
-		const paid = (model?.cost.input ?? 0) > 0 || (model?.cost.output ?? 0) > 0;
+		const paid = (model?.cost?.input ?? 0) > 0 || (model?.cost?.output ?? 0) > 0;
 		return {
 			cost: s.cost > 0 || paid ? formatCost(s.cost) : void 0,
 			speed: !ctx.isIdle() && s.speed !== void 0 && Number.isFinite(s.speed) && s.speed > 0 ? `${Math.round(s.speed)} t/s` : void 0

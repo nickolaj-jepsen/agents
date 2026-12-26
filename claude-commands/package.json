@@ -1,6 +1,6 @@
 {
   "name": "@nickolaj-jepsen/claude-commands",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Brings Claude Code's `/clear`, `/effort`, `/skill-name` and `ctrl+s` stash to pi.",
   "license": "GPL-3.0-or-later",
   "keywords": [

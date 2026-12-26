@@ -6,6 +6,7 @@ const CWD = "/home/u/src/app";
 const PID = 4242;
 const FIRST = "6f1c2a9e-3b4d-4c5e-8f70-112233445566";
 const SECOND = "0a1b2c3d-4e5f-4a6b-8c7d-99aabbccddee";
+const THIRD = "11112222-3333-4444-5555-666677778888";
 const transcriptOf = (id) => `/home/u/.claude/projects/-home-u-src-app/${id}.jsonl`;
 const RUN = {
 	origin: { kind: "composer" },
@@ -44,10 +45,11 @@ function world(on, opts = {}) {
 		clock: mock.clock(on, { now: 17955432e5 })
 	};
 	on("env.get", (_, e) => ({ value: w.env[e.name] }));
-	on("env.set", (_, e) => {
+	on("env.set", async (_, e) => {
 		if (opts.denyUnset && e.value === void 0) return { value: { deny: opts.denyUnset } };
 		if (e.value === void 0) delete w.env[e.name];
 		else w.env[e.name] = e.value;
+		await opts.afterEnvSet?.(e);
 		return { value: {} };
 	});
 	on("fs.exists", (_, e) => ({ value: w.files.has(e.path) }));
@@ -67,6 +69,7 @@ function world(on, opts = {}) {
 			w.reports.push(fields(String(e.init?.stdin)));
 			return answer("");
 		}
+		if (opts.probeExitCode !== void 0 || opts.probeStdout !== void 0) return answer(opts.probeStdout ?? "", opts.probeExitCode ?? 0);
 		const line = ["/opt/claude/bin/claude", ...opts.args ?? []].map((a) => `${a}\0`).join("");
 		return answer(`${PID}\nproc\n ${hex(line)}\n`);
 	});
@@ -78,7 +81,10 @@ function world(on, opts = {}) {
 		opts.atClassicStart?.(w);
 		return {};
 	});
-	on("session.end", (_, e) => ({ sessionId: e.sessionId }));
+	on("session.end", (_, e) => {
+		opts.atEnd?.(w);
+		return { sessionId: e.sessionId };
+	});
 	on("ui.log", (_, e) => {
 		w.logs.push(e.text);
 		return { value: void 0 };
@@ -198,6 +204,27 @@ test("a subagent's rows do not make the session resumable", async ($, on) => {
 		agentId: "agent-1"
 	});
 	expect(w.reports).toEqual([]);
+});
+test("a local system notice (such as /program-resume itself) does not make an empty session resumable", async ($, on) => {
+	const w = world(on);
+	await start($);
+	await begin($, FIRST);
+	w.files.add(transcriptOf(FIRST));
+	await $.session.append({
+		message: {
+			type: "system",
+			name: "local_command",
+			content: [{
+				type: "text",
+				text: "<command-name>/program-resume</command-name>"
+			}]
+		},
+		door: "notice",
+		origin: { kind: "composer" },
+		uuid: "row-local-cmd"
+	});
+	expect(w.reports).toEqual([]);
+	expect(await status($)).toBe("Nothing is reported, because the session has no messages yet.");
 });
 test("the token leaves the environment before anything else starts, and is not in what the mod runs", async ($, on) => {
 	let atStart = "not asked";
@@ -411,4 +438,164 @@ test("a token Claude Code will not unset is said, and the report still written",
 	await prompt($, w, FIRST);
 	expect(w.reports).toHaveLength(1);
 	expect(await status($)).toMatch(/could not be taken out of the environment.*held by the organization's settings$/s);
+});
+test("overlapping startup hooks taking the token do not lose OSC7577_TOKEN", async ($, on) => {
+	let releaseUnset = () => {};
+	const heldUnset = new Promise((resolve) => releaseUnset = resolve);
+	let paused = false;
+	const w = world(on, { afterEnvSet: async (e) => {
+		if (!paused && e.name === "OSC7577_TOKEN" && e.value === void 0) {
+			paused = true;
+			await heldUnset;
+		}
+	} });
+	const first = begin($, FIRST);
+	const second = start($);
+	releaseUnset();
+	await Promise.all([first, second]);
+	await prompt($, w, FIRST);
+	expect(w.reports).toHaveLength(1);
+	expect(argvOf(w.reports[0])).toEqual([
+		"claude",
+		"--resume",
+		FIRST
+	]);
+});
+test("unload persists cleared live state so a reload re-reports cleanly", async ($, on) => {
+	const w = world(on);
+	let keptLive;
+	on("state.set", { plugin: "program-resume" }, async (_, e, next) => {
+		if (e.key === "live") keptLive = e.value;
+		return next(e);
+	});
+	await start($);
+	await begin($, FIRST);
+	await prompt($, w, FIRST);
+	expect(keptLive).toMatchObject({ sent: {
+		argv: [
+			"claude",
+			"--resume",
+			FIRST
+		],
+		cwd: CWD
+	} });
+	await end($, "unload");
+	expect(w.reports[1]).toMatchObject({ clear: "1" });
+	expect(keptLive).toMatchObject({
+		sent: null,
+		failed: null
+	});
+});
+test("downstream SessionEnd hooks do not observe the restored token or launcher argv", async ($, on) => {
+	const observed = [];
+	const w = world(on, {
+		env: { CLAUDE_PROGRAM_RESUME_ARGV: "[\"claude-work\"]" },
+		atEnd: (at) => {
+			observed.push({
+				token: "OSC7577_TOKEN" in at.env,
+				argv: "CLAUDE_PROGRAM_RESUME_ARGV" in at.env
+			});
+		}
+	});
+	await start($);
+	await begin($, FIRST);
+	await prompt($, w, FIRST);
+	await end($, "other");
+	expect(observed[0]).toEqual({
+		token: false,
+		argv: false
+	});
+	expect(w.env.OSC7577_TOKEN).toBe(TOKEN);
+	expect(w.env.CLAUDE_PROGRAM_RESUME_ARGV).toBe("[\"claude-work\"]");
+	await start($);
+	await end($, "unload");
+	expect(observed[1]).toEqual({
+		token: false,
+		argv: false
+	});
+	expect(w.env.OSC7577_TOKEN).toBe(TOKEN);
+	expect(w.env.CLAUDE_PROGRAM_RESUME_ARGV).toBe("[\"claude-work\"]");
+});
+test("a failed write or failed clear does not leak stale failure text into the next empty session", async ($, on) => {
+	const w = world(on);
+	w.ttyError = "sh: /dev/tty: No such device";
+	await start($);
+	await begin($, FIRST);
+	await prompt($, w, FIRST);
+	expect(await status($)).toBe("The report could not be written: sh: /dev/tty: No such device");
+	w.ttyError = void 0;
+	await end($, "clear");
+	await begin($, SECOND, "clear");
+	expect(await status($)).toBe("Nothing is reported, because the session has no messages yet.");
+	await prompt($, w, SECOND);
+	expect(w.reports).toHaveLength(1);
+	w.ttyError = "transient tty error";
+	await end($, "clear");
+	expect(w.reports).toHaveLength(1);
+	w.ttyError = void 0;
+	await begin($, THIRD, "clear");
+	expect(w.reports).toHaveLength(2);
+	expect(w.reports[1]).toMatchObject({ clear: "1" });
+	expect(await status($)).toBe("Nothing is reported, because the session has no messages yet.");
+});
+test("enabled mid-session without classic.SessionStart reports on the next prompt", async ($, on) => {
+	const w = world(on);
+	await start($);
+	expect(w.reports).toEqual([]);
+	await $.session.append({
+		message: {
+			type: "user",
+			role: "user",
+			content: [{
+				type: "text",
+				text: "hello"
+			}]
+		},
+		door: "prompt",
+		origin: { kind: "composer" },
+		uuid: "row-mid"
+	});
+	expect(w.reports).toHaveLength(1);
+	expect(argvOf(w.reports[0])).toEqual([
+		"claude",
+		"--resume",
+		FIRST
+	]);
+});
+test("inside GNU screen or desktop surface nothing is written and the token is still stripped", async ($, on) => {
+	const w = world(on, { env: { STY: "1234.pts-0.host" } });
+	await start($);
+	await begin($, FIRST);
+	await prompt($, w, FIRST);
+	expect(w.reports).toEqual([]);
+	expect(w.env.OSC7577_TOKEN).toBeUndefined();
+	expect(await status($)).toMatch(/screen does not pass the report on/);
+});
+test("desktop surface reports nothing and still strips the token", async ($, on) => {
+	const w = world(on);
+	await start($, "desktop", true);
+	await begin($, FIRST);
+	await prompt($, w, FIRST);
+	expect(w.reports).toEqual([]);
+	expect(w.env.OSC7577_TOKEN).toBeUndefined();
+	expect(await status($)).toMatch(/not an interactive terminal session/);
+});
+test("a failed process probe reports nothing and explains why", async ($, on) => {
+	const w = world(on, {
+		probeExitCode: 1,
+		probeStdout: ""
+	});
+	await start($);
+	await begin($, FIRST);
+	await prompt($, w, FIRST);
+	expect(w.reports).toEqual([]);
+	expect(await status($)).toBe("Nothing is reported, because the pid of Claude Code could not be read.");
+});
+test("invalid UTF-8 in the process command line is refused at runtime", async ($, on) => {
+	const w = world(on, { probeStdout: `${PID}\nproc\n 63 00 ff fe 00\n` });
+	await start($);
+	await begin($, FIRST);
+	await prompt($, w, FIRST);
+	expect(w.reports).toEqual([]);
+	expect(await status($)).toBe("Nothing is reported, because an argument Claude Code was started with is not valid UTF-8.");
 });

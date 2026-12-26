@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.4] - 2026-12-26
+
+- `Ctrl+C` now cancels the dialog immediately even while editing a write-in or note, or confirming discard.
+- Multi-select questions in non-terminal hosts can now uncheck selected options, and cancelling a single-select write-in cancels the question cleanly.
+
 ## [0.2.3] - 2026-12-25
 
 - On npm: `pi install npm:@fireproofed/pi-questions`. If you installed it from `~/.nickolaj-agents` before, run `pi remove ~/.nickolaj-agents/questions` first, or pi loads both.

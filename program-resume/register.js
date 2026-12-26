@@ -29,13 +29,23 @@ function parseProbe(stdout) {
 	const pid = Number(first);
 	if (kind === "proc") {
 		const hex = rest.join(" ").trim();
-		const bytes = hex === "" ? [] : hex.split(/\s+/).map((pair) => Number.parseInt(pair, 16));
-		if (bytes.some((b) => !Number.isInteger(b) || b < 0 || b > 255)) return void 0;
-		const text = new TextDecoder().decode(new Uint8Array(bytes));
-		if (text.includes("�")) return {
+		const pairs = hex === "" ? [] : hex.split(/\s+/);
+		if (pairs.some((pair) => !/^[0-9a-f]{2}$/i.test(pair))) return void 0;
+		const bytes = pairs.map((pair) => Number.parseInt(pair, 16));
+		if (bytes.length === 0) return {
 			pid,
-			args: { unknown: "an argument Claude Code was started with is not valid UTF-8" }
+			args: { unknown: "the command line of Claude Code is empty" }
 		};
+		if (bytes.at(-1) !== 0) return void 0;
+		let text;
+		try {
+			text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes));
+		} catch {
+			return {
+				pid,
+				args: { unknown: "an argument Claude Code was started with is not valid UTF-8" }
+			};
+		}
 		const argv = text.split("\0").slice(0, -1);
 		if (argv.length === 0) return {
 			pid,
@@ -178,6 +188,7 @@ const ELSEWHERE = /* @__PURE__ */ new Set([
 	"--cloud",
 	"--desktop",
 	"--environment",
+	"--file",
 	"--teleport",
 	"--tmux",
 	"-w",
@@ -264,7 +275,7 @@ function base64(text) {
 }
 const isText = (s) => !CONTROL.test(s) && !LONE_SURROGATE.test(s);
 /** A command name the terminal looks up on `PATH`: no path separator, no drive, no leading dash. */
-const isBareName = (s) => s !== "" && !/[/\\]/.test(s) && !/^[A-Za-z]:/.test(s) && s[0] !== "-";
+const isBareName = (s) => s !== "" && s !== "." && s !== ".." && !/[/\\]/.test(s) && !/^[A-Za-z]:/.test(s) && s[0] !== "-";
 /**
 * Why the protocol cannot carry this command, if it cannot: a program then says nothing, or
 * clears, so an earlier command is not resumed in its place.
@@ -323,7 +334,13 @@ function want(process, session) {
 	const why = unreportable(command);
 	return why ? { nothing: why } : { command };
 }
-const sameCommand = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function sameCommand(a, b) {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	if (a.cwd !== b.cwd) return false;
+	if (a.argv.length !== b.argv.length) return false;
+	return a.argv.every((word, i) => word === b.argv[i]);
+}
 /**
 * Text as a markdown code span, which the transcript sets as it was typed: a `*` in a flag stays a
 * `*`. The fence is one backtick longer than any run of them inside.
@@ -381,6 +398,8 @@ let isWaiting = false;
 /** The sync under way, and whether something changed since it read the session. */
 let syncing;
 let isStale = false;
+/** The env-take under way, so overlapping startup hooks share one read-and-unset. */
+let taking;
 /** What was taken out of the environment, until the process is learned. Held nowhere else. */
 let taken;
 const NO_SESSION = {
@@ -429,10 +448,15 @@ async function silenceOf($, e, token) {
 * the person's full rights. The launcher's statement: a Claude Code started further down, in a
 * terminal of its own, would report this one's command.
 */
-async function takeFromEnv($) {
+async function takeFromEnvOnce($) {
 	await recallState($);
 	const token = await $.env.get("OSC7577_TOKEN") || null;
 	const stated = await $.env.get("CLAUDE_PROGRAM_RESUME_ARGV") || null;
+	if (!memo) taken = {
+		token: token ?? taken?.token ?? null,
+		exposed: taken?.exposed ?? null,
+		stated: stated ?? taken?.stated ?? null
+	};
 	let exposed = null;
 	if (token !== null) exposed = (await $.env.set("OSC7577_TOKEN", void 0).catch((error) => ({ deny: String(error) }))).deny ?? null;
 	if (stated !== null) await $.env.set("CLAUDE_PROGRAM_RESUME_ARGV", void 0).catch(() => void 0);
@@ -448,6 +472,14 @@ async function takeFromEnv($) {
 		exposed: token === null ? taken?.exposed ?? null : exposed,
 		stated: stated ?? taken?.stated ?? null
 	};
+}
+function takeFromEnv($) {
+	if (taking) return taking;
+	const run = takeFromEnvOnce($).finally(() => {
+		if (taking === run) taking = void 0;
+	});
+	taking = run;
+	return run;
 }
 /** Puts back what the mod took: for a Claude Code that starts itself again, and a mod turned off. */
 async function putBackEnv($) {
@@ -559,6 +591,7 @@ async function noteSession($, e) {
 	const hasMessages = isSame && before.hasMessages || await $.fs.exists(e.transcript_path).catch(() => false);
 	live = {
 		...live ?? NO_SESSION,
+		failed: isSame ? live?.failed ?? null : null,
 		session: {
 			id: e.session_id,
 			cwd: isSame ? before.cwd : e.cwd,
@@ -621,25 +654,28 @@ const register = (on) => {
 	});
 	on("session.append", async ($, e, next) => {
 		const stored = await next(e);
-		if (isWaiting && e.agentId === void 0) await noteRow($, e.door);
+		if (isWaiting && e.agentId === void 0 && (e.message.type === "user" || e.message.type === "assistant")) await noteRow($, e.door);
 		return stored;
 	});
 	on("session.end", async ($, e, next) => {
+		await taking?.catch(() => void 0);
 		await recallState($);
 		await syncing?.catch(() => void 0);
-		if (e.reason === "other") await putBackEnv($);
-		else {
+		const shouldPutBack = e.reason === "other" || e.reason === "unload";
+		if (e.reason !== "other") {
 			if (live?.sent) await writeReport($, "clear");
 			if (e.reason === "clear" || e.reason === "resume") {
 				live = {
 					...NO_SESSION,
-					failed: live?.failed ?? null
+					sent: live?.sent ?? null
 				};
 				isWaiting = false;
 			}
-			if (e.reason === "unload") await putBackEnv($);
+			await keepState($);
 		}
-		return next(e);
+		const result = await next(e);
+		if (shouldPutBack) await putBackEnv($);
+		return result;
 	});
 	on("command.run", { command: COMMAND }, async ($) => {
 		await recallState($);
