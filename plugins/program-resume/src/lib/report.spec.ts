@@ -73,6 +73,8 @@ describe("what the protocol cannot carry", () => {
     expect(unreportable({ argv: ["-claude"] })).toMatch(/neither/);
     expect(unreportable({ argv: ["C:claude"] })).toMatch(/neither/);
     expect(unreportable({ argv: [""] })).toMatch(/neither/);
+    expect(unreportable({ argv: ["."] })).toMatch(/neither/);
+    expect(unreportable({ argv: [".."] })).toMatch(/neither/);
   });
 
   it("refuses a control character, a lone surrogate and a relative directory", () => {

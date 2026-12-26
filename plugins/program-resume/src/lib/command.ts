@@ -90,6 +90,7 @@ const ELSEWHERE = new Set([
   "--cloud",
   "--desktop",
   "--environment",
+  "--file",
   "--teleport",
   "--tmux",
   "-w",

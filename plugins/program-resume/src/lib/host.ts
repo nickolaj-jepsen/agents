@@ -29,6 +29,8 @@ export type Host = {
   args: readonly string[] | { unknown: string };
 };
 
+type FatalTextDecoderCtor = new (label?: string, options?: { fatal?: boolean }) => TextDecoder;
+
 /** The probe's output as a host, or undefined when it is not the probe's. */
 export function parseProbe(stdout: string): Host | undefined {
   const [first = "", kind, ...rest] = stdout.split("\n");
@@ -36,16 +38,23 @@ export function parseProbe(stdout: string): Host | undefined {
   const pid = Number(first);
   if (kind === "proc") {
     const hex = rest.join(" ").trim();
-    const bytes = hex === "" ? [] : hex.split(/\s+/).map((pair) => Number.parseInt(pair, 16));
-    if (bytes.some((b) => !Number.isInteger(b) || b < 0 || b > 255)) return undefined;
-    // Bytes that are not UTF-8 decode to U+FFFD, which the report would then carry in their place.
-    const text = new TextDecoder().decode(new Uint8Array(bytes));
-    if (text.includes("�"))
+    const pairs = hex === "" ? [] : hex.split(/\s+/);
+    if (pairs.some((pair) => !/^[0-9a-f]{2}$/i.test(pair))) return undefined;
+    const bytes = pairs.map((pair) => Number.parseInt(pair, 16));
+    if (bytes.length === 0)
+      return { pid, args: { unknown: "the command line of Claude Code is empty" } };
+    // Each argument in /proc/<pid>/cmdline ends in a NUL, the last one too.
+    if (bytes.at(-1) !== 0) return undefined;
+    let text: string;
+    try {
+      const Decoder = TextDecoder as unknown as FatalTextDecoderCtor;
+      text = new Decoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes));
+    } catch {
       return {
         pid,
         args: { unknown: "an argument Claude Code was started with is not valid UTF-8" },
       };
-    // Each argument ends in a NUL, the last one too.
+    }
     const argv = text.split("\0").slice(0, -1);
     if (argv.length === 0)
       return { pid, args: { unknown: "the command line of Claude Code is empty" } };

@@ -50,7 +50,7 @@ const isText = (s: string) => !CONTROL.test(s) && !LONE_SURROGATE.test(s);
 
 /** A command name the terminal looks up on `PATH`: no path separator, no drive, no leading dash. */
 const isBareName = (s: string) =>
-  s !== "" && !/[/\\]/.test(s) && !/^[A-Za-z]:/.test(s) && s[0] !== "-";
+  s !== "" && s !== "." && s !== ".." && !/[/\\]/.test(s) && !/^[A-Za-z]:/.test(s) && s[0] !== "-";
 
 /**
  * Why the protocol cannot carry this command, if it cannot: a program then says nothing, or

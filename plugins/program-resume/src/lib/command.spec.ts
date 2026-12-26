@@ -96,11 +96,23 @@ describe("the resume command", () => {
   });
 
   it("refuses a session started somewhere a resume cannot go back to", () => {
-    for (const flag of ["--worktree", "-w", "--tmux", "--bg", "--cloud", "--teleport", "-p"])
+    for (const flag of [
+      "--worktree",
+      "-w",
+      "--tmux",
+      "--bg",
+      "--cloud",
+      "--teleport",
+      "--file",
+      "-p",
+    ])
       expect(resume(flag)).toEqual({
         refused: `Claude Code was started with \`${flag}\`, which a resume cannot repeat`,
       });
     expect(resume("--worktree=feature")).toHaveProperty("refused");
+    expect(resume("--file=file_abc:notes.txt")).toEqual({
+      refused: "Claude Code was started with `--file`, which a resume cannot repeat",
+    });
   });
 });
 

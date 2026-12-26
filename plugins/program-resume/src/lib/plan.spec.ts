@@ -116,8 +116,14 @@ group("two commands", () => {
   it("are the same when their words and directory are", () => {
     const a = { argv: ["claude", "--resume", ID], cwd: DIR };
     expect(sameCommand(a, { argv: ["claude", "--resume", ID], cwd: DIR })).toBe(true);
+    // Property order does not affect equality.
+    expect(sameCommand(a, { cwd: DIR, argv: ["claude", "--resume", ID] })).toBe(true);
+    expect(sameCommand({ argv: ["claude"] }, { argv: ["claude"], cwd: undefined })).toBe(true);
     expect(sameCommand(a, { argv: ["claude", "--resume", ID], cwd: "/else" })).toBe(false);
+    expect(sameCommand(a, { argv: ["claude", "--resume"], cwd: DIR })).toBe(false);
+    expect(sameCommand(a, { argv: ["claude", "--resume", "other"], cwd: DIR })).toBe(false);
     expect(sameCommand(a, null)).toBe(false);
+    expect(sameCommand(null, a)).toBe(false);
     expect(sameCommand(null, null)).toBe(true);
   });
 });

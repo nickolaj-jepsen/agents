@@ -34,6 +34,11 @@ describe("the probe's answer", () => {
       pid: 7,
       args: { unknown: "an argument Claude Code was started with is not valid UTF-8" },
     });
+    // Valid UTF-8 containing a literal U+FFFD replacement character is not rejected.
+    expect(parseProbe("7\nproc\n 63 00 ef bf bd 00\n")).toEqual({
+      pid: 7,
+      args: ["\ufffd"],
+    });
     expect(parseProbe("7\nproc\n\n")).toEqual({
       pid: 7,
       args: { unknown: "the command line of Claude Code is empty" },
@@ -57,6 +62,12 @@ describe("the probe's answer", () => {
     expect(parseProbe("sh: od: not found\n")).toBeUndefined();
     expect(parseProbe("0\nproc\n63 00\n")).toBeUndefined();
     expect(parseProbe("7\nproc\n zz 00\n")).toBeUndefined();
+    expect(parseProbe("7\nproc\n 63zz 00\n")).toBeUndefined();
+    expect(parseProbe("7\nproc\n 0x63 00\n")).toBeUndefined();
+    expect(parseProbe("7\nproc\n 6 00\n")).toBeUndefined();
+    // Non-NUL-terminated proc cmdline (truncated od output).
+    expect(parseProbe("7\nproc\n 63 6c 61 75 64 65\n")).toBeUndefined();
+    expect(parseProbe("7\nproc\n 63 00 2d 64\n")).toBeUndefined();
     expect(parseProbe("7\nelse\n")).toBeUndefined();
   });
 });

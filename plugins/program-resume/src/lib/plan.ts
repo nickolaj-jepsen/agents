@@ -49,8 +49,13 @@ export function want(process: Process, session: Session | undefined): Want {
   return why ? { nothing: why } : { command };
 }
 
-export const sameCommand = (a: Command | null, b: Command | null) =>
-  JSON.stringify(a) === JSON.stringify(b);
+export function sameCommand(a: Command | null, b: Command | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.cwd !== b.cwd) return false;
+  if (a.argv.length !== b.argv.length) return false;
+  return a.argv.every((word, i) => word === b.argv[i]);
+}
 
 /**
  * Text as a markdown code span, which the transcript sets as it was typed: a `*` in a flag stays a
