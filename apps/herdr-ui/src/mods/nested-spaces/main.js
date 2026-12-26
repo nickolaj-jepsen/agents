@@ -1,7 +1,8 @@
 // The sidebar: every repo, on any machine, then one row with New space and the rest. A repo is
 // a folder: its tab says which machine it is on and its name, and the card under it holds its
-// checkouts, each a bar with its branch, git counters, PR, new agent and open-in, over its
-// agents and shells. A bar has the machine's color, and a worktree's a cyan tree on it.
+// checkouts, each a bar with its branch, git counters, whether it landed, PR, new agent and
+// open-in, over its agents and shells. A bar has the machine's color, and a worktree's a cyan
+// tree on it.
 // Rows keep their place whatever their status; ctrl-shift-j shows the agent that has needed
 // you longest.
 
@@ -25,12 +26,14 @@ import {
   lineBits,
   commitBits,
   prChip,
+  landedChip,
   mark,
   pic,
   iconButton,
 } from "./chips.js";
 import { dropIndex, moved, SLOP } from "../../shared/drop.js";
 import { findNode as find } from "../../shared/layout.js";
+import { landingChip, landingOf } from "./landing.js";
 import { repoNames } from "./repo-names.js";
 import { plainText } from "@agents/herdr/ask.ts";
 import { answerAction, askOf } from "../../shared/answer.js";
@@ -121,6 +124,8 @@ function shows(address) {
 export default class Spaces extends View {
   init(_props, cx) {
     this.git = {}; // where() -> { top, name, branch, ahead, behind, lines, dirty, repo, linked }, null: not a repo
+    this.landings = {}; // checkout key -> landingOf() of its branch, null: none to compare
+    this.landQueue = new Set(); // checkout keys whose landing to look at next
     this.checked = {}; // where() -> when it was last looked at
     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
     this.pending = new Set(); // where()s to look at next
@@ -303,6 +308,12 @@ export default class Spaces extends View {
       if (s && p.cwd) keys.add(JSON.stringify([s.machine ?? null, p.cwd]));
     }
     dropGone(keys, this.git, this.checked, this.unsure);
+    const checkouts = Object.entries(this.git).filter(([, g]) => g);
+    dropGone(
+      new Set(checkouts.map(([k, g]) => JSON.stringify([JSON.parse(k)[0], g.top]))),
+      this.landings,
+      this.landQueue,
+    );
     this.unwatch();
     const due = new Set([...keys].filter((k) => !(k in this.git)));
     for (const [id, k] of Object.entries(at))
@@ -503,12 +514,36 @@ export default class Spaces extends View {
         linked: repo !== `${top}/.git`,
       };
       if (!on) this.watch(repo, cx);
+      this.landQueue.add(JSON.stringify([on, top]));
+      this.refreshLandings(cx);
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
       const left = afterFailedCheck(this.git[key], false);
       this.git[key] = left.facts;
       this.unsure.add(key);
     }
+  }
+
+  // Whether each looked-at branch is in the default one, one at a time and apart from `check`:
+  // comparing changes can take seconds in a large repo, and the bars should not wait for it.
+  refreshLandings(cx) {
+    if (this.landBusy) return;
+    this.landBusy = true;
+    cx.spawn(async (cx) => {
+      for (const key of this.landQueue) {
+        this.landQueue.delete(key);
+        const [on, top] = JSON.parse(key);
+        const previous = this.landings[key];
+        try {
+          const git = (args) => exec("git", args, { cwd: top, on, timeout: 20000 });
+          const landing = await landingOf(git, previous);
+          if (landing === previous) continue;
+          this.landings[key] = landing;
+          cx.notify();
+        } catch {} // the machine is away: keep what it showed
+      }
+      this.landBusy = false;
+    });
   }
 
   watch(repo, cx) {
@@ -1487,6 +1522,7 @@ export default class Spaces extends View {
     const g = c.git;
     const id = `card-${c.key}`;
     const pr = g ? this.prs[c.key] : null;
+    const landing = landingChip(this.landings[c.key], g);
     if (g && !NO_PR.has(g.branch))
       visible.push({ key: c.key, on: r.machine, top: g.top, branch: g.branch });
     const name = g ? g.branch : shortHome(c.top) || r.name;
@@ -1537,6 +1573,7 @@ export default class Spaces extends View {
       .when(Boolean(g) && (g.ahead > 0 || g.behind > 0), (el) => el.child(commitBits(g, t)))
       .child(div().flex_1())
       .when(Boolean(g), (el) => el.child(lineBits(g, t)))
+      .when(Boolean(landing), (el) => el.child(landedChip(c.key, landing, t)))
       .when(Boolean(pr), (el) => el.child(prChip(pr, t)))
       .child(
         h_flex()

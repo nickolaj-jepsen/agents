@@ -101,6 +101,23 @@ export function prChip(pr, t) {
     .child(`#${pr.number}`);
 }
 
+// Whether the branch is in the default one (landing.js): a merged PR's color once nothing is
+// left to land, dim while some commits or uncommitted changes are.
+export function landedChip(key, { text, tip, whole }, t) {
+  const color = whole ? t.ansi5 : t.dim;
+  return div()
+    .id(`landed-${key}`)
+    .flex_none()
+    .px(5)
+    .rounded(4)
+    .bg(color + "33")
+    .text_size(10.5)
+    .font_semibold()
+    .text_color(soft(color, t))
+    .tooltip(tip)
+    .child(text);
+}
+
 export function mark(t, status, size) {
   const color = t[status] ?? t.dim;
   if (status === "working")
