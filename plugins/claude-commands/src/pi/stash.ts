@@ -27,7 +27,7 @@ const WIDGET_KEY = "stash";
 const PREVIEW_CHARS = 60;
 
 const preview = (text: string) => {
-  const first = text.trim().split("\n")[0] ?? "";
+  const first = text.trim().split(/\r?\n/)[0] ?? "";
   return first.length > PREVIEW_CHARS ? `${first.slice(0, PREVIEW_CHARS)}…` : first;
 };
 
@@ -94,8 +94,12 @@ const fileFor = (cwd: string) => {
 
 const readStash = (path: string): Held | undefined => {
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<Held>;
-    return typeof parsed.text === "string" && typeof parsed.at === "string"
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<Held> | null;
+    return parsed &&
+      typeof parsed === "object" &&
+      typeof parsed.text === "string" &&
+      parsed.text.trim().length > 0 &&
+      typeof parsed.at === "string"
       ? { text: parsed.text, at: parsed.at }
       : undefined;
   } catch {
@@ -103,21 +107,32 @@ const readStash = (path: string): Held | undefined => {
   }
 };
 
-const writeStash = (path: string, stash: Held | undefined) => {
+const writeStash = (path: string, stash: Held | undefined): boolean => {
+  const tmp = `${path}.${process.pid}.tmp`;
   try {
-    if (!stash) return rmSync(path, { force: true });
-    mkdirSync(dirname(path), { recursive: true });
-    const tmp = `${path}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(stash, null, 2)}\n`);
+    if (!stash) {
+      rmSync(path, { force: true });
+      return true;
+    }
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    writeFileSync(tmp, `${JSON.stringify(stash, null, 2)}\n`, { mode: 0o600 });
     renameSync(tmp, path);
+    return true;
   } catch {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      // Best-effort cleanup when the directory itself is unwritable.
+    }
     // A stash that is not saved still works for this session.
+    return false;
   }
 };
 
 export default function (pi: ExtensionAPI) {
   let stash: Held | undefined;
   let file: string | undefined;
+  let persisted = true;
 
   // A widget rather than setStatus so the preview keeps its own line.
   const show = (ctx: ExtensionContext) => {
@@ -130,15 +145,15 @@ export default function (pi: ExtensionAPI) {
   };
 
   const park = (text: string | undefined) => {
-    if (!file) return;
     stash = text === undefined ? undefined : { text, at: new Date().toISOString() };
-    writeStash(file, stash);
+    persisted = file ? writeStash(file, stash) : false;
   };
 
   pi.on("session_start", (_event, ctx) => {
     if (!hasEditor(ctx)) return;
     file = fileFor(ctx.sessionManager.getCwd());
     stash = readStash(file);
+    persisted = true;
     show(ctx);
   });
 
@@ -146,6 +161,9 @@ export default function (pi: ExtensionAPI) {
   pi.registerShortcut("ctrl+s", {
     description: "Stash the prompt until the next submit",
     handler: (ctx) => {
+      if (!hasEditor(ctx)) return;
+      file ??= fileFor(ctx.sessionManager.getCwd());
+      if (file && persisted) stash = readStash(file);
       const text = ctx.ui.getEditorText();
       if (text.trim()) {
         ctx.ui.setEditorText(stash?.text ?? "");
@@ -160,8 +178,17 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("input", (event, ctx) => {
     // The editor is already cleared by the time input handlers run; anything in it is newly typed.
-    if (!hasEditor(ctx) || event.source !== "interactive" || !stash) return;
-    if (ctx.ui.getEditorText().trim()) return;
+    if (!hasEditor(ctx) || event.source !== "interactive") return;
+    const prev = stash;
+    if (file && persisted) stash = readStash(file);
+    if (!stash) {
+      if (prev) show(ctx);
+      return;
+    }
+    if (ctx.ui.getEditorText().trim()) {
+      if (stash.text !== prev?.text) show(ctx);
+      return;
+    }
     ctx.ui.setEditorText(stash.text);
     park(undefined);
     show(ctx);

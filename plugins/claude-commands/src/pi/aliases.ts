@@ -5,8 +5,8 @@
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-// A name standing alone, so paths like /tmp/x never match; the separator after it is consumed.
-const SKILL_TOKEN = /(?<=^|\s)\/(?:skill:)?([a-z0-9-]+)(?:$|[\s.,;:!?)])/g;
+// A name standing alone, so paths like /tmp/x never match; trailing punctuation stays intact.
+const SKILL_TOKEN = /(?<=^|\s)\/(?:skill:)?([a-z0-9-]+)(?=$|[\s.,;:!?)])/g;
 
 type Selection = {
   provider: string;
@@ -89,9 +89,12 @@ export default function (pi: ExtensionAPI) {
     );
     const token = [...event.text.matchAll(SKILL_TOKEN)].find((m) => skills.has(m[1] ?? ""));
     if (!token) return;
+    const rest = event.text.slice(token[0].length).replace(/^\s+/, "");
     const text =
       token.index === 0
-        ? `/skill:${token[1]} ${event.text.slice(token[0].length)}`
+        ? rest
+          ? `/skill:${token[1]} ${rest}`
+          : `/skill:${token[1]}`
         : `/skill:${token[1]} ${event.text}`;
     return { action: "transform", text };
   });
