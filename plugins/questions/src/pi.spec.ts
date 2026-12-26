@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
+import { paintedWidth } from "@agents/kit-core/paint/pi.ts";
 // Exercise the pinned terminal host's real mounting and status cleanup, not a duplicate of it.
 import { InteractiveMode } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/interactive-mode.js";
 import { ProgramStatusReporter } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/program-status-reporter.js";
 import questionsPlugin, { askQuestions } from "./pi.ts";
 import { QuestionsDialog } from "./pi/dialog.ts";
-import type { QuestionsResult } from "./lib/types.ts";
+import { TYPE_SOMETHING, type Question, type QuestionsResult } from "./lib/types.ts";
 
 const questions = [
   {
@@ -285,5 +286,186 @@ describe("question draft state", () => {
     const saved = dialog.snapshot();
     expect(saved.drafts[0]).toEqual({ picked: [], text: "SQLite" });
     expect(new QuestionsDialog(tui, theme, questions, done, [], saved).snapshot()).toEqual(saved);
+  });
+});
+
+function nonTuiCtx(selects: (string | undefined)[], inputs: (string | undefined)[] = []) {
+  const select = vi.fn(async (_title: string, _items: string[]) => selects.shift());
+  const input = vi.fn(async (_title: string, _placeholder?: string) => inputs.shift());
+  const ctx = {
+    mode: "rpc",
+    hasUI: true,
+    ui: { select, input, notify: vi.fn() },
+  } as unknown as ExtensionContext;
+  return { ctx, select, input };
+}
+
+const plainTheme = {
+  fg: (_role: string, text: string) => text,
+  bold: (text: string) => text,
+  italic: (text: string) => text,
+  underline: (text: string) => text,
+  strikethrough: (text: string) => text,
+  inverse: (text: string) => text,
+} as unknown as Theme;
+
+describe("non-TUI sequential fallback", () => {
+  const singleQuestion: Question = {
+    header: "Storage",
+    question: "Where should sessions live?",
+    options: [{ label: "SQLite" }, { label: "Postgres" }],
+  };
+  const multiQuestion: Question = {
+    header: "Retention",
+    question: "What should be kept?",
+    options: [{ label: "Transcript" }, { label: "Summary" }],
+    multiSelect: true,
+  };
+
+  it("answers single-select and multi-select questions, including unchecking a picked option", async () => {
+    const { ctx, select } = nonTuiCtx(
+      [
+        "Postgres",
+        "Transcript", // check Transcript
+        "✓ Transcript", // uncheck Transcript via displayed checkmark label
+        "Summary", // check Summary
+        TYPE_SOMETHING, // add custom write-in
+        "Done",
+      ],
+      ["  Keep index  "],
+    );
+
+    const result = await askQuestions(ctx, [singleQuestion, multiQuestion], undefined);
+    expect(result).toEqual({
+      cancelled: false,
+      answers: [
+        { header: "Storage", question: singleQuestion.question, values: ["Postgres"] },
+        {
+          header: "Retention",
+          question: multiQuestion.question,
+          values: ["Summary", "Keep index"],
+        },
+      ],
+    });
+    // Verify the second multi-select prompt showed the checked label and the third showed it unchecked again.
+    expect(select.mock.calls[2]?.[1]).toEqual(["✓ Transcript", "Summary", "Done", TYPE_SOMETHING]);
+    expect(select.mock.calls[3]?.[1]).toEqual(["Transcript", "Summary", TYPE_SOMETHING]);
+  });
+
+  it("propagates cancellation when a single-select write-in input is cancelled", async () => {
+    const { ctx } = nonTuiCtx([TYPE_SOMETHING], [undefined]);
+    const result = await askQuestions(ctx, [singleQuestion, multiQuestion], undefined);
+    expect(result).toEqual({ answers: [], cancelled: true });
+  });
+
+  it("propagates cancellation when select is dismissed in single- or multi-select", async () => {
+    const first = nonTuiCtx([undefined]);
+    expect(await askQuestions(first.ctx, [singleQuestion], undefined)).toEqual({
+      answers: [],
+      cancelled: true,
+    });
+
+    const second = nonTuiCtx(["Transcript", undefined]);
+    expect(await askQuestions(second.ctx, [multiQuestion], undefined)).toEqual({
+      answers: [],
+      cancelled: true,
+    });
+  });
+});
+
+describe("QuestionsDialog interaction and rendering smoke tests", () => {
+  it("does not call requestRender while restoring an editing draft in the constructor", () => {
+    const renderSpy = vi.fn();
+    const localTui = { requestRender: renderSpy, terminal: { rows: 32 } } as unknown as TUI;
+    new QuestionsDialog(localTui, plainTheme, questions, vi.fn(), [], {
+      drafts: [{ picked: [], text: "draft" }],
+      notes: [""],
+      tab: 0,
+      row: 2,
+      editing: "answer",
+    });
+    expect(renderSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(["answer", "note", "confirming"] as const)(
+    "cancels immediately on Ctrl+C while %s",
+    (mode) => {
+      const done = vi.fn<(result: QuestionsResult) => void>();
+      const dialog = new QuestionsDialog(tui, plainTheme, questions, done);
+      if (mode === "answer") dialog.handleInput("c");
+      else if (mode === "note") dialog.handleInput("n");
+      else dialog.handleInput("\x1b");
+
+      dialog.handleInput("\x03");
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(done).toHaveBeenCalledWith({ answers: [], cancelled: true });
+    },
+  );
+
+  it("keeps row synchronized with the active editor on mouse-down over another row", () => {
+    const dialog = new QuestionsDialog(tui, plainTheme, questions, vi.fn());
+    dialog.render(70);
+    dialog.handleInput("c"); // start editing custom write-in (row 2)
+    dialog.handleInput("Draft text");
+    dialog.render(70);
+    expect(dialog.snapshot()).toMatchObject({ row: 2, editing: "answer" });
+
+    // Mouse-down on the first option row (body row 2 -> frame y=4, x=4) without releasing a click.
+    const mousePress = (y: number) =>
+      dialog.handleMouse({
+        type: "press",
+        button: "left",
+        x: 4,
+        y,
+        screenX: 4,
+        screenY: y,
+        width: 70,
+        height: 12,
+        shift: false,
+        ctrl: false,
+        alt: false,
+      });
+    expect(mousePress(4)).toEqual({ handled: true, focus: true });
+    expect(dialog.snapshot()).toMatchObject({ row: 2, editing: "answer" });
+    // Mouse-down on the note row (body row 5 -> frame y=7) also keeps row synced to active editor.
+    expect(mousePress(7)).toEqual({ handled: true, focus: true });
+    expect(dialog.snapshot()).toMatchObject({ row: 2, editing: "answer" });
+  });
+
+  it("renders narrow fallback, wide unicode content, and full-width overflow within width bounds", () => {
+    const unicodeQuestions: Question[] = [
+      {
+        header: "保存とアーカイブ",
+        question:
+          "Which parts of the **complete session history** including 日本語 transcripts should remain available offline across machines?",
+        options: [
+          {
+            label: "完全な日本語ログと tool_result をすべて保持する",
+            description:
+              "日本語の説明文が非常に長い場合でも、端末幅を超えずに省略記号付きで正しく折り返され、すべての行が画面幅内に収まることを確認します。",
+          },
+          {
+            label: "要約とインデックスのみ保持する",
+            description: "最小限のメタデータだけを残します。",
+          },
+        ],
+      },
+    ];
+    const tightTui = { requestRender: vi.fn(), terminal: { rows: 16 } } as unknown as TUI;
+    const dialog = new QuestionsDialog(tightTui, plainTheme, unicodeQuestions, vi.fn());
+
+    // Narrow fallback (< MIN_WIDTH)
+    const narrow = dialog.render(20);
+    expect(narrow).toHaveLength(1);
+    expect(paintedWidth(narrow[0]!)).toBeLessThanOrEqual(20);
+
+    // Wide unicode + tight height forces overflow truncation with " …" inside width bounds.
+    for (const width of [40, 70, 112]) {
+      const lines = dialog.render(width);
+      expect(lines.length).toBeGreaterThan(4);
+      for (const line of lines) {
+        expect(paintedWidth(line)).toBeLessThanOrEqual(width);
+      }
+    }
   });
 });
