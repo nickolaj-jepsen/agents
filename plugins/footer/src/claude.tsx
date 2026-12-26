@@ -30,7 +30,7 @@
  * and the timer and turns after that — and whoever fills it in redraws the row, since a hook after
  * the first frame has drawn would otherwise say nothing on screen until the next turn.
  */
-import type { Child, EngineInterface, Register } from "claude-code";
+import type { EngineInterface, Register } from "claude-code";
 import { engineHost } from "@agents/host/engine.ts";
 import { opener } from "@agents/launch/apps.ts";
 import {
@@ -51,7 +51,8 @@ import {
 import { pushedCommit } from "@agents/status/git.ts";
 import { NEUTRAL_PLAN, readPlanConfig, type PlanConfig } from "@agents/status/plan.ts";
 import { checksAddress, PR_COMMAND, type WatchEvent, type WatchStep } from "./lib/ci.ts";
-import { createChecksWatch, type ChecksWatch, type Held } from "./lib/checks-watch.ts";
+import { createChecksWatch, type ChecksWatch } from "./lib/checks-watch.ts";
+import { engineChild } from "./claude/child.ts";
 import { PLAN_MAX_BYTES, planWindows } from "./lib/plan.ts";
 import {
   drawnNotices,
@@ -102,8 +103,10 @@ let loading: Promise<void> | undefined;
  * undefined until the first ask, which is never throttled.
  */
 let askedAt: number | undefined;
-/** The child closes asked for and not yet done: the next child opens after them. */
-let closing: Promise<void> = Promise.resolve();
+/** Whether a periodic poll tick is already in flight. */
+let polling = false;
+/** Incremented when a conversation ends, so an in-flight usage read cannot restore stale figures. */
+let conversationGen = 0;
 /** The session's one `gh pr checks --watch`, made by `watching` at the first event. */
 let watch: ChecksWatch | undefined;
 /** What the last pull request lookup was made for and said, handed back so a branch is asked once. */
@@ -194,7 +197,17 @@ async function loadEssentials($: EngineInterface, seed?: string): Promise<void> 
     ask($, "session.cwd", () => $.session.cwd(), host.cwd),
     ask($, "env.get(HOME)", () => $.env.get("HOME").then((value) => value ?? host.home), host.home),
   ]);
-  updateHost((prev) => ({ ...prev, model: model.value, cwd: cwd.value, home: home.value }));
+  const moved = cwd.read && cwd.value !== "" && host.cwd !== "" && cwd.value !== host.cwd;
+  if (moved) {
+    watch?.dispose();
+    prMemory = undefined;
+    gitDirOf = undefined;
+  }
+  updateHost((prev) => {
+    const base = moved ? withoutChecks(withoutPr(prev)) : { ...prev };
+    if (moved) delete base.git;
+    return { ...base, model: model.value, cwd: cwd.value, home: home.value };
+  });
   // Both answered, even with a word the row leaves out: an empty model is the host's answer, and
   // only the poll asks again for it, once a poll rather than once a frame. A refusal is not an
   // answer, and the frame asks again after `RETRY_MS`.
@@ -203,19 +216,21 @@ async function loadEssentials($: EngineInterface, seed?: string): Promise<void> 
 
 /**
  * The session's directory, asked again: EnterWorktree, ExitWorktree and `/cd` move it without a
- * `session.start`. A new checkout drops the old one's branch and pull request, so the row never
- * draws one checkout's branch beside another's path; the caller reads git again. Only from the
- * timer or a main-loop hook: in a subagent's hook the call answers the subagent's own directory.
+ * `session.start`. A new checkout drops the old one's branch, pull request, checks and watch, so
+ * moving to another checkout (even on the same branch name) starts fresh. Only from the timer or a
+ * main-loop hook: in a subagent's hook the call answers the subagent's own directory.
  */
 async function loadCwd($: EngineInterface): Promise<void> {
   const cwd = await ask($, "session.cwd", () => $.session.cwd(), host.cwd);
   if (!cwd.read || cwd.value === "" || cwd.value === host.cwd) return;
+  watch?.dispose();
   updateHost((prev) => {
-    const moved = withoutPr({ ...prev, cwd: cwd.value });
+    const moved = withoutChecks(withoutPr({ ...prev, cwd: cwd.value }));
     delete moved.git;
     return moved;
   });
   prMemory = undefined;
+  gitDirOf = undefined;
 }
 
 /**
@@ -235,24 +250,40 @@ async function followSession($: EngineInterface): Promise<void> {
   }
 }
 
+type UsageReading = {
+  context: { percent?: number; window: number };
+  cost?: { usd: number };
+  rateLimits?: Parameters<typeof planWindows>[0];
+  promptCache?: { isWarm: boolean };
+};
+
+/** Writes a usage report into `host`, clearing stale `costUsd` when no cost ledger is present. */
+function applyUsage(value: UsageReading): boolean {
+  const context = contextOf(value.context);
+  // Only the plan's own two windows: a gateway's spend limit is not one, and is not drawn.
+  const limits = planWindows(value.rateLimits);
+  return updateHost((prev) => {
+    const next: HostSnapshot = {
+      ...prev,
+      context,
+      limits,
+      cacheCold: cacheCold(value.promptCache),
+    };
+    if (value.cost) next.costUsd = value.cost.usd;
+    else delete next.costUsd;
+    return next;
+  });
+}
+
 /**
  * The context window's share, what the session has spent, and the plan's windows, as `/cost` totals
  * them and the status line has them.
  */
 async function loadReadings($: EngineInterface): Promise<void> {
+  const gen = conversationGen;
   const usage = await ask($, "session.usage", () => $.session.usage(), undefined);
-  if (!usage.read || usage.value === undefined) return;
-  const value = usage.value;
-  const context = contextOf(value.context);
-  // Only the plan's own two windows: a gateway's spend limit is not one, and is not drawn.
-  const limits = planWindows(value.rateLimits);
-  updateHost((prev) => ({
-    ...prev,
-    context,
-    ...(value.cost ? { costUsd: value.cost.usd } : {}),
-    limits,
-    cacheCold: cacheCold(value.promptCache),
-  }));
+  if (!usage.read || usage.value === undefined || gen !== conversationGen) return;
+  applyUsage(usage.value);
 }
 
 /** The files under `.git`, as the engine reads them; one it refuses is a file that is not there. */
@@ -273,6 +304,8 @@ async function loadGit($: EngineInterface): Promise<void> {
     files: engineFiles($),
     ...(known ? { gitDir: known } : {}),
   });
+  // The session may have moved to another checkout while git answered.
+  if (host.cwd !== cwd) return;
   gitDirOf = reading.kind === "repo" && reading.gitDir ? { cwd, dir: reading.gitDir } : undefined;
   if (reading.kind === "silent") return;
   if (reading.kind === "repo") updateHost((prev) => ({ ...prev, git: reading.state }));
@@ -358,7 +391,8 @@ function refreshPr($: EngineInterface, force = false): Promise<void> {
   prQueue = prQueue
     .then(async () => {
       const state = host.git;
-      if (!state || !host.cwd) {
+      const cwd = host.cwd;
+      if (!state || !cwd) {
         prMemory = undefined;
         if (host.pr) {
           host = withoutPr(host);
@@ -366,9 +400,9 @@ function refreshPr($: EngineInterface, force = false): Promise<void> {
         }
         return;
       }
-      const lookup = await lookupPr(engineHost($).run, host.cwd, state, prMemory, { force });
-      // The branch may have moved, or the folder stopped being a repository, while gh answered.
-      if (!lookupIsCurrent(lookup, host.git)) return;
+      const lookup = await lookupPr(engineHost($).run, cwd, state, prMemory, { force });
+      // The checkout or branch may have moved, or the folder stopped being a repository, while gh answered.
+      if (host.cwd !== cwd || !lookupIsCurrent(lookup, host.git)) return;
       prMemory = lookup;
       if (JSON.stringify(lookup.pr ?? undefined) === JSON.stringify(host.pr)) return;
       host = lookup.pr ? { ...host, pr: lookup.pr } : withoutPr(host);
@@ -378,61 +412,6 @@ function refreshPr($: EngineInterface, force = false): Promise<void> {
       $.ui.log(`footer: gh pr view: ${String(error)}`, { to: "debug" });
     });
   return prQueue;
-}
-
-/**
- * A held child over the engine's process calls, in the shape `createChecksWatch` holds: its stdout
- * pieces to `data` listeners, a child that could not start or a read that failed to `error`, its
- * exit to `close`, and `kill` to close it, also when it is still being opened. Only stdout is
- * read; the engine keeps stderr apart.
- */
-function engineChild($: EngineInterface, argv: readonly string[], cwd: string): Held {
-  const data: ((chunk: unknown) => void)[] = [];
-  const errors: ((error: Error) => void)[] = [];
-  const closes: (() => void)[] = [];
-  let killed = false;
-  let token: Child | undefined;
-  const fail = (error: unknown) => {
-    // A read the close cut short is the watch moving on, not `gh` refusing.
-    if (!killed)
-      errors.forEach((fn) => fn(error instanceof Error ? error : new Error(String(error))));
-  };
-  const pump = async (held: Child) => {
-    for (;;) {
-      const piece = await $.process.read({ token: held });
-      if (killed) return;
-      if ("exit" in piece) return closes.forEach((fn) => fn());
-      if (piece.stream === "stdout" && "text" in piece) data.forEach((fn) => fn(piece.text));
-    }
-  };
-  // Settled once the child is open, or could not be: what a close waits for.
-  const opened = (async () => {
-    // The child the watch closed for this one is closed first.
-    await closing;
-    if (killed) return;
-    try {
-      token = (await $.process.open({ argv: [...argv], cwd })).token;
-    } catch (error) {
-      fail(error);
-    }
-  })();
-  void opened.then(() => (token && !killed ? pump(token).catch(fail) : undefined));
-  return {
-    stdout: { on: (_event, listener) => void data.push(listener) },
-    stderr: { resume: () => undefined },
-    on: ((event: "error" | "close", listener: never) => {
-      if (event === "error") errors.push(listener);
-      else closes.push(listener);
-    }) as Held["on"],
-    kill: () => {
-      killed = true;
-      // The close waits for a child still being opened, and the next child's open waits for it.
-      closing = Promise.all([
-        closing,
-        opened.then(() => (token ? $.process.close({ token }).catch(() => undefined) : undefined)),
-      ]).then(() => undefined);
-    },
-  };
 }
 
 /**
@@ -539,6 +518,7 @@ async function loadPlan($: EngineInterface): Promise<void> {
  * account's and stays too.
  */
 async function forgetConversation($: EngineInterface): Promise<void> {
+  conversationGen += 1;
   host = {
     model: host.model,
     cwd: host.cwd,
@@ -593,7 +573,16 @@ export const register: Register = (on) => {
     // `CLAUDE_FOOTER_POLL_MS` slows the poll, so a test can tell a redraw the engine asked for
     // from one the timer made.
     const every = Number(await $.env.get("CLAUDE_FOOTER_POLL_MS").catch(() => undefined));
-    timer = $.clock.every(every > 0 ? every : POLL_MS, () => redrawIfChanged($, () => refresh($)));
+    const interval = Number.isFinite(every) && every > 0 ? every : POLL_MS;
+    timer = $.clock.every(interval, async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        await redrawIfChanged($, () => refresh($));
+      } finally {
+        polling = false;
+      }
+    });
     return next(e);
   });
 
@@ -607,9 +596,11 @@ export const register: Register = (on) => {
   // (`e.agentId` set) runs on its own model and effort, which are not the session's: it passes by.
   on("turn.step", async function* ($, e, next) {
     if (e.agentId) return yield* next(e);
+    const gen = conversationGen;
     const model = e.model;
     const effort = e.effort;
     const result = yield* next(e);
+    if (gen !== conversationGen) return result;
     host = {
       ...host,
       ...(model ? { model } : {}),
@@ -653,16 +644,7 @@ export const register: Register = (on) => {
   // The host's own measurement, pushed rather than polled: it fires after each turn and when a plan
   // window moves a point, and its figures are the ones `$.session.usage()` answers without a call.
   on("session.measure", async ($, e, next) => {
-    if (
-      updateHost((prev) => ({
-        ...prev,
-        context: contextOf(e.context),
-        ...(e.cost ? { costUsd: e.cost.usd } : {}),
-        limits: planWindows(e.rateLimits),
-        cacheCold: cacheCold(e.promptCache),
-      }))
-    )
-      await $.ui.invalidate("ui.render");
+    if (applyUsage(e)) await $.ui.invalidate("ui.render");
     return next(e);
   });
 
@@ -696,7 +678,6 @@ export const register: Register = (on) => {
   });
 
   on("ui.render", { component: "PromptHint" }, async ($, e, next) => {
-    const els = $.ui.resolve(e);
     // This frame can be the session's first, drawn before `session.start` has run: what the row is
     // missing is asked for here, and the answer is what this frame draws. No git and no file read
     // happens in a frame.
@@ -706,11 +687,14 @@ export const register: Register = (on) => {
     // The engine's own drawing stays as it is (`next(e)`): its pills are live, and the interrupt
     // and permission words are its own. The footer's row takes the row under it.
     const theirs = await next(e);
-    const line = paintLines(els, [{ spans: row.spans }], {
-      press: (hit) => runCanonical($, hit),
-      width: columns,
-    });
-    if (e.surface !== "terminal") return stack(els, theirs, line);
-    return stack(els, theirs, ruler($.ui.resolve(e), measured, line));
+    const paintOpts = { press: (hit: string) => runCanonical($, hit), width: columns };
+    if (e.surface === "terminal") {
+      const els = $.ui.resolve(e);
+      const line = paintLines(els, [{ spans: row.spans }], paintOpts);
+      return stack(els, theirs, ruler(els, measured, line));
+    }
+    const els = $.ui.resolve(e);
+    const line = paintLines(els, [{ spans: row.spans }], paintOpts);
+    return stack(els, theirs, line);
   });
 };

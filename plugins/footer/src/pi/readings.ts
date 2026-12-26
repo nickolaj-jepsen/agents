@@ -39,7 +39,7 @@ export const createReadings = (state: FooterState, stats: StatsReader) => {
   /** Cost and speed as text; `undefined` when there is nothing worth showing. */
   const meterTexts = (ctx: ExtensionContext, model: ActiveModel | undefined) => {
     const s = stats.statsFor(ctx, model);
-    const paid = (model?.cost.input ?? 0) > 0 || (model?.cost.output ?? 0) > 0;
+    const paid = (model?.cost?.input ?? 0) > 0 || (model?.cost?.output ?? 0) > 0;
     return {
       cost: s.cost > 0 || paid ? formatCost(s.cost) : undefined,
       // The speed belongs to one reply, so off-turn it is the last number that happened rather

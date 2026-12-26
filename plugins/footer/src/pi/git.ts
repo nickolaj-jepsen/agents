@@ -9,6 +9,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
+import type { Platform } from "@agents/host/contract.ts";
 import { nodeHost } from "@agents/host/node.ts";
 import { branchPart, pushedCommit, type GitState, type PrRef } from "@agents/status/git.ts";
 import {
@@ -17,10 +18,11 @@ import {
   lookupPr,
   type GitFilesAsync,
   type PrLookup,
+  type Run,
 } from "@agents/status/gather.ts";
 import type { BranchMode, Part } from "@agents/status/footer.ts";
 import { checksAddress } from "../lib/ci.ts";
-import { checksOpener, createChecksWatch } from "../lib/checks-watch.ts";
+import { checksOpener, createChecksWatch, type Later, type Spawn } from "../lib/checks-watch.ts";
 import type { FooterState } from "./state.ts";
 
 /** The span of the branch block that is the checks' mark, as the row's click finds it. */
@@ -49,8 +51,46 @@ const gitFiles: GitFilesAsync = {
 /** The shared host: its `run` answers the shared gatherer, its `platform` picks the opener. */
 const host = nodeHost();
 
+const defaultSpawnWatch: Spawn = (argv, cwd) =>
+  spawn(argv[0]!, argv.slice(1), { cwd, stdio: ["ignore", "pipe", "pipe"] });
+
+const defaultOpenDetached = (argv: readonly string[]) => {
+  try {
+    const opening = spawn(argv[0]!, argv.slice(1), { stdio: "ignore" });
+    opening.on("error", () => {});
+    opening.unref();
+  } catch {
+    // No opener to start: nothing to say.
+  }
+};
+
+/** Injectable boundary for deterministic tests; production uses Node's host and child_process. */
+export type GitDeps = {
+  run: Run;
+  platform: () => Promise<Platform | undefined>;
+  gitFiles: GitFilesAsync;
+  gatherGit: typeof gatherGit;
+  lookupPr: typeof lookupPr;
+  spawnWatch: Spawn;
+  later?: Later;
+  openDetached: (argv: readonly string[]) => void;
+  pollMs: number;
+};
+
 /** Git branch, status and pull request for the footer, refreshed off the render path. */
-export const createGit = (footer: FooterState) => {
+export const createGit = (footer: FooterState, overrides: Partial<GitDeps> = {}) => {
+  const deps: GitDeps = {
+    run: host.run,
+    platform: host.platform,
+    gitFiles,
+    gatherGit,
+    lookupPr,
+    spawnWatch: defaultSpawnWatch,
+    openDetached: defaultOpenDetached,
+    pollMs: POLL_MS,
+    ...overrides,
+  };
+
   let gitState: GitState | null | undefined;
   let gitBusy = false;
   let gitQueued = false;
@@ -71,11 +111,12 @@ export const createGit = (footer: FooterState) => {
   let commandRan = false;
   const watch = createChecksWatch({
     changed: () => footer.tui?.requestRender(),
-    start: (argv, cwd) =>
-      spawn(argv[0]!, argv.slice(1), { cwd, stdio: ["ignore", "pipe", "pipe"] }),
+    start: deps.spawnWatch,
+    ...(deps.later ? { later: deps.later } : {}),
   });
-  // Set by `dispose`: a reading still in flight when the session ends starts no child.
-  let closed = false;
+  // Starts closed until `start(cwd)` opens it, and set again by `dispose`: headless sessions and
+  // readings still in flight when a session ends run no git and start no child.
+  let closed = true;
 
   const setPr = (pr: PrRef | null) => {
     if (currentPr?.url === pr?.url && currentPr?.state === pr?.state) return;
@@ -88,14 +129,17 @@ export const createGit = (footer: FooterState) => {
    * for a command); a lookup that got no answer keeps the branch's last one.
    */
   const refreshPr = (state: GitState, force: boolean) => {
+    if (closed || !activeCwd) return;
     prQueue = prQueue
       .then(async () => {
+        if (closed || !activeCwd) return;
         const cwd = activeCwd;
-        const lookup = await lookupPr(host.run, cwd, state, prMemory, { force });
+        const lookup = await deps.lookupPr(deps.run, cwd, state, prMemory, { force });
+        if (closed || activeCwd !== cwd) return;
         // The branch may have moved, or the folder stopped being a repository, while gh answered.
         if (!lookupIsCurrent(lookup, gitState)) return;
         prMemory = lookup;
-        if (!closed) setPr(lookup.pr);
+        setPr(lookup.pr);
       })
       .catch(() => {});
   };
@@ -104,6 +148,7 @@ export const createGit = (footer: FooterState) => {
   const stateKey = (state: GitState | null | undefined) => (state ? JSON.stringify(state) : "");
 
   const refreshGit = async () => {
+    if (closed || !activeCwd) return;
     if (gitBusy) {
       gitQueued = true;
       return;
@@ -111,10 +156,11 @@ export const createGit = (footer: FooterState) => {
     gitBusy = true;
     const cwd = activeCwd;
     try {
-      const reading = await gatherGit(host.run, cwd, {
-        files: gitFiles,
+      const reading = await deps.gatherGit(deps.run, cwd, {
+        files: deps.gitFiles,
         ...(gitDir ? { gitDir } : {}),
       });
+      if (closed || activeCwd !== cwd) return;
       gitDir = reading.kind === "repo" ? reading.gitDir : undefined;
       // Keep the last state through a git that did not answer in time.
       if (reading.kind === "silent") return;
@@ -124,7 +170,7 @@ export const createGit = (footer: FooterState) => {
         prDirty = false;
         commandRan = false;
         prMemory = undefined;
-        if (!closed) watch.feed({ kind: "git", branch: null, pushed: null }, cwd);
+        watch.feed({ kind: "git", branch: null, pushed: null }, cwd);
         setPr(null);
         if (changed) footer.tui?.requestRender();
         return;
@@ -135,15 +181,14 @@ export const createGit = (footer: FooterState) => {
       gitState = next;
       // One watch a session, driven by the same step as Claude's: a new branch, a push or a `gh pr`
       // command restarts it, and nothing else does.
-      if (!closed)
-        watch.feed(
-          {
-            kind: commandRan ? "command" : "git",
-            branch: next.detached ? null : next.branch,
-            pushed: pushedCommit(next),
-          },
-          cwd,
-        );
+      watch.feed(
+        {
+          kind: commandRan ? "command" : "git",
+          branch: next.detached ? null : next.branch,
+          pushed: pushedCommit(next),
+        },
+        cwd,
+      );
       commandRan = false;
       const force = prDirty;
       prDirty = false;
@@ -155,12 +200,13 @@ export const createGit = (footer: FooterState) => {
       gitBusy = false;
       if (gitQueued) {
         gitQueued = false;
-        scheduleGit(50);
+        if (!closed && activeCwd) scheduleGit(50);
       }
     }
   };
 
   const scheduleGit = (delay = 400) => {
+    if (closed || !activeCwd) return;
     if (gitTimer) clearTimeout(gitTimer);
     gitTimer = setTimeout(() => {
       gitTimer = undefined;
@@ -172,13 +218,13 @@ export const createGit = (footer: FooterState) => {
   // One poll at a time: the next one is armed when the previous refresh settles, so a slow status
   // cannot queue up behind itself.
   const armPoll = () => {
-    if (!polling || pollTimer) return;
+    if (closed || !polling || pollTimer) return;
     pollTimer = setTimeout(() => {
       pollTimer = undefined;
       void refreshGit()
         .catch(() => {})
         .finally(armPoll);
-    }, POLL_MS);
+    }, deps.pollMs);
     pollTimer.unref?.();
   };
 
@@ -193,20 +239,15 @@ export const createGit = (footer: FooterState) => {
      * of an argv: only an address `checksAddress` passes is handed over.
      */
     openChecks: async () => {
-      const platform = await host.platform();
+      const platform = await deps.platform();
       const argv = checksOpener(watch.checks, currentPr, platform ?? "linux");
       if (!argv) return;
-      try {
-        const opening = spawn(argv[0]!, argv.slice(1), { stdio: "ignore" });
-        opening.on("error", () => {});
-        opening.unref();
-      } catch {
-        // No opener to start: nothing to say.
-      }
+      deps.openDetached(argv);
     },
     schedule: scheduleGit,
     /** Keep asking while the footer is on screen; stops on `dispose`. */
     startPolling: () => {
+      if (!activeCwd) return;
       closed = false;
       polling = true;
       armPoll();
@@ -226,7 +267,9 @@ export const createGit = (footer: FooterState) => {
     dispose: () => {
       closed = true;
       polling = false;
+      gitQueued = false;
       if (gitTimer) clearTimeout(gitTimer);
+      gitTimer = undefined;
       if (pollTimer) clearTimeout(pollTimer);
       pollTimer = undefined;
       watch.dispose();

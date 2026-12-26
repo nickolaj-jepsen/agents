@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.358 or later.
+- Claude Code: moving to another checkout on the same branch name now clears the old checkout's checks mark and restarts `gh pr checks --watch` in the new checkout; late git, pull-request and usage readings no longer overwrite the row after a checkout switch or `/clear`, and an absent cost clears the previous cost.
+- pi: headless sessions (`pi -p`, RPC) no longer spawn `git` or `gh` on tool or turn end, and unmounting the footer clears pending git and hover timers.
+- pi: hovering the checks mark now lights only the checks mark (and hovering the branch no longer lights it), a configured non-dim effort role keeps its colour on hover, an empty provider label after sanitisation no longer leaves a gap, and models without cost metadata no longer fail while measuring readings.
 
 ## [0.0.6] - 2026-12-23
 
