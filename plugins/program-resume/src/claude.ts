@@ -35,6 +35,8 @@ let isWaiting = false;
 /** The sync under way, and whether something changed since it read the session. */
 let syncing: Promise<void> | undefined;
 let isStale = false;
+/** The env-take under way, so overlapping startup hooks share one read-and-unset. */
+let taking: Promise<void> | undefined;
 /** What was taken out of the environment, until the process is learned. Held nowhere else. */
 let taken: Pick<Memo, "token" | "exposed" | "stated"> | undefined;
 
@@ -88,10 +90,18 @@ async function silenceOf(
  * the person's full rights. The launcher's statement: a Claude Code started further down, in a
  * terminal of its own, would report this one's command.
  */
-async function takeFromEnv($: EngineInterface): Promise<void> {
+async function takeFromEnvOnce($: EngineInterface): Promise<void> {
   await recallState($);
   const token = (await $.env.get("OSC7577_TOKEN")) || null;
   const stated = (await $.env.get("CLAUDE_PROGRAM_RESUME_ARGV")) || null;
+  // Record before awaiting `env.set`: anything that wakes while unset is in flight still sees it.
+  if (!memo) {
+    taken = {
+      token: token ?? taken?.token ?? null,
+      exposed: taken?.exposed ?? null,
+      stated: stated ?? taken?.stated ?? null,
+    };
+  }
   let exposed: string | null = null;
   if (token !== null) {
     // An organization's settings can hold the write: it resolves, with the reason.
@@ -112,6 +122,15 @@ async function takeFromEnv($: EngineInterface): Promise<void> {
     exposed: token === null ? (taken?.exposed ?? null) : exposed,
     stated: stated ?? taken?.stated ?? null,
   };
+}
+
+function takeFromEnv($: EngineInterface): Promise<void> {
+  if (taking) return taking;
+  const run = takeFromEnvOnce($).finally(() => {
+    if (taking === run) taking = undefined;
+  });
+  taking = run;
+  return run;
 }
 
 /** Puts back what the mod took: for a Claude Code that starts itself again, and a mod turned off. */
@@ -218,6 +237,7 @@ async function noteSession(
     (isSame && before.hasMessages) || (await $.fs.exists(e.transcript_path).catch(() => false));
   live = {
     ...(live ?? NO_SESSION),
+    failed: isSame ? (live?.failed ?? null) : null,
     session: {
       id: e.session_id,
       // A compaction starts no new session: where this one began is where it is filed.
@@ -290,29 +310,35 @@ export const register: Register = (on) => {
 
   on("session.append", async ($, e, next) => {
     const stored = await next(e);
-    if (isWaiting && e.agentId === undefined) await noteRow($, e.door);
+    if (
+      isWaiting &&
+      e.agentId === undefined &&
+      (e.message.type === "user" || e.message.type === "assistant")
+    )
+      await noteRow($, e.door);
     return stored;
   });
 
   on("session.end", async ($, e, next) => {
+    await taking?.catch(() => undefined);
     await recallState($);
     // A report on its way is written first: what follows is said about the terminal's last word.
     await syncing?.catch(() => undefined);
-    if (e.reason === "other") {
-      // The terminal went away, Claude Code was told to stop, or it restarts itself (`/tui`). The
-      // record stays, which is what brings the session back; a restart finds the token again.
-      await putBackEnv($);
-    } else {
+    const shouldPutBack = e.reason === "other" || e.reason === "unload";
+    if (e.reason !== "other") {
       // The person quit, or the conversation gave way to another: this command is no longer right.
       if (live?.sent) await writeReport($, "clear");
       if (e.reason === "clear" || e.reason === "resume") {
-        live = { ...NO_SESSION, failed: live?.failed ?? null };
+        // Keep `sent` if clearing failed so the next sync retries it; drop any stale failure.
+        live = { ...NO_SESSION, sent: live?.sent ?? null };
         isWaiting = false;
       }
-      // Turned off, the mod takes nothing: the environment is as Claude Code was started with.
-      if (e.reason === "unload") await putBackEnv($);
+      await keepState($);
     }
-    return next(e);
+    const result = await next(e);
+    // Put back after downstream SessionEnd hooks so they do not observe the token.
+    if (shouldPutBack) await putBackEnv($);
+    return result;
   });
 
   on("command.run", { command: COMMAND }, async ($) => {
