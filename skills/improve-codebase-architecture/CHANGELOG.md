@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Ranks recently changed files when scanning for hotspots and fixes Mermaid leakage-edge styling in generated reports.
+- Falls back to a gitignored or temp directory when `.agents/store` is absent and skips browser auto-open in headless or SSH sessions.
+- Links directly to `DEEPENING.md` and `DESIGN-IT-TWICE.md` and fixes broken `/codebase-design` references in `HTML-REPORT.md`.
+
 ## [0.3.0] - 2026-12-07
 
 - **Breaking:** writes the report to `reports/architecture-<area>-<date>.html` in the project's store, not into a workflow folder.

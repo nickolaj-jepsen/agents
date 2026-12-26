@@ -21,9 +21,10 @@ Tell the user what you are doing at each step during the review loop. When you c
 1. Start the Python server in the background.
 2. Open the app in the browser.
 3. Tell the user the app is ready. Explain the interaction briefly.
-4. **Monitor the annotations file.** Watch `error_discovery_data/annotations.json` for new or deleted annotations by comparing content every 2 seconds.
-   - Claude Code: use the Monitor tool with `persistent: true`. Each detected change becomes a notification, so you react in real time.
-   - Everything else: write a polling script, run it in the background with output appended to a log file, and read the new lines whenever you take a turn.
+4. **Monitor the annotations file.** Watch `error_discovery_data/annotations.json` for new or deleted annotations by comparing content every 2 seconds:
+   - **Claude Code**: use the `Monitor` tool with `persistent: true`. Each detected change becomes a notification, so you react in real time.
+   - **Reactive background-shell harnesses (Antigravity, pi, Codex, etc.)**: run a background 2-second read-compare watcher script that exits on change so the harness wakes you up immediately (in Antigravity, `schedule` is only a coarse periodic fallback since cron has a 1-minute minimum).
+   - **Harnesses without reactive background notifications**: run a background logger and tell the user to ping the chat after ~5 annotations (or whenever they want a taxonomy and suggestion pass).
 
    Tell the user how you are watching for annotations. Do not use `inotifywait` or filesystem events — poll with a simple read-compare loop for cross-platform reliability.
 

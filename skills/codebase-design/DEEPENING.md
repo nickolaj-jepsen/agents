@@ -26,12 +26,14 @@ Third-party services (Stripe, Twilio, etc.) you don't control. The deepened modu
 
 ## Seam discipline
 
-- **One adapter means a hypothetical seam. Two adapters means a real one.** Don't introduce a port unless at least two adapters are justified (typically production + test). A single-adapter seam is just indirection.
-- **Internal seams vs external seams.** A deep module can have internal seams (private to its implementation, used by its own tests) as well as the external seam at its interface. Don't expose internal seams through the interface just because tests use them.
+Apply the seam principles in [codebase-design](SKILL.md#principles):
+
+- Only introduce a port when at least two adapters are justified (typically production + test); a single-adapter port is just indirection.
+- Keep internal seams private to the implementation rather than exposing them through the external interface just because tests use them.
 
 ## Testing strategy: replace, don't layer
 
-- Old unit tests on shallow modules become waste once tests at the deepened module's interface exist; delete them.
-- Write new tests at the deepened module's interface. The **interface is the test surface**.
-- Tests assert on observable outcomes through the interface, not internal state.
-- Tests should survive internal refactors, since they describe behaviour, not implementation. If a test has to change when the implementation changes, it's testing past the interface.
+Following [the interface-as-test-surface principle](SKILL.md#principles):
+
+- Delete old unit tests on shallow modules once tests at the deepened module's interface exist; keeping them adds waste.
+- Assert on observable outcomes through the deepened interface, not internal state, so tests survive internal refactors. If a test breaks when only the implementation changes, it is testing past the interface.

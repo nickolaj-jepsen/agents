@@ -15,7 +15,7 @@ Choose the row that matches the user’s situation. Tell them which workflow fit
 
 | Situation                                                                             | Workflow                                                                                                              |
 | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Has traces, wants to find failure modes, no established taxonomy yet                  | [error-discovery](workflows/error-discovery.md)                                                                       |
+| Has traces, wants to find failure modes, no established taxonomy yet                  | [error-discovery](workflows/error-discovery.md), then [review-loop](workflows/review-loop.md)                         |
 | Has an existing eval pipeline and wants to know if it can be trusted                  | [eval-audit](workflows/eval-audit.md)                                                                                 |
 | Has a known failure mode that code can check (e.g., format, schema, regex, execution) | [write-code-eval](workflows/write-code-eval.md)                                                                       |
 | Has a known failure mode and wants an LLM judge for it                                | [write-judge-prompt](workflows/write-judge-prompt.md)                                                                 |

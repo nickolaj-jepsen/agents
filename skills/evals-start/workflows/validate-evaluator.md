@@ -2,6 +2,8 @@
 
 Calibrate an LLM judge against human judgment.
 
+**Contents:** [Overview](#overview) · [Prerequisites](#prerequisites) · [Core Instructions](#core-instructions) · [Practical Guidance](#practical-guidance)
+
 ## Overview
 
 1. Split human-labeled data into train (10-20%), dev (40-45%), test (40-45%)
@@ -141,41 +143,54 @@ Clip to [0, 1]. Invalid when TPR + TNR - 1 is near 0 (judge is no better than ra
 
 ### Step 8: Confidence Interval
 
-Compute a bootstrap confidence interval. A point estimate alone is not enough.
+Compute a bootstrap confidence interval. A point estimate alone is not enough — a corrected rate of 85% can easily be 78–92% on a small test set, so report the range alongside the point estimate.
 
 ```python
 import numpy as np
 
-def bootstrap_ci(human_labels, eval_labels, p_obs, n_bootstrap=2000):
-    """Bootstrap 95% CI for corrected success rate."""
-    n = len(human_labels)
+def bootstrap_ci(human_labels, eval_labels, prod_eval_labels, n_bootstrap=2000, seed=42):
+    """Bootstrap 95% CI for corrected success rate, resampling both test and production sets."""
+    rng = np.random.default_rng(seed)
+    human = np.asarray(human_labels)
+    evals = np.asarray(eval_labels)
+    prod = np.asarray(prod_eval_labels)
+    n_test = len(human)
+    n_prod = len(prod)
     estimates = []
+
     for _ in range(n_bootstrap):
-        idx = np.random.choice(n, size=n, replace=True)
-        h = np.array(human_labels)[idx]
-        e = np.array(eval_labels)[idx]
+        test_idx = rng.integers(0, n_test, size=n_test)
+        h = human[test_idx]
+        e = evals[test_idx]
 
         tp = ((h == 'Pass') & (e == 'Pass')).sum()
         fn = ((h == 'Pass') & (e == 'Fail')).sum()
         tn = ((h == 'Fail') & (e == 'Fail')).sum()
         fp = ((h == 'Fail') & (e == 'Pass')).sum()
+        if (tp + fn) == 0 or (tn + fp) == 0:
+            continue
 
-        tpr_b = tp / (tp + fn) if (tp + fn) > 0 else 0
-        tnr_b = tn / (tn + fp) if (tn + fp) > 0 else 0
+        tpr_b = tp / (tp + fn)
+        tnr_b = tn / (tn + fp)
         denom = tpr_b + tnr_b - 1
-
         if abs(denom) < 1e-6:
             continue
-        theta = (p_obs + tnr_b - 1) / denom
+
+        prod_idx = rng.integers(0, n_prod, size=n_prod)
+        p_obs_b = (prod[prod_idx] == 'Pass').mean()
+
+        theta = (p_obs_b + tnr_b - 1) / denom
         estimates.append(np.clip(theta, 0, 1))
 
+    if not estimates:
+        raise ValueError("No valid bootstrap samples; check class balance and judge alignment.")
     return np.percentile(estimates, 2.5), np.percentile(estimates, 97.5)
 
-lower, upper = bootstrap_ci(test_human, test_eval, p_obs=0.80)
+lower, upper = bootstrap_ci(test_human, test_eval, prod_eval)
 print(f"95% CI: [{lower:.2f}, {upper:.2f}]")
 ```
 
-Or use `judgy` (`pip install judgy`):
+Or use `judgy` (for example with `uv run --with judgy python ...`, or via your project's package manager):
 
 ```python
 from judgy import estimate_success_rate
@@ -198,13 +213,4 @@ print(f"95% CI: [{lower:.2f}, {upper:.2f}]")
 - **Re-validate** after changing the judge prompt, switching models, or when production confidence intervals widen unexpectedly.
 - Use ~100 labeled examples (50 Pass, 50 Fail). Below 60, confidence intervals become wide.
 - **One trusted domain expert** is the most efficient labeling path. If not feasible, have two annotators label 20-50 traces independently and resolve disagreements before proceeding.
-- **Improving TPR narrows the confidence interval more than improving TNR.** The correction divides by `(TPR + TNR - 1)`, so a low TPR shrinks the denominator and amplifies estimation errors into wide CIs.
-
-## Anti-Patterns
-
-- **Assuming judges "just work" without validation.** A judge may consistently miss failures or flag passing traces.
-- **Using raw accuracy or percent agreement.** Use TPR and TNR. With class imbalance, raw accuracy is misleading.
-- **Dev/test examples as few-shot examples.** This is data leakage.
-- **Reporting dev set performance as final accuracy.** Dev numbers are optimistic. The test set gives the unbiased estimate.
-- **Raw judge scores without bias correction.** If you report an aggregate pass rate, apply the Rogan-Gladen formula (Step 7).
-- **Point estimates without confidence intervals.** A corrected rate of 85% could easily be 78-92% with small test sets. Report the range so stakeholders know how much to trust the number.
+- **How TPR and TNR affect CI width:** The denominator `(TPR + TNR - 1)` is symmetric in TPR and TNR, so raising either widens the denominator equally. Which rate narrows the CI more depends on the true pass rate: improving **TPR** narrows the CI more when the true pass rate is high (`> 0.5`), while improving **TNR** narrows it more when the true pass rate is low (`< 0.5`).

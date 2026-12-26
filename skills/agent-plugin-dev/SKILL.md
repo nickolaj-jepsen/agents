@@ -1,6 +1,6 @@
 ---
 name: agent-plugin-dev
-description: "Design, build and check what a Claude Code mod or pi extension in this repo draws, and its keys, mouse and focus, in a real session. Use when changing or reviewing any of that, before handing a plugin UI change back, when a plugin seems to do nothing, or to see how one renders."
+description: "Design, build and check what a Claude Code mod or pi extension in nickolaj-jepsen/agents draws, and its keys, mouse and focus, in a real session. Use when changing or reviewing any of that, before handing a plugin UI change back, when a plugin seems to do nothing, or to see how one renders. Not for plugins outside that repo."
 compatibility: Works in a checkout of nickolaj-jepsen/agents, with node 24, pnpm and Claude Code signed in; VS Code pictures and site media also need nix.
 metadata:
   version: 0.3.1
@@ -10,11 +10,13 @@ metadata:
 
 Start with the [layout reference](references/style.md) and an example from the [kit catalogue](../../packages/ui/catalog/COMPONENTS.md). Sketch the busiest state at the narrowest and widest sizes. Design for each harness's controls rather than forcing one layout onto both.
 
-- [Claude](references/claude.md): available surfaces, focus, graphical controls and their traps. Load `plugin-authoring` for the API.
+- [Claude](references/claude.md): available surfaces, focus, graphical controls and their traps. Load `plugin-authoring` (a Claude Code built-in skill; on other harnesses read the offline manuals below) for the API.
 - [pi](references/pi.md): available surfaces, runtime traps and session logs.
 - [Offline upstream manuals](references/upstream.md): packaging and extension APIs.
 - [Kit guide](../../packages/ui/README.md): change the shared kit instead of maintaining separate frames, text clamping or key hints in plugins.
 - [Driver guide](../../tools/drive/README.md): write scenarios, drive a screen, take pictures and check snapshots.
+
+Links starting with `../../` resolve from a `nickolaj-jepsen/agents` checkout; from an installed copy of this skill, read those files under the repo checkout root instead.
 
 Run repo tasks as `pnpm turbo run <task>`. Drive a session with `pnpm drive <verb>` instead (`pnpm drive --help` lists them): it is not a turbo task, because turbo stops what a task leaves running and `goto` would park nothing. A parked claude or pi session is read and driven through the tui-test CLI with `pnpm drive terminal <command>`; a VS Code session with drive's own `cap`, `click`, `wait`, `shot` and `resize`.
 

@@ -1,5 +1,7 @@
 # Evaluate RAG
 
+**Contents:** [Overview](#overview) · [Prerequisites](#prerequisites) · [Retrieval Dataset](#building-a-retrieval-evaluation-dataset) · [Retrieval Metrics](#retrieval-metrics) · [Chunking](#evaluating-and-optimizing-chunking) · [Generation Quality](#evaluating-generation-quality) · [Multi-Hop](#multi-hop-retrieval-evaluation) · [Anti-Patterns](#anti-patterns)
+
 ## Overview
 
 1. Do error analysis on end-to-end traces first. Determine whether failures come from retrieval, generation, or both.
@@ -62,41 +64,11 @@ Only chunk A contains the answer. Chunk B is a plausible distractor.
 
 ### Retrieval Metrics
 
-**Recall@k:** Fraction of relevant documents found in the top k results.
-
-```
-Recall@k = (relevant docs in top k) / (total relevant docs for query)
-```
-
-Prioritize recall for first-pass retrieval. LLMs can ignore irrelevant content but cannot generate from missing content.
-
-**Precision@k:** Fraction of top k results that are relevant.
-
-```
-Precision@k = (relevant docs in top k) / k
-```
-
-Use for reranking evaluation.
-
-**Mean Reciprocal Rank (MRR):** How early the first relevant document appears.
-
-```
-MRR = (1/N) * sum(1/rank_of_first_relevant_doc)
-```
-
-Best for single-fact lookups where only one key chunk is needed.
-
-**NDCG@k (Normalized Discounted Cumulative Gain):** For graded relevance where documents have varying utility. Rewards placing more relevant items higher.
-
-```
-DCG@k  = sum over i=1..k of: rel_i / log2(i+1)
-IDCG@k = DCG@k with documents sorted by decreasing relevance
-NDCG@k = DCG@k / IDCG@k
-```
-
-Caveat: Optimal ranking of weakly relevant documents can outscore a highly relevant document ranked lower. Supplement with Recall@k.
-
-**Choosing k:** k varies by query type. A factual lookup uses k=1-2. A synthesis query ("summarize market trends") uses k=5-10.
+- **Recall@k:** Fraction of relevant documents appearing in the top `k`. Prioritize recall for first-pass retrieval — LLMs can ignore irrelevant context, but cannot generate from missing content.
+- **Precision@k:** Fraction of the top `k` results that are relevant. Use for reranking evaluation.
+- **Mean Reciprocal Rank (MRR):** Mean `1 / rank` of the first relevant document. Best for single-fact lookups where one key chunk suffices.
+- **NDCG@k:** Graded-relevance ranking score that rewards placing more relevant items higher. Caveat: optimal ranking of weakly relevant documents can outscore a highly relevant document ranked lower, so supplement with Recall@k.
+- **Choosing `k`:** Match the query type — `k = 1–2` for factual lookups, `k = 5–10` for synthesis queries ("summarize market trends").
 
 #### Metric Selection
 
@@ -165,8 +137,5 @@ Diagnose failures by classifying: hop 1 miss, hop 2 miss, or rank-out-of-top-k.
 
 ## Anti-Patterns
 
-- Using a single end-to-end correctness metric without separating retrieval and generation measurement.
-- Jumping directly to metrics without reading traces first.
-- Overfitting to synthetic evaluation data. Validate against real user queries regularly.
-- Using similarity metrics (ROUGE, BERTScore, cosine similarity) as primary generation evaluation. Use binary evaluators driven by error analysis.
-- Evaluating generation without checking context grounding.
+- Overfitting to synthetic evaluation data — validate against real user queries regularly.
+- Using similarity metrics (ROUGE, BERTScore, cosine similarity) as primary generation evaluation instead of binary evaluators grounded in error analysis.

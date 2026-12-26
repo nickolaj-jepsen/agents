@@ -14,27 +14,27 @@ A DMS plugin's QML is only checked by loading it, and `qmllint` can't resolve DM
 
 ## Tools
 
-| Command                                                     | Does                                                             |
-| ----------------------------------------------------------- | ---------------------------------------------------------------- |
-| `sandbox.sh up --plugin <dir>=<id> [--size WxH]`            | Fresh sandbox, replacing the last; waits for the plugin to load  |
-| `sandbox.sh bg <name> <cmd...>` / `sandbox.sh run <cmd...>` | A long-lived process, logged to `<name>.log` / a command, inside |
-| `sandbox.sh key <wtype args>`                               | `key j`, `key -k Return`, `key -k Escape`                        |
-| `sandbox.sh move\|click <x> <y>` / `wheel <x> <y> <n>`      | Pointer; `n` clicks down, negative for up                        |
-| `sandbox.sh ipc <target> <function> [args]`                 | DMS's own IPC, as `dms ipc call` takes it                        |
-| `sandbox.sh shot [name]`                                    | Screenshot; prints the PNG path, which `Read` shows you          |
-| `sandbox.sh log [regex]`                                    | The shell's log, filtered                                        |
-| `sandbox.sh status` / `sandbox.sh down`                     | Is it up / stop everything in it                                 |
+| Command                                                     | Does                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| `sandbox.sh up --plugin <dir>=<id> [--size WxH]`            | Fresh sandbox, replacing the last; waits for the plugin to load     |
+| `sandbox.sh bg <name> <cmd...>` / `sandbox.sh run <cmd...>` | A long-lived process, logged to `<name>.log` / a command, inside    |
+| `sandbox.sh key <wtype args>`                               | `key j`, `key -k Return`, `key -k Escape`                           |
+| `sandbox.sh move\|click <x> <y>` / `wheel <x> <y> <n>`      | Pointer; `n` clicks down, negative for up                           |
+| `sandbox.sh ipc <target> <function> [args]`                 | DMS's own IPC, as `dms ipc call` takes it                           |
+| `sandbox.sh shot [name]`                                    | Screenshot; prints the PNG path — open the image file to inspect it |
+| `sandbox.sh log [regex]`                                    | The shell's log, filtered                                           |
+| `sandbox.sh status` / `sandbox.sh down`                     | Is it up / stop everything in it                                    |
 
 The run dir is `/tmp/dms-sandbox/<dir-hash>/`, one per working directory. `run` and `bg` get the sandbox's environment, so resolve anything that needs nix or your real `HOME` before the call, and pass it in.
 
 ## The loop
 
 ```bash
-S=skills/dms-plugin-dev/scripts/sandbox.sh
-bash $S up --plugin path/to/plugin=myPlugin
-bash $S log 'myPlugin|TypeError|ReferenceError|is not a type'
-bash $S ipc widget toggle myPlugin
-bash $S shot open
+S="<skill-dir>/scripts/sandbox.sh"   # substitute this skill directory's absolute path
+bash "$S" up --plugin path/to/plugin=myPlugin
+bash "$S" log 'myPlugin|TypeError|ReferenceError|is not a type'
+bash "$S" ipc widget toggle myPlugin
+bash "$S" shot open
 ```
 
 Read the log first: a QML error names its file and line. Then read the screenshot, since a plugin can load cleanly and still draw wrong. After a QML edit, run `up` again; there is no reload.

@@ -1,13 +1,15 @@
-# Error Discovery Skill
+# Error Discovery
 
 You are running an interactive error analysis session. The user has a dataset (JSONL, CSV, JSON, etc.) of LLM outputs or traces and wants to discover failure modes by reviewing samples.
 
-This skill is meant for interactive sessions only.
+This workflow is meant for interactive sessions only.
 
-This skill has two parts:
+This workflow has two parts:
 
 - This file covers phases 1 through 4. You read the data, design the UI, build it, and select samples.
 - [review-loop.md](review-loop.md) covers phase 5. You run the interactive review session.
+
+**Contents:** [Progress updates](#progress-updates) · [Phase 1: Domain & data](#phase-1-understand-the-domain-and-data) · [Phase 2: Visual encoding](#phase-2-design-the-visual-encoding) · [Phase 3: Review interface](#phase-3-build-the-review-interface) · [Phase 4: Cluster & sample](#phase-4-cluster-and-select-initial-samples) · [Phase 5: Review loop](#phase-5-run-the-interactive-review-loop)
 
 Read this file first to build everything. Once the app is running and the human starts reviewing, follow [review-loop.md](review-loop.md).
 
@@ -122,7 +124,7 @@ Structural outlier flags. Show in the header only, not inline.
 
 ### Architecture
 
-- Python HTTP server (stdlib `http.server`, no dependencies):
+- Python HTTP server (stdlib `http.server`; the server itself has no external dependencies — run Phase 4 clustering and projection with `uv run --with scikit-learn` or the project's Python environment):
   - `GET /` serves the HTML app
   - `GET /api/samples` returns the current sample set
   - `POST /api/samples` lets the agent push new samples
