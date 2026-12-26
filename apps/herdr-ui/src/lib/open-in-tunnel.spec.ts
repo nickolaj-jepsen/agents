@@ -12,7 +12,7 @@ import {
   tunnelPlan,
   tunnelState,
   tunnelVerdict,
-} from "../mods/open-in/tunnel-plan.js";
+} from "../mods/open-in/tunnel-plan.ts";
 
 // A Ctrl-click on a `localhost` link printed on another machine gets an ssh tunnel from this one.
 // The link is text a program printed: only its checked port may reach ssh, and the host is the

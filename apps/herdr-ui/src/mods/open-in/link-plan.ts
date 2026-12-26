@@ -1,8 +1,53 @@
-// What a Ctrl-click on a file link opens, and how. Pure: `link.js` asks Herdr and runs the result.
+// What a Ctrl-click on a file link opens, and how. Pure: `link.ts` asks Herdr and runs the result.
 // The link's text is whatever a program printed, so it only ever becomes one argument of a
 // command the app table names: never a shell string, and never first (an option) in its argument.
 
-import { choices, preferred } from "@agents/launch/apps.ts";
+import { choices, preferred, type App, type Installed } from "@agents/launch/apps.ts";
+
+export interface LinkFile {
+  kind: "file";
+  raw?: string | null;
+  path?: string | null;
+  line?: number | string | null;
+}
+
+export interface LinkUrl {
+  kind: "url";
+  raw?: string | null;
+  url?: string | null;
+}
+
+export interface LinkSource {
+  terminal?: string | null;
+  machine?: string | null;
+  cwd?: string | null;
+  pane?: string | null;
+  tab?: string | null;
+  space?: string | null;
+}
+
+export interface LinkClick {
+  link: LinkFile | LinkUrl;
+  source: LinkSource;
+}
+
+export interface MachineEntry {
+  name?: string;
+  host?: string | null;
+  target?: string | null;
+  transport?: { kind?: string; distro?: string } | null;
+}
+
+export type TargetResult =
+  | { file: string; line: number | undefined; remote: boolean }
+  | { decline: string };
+
+export type OpenArgvResult = { argv: string[]; cwd?: string } | { decline: string };
+
+export interface OpenArgvOptions {
+  host?: string;
+  isDir?: boolean;
+}
 
 // What Herdr's own opener keeps: pictures and PDFs open better there than in an editor.
 const KEPT = /\.(?:png|jpe?g|gif|webp|bmp|ico|svg|avif|heic|tiff?|pdf)$/i;
@@ -11,13 +56,13 @@ const KEPT = /\.(?:png|jpe?g|gif|webp|bmp|ico|svg|avif|heic|tiff?|pdf)$/i;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const MAX_LINE = 10_000_000;
 
-const line = (text) => {
+const line = (text: string | null | undefined): number | undefined => {
   const n = /^[1-9]\d{0,7}$/.test(text ?? "") ? Number(text) : undefined;
   return n !== undefined && n <= MAX_LINE ? n : undefined;
 };
 
 /** An absolute path, from the one printed and the terminal's folder; nothing when neither is. */
-const absolute = (path, cwd) => {
+const absolute = (path: string, cwd: string | null | undefined): string | undefined => {
   if (path.startsWith("/")) return path;
   return cwd?.startsWith("/") && path ? `${cwd.replace(/\/+$/, "")}/${path}` : undefined;
 };
@@ -27,7 +72,7 @@ const absolute = (path, cwd) => {
  * plain suffix (`link.line`: `:5`, `:5-12`, `#L5`) wins, and that suffix is cut from the text;
  * with no `link.line`, a `:line` suffix of the text is the fallback.
  */
-function remoteFile(link) {
+function remoteFile(link: LinkFile): { path: string; line?: number } | undefined {
   const raw = link.raw ?? "";
   if (/^file:/i.test(raw)) {
     try {
@@ -43,13 +88,16 @@ function remoteFile(link) {
     return { path: cut, line: given };
   }
   const m = /^(.+?):(\d+)(?::\d+)?$/.exec(raw);
-  return m ? { path: m[1], line: line(m[2]) } : { path: raw };
+  return m ? { path: m[1]!, line: line(m[2]) } : { path: raw };
 }
 
 /** The ssh name of a machine, from `hc machine ls --json`'s list; nothing when it is not one. */
-export function hostOf(machines, name) {
+export function hostOf(
+  machines: readonly (MachineEntry | null | undefined)[] | null | undefined,
+  name: string | null | undefined,
+): string | undefined {
   if (!Array.isArray(machines)) return undefined;
-  const m = machines.find((x) => x?.name === name);
+  const m = machines.find((x) => x && typeof x === "object" && x.name === name);
   const host = m?.host ?? m?.target ?? name;
   return typeof host === "string" && /^[A-Za-z0-9][A-Za-z0-9._@:[\]-]*$/.test(host)
     ? host
@@ -60,7 +108,7 @@ export function hostOf(machines, name) {
  * The file a click names, or why not: `{file, line, remote}` or `{decline}`.
  * `isDir` is what a stat of that file said; a trailing slash says it too.
  */
-export function target(click, isDir = false) {
+export function target(click: LinkClick, isDir = false): TargetResult {
   const { link, source } = click;
   if (link.kind !== "file") return { decline: "not a file" };
   const remote = Boolean(source.machine);
@@ -73,17 +121,20 @@ export function target(click, isDir = false) {
   if (remote && /[#?%]/.test(file)) return { decline: "a path a URL would read differently" };
   if (KEPT.test(file)) return { decline: "kept for Herdr's opener" };
   if (isDir || file.endsWith("/")) return { decline: "a folder" };
-  const n = remote ? named.line : line(String(named.line ?? ""));
+  const n = remote ? (named.line as number | undefined) : line(String(named.line ?? ""));
   return { file, line: n, remote };
 }
 
 /**
  * The command that opens a click, started in `cwd`: from the app table, the app it picks for a
  * file, or Zed over ssh for a file on another machine. `{decline}` leaves the click to Herdr.
- * @param {{ host?: string, isDir?: boolean }} [options] `host` is the ssh name of the clicked
- * machine (`hostOf`), used for a remote file; `isDir` is what a stat of the file said.
  */
-export function openArgv(click, apps, installed, options = {}) {
+export function openArgv(
+  click: LinkClick,
+  apps: readonly App[],
+  installed: Installed,
+  options: OpenArgvOptions = {},
+): OpenArgvResult {
   const { host, isDir = false } = options;
   const t = target(click, isDir);
   if ("decline" in t) return t;
@@ -97,8 +148,8 @@ export function openArgv(click, apps, installed, options = {}) {
       dir: "/",
     });
     const pick = preferred(offered);
-    return pick ? { argv: pick.argv, cwd: pick.cwd } : { decline: "Zed is not installed" };
+    return pick?.argv ? { argv: pick.argv, cwd: pick.cwd } : { decline: "Zed is not installed" };
   }
   const pick = preferred(choices(apps, installed, { kind: "file", file: t.file, line: t.line }));
-  return pick ? { argv: pick.argv, cwd: pick.cwd } : { decline: "no app takes a file" };
+  return pick?.argv ? { argv: pick.argv, cwd: pick.cwd } : { decline: "no app takes a file" };
 }

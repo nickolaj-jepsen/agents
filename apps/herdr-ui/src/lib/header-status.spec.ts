@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { badge, formatShortcut, needCount } from "../mods/nested-header/status.js";
+import { badge, formatShortcut, needCount } from "../mods/nested-header/status.ts";
 
 test("counts agree in number", () => {
   expect([1, 2, 5].map(needCount)).toEqual(["1 needs you", "2 need you", "5 need you"]);

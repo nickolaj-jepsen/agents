@@ -1,10 +1,27 @@
 // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many small events per
 // gesture: a short swipe or one smoothed notch (about 25 px) switches one tab, a longer swipe keeps
 // going a tab per 60 px, at most one every 100 ms so each shows.
-export const newSwipe = () => ({ acc: 0, steps: 0, at: 0, last: 0 });
+export interface SwipeState {
+  acc: number;
+  steps: number;
+  at: number;
+  last: number;
+}
+
+export interface WheelEventLike {
+  delta_lines?: { y: number } | null;
+  delta: { y: number };
+  touch_phase?: string | null;
+}
+
+export const newSwipe = (): SwipeState => ({ acc: 0, steps: 0, at: 0, last: 0 });
 
 /** The command a wheel event asks for, or null. `s` is the swipe state, changed in place. */
-export function wheelStep(s, e, now) {
+export function wheelStep(
+  s: SwipeState,
+  e: WheelEventLike,
+  now: number,
+): "tab.prev" | "tab.next" | null {
   if (e.delta_lines) {
     if (!e.delta_lines.y) return null;
     return e.delta_lines.y > 0 ? "tab.prev" : "tab.next";
@@ -24,10 +41,12 @@ export function wheelStep(s, e, now) {
 }
 
 /** A stored object, or `{}` when the value is missing, broken or not a plain object. */
-export function readPanels(raw) {
+export function readPanels(raw: string | null | undefined): Record<string, string | null> {
   try {
-    const v = JSON.parse(raw ?? "{}");
-    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    const v: unknown = JSON.parse(raw ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v)
+      ? (v as Record<string, string | null>)
+      : {};
   } catch {
     return {};
   }

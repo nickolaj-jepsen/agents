@@ -4,25 +4,68 @@
 // (prefix, then word start, then anywhere, then the letters in order). Up/Down pick,
 // Tab completes the field to the picked branch, Enter opens it.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, type Context, type Element } from "gpui-kit";
+import { h_flex, v_flex, InputState } from "gpui-base";
+import { props, run, exec, closeOverlay, checking, type ExecResult } from "herdr";
 import { score } from "../../shared/score.ts";
 import { windowsHere } from "../../shared/windows.ts";
-import { h_flex, v_flex, InputState } from "gpui-base";
 import { handlePickerKey, pickerInput } from "../../shared/picker.ts";
-import { theme, props, run, exec, closeOverlay, checking } from "herdr";
+import { chromeIcon, colors } from "../../shared/ui.ts";
 
 const LIMIT = 40;
+type EntryKind = "worktree" | "pr" | "branch" | "remote";
+
 // Shown before anything is typed: how many of each.
-const FIRST = { worktree: 8, pr: 8, branch: 6, remote: 4 };
-const HEADS = {
+const FIRST: Record<EntryKind, number> = { worktree: 8, pr: 8, branch: 6, remote: 4 };
+const HEADS: Record<EntryKind, string> = {
   worktree: "Worktrees",
   pr: "Pull requests",
   branch: "Recent branches",
   remote: "On origin",
 };
+const ICONS: Record<EntryKind, string> = {
+  worktree: "folder",
+  pr: "git-compare",
+  branch: "git-branch",
+  remote: "git-branch",
+};
+
+interface OpenFromProps {
+  repo?: string;
+  folder?: string;
+  machine?: string | null;
+  overlay?: string;
+}
+
+interface OpenFromItem {
+  kind: EntryKind;
+  name: string;
+  branch: string;
+  hint: string;
+  path?: string | null;
+  number?: number;
+}
+
+interface WtRepo {
+  defaultBranch?: string | null;
+  worktrees?: Array<{
+    name: string;
+    branch?: string | null;
+    open?: boolean;
+    path?: string | null;
+    wip?: boolean;
+  }>;
+}
+
+interface GhPr {
+  number: number;
+  title: string;
+  headRefName: string;
+  isDraft?: boolean;
+}
 
 // How well `item` matches `f` (lower is better), or null.
-const rank = (item, f) =>
+const rank = (item: OpenFromItem, f: string): number | null =>
   score(
     [item.branch, item.name, item.hint].map((s) => s.toLowerCase()),
     f,
@@ -32,8 +75,17 @@ const rank = (item, f) =>
 const NO_WT = "Windows has no wt to make worktrees with. Open the repository on a WSL machine.";
 
 export default class OpenFrom extends View {
-  init(_props, cx) {
-    const p = props() ?? {};
+  p: OpenFromProps = {};
+  filter = "";
+  items: OpenFromItem[] = [];
+  loading = true;
+  busy: OpenFromItem | null = null;
+  error: string | null = null;
+  input!: InputState;
+  at = 0;
+
+  override init(_props: unknown, cx: Context): void {
+    const p = (props() as OpenFromProps | undefined) ?? {};
     this.p = p;
     this.filter = "";
     this.items = [];
@@ -58,21 +110,25 @@ export default class OpenFrom extends View {
       try {
         this.items = await this.load();
       } catch (e) {
-        this.error = String(e.message ?? e);
+        this.error = String(e instanceof Error ? e.message : e);
       }
       this.loading = false;
       cx.notify();
     });
   }
 
-  async sh(cmd, args, timeout = 20000) {
+  async sh(cmd: string, args: string[], timeout = 20000): Promise<ExecResult> {
     if (cmd === "wt" && !this.p.machine && windowsHere()) throw new Error(NO_WT);
-    return exec(cmd, args, { cwd: this.p.folder, on: this.p.machine, timeout });
+    return exec(cmd, args, {
+      ...(this.p.folder ? { cwd: this.p.folder } : {}),
+      ...(this.p.machine ? { on: this.p.machine } : {}),
+      timeout,
+    });
   }
 
   // Worktrees first, then PRs, then branches by last commit; each name once, as the
   // kind that says the most about it.
-  async load() {
+  async load(): Promise<OpenFromItem[]> {
     const [list, local, remote, prs] = await Promise.all([
       this.sh("wt", ["list", "--json"]).catch(() => null),
       this.sh("git", [
@@ -96,11 +152,11 @@ export default class OpenFrom extends View {
         "number,title,headRefName,isDraft",
       ]).catch(() => null),
     ]);
-    const items = [];
-    const taken = new Set();
-    let main = null;
+    const items: OpenFromItem[] = [];
+    const taken = new Set<string>();
+    let main: string | null = null;
     if (list?.code === 0) {
-      const repo = JSON.parse(list.stdout).repos?.[0];
+      const repo = (JSON.parse(list.stdout) as { repos?: WtRepo[] }).repos?.[0];
       main = repo?.defaultBranch ?? null;
       for (const w of repo?.worktrees ?? []) {
         if (!w.branch) continue;
@@ -109,13 +165,13 @@ export default class OpenFrom extends View {
           kind: "worktree",
           name: w.name,
           branch: w.branch,
-          path: w.open ? w.path : null,
+          path: w.open ? (w.path ?? null) : null,
           hint: w.open ? "open" : w.wip ? "closed · wip" : "closed",
         });
       }
     }
     if (prs?.code === 0)
-      for (const pr of JSON.parse(prs.stdout || "[]")) {
+      for (const pr of JSON.parse(prs.stdout || "[]") as GhPr[]) {
         if (taken.has(pr.headRefName)) continue;
         taken.add(pr.headRefName);
         items.push({
@@ -145,36 +201,40 @@ export default class OpenFrom extends View {
     return items;
   }
 
-  shown() {
+  shown(): OpenFromItem[] {
     const f = this.filter.trim().toLowerCase();
     if (!f) {
-      const seen = {};
-      return this.items.filter((i) => (seen[i.kind] = (seen[i.kind] ?? 0) + 1) <= FIRST[i.kind]);
+      const seen: Partial<Record<EntryKind, number>> = {};
+      return this.items.filter((i) => {
+        const count = (seen[i.kind] ?? 0) + 1;
+        seen[i.kind] = count;
+        return count <= FIRST[i.kind];
+      });
     }
     return this.items
       .map((item, i) => ({ item, i, s: rank(item, f) }))
-      .filter((m) => m.s !== null)
+      .filter((m): m is { item: OpenFromItem; i: number; s: number } => m.s !== null)
       .sort((x, y) => x.s - y.s || x.i - y.i)
       .slice(0, LIMIT)
       .map((m) => m.item);
   }
 
   // The picked branch completes what is typed (Tab); null when it wouldn't add anything.
-  completion() {
+  completion(): string | null {
     const item = this.shown()[this.at];
     return item && item.branch !== this.filter ? item.branch : null;
   }
 
   // The worktree's folder, made or reopened by wt; a PR's head is fetched into a local
   // branch first (forks too), a branch only on origin starts from origin's copy.
-  async folderFor(item) {
+  async folderFor(item: OpenFromItem): Promise<string> {
     if (item.path) return item.path;
-    const ok = (r, what) => {
+    const ok = (r: ExecResult, what: string): ExecResult => {
       if (r.code !== 0)
         throw new Error((r.stderr || r.stdout || `${what} failed`).trim().split("\n").pop());
       return r;
     };
-    const has = async (b) =>
+    const has = async (b: string): Promise<boolean> =>
       (await this.sh("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${b}`])).code === 0;
     let args = [item.branch];
     if (item.kind === "pr" && !(await has(item.branch)))
@@ -191,10 +251,10 @@ export default class OpenFrom extends View {
       args = [item.branch, `origin/${item.branch}`];
     }
     const r = ok(await this.sh("wt", ["new", ...args], 120000), "wt new");
-    return r.stdout.trim().split("\n").pop();
+    return r.stdout.trim().split("\n").pop() ?? "";
   }
 
-  open(item, cx) {
+  open(item: OpenFromItem, cx: Context): void {
     if (this.busy) return;
     this.busy = item;
     this.error = null;
@@ -203,27 +263,21 @@ export default class OpenFrom extends View {
       try {
         const folder = await this.folderFor(item);
         run("space.new", { machine: this.p.machine ?? "", folder });
-        closeOverlay(this.p.overlay);
+        if (this.p.overlay) closeOverlay(this.p.overlay);
       } catch (e) {
-        this.error = String(e.message ?? e);
+        this.error = String(e instanceof Error ? e.message : e);
         this.busy = null;
         cx.notify();
       }
     });
   }
 
-  render() {
-    const t = theme();
+  override render(): Element {
+    const t = colors();
     const rows = this.shown();
     const typed = Boolean(this.filter.trim());
     const complete = this.completion();
-    const icon = {
-      worktree: "folder",
-      pr: "git-compare",
-      branch: "git-branch",
-      remote: "git-branch",
-    };
-    const list = [];
+    const list: Element[] = [];
     rows.forEach((item, i) => {
       if (!typed && item.kind !== rows[i - 1]?.kind)
         list.push(
@@ -233,7 +287,7 @@ export default class OpenFrom extends View {
             .pb(2)
             .text_size(10.5)
             .font_semibold()
-            .text_color(t.dim)
+            .text_color(t.dim!)
             .child(HEADS[item.kind]),
         );
       list.push(
@@ -245,26 +299,26 @@ export default class OpenFrom extends View {
           .gap(8)
           .items_center()
           .rounded(5)
-          .when(i === this.at, (el) => el.bg(t.hover))
+          .when(i === this.at, (el) => el.bg(t.hover!))
           .cursor_pointer()
-          .hover((el) => el.bg(t.hover))
+          .hover((el) => el.bg(t.hover!))
           .tooltip(item.branch)
           .on_click((_e, cx) => this.open(item, cx))
           .child(
-            svg(`mods/workspace-chrome/${icon[item.kind]}.svg`)
+            svg(chromeIcon(ICONS[item.kind]))
               .size(12)
               .flex_none()
-              .text_color(item.kind === "remote" ? t.dim : t.muted),
+              .text_color(item.kind === "remote" ? t.dim! : t.muted!),
           )
           .child(
             div()
               .flex_1()
               .min_w(0)
               .truncate()
-              .text_color(item.kind === "remote" ? t.muted : t.foreground)
+              .text_color(item.kind === "remote" ? t.muted! : t.foreground!)
               .child(this.busy === item ? `${item.name}\u2026` : item.name),
           )
-          .child(div().flex_none().text_size(10.5).text_color(t.dim).child(item.hint)),
+          .child(div().flex_none().text_size(10.5).text_color(t.dim!).child(item.hint)),
       );
     });
     return v_flex()
@@ -273,7 +327,7 @@ export default class OpenFrom extends View {
       .h(380)
       .p(6)
       .gap(4)
-      .bg(t.popover)
+      .bg(t.popover!)
       .text_size(12)
       .on_key_down((e, cx) => handlePickerKey(e, cx, this, rows, complete))
       .child(
@@ -281,7 +335,7 @@ export default class OpenFrom extends View {
           .px(6)
           .pt(2)
           .text_size(10.5)
-          .text_color(t.dim)
+          .text_color(t.dim!)
           .child(`Open in ${this.p.repo ?? "this repo"} as a worktree`),
       )
       .child(pickerInput(t, this.input, { typed, complete, maxHintWidth: 140 }))
@@ -297,7 +351,7 @@ export default class OpenFrom extends View {
               div()
                 .px(6)
                 .py(6)
-                .text_color(t.dim)
+                .text_color(t.dim!)
                 .child("Loading worktrees, branches and PRs\u2026"),
             ),
           )
@@ -306,13 +360,13 @@ export default class OpenFrom extends View {
               div()
                 .px(6)
                 .py(6)
-                .text_color(t.dim)
+                .text_color(t.dim!)
                 .child(typed ? "Nothing matches." : "No worktrees, PRs or branches."),
             ),
           ),
       )
       .when(Boolean(this.error), (el) =>
-        el.child(div().px(6).py(4).text_size(11).text_color(t.blocked).child(this.error)),
+        el.child(div().px(6).py(4).text_size(11).text_color(t.blocked!).child(this.error!)),
       );
   }
 }

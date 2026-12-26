@@ -1,15 +1,16 @@
 // Ctrl-click on a file link in a terminal: the file opens at its line in the editor the app table
 // picks, as a note is handed to an app. A file on another machine opens in Zed over ssh. Images,
-// PDFs and folders are left to Herdr's own opener ("pass"). What is decided is in `link-plan.js`.
+// PDFs and folders are left to Herdr's own opener ("pass"). What is decided is in `link-plan.ts`.
 // A `localhost` URL printed on another machine is reached through an ssh tunnel from this one, and
-// the browser is pointed at this end; `tunnel-plan.js` decides that.
+// the browser is pointed at this end; `tunnel-plan.ts` decides that.
 import { exec, hc, home, notify, readTextFile, run, spaces, terminals, window } from "herdr";
 import { configPath, DETACH } from "@agents/launch/apps.ts";
 import { loadApps } from "@agents/launch/load.ts";
+import { xdgConfigHome } from "../../shared/env.ts";
 import { loadMachine } from "../../shared/machine-load.ts";
 import { codeUrl, distroOf } from "../../shared/platform.ts";
 import { openUrl, powershell, windowsHere } from "../../shared/windows.ts";
-import { hostOf, openArgv, target } from "./link-plan.js";
+import { hostOf, openArgv, target, type LinkClick, type MachineEntry } from "./link-plan.ts";
 import {
   browserArgv,
   liveTunnel,
@@ -21,45 +22,51 @@ import {
   tunnelPlan,
   tunnelState,
   tunnelVerdict,
-} from "./tunnel-plan.js";
+  type LoopbackUrl,
+  type TerminalLike,
+} from "./tunnel-plan.ts";
 
 const PROBE_MS = 3000;
 // A handler has 30 s to answer: what is left after this is for asking and for the browser.
 const CONNECT_MS = 20_000;
 
-async function config() {
-  const env = await exec("sh", ["-c", 'printf "%s\\n" "${XDG_CONFIG_HOME-}"']).catch(
-    () => undefined,
-  );
-  const path = configPath({ HOME: home(), XDG_CONFIG_HOME: env?.stdout.trim() || undefined });
+async function config(): Promise<{ text: string | undefined; platform: "mac" | "linux" }> {
+  const path = configPath({ HOME: home(), XDG_CONFIG_HOME: await xdgConfigHome() });
   const text = path ? ((await readTextFile(path).catch(() => null)) ?? undefined) : undefined;
   return { text, platform: window()?.platform === "macos" ? "mac" : "linux" };
 }
 
-const loader = {
+const loader: Parameters<typeof loadApps>[0] = {
   run: async (argv, timeoutMs) => {
     const [command, ...args] = argv;
+    if (!command) return undefined;
     const r = await exec(command, args, { timeout: timeoutMs }).catch(() => undefined);
     return r && { exitCode: r.code, stdout: r.stdout };
   },
   config,
 };
 
-async function machineList() {
+async function machineList(): Promise<MachineEntry[] | undefined> {
   const listed = await hc(["machine", "ls", "--json"]).catch(() => undefined);
   try {
-    return JSON.parse(listed?.stdout ?? "{}").machines;
+    return (JSON.parse(listed?.stdout ?? "{}") as { machines?: MachineEntry[] }).machines;
   } catch {
     return undefined;
   }
 }
 
-const named = (machines, name) =>
+const named = (
+  machines: readonly MachineEntry[] | undefined,
+  name: string | null | undefined,
+): MachineEntry | undefined =>
   (Array.isArray(machines) ? machines : []).find((m) => m?.name === name);
 
 // Windows: a file on another machine opens in VS Code, which reaches a distribution or an ssh host
 // itself. A file of Windows' own is left to Herdr's opener.
-async function windowsFile(t, name) {
+async function windowsFile(
+  t: { file: string; line: number | undefined; remote: boolean },
+  name: string | null | undefined,
+): Promise<"handled" | "pass"> {
   if (!t.remote) return "pass";
   const machines = await machineList();
   const distro = distroOf(named(machines, name));
@@ -86,13 +93,13 @@ done
 exit 1`;
 // The same on Windows, which has no bash: its own list of what listens, since a connection to a
 // closed port takes it two seconds to refuse.
-const windowsProbe = (port, tries) => `foreach ($i in 1..${tries}) {
+const windowsProbe = (port: number, tries: number): string => `foreach ($i in 1..${tries}) {
   if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains ${port}) { exit 0 }
   if ($i -lt ${tries}) { Start-Sleep -Milliseconds 250 }
 }
 exit 1`;
 // true, false, or undefined when the probe could not run at all.
-const listening = async (port, wait = false) => {
+const listening = async (port: number, wait = false): Promise<boolean | undefined> => {
   if (windowsHere()) {
     const r = await powershell(windowsProbe(Number(port), wait ? 4 : 1), { timeout: 10000 }).catch(
       () => undefined,
@@ -106,12 +113,19 @@ const listening = async (port, wait = false) => {
 };
 
 /** Until the tunnel's port takes connections ("up"), its ssh ends ("ended") or time runs out. */
-async function connected(argv, local, ignore) {
+async function connected(
+  argv: readonly string[],
+  local: number,
+  ignore: ReadonlySet<string>,
+): Promise<"up" | "ended" | "timeout"> {
   const until = Date.now() + CONNECT_MS;
   while (Date.now() < until) {
     const up = await listening(local, true);
     if (up === undefined) return "timeout";
-    const verdict = tunnelVerdict(up, tunnelState(terminals(), argv, ignore));
+    const verdict = tunnelVerdict(
+      up,
+      tunnelState(terminals() as readonly TerminalLike[], argv, ignore),
+    );
     if (verdict === "open") return "up";
     if (verdict === "ended") return "ended";
     // Listening already (the probe returned at once) but not yet known to be this tunnel's ssh.
@@ -122,7 +136,7 @@ async function connected(argv, local, ignore) {
 
 // Every way a tunnel does not come up ends as Herdr's own opening of the link, said in a toast so
 // the page it opens is not taken for the other machine's.
-function gaveUp(plan, why) {
+function gaveUp(plan: { host: string; port: number; url: LoopbackUrl }, why: string): "pass" {
   notify({
     title: `No tunnel to ${plan.host}:${plan.port}`,
     body: `${why}. The link opened on this computer instead.`,
@@ -133,10 +147,10 @@ function gaveUp(plan, why) {
 
 // Local ports a click has chosen and is still bringing a tunnel up on: a second click's probe finds
 // them free until ssh has bound them.
-const claimed = new Set();
+const claimed = new Set<number>();
 
-async function handleUrl(click) {
-  const mine = new Set();
+async function handleUrl(click: LinkClick): Promise<"handled" | "pass"> {
+  const mine = new Set<number>();
   try {
     return await tunnelUrl(click, mine);
   } finally {
@@ -144,16 +158,20 @@ async function handleUrl(click) {
   }
 }
 
-async function tunnelUrl(click, mine) {
+async function tunnelUrl(click: LinkClick, mine: Set<number>): Promise<"handled" | "pass"> {
   const machines = click.source.machine ? await machineList() : undefined;
   // WSL forwards a distribution's ports to Windows: the link is good here as it is.
   if (windowsHere() && distroOf(named(machines, click.source.machine))) return "pass";
   const plan = tunnelPlan(click, machines);
   if ("decline" in plan) return "pass";
-  const live = liveTunnel(terminals(), plan.host, plan.port);
+  const live = liveTunnel(terminals() as readonly TerminalLike[], plan.host, plan.port);
   let local = live?.local;
   // Every terminal but the one waited for: a new tab's, or the live tunnel's.
-  const ignore = new Set(terminals().map((t) => t?.address));
+  const ignore = new Set(
+    terminals()
+      .map((t) => t?.address)
+      .filter((a): a is string => Boolean(a)),
+  );
   if (live) ignore.delete(live.address);
   if (local === undefined) {
     for (const port of localPorts(plan.port, claimed)) {
@@ -193,13 +211,13 @@ async function tunnelUrl(click, mine) {
   const { config: table, installed } = await loadApps(loader, { probeMs: PROBE_MS });
   const argv = browserArgv(table.apps, installed, throughTunnel(plan.url, local));
   if (!argv) return gaveUp(plan, "No browser in the app table");
-  const ran = await exec(DETACH[0], [...DETACH.slice(1), ...argv], { timeout: PROBE_MS }).catch(
+  const ran = await exec(DETACH[0]!, [...DETACH.slice(1), ...argv], { timeout: PROBE_MS }).catch(
     () => undefined,
   );
   return ran?.code === 0 ? "handled" : gaveUp(plan, "The browser did not start");
 }
 
-export async function handleLink(click) {
+export async function handleLink(click: LinkClick): Promise<"handled" | "pass"> {
   if (click.link.kind === "url") return handleUrl(click).catch(() => "pass");
   const t = target(click);
   if ("decline" in t) return "pass";
@@ -215,10 +233,10 @@ export async function handleLink(click) {
   const host = t.remote ? hostOf(await machineList(), click.source.machine) : undefined;
   const { config: table, installed } = await loadApps(loader, { probeMs: PROBE_MS });
   const open = openArgv(click, table.apps, installed, { host, isDir: stat?.code === 0 });
-  if (!open.argv) return "pass";
+  if ("decline" in open) return "pass";
   // Detached: an editor's launcher can outlive this call, and its output is not ours.
-  const ran = await exec(DETACH[0], [...DETACH.slice(1), ...open.argv], {
-    cwd: open.cwd,
+  const ran = await exec(DETACH[0]!, [...DETACH.slice(1), ...open.argv], {
+    ...(open.cwd ? { cwd: open.cwd } : {}),
     timeout: PROBE_MS,
   }).catch(() => undefined);
   return ran?.code === 0 ? "handled" : "pass";

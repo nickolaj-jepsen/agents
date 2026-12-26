@@ -1,42 +1,43 @@
-import { View, div, svg, image } from "gpui-kit";
+import { View, div, svg, image, type Color, type Element } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { showJump } from "./jump.js";
-import { panes, props, run, theme, home } from "herdr";
+import { panes, props, run, home, type Program } from "herdr";
+import { showJump } from "./jump.ts";
 import { tilde } from "../../shared/platform.ts";
+import { chromeIcon, colors, modIcon, type Theme } from "../../shared/ui.ts";
 
-function icon(p, size, color) {
+function icon(p: Program | null | undefined, size: number, color: Color): Element | null {
   if (!p?.icon) return null;
   return p.tint
     ? svg(p.icon).size(size).flex_none().text_color(color)
     : image(p.icon).w(size).h(size).flex_none();
 }
 
-function folder(cwd) {
+function folder(cwd: string | null | undefined): string {
   return cwd ? tilde(cwd, home()) : "";
 }
 
-function programInk(theme, background) {
+function programInk(t: Theme, background: string): Theme {
   const rgb = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16));
-  const linear = (channel) => {
+  const linear = (channel: number): number => {
     const srgb = channel / 255;
     return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
   };
-  const light = 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+  const light = 0.2126 * linear(rgb[0]!) + 0.7152 * linear(rgb[1]!) + 0.0722 * linear(rgb[2]!);
   const black = (light + 0.05) / 0.05;
   const white = 1.05 / (light + 0.05);
   const ink = black >= white ? 0 : 255;
-  const mix = (weight) =>
-    "#" +
-    rgb
-      .map((channel) =>
-        Math.round(channel + (ink - channel) * weight)
-          .toString(16)
-          .padStart(2, "0"),
-      )
-      .join("");
+  const mix = (weight: number): Color =>
+    ("#" +
+      rgb
+        .map((channel) =>
+          Math.round(channel + (ink - channel) * weight)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("")) as Color;
   const foreground = mix(1);
   return {
-    ...theme,
+    ...t,
     foreground,
     muted: foreground,
     dim: mix(0.78),
@@ -49,30 +50,38 @@ function programInk(theme, background) {
 }
 
 export default class Pane extends View {
-  init() {
+  hovered = false;
+
+  override init(): void {
     this.hovered = false;
   }
 
-  button(t, id, icon, command, args) {
+  button(
+    t: Theme,
+    id: string,
+    iconName: string,
+    command: string,
+    args: Record<string, unknown>,
+  ): Element {
     return div()
       .id(id)
       .p(3)
       .rounded(4)
-      .text_color(t.dim)
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .text_color(t.dim!)
+      .hover((s) => s.bg(t.hover!).text_color(t.foreground!))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         run(command, args);
       })
-      .child(svg(`mods/pane/${icon}.svg`).size(14));
+      .child(svg(modIcon("pane", iconName)).size(14));
   }
 
-  render() {
-    const pane = props()?.pane;
+  override render(): Element {
+    const pane = (props() as { pane?: string } | undefined)?.pane;
     const all = panes();
-    const p = all.find((p) => p.pane === pane);
+    const p = all.find((item) => item.pane === pane);
     if (!p) return div();
-    const base = theme();
+    const base = colors();
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;
     // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
@@ -83,7 +92,7 @@ export default class Pane extends View {
       title ||
       p.program?.name ||
       "terminal";
-    const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
+    const pic = icon(p.program, 14, p.focused ? t.foreground! : t.dim!);
     const st = p.status;
     return h_flex()
       .id(`pane-head-${pane}`)
@@ -91,7 +100,7 @@ export default class Pane extends View {
       .px(14)
       .gap(8)
       .items_center()
-      .when(!background, (el) => el.bg(t.background))
+      .when(!background, (el) => el.bg(t.background!))
       .text_size(12.5)
       .on_hover((hovered, cx) => {
         this.hovered = hovered;
@@ -103,7 +112,7 @@ export default class Pane extends View {
           div()
             .flex_none()
             .opacity(p.focused || background ? 1 : 0.6)
-            .child(pic),
+            .child(pic!),
         ),
       )
       .child(
@@ -112,7 +121,7 @@ export default class Pane extends View {
           .truncate()
           .max_w(260)
           .font_medium()
-          .text_color(p.focused ? t.foreground : t.muted)
+          .text_color(p.focused ? t.foreground! : t.muted!)
           .child(name),
       )
       .when(p.zoomed, (el) =>
@@ -125,18 +134,18 @@ export default class Pane extends View {
             .gap(5)
             .items_center()
             .rounded(6)
-            .bg(t.accent + "24")
+            .bg(`${t.accent!}24`)
             .text_size(11)
             .font_medium()
-            .text_color(t.accent)
+            .text_color(t.accent!)
             .cursor_pointer()
-            .hover((s) => s.bg(t.accent + "38"))
+            .hover((s) => s.bg(`${t.accent!}38`))
             .tooltip("Show all panes")
             .on_click((_e, cx) => {
               cx.stop_propagation();
               run("pane.zoom", { pane });
             })
-            .child(svg("mods/pane/unzoom.svg").size(12))
+            .child(svg(modIcon("pane", "unzoom")).size(12))
             .child(`Zoomed · ${all.filter((o) => o.tab === p.tab).length} panes`),
         ),
       )
@@ -144,17 +153,11 @@ export default class Pane extends View {
         div()
           .flex_1()
           .truncate()
-          .text_color(t.dim)
+          .text_color(t.dim!)
           .child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)),
       )
       .when(st === "working", (el) =>
-        el.child(
-          svg("mods/workspace-chrome/spinner.svg")
-            .size(12)
-            .flex_none()
-            .text_color(t.working)
-            .spin(900),
-        ),
+        el.child(svg(chromeIcon("spinner")).size(12).flex_none().text_color(t.working!).spin(900)),
       )
       .when(st === "blocked", (el) =>
         el.child(
@@ -165,14 +168,14 @@ export default class Pane extends View {
             .flex()
             .items_center()
             .rounded(5)
-            .bg(t.blocked + "26")
+            .bg(`${t.blocked!}26`)
             .text_size(10.5)
             .font_semibold()
-            .text_color(t.blocked)
+            .text_color(t.blocked!)
             .child("Needs you"),
         ),
       )
-      .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
+      .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done!)))
       .when(this.hovered, (el) =>
         el
           .child(
@@ -199,12 +202,12 @@ export default class Pane extends View {
             .gap(4)
             .items_center()
             .rounded(6)
-            .bg(t.hover)
+            .bg(t.hover!)
             .text_size(11)
             .font_medium()
-            .text_color(t.foreground)
+            .text_color(t.foreground!)
             .cursor_pointer()
-            .hover((s) => s.bg(t.dim + "44"))
+            .hover((s) => s.bg(`${t.dim!}44`))
             .tooltip("Jump to the end")
             .on_click((_e, cx) => {
               cx.stop_propagation();

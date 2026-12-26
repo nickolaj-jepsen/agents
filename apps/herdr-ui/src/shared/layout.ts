@@ -1,6 +1,7 @@
 /** Minimal shape of a node in a Herdr layout tree. */
 export interface LayoutNode {
   id?: string;
+  active?: string;
   size?: { px?: number; fr?: number };
   hidden?: boolean;
   children?: LayoutNode[];

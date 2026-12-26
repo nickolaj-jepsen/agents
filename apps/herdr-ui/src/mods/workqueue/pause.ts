@@ -4,9 +4,19 @@
 // seen again, by a short poll: nothing else tells a mod the window came back.
 export const POLL = 2000;
 
-export function startFeeds({ every, visible, intervals, refresh }) {
-  const skipped = new Set();
-  const attempt = (kind, cx) => {
+export function startFeeds<Cx = unknown>({
+  every,
+  visible,
+  intervals,
+  refresh,
+}: {
+  every: (ms: number, fn: (cx: Cx) => void) => void;
+  visible: () => boolean;
+  intervals: Record<string, number>;
+  refresh: (kind: string, cx: Cx | undefined) => void;
+}): void {
+  const skipped = new Set<string>();
+  const attempt = (kind: string, cx: Cx | undefined) => {
     if (visible()) {
       skipped.delete(kind);
       refresh(kind, cx);

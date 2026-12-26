@@ -11,7 +11,7 @@ export interface WorkqueueShared {
 export interface NotesShared {
   key: string | null;
   badge: number;
-  newest: number | null;
+  newest: string | null;
   rev: string;
 }
 

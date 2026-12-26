@@ -39,7 +39,7 @@ export function pickerInput(
     typed,
     complete,
     maxHintWidth = 120,
-  }: { typed: string; complete?: string | null; maxHintWidth?: number },
+  }: { typed: boolean | string; complete?: string | null; maxHintWidth?: number },
 ): Element {
   return h_flex()
     .h(30)

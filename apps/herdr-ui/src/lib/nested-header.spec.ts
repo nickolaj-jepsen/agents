@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { label } from "../mods/nested-header/tab-label.js";
-import { newSwipe, readPanels, wheelStep } from "../mods/nested-header/wheel.js";
+import { label } from "../mods/nested-header/tab-label.ts";
+import { newSwipe, readPanels, wheelStep } from "../mods/nested-header/wheel.ts";
 import { dropIndex, moved } from "../shared/drop.ts";
 
 const agent = (title: string, extra = {}) => ({

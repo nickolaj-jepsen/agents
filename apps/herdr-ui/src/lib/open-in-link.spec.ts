@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readConfig } from "@agents/launch/apps.ts";
-import { hostOf, openArgv } from "../mods/open-in/link-plan.js";
+import { hostOf, openArgv } from "../mods/open-in/link-plan.ts";
 
 // A Ctrl-click on a file link: the link is text a program printed, so it must end as one argument
 // of the app table's command, or as no handling at all.

@@ -10,8 +10,127 @@ export const LONG = 3 * DAY;
 // Your own PRs untouched this long fold into one dormant line.
 export const DORMANT = 30 * DAY;
 
+export type WorkTab = "work" | "personal";
+export type MineWhy = "conflict" | "ci" | "changes" | "ready" | "pending" | "stuck";
+
+export interface GhPrNode {
+  number: number;
+  title: string;
+  url: string;
+  isDraft?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  headRefName?: string;
+  additions?: number;
+  deletions?: number;
+  mergeable?: string;
+  reviewDecision?: string | null;
+  repository: { nameWithOwner: string; owner: { login: string } };
+  author?: { login?: string } | null;
+  reviewRequests?: {
+    nodes?: { requestedReviewer?: { __typename?: string; login?: string; slug?: string } | null }[];
+  };
+  latestReviews?: { totalCount?: number; nodes?: { state: string }[] };
+  reviewThreads?: { nodes?: { isResolved: boolean }[] };
+  commits?: { nodes?: { commit?: { statusCheckRollup?: { state?: string } | null } }[] };
+  timelineItems?: {
+    nodes?: {
+      __typename?: string;
+      createdAt?: string;
+      submittedAt?: string;
+      requestedReviewer?: { __typename?: string; login?: string } | null;
+    }[];
+  };
+}
+
+export interface GhData {
+  viewer?: { login?: string };
+  direct?: { nodes?: (GhPrNode | null)[] };
+  review?: { nodes?: (GhPrNode | null)[] };
+  mine?: { nodes?: (GhPrNode | null)[] };
+}
+
+export interface LinearIssueNode {
+  identifier: string;
+  title: string;
+  url: string;
+  priority: number;
+  branchName?: string | null;
+  updatedAt?: string;
+  state?: { name?: string; type?: string } | null;
+  attachments?: { nodes?: { url?: string | null }[] };
+}
+
+export type CardSignal =
+  | { kind: "ci"; state: "failing" | "pending"; tone: string; tip: string }
+  | { kind: "diff"; added: number; removed: number; tone?: string; tip?: string }
+  | { kind: "approved"; count: number; tone: string; tip: string }
+  | { kind: "changes"; count: number; tone: string; tip: string }
+  | { kind: "threads"; count: number; tone: string; tip: string }
+  | { kind: "age"; text: string; tone: string; tip: string };
+
+export interface CardHighlight {
+  text: string;
+  tone: string;
+  priority?: "urgent" | "high" | null;
+}
+
+export interface BaseCard {
+  key: string;
+  tab: WorkTab;
+  title: string;
+  url: string;
+  repo: string | null;
+  number: number | null;
+  branch: string | null | undefined;
+  where: string;
+  who: string | null;
+  highlight: CardHighlight;
+  signals: CardSignal[];
+  team?: boolean;
+}
+
+export interface ReviewCard extends BaseCard {
+  kind: "review";
+  repo: string;
+  number: number;
+  team: boolean;
+  since: number;
+  age: number;
+}
+
+export interface MineCard extends BaseCard {
+  kind: "mine";
+  repo: string;
+  number: number;
+  why: MineWhy;
+  dormant: boolean;
+  age: number;
+}
+
+export interface LinearCard extends BaseCard {
+  kind: "linear";
+  id: string;
+  pr: { repo: string; number: number; url: string; open: boolean } | null;
+  order: [number, number, number];
+}
+
+export type WorkCard = ReviewCard | MineCard | LinearCard;
+
+export interface TabBucket {
+  review: ReviewCard[];
+  mine: MineCard[];
+  dormant: MineCard[];
+  linear: LinearCard[];
+}
+
+export interface WorkTabs {
+  work: TabBucket;
+  personal: TabBucket;
+}
+
 // Time between two instants without Saturdays and Sundays (local time).
-export function workingMs(from, to) {
+export function workingMs(from: number, to: number): number {
   if (!(to > from)) return 0;
   let total = 0;
   let at = from;
@@ -26,20 +145,16 @@ export function workingMs(from, to) {
   return total;
 }
 
-export const ago = (ms) => sharedAgo(ms, { months: true });
+export const ago = (ms: number): string => sharedAgo(ms, { months: true });
 
-const time = (s) => (s ? Date.parse(s) : 0);
-const repoName = (pr) => pr.repository.nameWithOwner.split("/").pop();
-/**
- * The tab a repository owner's pull requests are in. With no work organisation named
- * (`workOrg` null) every one is Work.
- * @param {string} owner
- * @param {string | null} [workOrg]
- */
-export const tabOf = (owner, workOrg = null) =>
+const time = (s: string | undefined): number => (s ? Date.parse(s) : 0);
+const repoName = (pr: GhPrNode): string => pr.repository.nameWithOwner.split("/").pop() ?? "";
+
+/** The tab a repository owner's pull requests are in. With no work organisation named, every one is Work. */
+export const tabOf = (owner: string, workOrg: string | null = null): WorkTab =>
   workOrg === null || owner === workOrg ? "work" : "personal";
 
-function ci(pr) {
+function ci(pr: GhPrNode): "failing" | "pending" | "passing" | null {
   const state = pr.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
   if (state === "FAILURE" || state === "ERROR") return "failing";
   if (state === "PENDING" || state === "EXPECTED") return "pending";
@@ -47,10 +162,9 @@ function ci(pr) {
 }
 
 // The signals on a PR card's last line, in a fixed order: CI, size, reviews, threads.
-function signals(pr, own) {
-  const out = [];
+function signals(pr: GhPrNode, own: boolean): CardSignal[] {
+  const out: CardSignal[] = [];
   const state = ci(pr);
-  // A passing check is the norm: only failing or pending earns a mark.
   if (state && state !== "passing")
     out.push({
       kind: "ci",
@@ -84,10 +198,9 @@ function signals(pr, own) {
   return out;
 }
 
-function prCard(pr, kind, workOrg) {
+function prCardBase(pr: GhPrNode, kind: "review" | "mine", workOrg: string | null) {
   return {
     key: `${kind}-${pr.url}`,
-    kind,
     tab: tabOf(pr.repository.owner.login, workOrg),
     title: pr.title,
     url: pr.url,
@@ -100,7 +213,7 @@ function prCard(pr, kind, workOrg) {
 }
 
 // When this review was last asked of you (or one of your teams): a re-request counts anew.
-function requestedAt(pr, login, direct) {
+function requestedAt(pr: GhPrNode, login: string | undefined, direct: boolean): number {
   const events = (pr.timelineItems?.nodes ?? []).filter(
     (e) => e.__typename === "ReviewRequestedEvent",
   );
@@ -111,26 +224,31 @@ function requestedAt(pr, login, direct) {
   return time(last?.createdAt) || time(pr.createdAt);
 }
 
-/** @param {string | null} [workOrg] */
-export function reviewCard(pr, login, now, workOrg = null) {
+export function reviewCard(
+  pr: GhPrNode,
+  login: string | undefined,
+  now: number,
+  workOrg: string | null = null,
+): ReviewCard {
   const direct = (pr.reviewRequests?.nodes ?? []).some((n) => n.requestedReviewer?.login === login);
   const since = requestedAt(pr, login, direct);
   const waited = now - since;
-  const card = prCard(pr, "review", workOrg);
-  // Everything here was requested of you: lead with who is waiting, and for how long.
-  card.highlight = {
-    text: `${pr.author?.login ?? "?"} · ${ago(waited)}`,
-    tone: workingMs(since, now) > LONG ? "blocked" : "muted",
+  return {
+    ...prCardBase(pr, "review", workOrg),
+    kind: "review",
+    highlight: {
+      text: `${pr.author?.login ?? "?"} · ${ago(waited)}`,
+      tone: workingMs(since, now) > LONG ? "blocked" : "muted",
+    },
+    who: direct ? null : "team",
+    team: !direct,
+    since,
+    age: waited,
   };
-  card.who = direct ? null : "team";
-  card.team = !direct;
-  card.since = since;
-  card.age = waited;
-  return card;
 }
 
 // When your PR last started waiting on a review: its latest request, readiness or review.
-function waitingSince(pr) {
+function waitingSince(pr: GhPrNode): number {
   let at = time(pr.createdAt);
   for (const e of pr.timelineItems?.nodes ?? [])
     at = Math.max(at, time(e.createdAt ?? e.submittedAt));
@@ -138,7 +256,10 @@ function waitingSince(pr) {
 }
 
 // Why your own PR needs you, most pressing first; null while it doesn't.
-export function mineReason(pr, now) {
+export function mineReason(
+  pr: GhPrNode,
+  now: number,
+): { text: string; tone: string; why: MineWhy } | null {
   const failing = ci(pr) === "failing";
   if (pr.mergeable === "CONFLICTING") return { text: "Conflict", tone: "blocked", why: "conflict" };
   if (failing) return { text: "CI failing", tone: "blocked", why: "ci" };
@@ -165,34 +286,42 @@ export function mineReason(pr, now) {
   return null;
 }
 
-/** @param {string | null} [workOrg] */
-export function mineCard(pr, now, workOrg = null) {
+export function mineCard(
+  pr: GhPrNode,
+  now: number,
+  workOrg: string | null = null,
+): MineCard | null {
   const reason = mineReason(pr, now);
   if (!reason) return null;
-  const card = prCard(pr, "mine", workOrg);
+  const base = prCardBase(pr, "mine", workOrg);
   const idle = now - time(pr.updatedAt);
-  card.highlight = { text: reason.text, tone: reason.tone };
-  card.why = reason.why;
-  card.who = null;
-  // The reason already says CI or a conflict is wrong; don't ring twice.
-  if (reason.tone === "blocked") for (const s of card.signals) if (s.kind === "ci") s.tone = "dim";
-  card.signals.push({ kind: "age", text: ago(idle), tone: "dim", tip: `Updated ${ago(idle)} ago` });
-  card.dormant = idle > DORMANT;
-  card.age = idle;
-  return card;
+  if (reason.tone === "blocked") for (const s of base.signals) if (s.kind === "ci") s.tone = "dim";
+  base.signals.push({ kind: "age", text: ago(idle), tone: "dim", tip: `Updated ${ago(idle)} ago` });
+  return {
+    ...base,
+    kind: "mine",
+    highlight: { text: reason.text, tone: reason.tone },
+    why: reason.why,
+    who: null,
+    dormant: idle > DORMANT,
+    age: idle,
+  };
 }
 
-const STATE_ORDER = { started: 0, unstarted: 1, triage: 2 };
-const PRIORITY_ORDER = (p) => (p >= 1 && p <= 4 ? p : 5);
+const STATE_ORDER: Record<string, number> = { started: 0, unstarted: 1, triage: 2 };
+const PRIORITY_ORDER = (p: number): number => (p >= 1 && p <= 4 ? p : 5);
 const PR_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/;
 
-export function linearCard(issue, openPrs, now) {
+export function linearCard(
+  issue: LinearIssueNode,
+  openPrs: ReadonlyMap<string, GhPrNode>,
+  now: number,
+): LinearCard {
   const prs = (issue.attachments?.nodes ?? [])
     .map((a) => PR_URL.exec(a.url ?? ""))
-    .filter(Boolean)
-    .map((m) => ({ repo: m[1], number: Number(m[2]), url: m[0] }));
-  // Prefer a PR that's still open (it has a branch to work in), else the latest linked.
-  const pr = prs.find((p) => openPrs.has(p.url)) ?? (prs.length ? prs[prs.length - 1] : null);
+    .filter((m): m is RegExpExecArray => Boolean(m))
+    .map((m) => ({ repo: m[1]!, number: Number(m[2]), url: m[0]! }));
+  const pr = prs.find((p) => openPrs.has(p.url)) ?? (prs.length ? prs[prs.length - 1]! : null);
   const open = pr ? openPrs.get(pr.url) : null;
   const updated = time(issue.updatedAt);
   return {
@@ -221,22 +350,24 @@ export function linearCard(issue, openPrs, now) {
         tip: `Updated ${ago(now - updated)} ago`,
       },
     ],
-    order: [STATE_ORDER[issue.state?.type] ?? 3, PRIORITY_ORDER(issue.priority), -updated],
+    order: [STATE_ORDER[issue.state?.type ?? ""] ?? 3, PRIORITY_ORDER(issue.priority), -updated],
   };
 }
 
-const empty = () => ({ review: [], mine: [], dormant: [], linear: [] });
+const empty = (): TabBucket => ({ review: [], mine: [], dormant: [], linear: [] });
 
-// Every card, by tab and section, in display order. `gh`: the GraphQL `data`
-// (viewer, review, direct, mine); `linear`: the issue nodes, or null without Linear;
-// `workOrg`: the GitHub organisation whose pull requests are Work, or null for all of them.
-/** @param {string | null} [workOrg] */
-export function build(gh, linear, now, workOrg = null) {
-  const tabs = { work: empty(), personal: empty() };
-  const open = new Map();
+// Every card, by tab and section, in display order.
+export function build(
+  gh: GhData | null,
+  linear: readonly LinearIssueNode[] | null,
+  now: number,
+  workOrg: string | null = null,
+): WorkTabs {
+  const tabs: WorkTabs = { work: empty(), personal: empty() };
+  const open = new Map<string, GhPrNode>();
   if (gh) {
     const login = gh.viewer?.login;
-    const seen = new Set();
+    const seen = new Set<string>();
     for (const pr of [...(gh.direct?.nodes ?? []), ...(gh.review?.nodes ?? [])]) {
       if (!pr?.url || seen.has(pr.url) || pr.author?.login === login) continue;
       seen.add(pr.url);
@@ -250,9 +381,16 @@ export function build(gh, linear, now, workOrg = null) {
       if (card) tabs[card.tab][card.dormant ? "dormant" : "mine"].push(card);
     }
   }
-  for (const t of Object.values(tabs)) {
+  const rank: Record<MineWhy, number> = {
+    conflict: 0,
+    ci: 1,
+    changes: 2,
+    ready: 3,
+    pending: 4,
+    stuck: 5,
+  };
+  for (const t of [tabs.work, tabs.personal]) {
     t.review.sort((a, b) => Number(a.team) - Number(b.team) || a.since - b.since);
-    const rank = { conflict: 0, ci: 1, changes: 2, ready: 3, pending: 4, stuck: 5 };
     t.mine.sort((a, b) => rank[a.why] - rank[b.why] || a.age - b.age);
     t.dormant.sort((a, b) => a.age - b.age);
   }
@@ -260,7 +398,7 @@ export function build(gh, linear, now, workOrg = null) {
     const cards = linear.map((i) => linearCard(i, open, now));
     cards.sort((a, b) => {
       for (let i = 0; i < a.order.length; i++)
-        if (a.order[i] !== b.order[i]) return a.order[i] - b.order[i];
+        if (a.order[i] !== b.order[i]) return (a.order[i] ?? 0) - (b.order[i] ?? 0);
       return 0;
     });
     tabs.work.linear = cards;
@@ -269,16 +407,16 @@ export function build(gh, linear, now, workOrg = null) {
 }
 
 // Cards that ask something of you now: reviews and your own PRs, not Linear's ongoing work.
-export const needs = (tab) => tab.review.length + tab.mine.length;
+export const needs = (tab: TabBucket): number => tab.review.length + tab.mine.length;
 
 // Turns `owner/repo` remotes into a map of clones: `owner/repo` -> folders, the one
 // named like the repo first.
-export function parseClones(text) {
-  const out = {};
+export function parseClones(text: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
   for (const line of text.split("\n")) {
     const [path, url] = line.split("\t");
     const m = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(url ?? "");
-    if (!path || !m) continue;
+    if (!path || !m?.[1]) continue;
     (out[m[1]] ??= []).push(path);
   }
   for (const [repo, paths] of Object.entries(out)) {
@@ -289,33 +427,46 @@ export function parseClones(text) {
 }
 
 // The agent's first message for a card.
-export function task(card) {
+export function task(card: WorkCard): string {
   const pr = `PR #${card.number} (${card.url})`;
   if (card.kind === "review")
     return `Review ${pr} in this worktree. Summarise what it changes and the risks you see. Don't post comments or push anything.`;
   if (card.kind === "linear")
     return `Work on ${card.id}: ${card.title}. Read the issue with the Linear tools first (${card.url}). Don't push anything.`;
-  const what = {
+  const what: Record<MineWhy, string> = {
     conflict: `${pr} has merge conflicts with its base branch. Rebase it onto the base and resolve them.`,
     ci: `CI is failing on ${pr}. Find out why with gh and fix it.`,
     changes: `Reviewers asked for changes on ${pr}. Read the unresolved threads with gh and address them.`,
     ready: `${pr} is approved and mergeable. Check nothing is left before it merges and summarise it.`,
     pending: `${pr} has waited on review for a while. Make sure it's ready (rebased, CI green) and summarise it for reviewers.`,
     stuck: `${pr} looks stuck. Work out what's left before it can go to review and summarise it.`,
-  }[card.why];
-  return `${what} Don't push or comment without asking.`;
+  };
+  return `${what[card.why]} Don't push or comment without asking.`;
 }
 
-/** The Herdr calls that start an agent for a card, as [method, params] pairs. `at`: the card's
- * open space (its id), if any. `focus: false` leaves the view where it is: no space.select, and
- * the new tab or space is created unfocused. `machine`: where a new space goes, if not here.
- * @param {{ at: any, folder: any, name: any, argv: any, task: any, focus: any, machine?: string | null }} o */
-export function agentCalls({ at, folder, name, argv, task: first, focus, machine }) {
+/** The Herdr calls that start an agent for a card, as [method, params] pairs. */
+export function agentCalls({
+  at,
+  folder,
+  name,
+  argv,
+  task: first,
+  focus,
+  machine,
+}: {
+  at?: string | null;
+  folder: string;
+  name?: string | null;
+  argv: string[];
+  task: string;
+  focus: boolean;
+  machine?: string | null;
+}): [string, Record<string, unknown>][] {
   const keep = focus ? {} : { focus: false };
   const there = machine ? { machine } : {};
   if (!at) return [["space.new", { folder, argv, task: first, ...there, ...keep }]];
   return [
-    ...(focus ? [["space.select", { id: at }]] : []),
+    ...(focus ? ([["space.select", { id: at }]] as [string, Record<string, unknown>][]) : []),
     ["tab.new", { space: at, folder, name, argv, task: first, ...keep }],
   ];
 }

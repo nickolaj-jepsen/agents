@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { POLL, startFeeds } from "../mods/workqueue/pause.js";
+import { POLL, startFeeds } from "../mods/workqueue/pause.ts";
 import {
   agentCalls,
   build,
@@ -8,13 +8,8 @@ import {
   parseClones,
   task,
   workingMs,
-} from "../mods/workqueue/queue.js";
-
-// What this spec reads of a card: `queue.js` is plain JavaScript, which Herdr loads as it is, so
-// its cards are inferred loosely and the spec names the fields it looks at.
-type Card = { id: string; team: boolean; branch: string | null; who: string | null };
-type Tab = Record<"review" | "mine" | "dormant" | "linear", Card[]>;
-type Tabs = Record<"work" | "personal", Tab>;
+  type GhPrNode,
+} from "../mods/workqueue/queue.ts";
 
 /** The nth card of a section, which is there: a section's length is asserted before it is read. */
 const at = <T>(cards: T[], n = 0): T => cards[n] as T;
@@ -24,7 +19,7 @@ const DAY = 86400000;
 const wed = new Date(2026, 10, 25, 12).getTime();
 const mon = new Date(2026, 10, 30, 12).getTime();
 
-const pr = (over: Record<string, unknown> = {}) => ({
+const pr = (over: Partial<GhPrNode> = {}): GhPrNode => ({
   number: 1,
   title: "t",
   url: `https://github.com/o/r/pull/${over.number ?? 1}`,
@@ -102,7 +97,7 @@ test("PRs split into Work and Personal by owner, old ones fold as dormant", () =
     null,
     wed,
     "acme",
-  ) as Tabs;
+  );
   expect(tabs.personal.mine.length).toBe(1);
   expect(tabs.work.dormant.length).toBe(1);
   expect(tabs.work.review.length).toBe(1);
@@ -120,11 +115,11 @@ test("with no work organisation named, every PR is Work", () => {
     viewer: { login: "me" },
     mine: { nodes: [pr({ number: 1, mergeable: "CONFLICTING" }), other] },
   };
-  const none = build(gh, null, wed) as Tabs;
+  const none = build(gh, null, wed);
   expect(none.work.mine.length + none.work.dormant.length).toBe(2);
   expect(none.personal.mine.length + none.personal.dormant.length).toBe(0);
   // Named, the split is by owner, whoever the organisation is.
-  const mine = build(gh, null, wed, "me") as Tabs;
+  const mine = build(gh, null, wed, "me");
   expect(mine.personal.mine.length + mine.personal.dormant.length).toBe(1);
   expect(mine.work.mine.length + mine.work.dormant.length).toBe(1);
 });
@@ -150,7 +145,7 @@ test("Linear issues sort started first, then by priority, and pick up an open PR
       issue("D", "triage", 0),
     ],
     wed,
-  ) as Tabs;
+  );
   expect(tabs.work.linear.map((c) => c.id)).toEqual(["C", "B", "A", "D"]);
   const b = at(tabs.work.linear, 1);
   expect(b.branch).toBe("feat/x");

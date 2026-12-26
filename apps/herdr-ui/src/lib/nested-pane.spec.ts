@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { showJump } from "../mods/nested-pane/jump.js";
+import { showJump } from "../mods/nested-pane/jump.ts";
 
 test("the jump to the end shows only while scrolled up", () => {
   expect(showJump({ scroll: { total: 500, offset: 400, len: 40, from_bottom: 60 } })).toBe(true);
