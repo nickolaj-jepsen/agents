@@ -3,17 +3,19 @@
  * wait for the answers, so a decision the model cannot make alone comes back
  * as data rather than a conversation.
  *
- * The dialog lives in `./dialog.ts`. This file owns the contract: the schema the
- * model fills in, with its limits, and the non-TUI path.
+ * The dialog lives in `./pi/dialog.ts` and the pure state/layout in `./lib/`.
+ * This file owns the contract: the schema the model fills in, with its limits,
+ * and the non-TUI path.
  *
  * Sequential on purpose. Two questionnaires in the editor slot would replace
  * each other, and pi resolves that by running this tool's calls one at a time.
  */
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { QuestionsDialog, isQuestionsDraft, type QuestionsDraft } from "./pi/dialog.ts";
-
+import { DRAFT_ENTRY, questionKey, restorePendingDraft, type PendingDraft } from "./lib/draft.ts";
 import {
+  answerLines,
+  formatResult,
   HEADER_MAX,
   LABEL_MAX,
   MAX_OPTIONS,
@@ -21,17 +23,16 @@ import {
   MIN_OPTIONS,
   type Question,
   type QuestionAnswer,
+  type QuestionsDraft,
   type QuestionsResult,
   TOOL_NAME,
   TYPE_SOMETHING,
   validateQuestions,
-} from "./pi/types.ts";
+} from "./lib/types.ts";
+import { QuestionsDialog } from "./pi/dialog.ts";
 
-const DRAFT_ENTRY = "questions-draft";
-interface PendingDraft {
-  key: string;
-  draft: QuestionsDraft;
-}
+export { answerLines, formatResult };
+
 interface QuestionLifecycle {
   saved?: QuestionsDraft;
   suspend(draft: QuestionsDraft): void;
@@ -62,27 +63,6 @@ const QuestionSchema = Type.Object({
     Type.Boolean({ description: "Let the user pick several options instead of one." }),
   ),
 });
-
-/** One answer per line, with its note beneath, as every message about answers reads. */
-export function answerLines(answers: readonly QuestionAnswer[]): string[] {
-  const lines: string[] = [];
-  for (const answer of answers) {
-    lines.push(`- ${answer.header}: ${answer.values.join(", ")}`);
-    if (answer.note) lines.push(`  note: ${answer.note}`);
-  }
-  return lines;
-}
-
-/** What the model sees: the answers as a list it can act on, or the refusal. */
-export function formatResult(result: QuestionsResult): string {
-  if (result.interrupted) {
-    return "The questions were interrupted, not answered or declined. Do not treat this as a decision.";
-  }
-  if (result.cancelled) {
-    return "The user cancelled the questions without answering. Do not treat this as a decision.";
-  }
-  return ["The user answered:", ...answerLines(result.answers)].join("\n");
-}
 
 /**
  * The questionnaire a call asked for; elsewhere a sequential walk of the host's
@@ -201,7 +181,8 @@ async function askSingle(ctx: ExtensionContext, question: Question): Promise<str
   if (choice === undefined) return undefined;
   if (choice !== TYPE_SOMETHING) return [choice];
   const text = await ctx.ui.input(prompt(question), "Your answer");
-  return text?.trim() ? [text.trim()] : [];
+  if (text === undefined) return undefined;
+  return text.trim() ? [text.trim()] : [];
 }
 
 async function askMultiSelect(
@@ -210,9 +191,12 @@ async function askMultiSelect(
 ): Promise<string[] | undefined> {
   const picked = new Set<string>();
   for (;;) {
-    const entries = question.options.map((option) =>
-      picked.has(option.label) ? `✓ ${option.label}` : option.label,
-    );
+    const byDisplay = new Map<string, string>();
+    const entries = question.options.map((option) => {
+      const display = picked.has(option.label) ? `✓ ${option.label}` : option.label;
+      byDisplay.set(display, option.label);
+      return display;
+    });
     if (picked.size > 0) entries.push("Done");
     entries.push(TYPE_SOMETHING);
     const choice = await ctx.ui.select(prompt(question), entries);
@@ -223,8 +207,9 @@ async function askMultiSelect(
       if (text?.trim()) picked.add(text.trim());
       continue;
     }
-    if (picked.has(choice)) picked.delete(choice);
-    else picked.add(choice);
+    const label = byDisplay.get(choice) ?? choice;
+    if (picked.has(label)) picked.delete(label);
+    else picked.add(label);
   }
 }
 
@@ -232,14 +217,7 @@ export default function (pi: ExtensionAPI) {
   let pending: PendingDraft | null = null;
   let interrupt: (() => void) | undefined;
   const restore = (ctx: ExtensionContext) => {
-    pending = null;
-    for (const entry of ctx.sessionManager.getBranch()) {
-      if (entry.type !== "custom" || entry.customType !== DRAFT_ENTRY) continue;
-      const data = entry.data as Partial<PendingDraft> | null;
-      if (data === null) pending = null;
-      else if (typeof data?.key === "string" && isQuestionsDraft(data.draft))
-        pending = { key: data.key, draft: data.draft };
-    }
+    pending = restorePendingDraft(ctx.sessionManager.getBranch());
   };
   pi.on("session_start", (_event, ctx) => restore(ctx));
   pi.on("session_tree", (_event, ctx) => restore(ctx));
@@ -258,19 +236,7 @@ export default function (pi: ExtensionAPI) {
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const invalid = validateQuestions(params.questions);
       if (invalid) throw new Error(`ask_user_question: ${invalid}`);
-      // Property order in model-authored JSON is not part of a questionnaire's identity.
-      const key = JSON.stringify(
-        params.questions.map(({ header, question, options, multiSelect }) => ({
-          header,
-          question,
-          multiSelect: multiSelect ?? false,
-          options: options.map(({ label, description, preview }) => ({
-            label,
-            description,
-            preview,
-          })),
-        })),
-      );
+      const key = questionKey(params.questions);
       const result = await askQuestions(ctx, params.questions, signal, undefined, {
         saved: pending?.key === key ? pending.draft : undefined,
         suspend(draft) {

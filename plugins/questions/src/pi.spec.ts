@@ -6,7 +6,7 @@ import { InteractiveMode } from "../node_modules/@earendil-works/pi-coding-agent
 import { ProgramStatusReporter } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/program-status-reporter.js";
 import questionsPlugin, { askQuestions } from "./pi.ts";
 import { QuestionsDialog } from "./pi/dialog.ts";
-import type { QuestionsResult } from "./pi/types.ts";
+import type { QuestionsResult } from "./lib/types.ts";
 
 const questions = [
   {
