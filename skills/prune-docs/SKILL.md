@@ -1,8 +1,8 @@
 ---
 name: prune-docs
-description: Cut an overgrown repository's documentation back to what its readers use, after a proposal you approve, and move lasting project decisions into one record. `audit` stops at the proposal and `decisions` does the decision cleanup alone.
+description: Cut overgrown repository docs back to what readers use and consolidate lasting project decisions.
 disable-model-invocation: true
-argument-hint: "[audit|refresh|decisions] [path]"
+argument-hint: "[audit|refresh|decisions] [path] [instruction]"
 metadata:
   version: 0.2.1
   uses: [prune-comments]
@@ -18,6 +18,7 @@ The burden of proof is on keeping. A passage stays when a named reader needs it 
 - `audit` stops after step 4, at the proposal.
 - `decisions` follows [the decision review](references/decisions.md) alone.
 - A path limits the review; the repository is the default scope.
+- Anything else in the arguments is the owner's instruction for this run (`no commit`, `keep the API guide`), and it overrides the defaults in this file.
 
 ## 1. Establish the readers
 
@@ -46,7 +47,7 @@ Read the material before judging it:
 - A required path, metadata field or executable instruction protects that part of the file. Judge the surrounding prose separately.
 - An agent reading a shipped manual is a reader too. For a first-party reference, name the specific lookup, procedure or instruction its caller would lose, and compare it with the caller and available upstream help before keeping it. A directory-wide label such as “shipped reference” leaves those pages unreviewed.
 - A page the code contradicts goes to the owner as a question of which one is intended.
-- Capture decision statements before editing, using the decision review.
+- Capture decision statements before editing, using [the decision review](references/decisions.md).
 
 Done when every inventoried page has been read whole and has a disposition in scratch. A page judged from its headings is unread.
 
@@ -63,11 +64,13 @@ Ask once about the cut, tooling changes, editorial direction and exact decision 
 
 ## 5. Apply the agreed cut
 
-1. Delete the approved pages and documentation-sized comments. Salvage identified contracts, traps or examples at their point of use. Remove obsolete links and authoring rules. Preserve source directives, legal notices, public contracts and live plans.
-2. Apply agreed parser, generator or test changes alongside their input docs, and verify the consumer through its normal entry point.
-3. Apply the decision review while the source passages are still available.
-4. Read [prune-comments](../prune-comments/SKILL.md) and apply it to the ordinary source comments in scope, at its `hard` bar when the owner and their agents are the only readers.
-5. Reorganize and rewrite the survivors with `plain` when available. Otherwise trace the agreed reader tasks from the landing page, write the needed procedure, lookup or explanation and verify it. A personal utility may finish with one README. A published SDK may need a map, a runnable first use and installed reference.
+Record the current `HEAD` SHA (`git rev-parse HEAD`) before making any edit, so step 7 reports the exact commit to restore from.
+
+1. Apply [the decision review](references/decisions.md) first, writing the approved entries from step 3's captured passages before deleting any source pages.
+2. Delete the approved pages and documentation-sized comments. Salvage identified contracts, traps or examples at their point of use. Remove obsolete links and authoring rules. Preserve source directives, legal notices, public contracts and live plans.
+3. Apply agreed parser, generator or test changes alongside their input docs, and verify the consumer through its normal entry point.
+4. Read [prune-comments](../prune-comments/SKILL.md) and apply it to the ordinary source comments in scope with `no commit` (at its `hard` bar when the owner and their agents are the only readers), so all edits follow this pass's commit policy.
+5. Reorganize and rewrite the survivors: trace the agreed reader tasks from the landing page, write the needed procedure, lookup or explanation and verify it. A personal utility may finish with one README. A published SDK may need a map, a runnable first use and installed reference.
 
 Done when every approved group is gone or rewritten and nothing outside the approval changed.
 
@@ -81,4 +84,6 @@ Done when each agreed reader task reaches its outcome from that entry point, or 
 
 ## 7. Report
 
-Report what disappeared, the commit to restore it from, what readers can still do, what was unverified and the location of the temporary decision inventory. Keep the audit outside the repository's permanent docs.
+Commit the verified cut by the repository's conventions, staging only the files this pass edited. Never push. `no commit` leaves the edits in the working tree.
+
+Report what disappeared, the pre-cut `HEAD` commit recorded in step 5 to restore it from, the commits made (or `review: git diff` under `no commit`), what readers can still do, what was unverified and the location of the temporary decision inventory. Keep the audit outside the repository's permanent docs.

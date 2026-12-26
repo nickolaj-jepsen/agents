@@ -1,6 +1,6 @@
 ---
 name: prune-tests
-description: Cut what a slow test suite costs. It measures the suite once, fixes how it runs, deletes the tests that protect nothing of their own after a proposal you approve, checks what is left under load and leaves a budget the gate enforces. `audit` stops at the proposal.
+description: Cut what a slow test suite costs and leave a gate budget that keeps it cut.
 disable-model-invocation: true
 argument-hint: "[audit] [path] [instruction]"
 metadata:
@@ -74,15 +74,18 @@ Rules that bind the evidence:
 - Tests that differ only in their input become one table test.
 - Production code that exists only for a deleted test goes with it.
 
-Work down the cost table and stop where the remaining areas together cost under a twentieth of the total; name them as unread. An area's verdicts are one line per test file, and one more for each test in it that does not simply stay: `path:line  seconds  merge|shrink|move|delete  what it protects, or the test that covers it`. A subagent reads and runs but edits nothing.
+Work down the cost table and stop where the remaining areas together cost under a twentieth of the total; name them as unread. An area's verdicts are one line per test file, and one more for each test in it that does not simply stay: `path:line  seconds  merge|shrink|move|delete  what it protects, or the test that covers it`.
 
-Done when every test file in the areas above the cut-off has its line.
+With concurrent subagents, keep each area subagent read-only: it reads and runs tests without editing the tree, flagging `Cannot fail` deletions and _candidate_ `Covered` pairs (naming the covering test and the one-line break to try). After the area audits return, the parent agent runs the one-line mutation proofs for every candidate `Covered` pair sequentially in the working tree (or in isolated worktrees) and reverts each break before step 4. Only proven pairs enter the proposal as `Covered`.
+
+Done when every test file in the areas above the cut-off has its line and every candidate `Covered` deletion has been proven with a mutation check.
 
 ## 4. Owner review
 
 - Lead with the furthest cut the evidence supports: per area, the cost and test count now and after, and what goes. Then say what a gentler cut would restore and what it costs in seconds. When the cut is offered as choices, the furthest is one of them.
 - List the structure changes apart, with their savings.
+- Propose the gate ceiling (the tracked budget file, headroom, and how the gate enforces it) and any new affected-only test command, so step 7 applies only approved gate changes.
 - Show one real deletion with its evidence, the one where the owner's judgment would most change the rest of the cut.
 - A promise that only one test protects is the owner's to drop. List those as questions, outside the numbers.
 
-Ask once. An `audit` ends here. Once the owner approves, follow [after approval](references/apply.md): apply the agreed groups without asking per test, check the result under load, leave a budget in the gate, verify and report.
+Ask once. An `audit` ends here. Once the owner approves, follow [after approval](references/apply.md): apply the agreed groups without asking per test, check the result under load, leave the approved budget in the gate, verify and report.

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Fixes `cochange.py` returning zero results when passed `.` or cwd-relative paths at the repo root.
+- Runs `amend` rebases non-interactively with `GIT_SEQUENCE_EDITOR=:`, adds a single-agent fallback for step 3, and makes the `prune-comments` follow-up harness-neutral.
+
 ## [0.2.1] - 2026-12-01
 
 - Licensed under GPL-3.0-or-later. It stated no licence before.

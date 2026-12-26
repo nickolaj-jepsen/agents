@@ -21,8 +21,8 @@ Done when two runs at once pass, or the report names each test that still fails 
 
 A cut with no ceiling grows back within weeks, because a limit per test does not limit their number.
 
-- Put a budget in the gate: the suite's CPU seconds and its test count, each with about a quarter of headroom over the new numbers. CPU seconds, because wall time on a busy machine would make the budget the flaky test. Keep both numbers in one tracked file, and have the failure message say that raising them is its own commit with a reason. Use the repository's existing check script or reporter and add no dependency.
-- When the repository has no command that runs only what a change affects, add one and name it where agents are told how to test.
+- Put the approved budget in the gate: the suite's CPU seconds and its test count, each with about a quarter of headroom over the new numbers. CPU seconds, because wall time on a busy machine would make the budget the flaky test. Keep both numbers in one tracked file, and have the failure message say that raising them is its own commit with a reason. Use the repository's existing check script or reporter and add no dependency.
+- If approved in step 4 and the repository has no command that runs only what a change affects, add one and name it where agents are told how to test.
 - Offer one line for the agent instruction file that would stop the habit behind most of the cut. Write it only on a yes.
 
 ## 8. Verify and report
@@ -36,4 +36,4 @@ The report opens with the scope and how it was measured, then gives:
 - the load check's result, and the budget with the file it lives in;
 - what was not done: areas unread, promises waiting on the owner, tests still flaky, anything unverified.
 
-End with `/prune-churn <same scope>` when brittle tests remain in areas this run did not work.
+Suggest running `prune-churn <same scope>` when brittle tests remain in areas this run did not work.

@@ -2,6 +2,8 @@
 
 Code shapes that turn one behaviour change into an N-file edit. These are design calls: in `diff`/`touched` scope fix only what the current change introduced; everywhere else, and for pre-existing sites the change merely brushes, report. Tells that span files need a grep across the repo; a hit in the open file alone is not a finding.
 
+**Index:** [Guard](#guard-dont-trade-churn-for-abstraction) · [Report shape](#report-shape) · **Patterns:** [Wrong abstraction](#wrong-abstraction-already-in-place) · [Parallel registries](#hand-synced-parallel-registries) · [Duplicate schemas](#hand-maintained-duplicate-schemas) · [Duplicated knowledge](#duplicated-knowledge) · [Duplicated values](#duplicated-values-across-code-config-and-ci) · [Hub files](#hub-files-every-addition-must-edit) · [Speculative indirection](#speculative-indirection) · [Defensive code](#defensive-code-for-impossible-states) · [Backward-compat shims](#backward-compatibility-shims-for-code-nobody-external-uses) · [Dead code & exports](#dead-code-and-over-wide-exports)
+
 ## Guard: don't trade churn for abstraction
 
 This bounds every entry below. A wrong abstraction converts shotgun surgery (one change, many files) into divergent change (one file, every unrelated change), which is worse.
@@ -110,13 +112,3 @@ Unused functions, exports, files, commented-out blocks; exports nobody imports; 
 - **Keep when**: public library API unused internally; entry points reached by reflection, plugins, framework conventions, config or CLI registration; a kill-switch path kept for rollback; code the branch's own later commits start using. `ERA001` hits that are illustrative examples or commands get reviewed, not auto-deleted.
 
 Unused dependencies and finished feature flags are `repo.md` findings. Comments in these files, coupled or verbose, are `prune-comments` territory.
-
-## Sources
-
-- John Ousterhout, _A Philosophy of Software Design_: change amplification, pass-through methods, information leakage.
-- Sandi Metz, "The Wrong Abstraction": https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction
-- Kent C. Dodds, "AHA Programming": https://kentcdodds.com/blog/aha-programming
-- Refactoring.guru, Shotgun Surgery vs Divergent Change: https://refactoring.guru/smells/shotgun-surgery
-- Connascence (strength, locality, degree): https://connascence.io/
-- Adam Tornhill, "Kill the Clones": https://adamtornhill.com/articles/aspnetclones/killtheclones.html
-- TkDodo, "Please Stop Using Barrel Files": https://tkdodo.eu/blog/please-stop-using-barrel-files

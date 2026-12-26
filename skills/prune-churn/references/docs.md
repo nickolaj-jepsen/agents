@@ -11,6 +11,8 @@ Skip generated output (`<!-- generated -->`, `[[[cog`, files a `docs` recipe wri
 
 Judge line by line, never by heading: a section titled `Architecture` can hold the one trap worth keeping. When a finding needs another file changed (the canonical copy, the instruction file), edit only this file if the other side already holds the fact; otherwise report it and leave both.
 
+**Index:** **Prose docs:** [Inventories](#inventories-feature-lists-counts-trees-file-tours) · [Schema tables](#reference-tables-that-mirror-a-schema) · [Pasted output](#pasted-program-output) · [Unrun examples](#code-examples-nothing-runs) · [Version/time pins](#version--and-time-pinned-prose) · [Line/location refs](#line-and-location-references) · [Repeated facts](#same-fact-in-several-docs) · [Inferable boilerplate](#inferable-boilerplate) · [Screenshots/diagrams](#screenshots-and-binary-diagrams) · **Agent instruction files:** [Drop](#drop) · [Keep, tersely](#keep-tersely) · [Duplicate files](#duplicate-instruction-files) · [Settled conventions](#settled-conventions-repeated-per-feature)
+
 ## Prose docs
 
 ### Inventories: feature lists, counts, trees, file tours
@@ -91,7 +93,7 @@ We support 12 providers:
 
 ## Agent instruction files
 
-Any file an agent loads as standing instructions (e.g. `AGENTS.md`, `CLAUDE.md`, Cursor or Copilot rule files), including nested per-directory variants. A stale instruction can change what an agent does. Gloaguen et al. found higher inference costs and no statistically significant average improvement in issue resolution in their comparison. Evaluate a routing instruction against an actual project task.
+Any file an agent loads as standing instructions (e.g. `AGENTS.md`, `CLAUDE.md`, Cursor or Copilot rule files), including nested per-directory variants. A stale instruction can change what an agent does. Evaluate a routing instruction against an actual project task.
 
 Keep a line only if **both** hold: an agent doing a task would not pick it up from the code it reads anyway, the manifest or `--help`; _and_ without it the agent would plausibly make a mistake or stop to ask. Line count prompts a review; on its own it is never a violation.
 
@@ -139,14 +141,3 @@ Keep a line only if **both** hold: an agent doing a task would not pick it up fr
 - **Tell**: a feature README, design note or module doc restating a project-wide decision ("we use `fetch`, not axios", "errors return `Result`", "tests live next to source").
 - **Do**: if the instruction file or a lint rule already states it, delete the per-feature copy. If no central home states it, first check that the project adopted it beyond this feature. Report a candidate instruction only when that wider rule is supported.
 - **Keep when**: the doc records a local exception to the convention and why; a deliberate migration is in flight (one line in the instruction file says which direction).
-
-## Sources
-
-- matklad, "ARCHITECTURE.md": https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html
-- Google documentation best practices: https://google.github.io/styleguide/docguide/best_practices.html
-- Gloaguen et al., "Evaluating AGENTS.md" (arXiv 2602.11988): https://arxiv.org/abs/2602.11988
-- Addy Osmani, "Stop Using /init for AGENTS.md": https://addyosmani.com/blog/agents-md/
-- Claude Code best practices (CLAUDE.md include/exclude): https://code.claude.com/docs/en/best-practices
-- Diataxis, Reference: https://diataxis.fr/reference/
-- Simon Willison, cog for `--help` in a README: https://til.simonwillison.net/python/cog-to-update-help-in-readme
-- Go Blog, "Testable Examples in Go": https://go.dev/blog/examples
