@@ -31,15 +31,15 @@ import {
   pic,
   iconButton,
 } from "./chips.js";
-import { dropIndex, moved, SLOP } from "../../shared/drop.js";
-import { findNode as find } from "../../shared/layout.js";
+import { dropIndex, moved, SLOP } from "../../shared/drop.ts";
+import { findNode as find } from "../../shared/layout.ts";
 import { landingChip, landingOf } from "./landing.js";
 import { repoNames } from "./repo-names.js";
 import { plainText } from "@agents/herdr/ask.ts";
-import { answerAction, askOf } from "../../shared/answer.js";
-import { loadMachine } from "../../shared/machine-load.js";
-import { baseOf as base, distroOf, shortHome } from "../../shared/platform.js";
-import { windowsHere } from "../../shared/windows.js";
+import { answerAction, askOf } from "../../shared/answer.ts";
+import { loadMachine } from "../../shared/machine-load.ts";
+import { baseOf as base, distroOf, shortHome } from "../../shared/platform.ts";
+import { windowsHere } from "../../shared/windows.ts";
 import {
   isArray,
   isObject,

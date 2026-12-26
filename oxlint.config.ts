@@ -187,6 +187,7 @@ export default {
     "skills/agent-plugin-dev/references/upstream/**",
     "plugins/*/src/claude/types.d.ts",
     "packages/ui/catalog/src/claude/types.d.ts",
+    "apps/herdr-ui/src/types/herdr.d.ts",
     "apps/*/dist/**",
     "plugins/*/dist/**",
     "packages/ui/catalog/dist/**",
@@ -311,6 +312,23 @@ export default {
       rules: {
         "no-restricted-imports": restrictedImports([...MOD_PATTERNS, ...SHIPPED_APP], MOD_PATHS),
         "no-restricted-globals": ["error", ...LIB_GLOBALS("mod")],
+      },
+    },
+    // Herdr mods run in gpui-shell, which has no working setTimeout/setInterval (use cx.timer.*).
+    {
+      files: ["apps/herdr-ui/src/mods/**", "apps/herdr-ui/src/shared/**"],
+      rules: {
+        "no-restricted-globals": [
+          "error",
+          {
+            name: "setTimeout",
+            message: "Herdr mods have no working setTimeout; use cx.timer.after().",
+          },
+          {
+            name: "setInterval",
+            message: "Herdr mods have no working setInterval; use cx.timer.every().",
+          },
+        ],
       },
     },
     // The site pages reach into tools/ and packages/ui/ for types only; loaders read the model.

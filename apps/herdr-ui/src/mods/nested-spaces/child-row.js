@@ -3,7 +3,7 @@
 // when its chip is open. Nothing here is a terminal of its own.
 import { readChildren } from "@agents/herdr/children.ts";
 import { AGENT_NAME_MAX, CHILDREN } from "@agents/herdr/labels.ts";
-import { appOf } from "../../shared/answer.js";
+import { appOf } from "../../shared/answer.ts";
 
 export const clean = (value) =>
   typeof value === "string"

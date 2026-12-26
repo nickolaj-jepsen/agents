@@ -4,7 +4,7 @@
 //
 // The file is `$XDG_CONFIG_HOME/agents/herdr-ui.json` (see the README's "The machine's file").
 // It is optional, and so is every key: a missing or wrong one takes its default and, when wrong,
-// is named in `problems`. Pure, so the specs run it without Herdr; `machine-load.js` reads the file.
+// is named in `problems`. Pure, so the specs run it without Herdr; `machine-load.ts` reads the file.
 
 /** The file's name under `$XDG_CONFIG_HOME/agents/`, beside the app table's `open.json`. */
 export const MACHINE_FILE = "herdr-ui.json";
@@ -22,28 +22,42 @@ export const FLEXOKI = Object.freeze({
   blue: "#4385BE",
   purple: "#8B7EC8",
   magenta: "#CE5D97",
-});
+} as const);
+
+export type FlexokiName = keyof typeof FLEXOKI;
+
+export interface MachineFacts {
+  checkouts: string[];
+  workOrg: string | null;
+  agents: { work: string; personal: string };
+  linearKeyFile: string;
+  tunnelSpace: string;
+  machineColors: Record<string, string>;
+  homeMachine: string | null;
+  problems: string[];
+}
 
 /** What a machine with no file gets. */
 export const DEFAULTS = Object.freeze({
   /** Folders that may hold checkouts, as globs under the home folder of each machine. */
-  checkouts: Object.freeze(["dev/*"]),
+  checkouts: Object.freeze(["dev/*"] as const),
   /** The GitHub organisation whose pull requests are Work; none, and every one is. */
-  workOrg: null,
+  workOrg: null as string | null,
   /** The agent the work queue starts for a card of each tab, by its key in Herdr's programs. */
-  agents: Object.freeze({ work: "claude", personal: "claude" }),
+  agents: Object.freeze({ work: "claude", personal: "claude" } as const),
   /** The file holding a Linear personal API key; absent, and there is no Linear section. */
   linearKeyFile: "~/.config/workqueue/linear-api-key",
   /** The named space this computer's ssh tunnels are tabs of. */
   tunnelSpace: "tunnels",
   /** A color for each machine named, `""` for this computer; the others take the sidebar's own. */
-  machineColors: Object.freeze({}),
+  machineColors: Object.freeze({} as Record<string, string>),
   /** The machine the checkouts, the work queue and the notes are on; none, and it is this computer. */
-  homeMachine: null,
+  homeMachine: null as string | null,
 });
 
-const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const hasControl = (s) => {
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const hasControl = (s: string): boolean => {
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
     if (c < 0x20 || c === 0x7f) return true;
@@ -58,17 +72,17 @@ const SEGMENT = /^[A-Za-z0-9._*-]+$/;
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A machine's color as `#rrggbb`: a Flexoki accent by name, or a `#rrggbb` of its own. */
-export function machineColor(value) {
+export function machineColor(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   if (HEX.test(value)) return value.toUpperCase();
-  return Object.hasOwn(FLEXOKI, value) ? FLEXOKI[value] : undefined;
+  return Object.hasOwn(FLEXOKI, value) ? FLEXOKI[value as FlexokiName] : undefined;
 }
 
 /**
  * A checkout glob as it is safe to put in a shell script: relative to home, of plain segments
  * and stars. With `~/` in front or a slash behind it is the same glob; anything else is refused.
  */
-export function checkoutGlob(value) {
+export function checkoutGlob(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const parts = value.replace(/^~\//, "").replace(/\/+$/, "").split("/");
   if (parts.length === 0 || parts.length > 8) return undefined;
@@ -80,14 +94,21 @@ export function checkoutGlob(value) {
  * The words of a `for d in ...` over the checkout folders: each is `"$HOME"/<glob>/`, which
  * matches folders only. The globs have passed `checkoutGlob`, so nothing in them needs quoting.
  */
-export const checkoutWords = (checkouts) => checkouts.map((glob) => `"$HOME"/${glob}/`).join(" ");
+export const checkoutWords = (checkouts: readonly string[]): string =>
+  checkouts.map((glob) => `"$HOME"/${glob}/`).join(" ");
 
 /** `~` and `~/x` under `home`; any other path as it is. */
-export const underHome = (path, home) =>
+export const underHome = (path: string, home: string): string =>
   path === "~" ? home : path.startsWith("~/") ? `${home}${path.slice(1)}` : path;
 
 /** Where the file is: `$XDG_CONFIG_HOME/agents/`, or `~/.config/agents/`. */
-export function machinePath({ HOME, XDG_CONFIG_HOME }) {
+export function machinePath({
+  HOME,
+  XDG_CONFIG_HOME,
+}: {
+  HOME?: string;
+  XDG_CONFIG_HOME?: string;
+}): string | undefined {
   const base = XDG_CONFIG_HOME || (HOME ? `${HOME}/.config` : undefined);
   return base ? `${base}/agents/${MACHINE_FILE}` : undefined;
 }
@@ -96,8 +117,8 @@ export function machinePath({ HOME, XDG_CONFIG_HOME }) {
  * The machine's facts from the file's text: every key of `DEFAULTS`, plus `problems`, one line
  * for each thing in the file that was not taken. No text (no file) is the defaults and no problem.
  */
-export function machineFacts(text) {
-  const facts = {
+export function machineFacts(text?: string | null): MachineFacts {
+  const facts: MachineFacts = {
     checkouts: [...DEFAULTS.checkouts],
     workOrg: DEFAULTS.workOrg,
     agents: { ...DEFAULTS.agents },
@@ -108,7 +129,7 @@ export function machineFacts(text) {
     problems: [],
   };
   if (text === undefined || text === null || String(text).trim() === "") return facts;
-  let file;
+  let file: unknown;
   try {
     file = JSON.parse(text);
   } catch {
@@ -119,13 +140,13 @@ export function machineFacts(text) {
     facts.problems.push(`${MACHINE_FILE} is not an object`);
     return facts;
   }
-  const bad = (key, want) => facts.problems.push(`${key} is not ${want}`);
+  const bad = (key: string, want: string) => facts.problems.push(`${key} is not ${want}`);
 
   if (file.checkouts !== undefined) {
     const globs = Array.isArray(file.checkouts) ? file.checkouts.map(checkoutGlob) : [undefined];
     if (globs.length > 32 || globs.some((g) => g === undefined))
       bad("checkouts", "a list of folders under home, such as dev/*");
-    else facts.checkouts = [...new Set(globs)];
+    else facts.checkouts = [...new Set(globs.filter((g): g is string => g !== undefined))];
   }
 
   const queue = file.workqueue;
@@ -139,7 +160,7 @@ export function machineFacts(text) {
     if (queue.agents !== undefined) {
       if (!isRecord(queue.agents)) bad("workqueue.agents", "an object");
       else
-        for (const tab of ["work", "personal"]) {
+        for (const tab of ["work", "personal"] as const) {
           const key = queue.agents[tab];
           if (key === undefined) continue;
           if (typeof key === "string" && NAME.test(key)) facts.agents[tab] = key;
@@ -173,7 +194,7 @@ export function machineFacts(text) {
   else if (machines?.colors !== undefined) {
     if (!isRecord(machines.colors)) bad("machines.colors", "an object");
     else {
-      const taken = [];
+      const taken: [string, string][] = [];
       for (const [name, value] of Object.entries(machines.colors).slice(0, 64)) {
         const color = machineColor(value);
         if (name.length <= 64 && !hasControl(name) && color) taken.push([name, color]);

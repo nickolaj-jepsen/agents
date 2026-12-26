@@ -5,10 +5,10 @@
 // Tab completes the field to the picked branch, Enter opens it.
 
 import { View, div, svg } from "gpui-kit";
-import { score } from "../../shared/score.js";
-import { windowsHere } from "../../shared/windows.js";
+import { score } from "../../shared/score.ts";
+import { windowsHere } from "../../shared/windows.ts";
 import { h_flex, v_flex, InputState } from "gpui-base";
-import { handlePickerKey, pickerInput } from "../../shared/picker.js";
+import { handlePickerKey, pickerInput } from "../../shared/picker.ts";
 import { theme, props, run, exec, closeOverlay, checking } from "herdr";
 
 const LIMIT = 40;

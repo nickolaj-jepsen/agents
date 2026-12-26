@@ -30,10 +30,10 @@ import {
 } from "herdr";
 import { startFeeds } from "./pause.js";
 import { agentCalls, ago, build, needs, parseClones, task } from "./queue.js";
-import { checkoutWords, machineFacts, underHome } from "../../shared/machine.js";
-import { loadMachine } from "../../shared/machine-load.js";
-import { baseOf as base, within } from "../../shared/platform.js";
-import { windowsHere } from "../../shared/windows.js";
+import { checkoutWords, machineFacts, underHome } from "../../shared/machine.ts";
+import { loadMachine } from "../../shared/machine-load.ts";
+import { baseOf as base, within } from "../../shared/platform.ts";
+import { windowsHere } from "../../shared/windows.ts";
 
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;
 const OWN = (name) => `mods/workqueue/${name}.svg`;
@@ -82,7 +82,7 @@ const store = {
   errors: {},
   at: {}, // kind -> when it last loaded
   busy: {},
-  // The machine's file, read again before each load (`shared/machine.js`).
+  // The machine's file, read again before each load (`shared/machine.ts`).
   machine: machineFacts(),
   homes: {}, // the home folder of each machine the work has been on
   tabs: build(null, null, Date.now()),

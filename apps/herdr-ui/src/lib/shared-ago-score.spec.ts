@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { ago } from "../shared/ago.js";
-import { score } from "../shared/score.js";
+import { ago } from "../shared/ago.ts";
+import { score } from "../shared/score.ts";
 
 // Each caller keeps what it showed before the copies became one file: new-space's recent
 // folders, the sidebar's agent rows and the work queue's card ages say "ago" three ways.

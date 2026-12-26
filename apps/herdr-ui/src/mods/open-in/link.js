@@ -6,9 +6,9 @@
 import { exec, hc, home, notify, readTextFile, run, spaces, terminals, window } from "herdr";
 import { configPath, DETACH } from "@agents/launch/apps.ts";
 import { loadApps } from "@agents/launch/load.ts";
-import { loadMachine } from "../../shared/machine-load.js";
-import { codeUrl, distroOf } from "../../shared/platform.js";
-import { openUrl, powershell, windowsHere } from "../../shared/windows.js";
+import { loadMachine } from "../../shared/machine-load.ts";
+import { codeUrl, distroOf } from "../../shared/platform.ts";
+import { openUrl, powershell, windowsHere } from "../../shared/windows.ts";
 import { hostOf, openArgv, target } from "./link-plan.js";
 import {
   browserArgv,

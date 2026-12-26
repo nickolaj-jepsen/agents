@@ -10,7 +10,7 @@ import {
   machineFacts,
   machinePath,
   underHome,
-} from "../shared/machine.js";
+} from "../shared/machine.ts";
 
 type Facts = {
   checkouts: string[];

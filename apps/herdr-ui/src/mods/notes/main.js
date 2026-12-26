@@ -5,7 +5,7 @@
 // repository was first seen; every copy reads the same module-level state. What the tab does is in
 // `controller.js`, how a list is presented is in `present.js`, and this file draws it.
 import { View, div, svg } from "gpui-kit";
-import { findNode as find } from "../../shared/layout.js";
+import { findNode as find } from "../../shared/layout.ts";
 import {
   ScrollHandle,
   VirtualListScrollHandle,
@@ -36,7 +36,7 @@ import { createNotes, followKey, followOf } from "./work.js";
 import { createController, createPanel, store } from "./controller.js";
 import { createReader, floating, place, restoreState, snapshotState } from "./reader-state.js";
 import { headingOf, searchState } from "./present.js";
-import { windowsHere } from "../../shared/windows.js";
+import { windowsHere } from "../../shared/windows.ts";
 import { handInWindows } from "./hand.js";
 import { herdrHost, lookForMachine, notesMachine, shellEnv } from "./host.js";
 import { badgeOf, listShown, shownTabs, tabOf } from "./tabs.js";

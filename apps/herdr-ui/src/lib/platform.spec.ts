@@ -14,7 +14,7 @@ import {
   shortHome,
   tilde,
   within,
-} from "../shared/platform.js";
+} from "../shared/platform.ts";
 import { editOf } from "../mods/notes/edit.pure.js";
 import { targetsOf } from "../mods/notes/paste.pure.js";
 import { followOf } from "../mods/notes/work.js";

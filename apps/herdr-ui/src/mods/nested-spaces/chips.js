@@ -1,6 +1,6 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { FLEXOKI } from "../../shared/machine.js";
+import { FLEXOKI } from "../../shared/machine.ts";
 import { mix } from "./sidebar-logic.js";
 
 export const ICON = (name) => `mods/workspace-chrome/${name}.svg`;

@@ -4,8 +4,8 @@
 // The host is the clicked terminal's machine, never anything the link says.
 
 import { choices, preferred } from "@agents/launch/apps.ts";
-import { DEFAULTS } from "../../shared/machine.js";
-import { programOf } from "../../shared/platform.js";
+import { DEFAULTS } from "../../shared/machine.ts";
+import { programOf } from "../../shared/platform.ts";
 import { hostOf } from "./link-plan.js";
 
 // The whole URL: scheme, one of three loopback names, then an optional port and the rest. Anything

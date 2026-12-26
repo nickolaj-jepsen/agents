@@ -1,8 +1,8 @@
 // Opening a note from a window on Windows, where the app table's programs are not: a note in VS Code
 // and an HTML one in the browser, read from the distribution the notes are in.
 import { hc } from "herdr";
-import { codeUrl, distroOf, explorerPath } from "../../shared/platform.js";
-import { openUrl } from "../../shared/windows.js";
+import { codeUrl, distroOf, explorerPath } from "../../shared/platform.ts";
+import { openUrl } from "../../shared/windows.ts";
 import { notesMachine } from "./host.js";
 
 /** `handNote` for Windows: `{ app }`, or `{ problem }` in words. */

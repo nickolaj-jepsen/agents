@@ -1,7 +1,7 @@
 import { plainText, readAsk } from "@agents/herdr/ask.ts";
 import { ASK, LEGACY_ASK } from "@agents/herdr/labels.ts";
 import { describe, expect, test } from "vitest";
-import { answerAction, answerKey, letterIndex, questionText } from "../shared/answer.js";
+import { answerAction, answerKey, letterIndex, questionText } from "../shared/answer.ts";
 
 const option = (label: string, description = "") => ({ label, description });
 const question = (over: Record<string, unknown> = {}) => ({

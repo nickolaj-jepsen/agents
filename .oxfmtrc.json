@@ -7,6 +7,7 @@
     "packages/ui/catalog/COMPONENTS.md",
     // Messages as agents wrote them: a formatter would change what the tests parse.
     "plugins/*/src/lib/cases/**",
+    "apps/herdr-ui/src/types/herdr.d.ts",
     "pnpm-lock.yaml"
   ]
 }

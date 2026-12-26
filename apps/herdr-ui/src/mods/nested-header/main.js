@@ -19,8 +19,8 @@ import {
 import { label } from "./tab-label.js";
 import { badge, formatShortcut, needCount } from "./status.js";
 import { newSwipe, wheelStep, readPanels } from "./wheel.js";
-import { dropIndex, moved, SLOP } from "../../shared/drop.js";
-import { findNode as find } from "../../shared/layout.js";
+import { dropIndex, moved, SLOP } from "../../shared/drop.ts";
+import { findNode as find } from "../../shared/layout.ts";
 
 export default class Tabs extends View {
   init() {

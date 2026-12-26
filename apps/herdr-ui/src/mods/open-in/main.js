@@ -6,8 +6,8 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, run, exec, closeOverlay, settings } from "herdr";
-import { baseOf, codeUrl, explorerPath } from "../../shared/platform.js";
-import { explore, macosWindow, openUrl, windowsWindow } from "../../shared/windows.js";
+import { baseOf, codeUrl, explorerPath } from "../../shared/platform.ts";
+import { explore, macosWindow, openUrl, windowsWindow } from "../../shared/windows.ts";
 
 // Proofread has no launcher that hands off: its command is the window, and runs until that closes.
 // So it starts in a session of its own, once the shell has seen that it is installed.

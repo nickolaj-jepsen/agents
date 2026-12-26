@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { showJump } from "./jump.js";
 import { panes, props, run, theme, home } from "herdr";
-import { tilde } from "../../shared/platform.js";
+import { tilde } from "../../shared/platform.ts";
 
 function icon(p, size, color) {
   if (!p?.icon) return null;

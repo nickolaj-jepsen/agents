@@ -2,7 +2,7 @@
 // can run it without Herdr. Cards share one shape, so the panel lines every
 // type's elements up: a highlight line, the title, then where/who and signals.
 
-import { ago as sharedAgo } from "../../shared/ago.js";
+import { ago as sharedAgo } from "../../shared/ago.ts";
 
 const DAY = 86400000;
 // A review or a quiet PR is "long" after this many working days.

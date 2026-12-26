@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dropIndex } from "../shared/drop.js";
+import { dropIndex } from "../shared/drop.ts";
 import {
   activeChild,
   afterFailedCheck,

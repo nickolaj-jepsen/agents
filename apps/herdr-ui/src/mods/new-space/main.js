@@ -5,10 +5,10 @@
 // can be opened as is. Up/Down pick, Tab completes the field, Enter opens.
 
 import { View, div, svg } from "gpui-kit";
-import { ago } from "../../shared/ago.js";
-import { score } from "../../shared/score.js";
+import { ago } from "../../shared/ago.ts";
+import { score } from "../../shared/score.ts";
 import { h_flex, v_flex, InputState } from "gpui-base";
-import { handlePickerKey, pickerInput } from "../../shared/picker.js";
+import { handlePickerKey, pickerInput } from "../../shared/picker.ts";
 import {
   theme,
   props,
@@ -22,8 +22,8 @@ import {
   panes,
   checking,
 } from "herdr";
-import { checkoutWords } from "../../shared/machine.js";
-import { loadMachine } from "../../shared/machine-load.js";
+import { checkoutWords } from "../../shared/machine.ts";
+import { loadMachine } from "../../shared/machine-load.ts";
 import {
   addDistro,
   baseOf,
@@ -32,14 +32,14 @@ import {
   newDistros,
   tilde,
   within,
-} from "../../shared/platform.js";
-import { powershell, windowsHere } from "../../shared/windows.js";
+} from "../../shared/platform.ts";
+import { powershell, windowsHere } from "../../shared/windows.ts";
 
 const LIMIT = 40;
 // How long a machine just added may take to connect: a distribution that was off starts first.
 const CONNECT = 30000;
 // Folders worth offering on every host: its home, then the machine's `checkouts`, which are
-// globs under each host's home (`shared/machine.js`). A last glob that matches nothing is no failure.
+// globs under each host's home (`shared/machine.ts`). A last glob that matches nothing is no failure.
 const listing = (checkouts) => `printf '%s\\n' "$HOME"
 for d in ${checkoutWords(checkouts)}; do
   [ -d "$d" ] && printf '%s\\n' "\${d%/}"

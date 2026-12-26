@@ -3,7 +3,7 @@
 // file's time, and the window's platform. Notes are on one machine: this computer, or the
 // machine's file's `machines.home`, where every call here then runs.
 import { exec, hc, home, readTextFile, window, writeTextFile } from "herdr";
-import { loadMachine } from "../../shared/machine-load.js";
+import { loadMachine } from "../../shared/machine-load.ts";
 import { editOf } from "./edit.pure.js";
 import { parseListing, parseTree } from "./listing.js";
 
