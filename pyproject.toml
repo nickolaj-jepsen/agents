@@ -13,7 +13,7 @@ dev = ["ruff"]
 package = false
 
 [tool.uv.workspace]
-members = ["skills/pricerunner/scripts"]
+members = ["skills/mine/scripts", "skills/pricerunner/scripts"]
 
 [tool.turbo]
 name = "agents-python"

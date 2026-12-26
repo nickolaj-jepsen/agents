@@ -344,6 +344,12 @@
     "agents-python#test": {
       "command": null
     },
+    "mine#check-types": {
+      "command": null
+    },
+    "mine#test": {
+      "command": ["uv", "run", "--frozen", "pytest"]
+    },
     "pricerunner#check-types": {
       "command": null
     },
@@ -352,7 +358,12 @@
     },
     "agents-python#check": {
       "command": null,
-      "dependsOn": ["agents-python#lint:py", "agents-python#fmt:check", "pricerunner#test"]
+      "dependsOn": [
+        "agents-python#lint:py",
+        "agents-python#fmt:check",
+        "mine#test",
+        "pricerunner#test"
+      ]
     },
     "agents-python#lint:py": {
       "command": ["uv", "run", "--frozen", "ruff", "check"],
