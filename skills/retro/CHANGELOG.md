@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Follows a picked `/brainstorm` route by reading its skill file when installed (or asks you to run `/brainstorm`), and falls back cleanly when `/grill-me` isn't installed.
+- Reads `mine` and uses `session latest --cwd <dir>` when the current session was compacted, and creates `.agents/store/` cleanly for project and cross-repo findings notes.
+
 ## [0.2.0] - 2026-12-17
 
 - `/retro <target or complaint>` reads every session that bears on it, through `mine`'s reader, and ends in a list of changes to pick from. This is what `/mine` did before. `/retro` alone still looks at this session.

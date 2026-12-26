@@ -1,6 +1,6 @@
 # Capturing screens
 
-Capture local instances only, with dummy data. Save images to `onboard/assets/` and link them from Core features. Skip what you can't capture, and say so in the report. Features behind a real login stay **docs only**.
+Capture local instances only, with dummy data. Save images to `.agents/store/onboard/assets/` (use its absolute path from another worktree) and link them from Core features. Skip what you can't capture, and say so in the report. Features behind a real login stay **docs only**.
 
 ## Web
 
@@ -9,7 +9,7 @@ Use a throwaway profile, never the user's real browser or a browser tool that ac
 ```bash
 chromium --headless --disable-gpu --no-first-run \
   --user-data-dir=/tmp/onboard/<project>-profile \
-  --window-size=1280,800 --screenshot=<notes>/onboard/assets/<name>.png http://127.0.0.1:<port>/
+  --window-size=1280,800 --screenshot=.agents/store/onboard/assets/<name>.png http://127.0.0.1:<port>/
 ```
 
 DBus errors on stderr are harmless if the PNG is written, but a written PNG isn't proof, so open each image. `--screenshot` doesn't wait for content: a page that fills in after load (client rendering, a stream) comes back blank, and `--virtual-time-budget` can hang on it.
@@ -39,7 +39,7 @@ XDG_RUNTIME_DIR=/tmp/onboard/wl WAYLAND_DISPLAY= DISPLAY= DBUS_SESSION_BUS_ADDRE
   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 cage -s -- <app> &
 # once a wayland-* socket appears in that dir:
 XDG_RUNTIME_DIR=/tmp/onboard/wl WAYLAND_DISPLAY=wayland-0 wtype '<keys>'
-XDG_RUNTIME_DIR=/tmp/onboard/wl WAYLAND_DISPLAY=wayland-0 grim <notes>/onboard/assets/<name>.png
+XDG_RUNTIME_DIR=/tmp/onboard/wl WAYLAND_DISPLAY=wayland-0 grim .agents/store/onboard/assets/<name>.png
 ```
 
 Stop `cage` when you're done.
