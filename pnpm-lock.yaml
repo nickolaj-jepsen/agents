@@ -353,6 +353,9 @@ importers:
       '@nickolaj-jepsen/open':
         specifier: workspace:*
         version: link:../../plugins/open
+      '@nickolaj-jepsen/program-resume':
+        specifier: workspace:*
+        version: link:../../plugins/program-resume
       '@nickolaj-jepsen/prompt-frame':
         specifier: workspace:*
         version: link:../../plugins/prompt-frame

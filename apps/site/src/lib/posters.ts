@@ -22,6 +22,8 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   bg: { pi: { rect: R(16, 112, 620, 270) } },
   // The peer's message with its reply address, and `list_agents` under it.
   "claude-peers": { pi: { rect: R(16, 150, 620, 250) } },
+  // The first message and `/program-resume` below it: the command and directory the terminal holds.
+  "program-resume": { claude: { rect: R(16, 136, 840, 224) } },
   // The border is as wide as the terminal, so the still from a narrow one holds it whole: the name,
   // the chips and the share of the window, under the reply that filled it.
   "prompt-frame": { pi: { still: "narrow.png", rect: R(16, 146, 640, 264) } },

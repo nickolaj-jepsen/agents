@@ -1,9 +1,6 @@
 {
   "extends": ["//", "@nickolaj-jepsen/answer"],
   "tasks": {
-    "media": {
-      "extends": false
-    },
     "media:vscode": {
       "extends": false
     }

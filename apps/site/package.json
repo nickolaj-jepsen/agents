@@ -36,6 +36,7 @@
     "@nickolaj-jepsen/linear-issue": "workspace:*",
     "@nickolaj-jepsen/notes": "workspace:*",
     "@nickolaj-jepsen/open": "workspace:*",
+    "@nickolaj-jepsen/program-resume": "workspace:*",
     "@nickolaj-jepsen/prompt-frame": "workspace:*",
     "@nickolaj-jepsen/questions": "workspace:*",
     "@nickolaj-jepsen/spellfix": "workspace:*",
