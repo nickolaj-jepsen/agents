@@ -6,10 +6,21 @@
     "build": {
       "command": ["node", "scripts/build.ts"]
     },
-    // The specs of the helpers run on the sources. Those of the artifact, of Herdr's own check and
-    // of the test instance read the build.
+    // Fast unit and artifact specs (`src/lib/**/*.spec.ts`). Zero skips, runs on every OS in `pnpm gate`.
     "test": {
       "dependsOn": ["topo", "build"]
+    },
+    // Live Herdr specs need `herdr-app` (not in CI), so opt out of `check`'s `e2e` and run via `test:herdr`.
+    "e2e": {
+      "command": null,
+      "dependsOn": []
+    },
+    // `herdr-app check` and headless-sway GUI specs (`src/e2e/**/*.e2e.ts`). Never cached across
+    // Herdr upgrades or machines without `herdr-app`.
+    "test:herdr": {
+      "command": ["./node_modules/.bin/vitest", "run", "--config", "vitest.herdr.config.ts"],
+      "dependsOn": ["topo", "build"],
+      "cache": false
     }
   }
 }
