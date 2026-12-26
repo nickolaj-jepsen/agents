@@ -15,7 +15,7 @@ head=$(git rev-parse --verify "$2^{commit}")
 base=$(git merge-base "$1" "$head")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-git() { command git --no-pager "$@"; }
+git() { command git --no-pager -c core.quotepath=false "$@"; }
 
 # Moved/changed counts per file, from one whole-diff pass so moves across files count.
 # Only moved lines get colour; the awk below counts them by escape code.
@@ -36,10 +36,21 @@ git -c color.diff.oldMoved=magenta -c color.diff.newMoved=cyan \
     END { for (f in changed) printf "%s\t%d\t%d\n", f, changed[f], moved[f] + 0 }
   ' >"$tmp/moved"
 
-git diff -M --name-status "$base" "$head" | while IFS=$'\t' read -r status a b; do
+git diff -M --numstat "$base" "$head" | cut -f1,2 >"$tmp/numstat"
+git diff -M --name-status "$base" "$head" >"$tmp/status"
+
+paste "$tmp/numstat" "$tmp/status" | while IFS=$'\t' read -r add_raw del_raw status a b; do
   path=${b:-$a}
   old=$a
-  read -r add del _ < <(git diff -M --numstat "$base" "$head" -- "$old" "$path" | awk '{a+=$1; d+=$2} END {print a+0, d+0, ""}' 2>/dev/null || echo "0 0")
+  is_binary=0
+  if [ "$add_raw" = - ]; then
+    is_binary=1
+    add=0
+    del=0
+  else
+    add=${add_raw:-0}
+    del=${del_raw:-0}
+  fi
   class=edit
   name=${path##*/}
   case "$name" in
@@ -57,7 +68,7 @@ git diff -M --name-status "$base" "$head" | while IFS=$'\t' read -r status a b; 
     grep -qiE '@generated|do not edit|code generated' < <(git show "$head:$path" 2>/dev/null | head -n 5); then
     class=generated
   fi
-  if [ "$class" = edit ] && [ "$(git diff -M --numstat "$base" "$head" -- "$old" "$path" | cut -f1 | head -n1)" = - ]; then
+  if [ "$class" = edit ] && [ "$is_binary" -eq 1 ]; then
     class=binary
   fi
   if [ "$class" = edit ] && [ "$status" = R100 ]; then
@@ -76,7 +87,9 @@ git diff -M --name-status "$base" "$head" | while IFS=$'\t' read -r status a b; 
     fi
   fi
   if [ "$class" = edit ]; then
-    read -r changed movedn < <(awk -F'\t' -v p="$path" '$1 == p {print $2, $3}' "$tmp/moved")
+    changed=0
+    movedn=0
+    read -r changed movedn < <(awk -F'\t' -v p="$path" '$1 == p {print $2, $3}' "$tmp/moved") || true
     [ "${changed:-0}" -gt 0 ] && [ "${movedn:-0}" -eq "${changed:-0}" ] && class=moved
   fi
   printf '%s\t%s\t+%s\t-%s\t%s\n' "$class" "$status" "$add" "$del" "$path"

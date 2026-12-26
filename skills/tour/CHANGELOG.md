@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- `scripts/noise.sh` handles non-ASCII paths (`core.quotepath=false`), no longer crashes on blank-line added files, and computes `--numstat` once upfront instead of twice per file.
+- Fetches the PR node ID once before marking skipped files viewed, documents requirements (`gh`; optional `gh stack`, `difft`), and loads `mermaid` across harnesses.
+
 ## [0.0.3] - 2026-12-15
 
 - A large generated file marked only by a comment at its top is counted as generated, where it could be listed as an edit to read.

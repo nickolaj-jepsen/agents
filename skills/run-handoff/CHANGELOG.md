@@ -6,6 +6,9 @@
 - Gives each review one reviewer. Only a security review adds a second on the same diff.
 - pi: the final review runs on `expert`, and a run gets four experts instead of two.
 - pi: an item whose repair fails goes to a worker on GPT-6.2 Sol before an expert.
+- Cleans up stray worker processes on macOS (`lsof`) as well as Linux (`/proc`), and folds `fixup!` commits non-interactively with `--autosquash`.
+- Offers landing and archiving to `plans/history/<slug>/` once the finished branch is reported, while still never landing or pushing unasked.
+- Adds a generic harness fallback (including native timers like `schedule`) and missing-profile/model fallbacks in pi.
 
 ## [0.3.0] - 2026-12-07
 

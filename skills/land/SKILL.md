@@ -1,6 +1,6 @@
 ---
 name: land
-description: Take finished work to landed commits — shape the dirty tree into a few commits, run the repo's checks, stop at a gate for review, then land with `wt land`, locally or as a PR (draft, ready for review, or merged on green). An ending named in the request (`local`, `pr`, `pr on green`, …) is used without asking. Works from a worktree, from a branch checked out in the primary checkout, and from the primary checkout's default branch, where landing means committing onto it. Use when the user asks to land, ship, finish, merge, or open a PR.
+description: "Take finished work to landed commits or a PR via wt land."
 disable-model-invocation: true
 argument-hint: "[local|pr|draft|pr on green] [worktree-or-branch]"
 metadata:
@@ -49,17 +49,17 @@ The request (the words after `/land`, or what the user asked for) can name the e
 ## Spine
 
 1. **Resolve the target and its mode** (see Modes).
-2. **Preflight** from plumbing: `wt list --json <target>` for a worktree, `git branch --show-current` for the root, `git log <default>..HEAD` (root main: `git fetch origin <default>` then `git log origin/<default>..<default>` and `git rev-list --left-right --count <default>...origin/<default>`), and for the PR endings `gh pr view --json number,state,isDraft,url`. Refuse and stop on the entry states below.
+2. **Preflight** from plumbing: `wt list --json <target>` for a worktree, `git branch --show-current` for the root, `git log <default>..HEAD` (root main: `git fetch origin <default>` then `git log origin/<default>..<default>` and `git rev-list --left-right --count <default>...origin/<default>`), and for the PR endings `gh pr view --json number,state,isDraft,url`. If preflight hits an abnormal state (such as nothing to commit, already landed, `<default>` checked out in a worktree or root holding a `gh stack`, mid-rebase/merge/bisect, detached HEAD, branch behind/diverged/unmounted, existing/merged/closed PR, unrelated-only dirty tree, missing `origin` remote, unauthenticated `gh`, or nothing new since the last gate), read [references/entry-states.md](references/entry-states.md) before proceeding.
 3. **Shape commits** (see Commits) when the tree is dirty, before anything else in every mode and for every ending. In a worktree this means committing on its branch first: `wt land` lands only commits, and refuses uncommitted changes. In root main they go straight onto `<default>`.
 4. **Fold fixups** if any subject starts with `fixup!` or `squash!`: `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <merge-base>`. In root main only over unpushed commits.
 5. **Run the repo's checks** (see Checks).
 6. **Gate** (see Gate), unless the request named the ending (see Ending from the request). Otherwise nothing is landed before the user answers.
-7. **End** with one `wt land` (see Endings), or, for `commit` in root main, at the commits. Whenever it names a live process in a checkout it moved (a fast-forward, a rebase, or the root switching branch), tell the session there what changed (pi `send_message`, Claude `SendMessage`).
+7. **End** with one `wt land` (see Endings), or, for `commit` in root main, at the commits. Whenever it names a live process in a checkout it moved (a fast-forward, a rebase, or the root switching branch), notify the session there what changed (e.g. pi `send_message`, Claude `SendMessage`); if the harness has no session-messaging tool, highlight the warning in your final report for the user.
 8. **Report** what landed, what was left behind, and what `wt land` said about the worktree or the root's branch.
 
 ## Gate
 
-- Print the block, then ask. Use the harness's question tool when it has one (pi `ask_user_question`, Claude `AskUserQuestion`); otherwise end the turn with `Reply with one of: …`.
+- Print the block, then ask. Use the harness's question tool when it has one (e.g. pi `ask_user_question`, Claude `AskUserQuestion`); otherwise end the turn with `Reply with one of: …`.
 - Ambiguous answers ("ok", "sure") are not consent, and an earlier "just land it" names no ending, so it does not skip the gate.
 
 ```
@@ -85,26 +85,30 @@ Nothing is landed until you answer.
 
 ## Checks
 
-- Run whatever the repo documents in `AGENTS.md`.
+- Run whatever the repo documents in `AGENTS.md`, `CLAUDE.md`, or its task runner (`package.json`, `justfile`, `Makefile`, etc.).
 - If nothing is documented, run the test command you can see and say which one you ran.
 - Checks run on the tree that will land: after commit shaping, and again after any revision.
-- When the base has commits the branch lacks (`git rev-list --count <branch>..<base>` is not 0), that tree is the rebased one, not the branch tip, and `wt land --dry-run` only says what would happen. The base is `<default>`, or `origin/<default>` for a PR from a branch never pushed. Check the candidate in a detached worktree, which moves no branch:
+- When the base has commits the branch lacks (`git rev-list --count <branch>..<base>` is not 0), that tree is the rebased one, not the branch tip, and `wt land --dry-run` only says what would happen. The base is `<default>`, or `origin/<default>` for a PR from a branch never pushed. Check the candidate in a detached worktree inside a subshell with an `EXIT` trap, which moves no branch and never leaks the worktree or temp directory:
 
   ```bash
-  candidate=$(mktemp -d)/candidate
-  git worktree add --detach "$candidate" <branch>
-  git -C "$candidate" rebase --no-update-refs <base>   # rebase.updateRefs would move branches; on a conflict, `rebase --abort` and say so at the gate
-  (cd "$candidate" && <the repo's checks>)            # install its dependencies first when they need any
-  git worktree remove --force "$candidate"
+  (
+    set -e
+    tmp=$(mktemp -d)
+    candidate="$tmp/candidate"
+    trap 'git worktree remove --force "$candidate" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+    git worktree add --detach "$candidate" <branch>
+    git -C "$candidate" rebase --no-update-refs <base>   # rebase.updateRefs would move branches; on a conflict, the subshell exits, the trap removes the candidate, and you report the conflict at the gate
+    (cd "$candidate" && <the repo's checks>)            # install its dependencies first when they need any
+  )
   ```
 
 - Report each check as the command plus its outcome; never write ✓ for "probably fine".
-- Keep a red check's full log at `/tmp/land/<branch>-<check>.log` and quote its first failing line.
+- Create `/tmp/land` first (`mkdir -p /tmp/land`), sanitize `/` in the branch name (`${branch//\//-}`), keep a red check's full log at `/tmp/land/${branch//\//-}-<check>.log`, and quote its first failing line.
 
 ## Commits
 
 - **Split by concern, not by file:** a refactor, the feature built on it, an unrelated fix, and formatting or generated churn each get their own commit, ordered so each builds on the last. **Capped at about five**; one minimum. More than that means the task should have been split: say so instead of producing a dozen commits.
-- Stage **only paths this task touched**. Anything else goes in the block as `left: N unrelated paths, not mine`. No `git add -A`. This matters most in the primary checkout, which other sessions share.
+- Stage **only paths this task touched**. Anything else goes in the block as `left: N unrelated paths, not mine`. No `git add -A`. This matters most in the primary checkout, which other sessions share. Don't commit work you can't explain.
 - **Style:** the repo's first (`AGENTS.md`, `CONTRIBUTING.md`, a commitlint config, the last ~20 subjects), else Conventional Commits (`type(scope): summary`). Imperative subject ≤72 characters; a body only for a why the diff doesn't show.
 - Leave out secrets, debug output and scratch files.
 - Do not rewrite existing commits. The two exceptions are folding fixups and an explicit "squash this branch".
@@ -121,66 +125,14 @@ Nothing is landed until you answer.
 | PR for review      | `wt land --pr <target> --title … --body-file …`    | push and open a ready PR; the user merges on GitHub      |
 | PR merged on green | `wt land --green <target> --title … --body-file …` | open it, then merge with `--rebase` once checks pass     |
 
+- For any PR ending (`draft PR`, `PR for review`, `PR merged on green`), read [references/pr.md](references/pr.md) to write the `--title` and `--body-file`.
 - In root main, the PR endings add `--branch <type>/<slug>`, named from the title (`feat/zed-open-paths`). `wt` moves the unpushed commits onto that new branch, switches the root to it at the same commit (no file moves), resets local `<default>` to `origin/<default>`, then lands it as a root branch.
-- A worktree closes after every ending, unless this session is inside it. It then stays open, and `wt` prints the commands that close it from outside: report them, and don't close or delete it yourself.
+- A worktree closes after every ending, unless this session is inside it. It then stays open, and `wt` prints the commands that close it from outside: report them. Never close, drop or delete a worktree or the root's branch yourself — `wt land` closes what it can, and the rest is the user's `wt close` or `wt clean`.
 - A root branch:
   - `land local` leaves the root on `<default>` with the branch deleted.
   - Through a PR, the root stays on the branch until the PR merges. Once `--green` sees the merge, `wt` switches the root to `<default>`, fast-forwards it to origin's and deletes the branch. When GitHub auto-merges later, rerunning `wt land --green` does that cleanup.
 - A branch never pushed is rebased onto `origin/<default>` first, so the PR holds only this task's commits. When that conflicts, `wt` says so: report the line and offer `land local`.
-- `--green` returns at once when `<default>` requires checks: GitHub auto-merges. Otherwise it waits for the checks (default `--timeout 30m`); a timeout is a resume, so rerun it, in the harness's background runner (pi `bg_run`, Claude `Bash(run_in_background)`) when the wait may be long. Red checks stop it with the failing names: start the fix loop.
+- `--green` returns at once when `<default>` requires checks: GitHub auto-merges. Otherwise it waits for the checks (default `--timeout 30m`); a timeout is a resume, so rerun it, in the harness's background runner (e.g. pi `bg_run`, Claude `Bash(run_in_background)`, or an async shell command) when the wait may be long. Red checks stop it with the failing names: start the fix loop.
 - A worktree holding a `gh stack` lands the whole stack: `gh stack submit`, and for `--green`, `gh stack merge` once every layer is green.
 - After a worktree's merge, `wt` prints the pull line for the primary checkout when local `<default>` is behind. Report it; don't run the pull yourself.
 - Never open a second PR for the same branch: `wt land --pr` finds and reuses the open one.
-
-## Entry states
-
-Never re-implement a refusal `wt` already makes: `wt land` is the authority on landing, and its line is reported verbatim.
-
-- Already landed, nothing dirty: a worktree (`wt list --json` shows `landed: true`) stops with "already on `<default>`; `wt close <name>` from outside it closes the worktree"; root main with a clean tree stops with "nothing to commit".
-- Mid-rebase, merge or bisect, or a detached HEAD: stop with the exact finish-or-abort command. A rebase `wt land` paused resumes with `wt land --continue <name>` for a worktree, and without a name, from the root, for a root branch. `--abort` in its place puts the branch back.
-- Root branch while `<default>` is checked out in a worktree, or the root holding a `gh stack`: `wt` refuses. Report it and offer the PR endings, or landing from a worktree.
-- A branch checked out nowhere: `wt` refuses; it needs a worktree (`wt new <branch>`) or the root.
-- Root main behind `origin/<default>`: show it in the gate's `base` line. `commit` doesn't care; never rebase `<default>` onto origin yourself.
-- Remote ahead of the branch: stop with "`origin/<branch>` has N commits you don't have".
-- History rewritten after a push: stop. `wt` never force-pushes; ask the user to push with `--force-with-lease` themselves, or open a new branch.
-- PR already open: resume with requested changes first (`gh pr view <n> --comments`), then checks, then the ending again.
-- PR merged: report the merge and the pull line; don't land twice. A root branch whose PR merged reruns `wt land --green` for the switch back.
-- PR closed unmerged: stop and ask whether to reopen it or drop the branch (`wt drop` for a worktree).
-- Dirty tree with none of it ours: stop with "nothing of yours to commit; N unrelated paths left behind".
-- `gh` unauthenticated or no remote: offer only `land local` (worktree, root branch) with one line saying why; `commit` in root main.
-- Nothing new since the last gate: legitimate; re-gate with `no new commits since the last gate`.
-
-## PR body
-
-- Guidance lives in HTML comments, so it never survives into review.
-- Delete sections that don't apply rather than leaving `N/A`.
-
-```markdown
-<!-- Why: the symptom or missing capability today, and the outcome wanted. Not the diff. -->
-
-## Why
-
-<!-- One line per commit or subsystem. -->
-
-## What
-
-<!-- Commands actually run, with their output. "CI passes" is not a result. -->
-
-## Verify
-
-<!-- Only if it can bite later: excluded commits, stale base, migration, restart. Delete otherwise. -->
-
-## Notes
-```
-
-- Title: the single commit's subject, or for several a `type(scope): summary` line in the same style, ≤72 characters.
-- Body: 5–15 lines for a 1–5 commit change. If it needs more, the branch should be split.
-- No "Generated with", no `Co-Authored-By`, no checklists, and no account of the session's detours.
-- Distill logs to the failing line instead of pasting them.
-- A draft PR adds `unfinished: <what's left, which check fails>` at the top.
-
-## Non-goals
-
-- Don't push the default branch: no ending does. A push is the user's separate ask.
-- Don't close, drop or delete the worktree or the root's branch: `wt land` closes what it can, and the rest is the user's `wt close` or `wt clean`.
-- Don't commit work you can't explain.

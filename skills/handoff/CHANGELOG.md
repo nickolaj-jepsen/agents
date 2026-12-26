@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Keeps every settled item in scope when `/handoff` runs without arguments after a list of proposals, and stops to ask if the list is ambiguous.
+- Loads `grill-me` and picks subagent models cleanly across harnesses, with a fallback when custom profiles or models are unavailable.
+
 ## [0.3.0] - 2026-12-07
 
 - Writes a small task up as a short plan of one or two items. It used to point to `/dispatch`, which is retired.
