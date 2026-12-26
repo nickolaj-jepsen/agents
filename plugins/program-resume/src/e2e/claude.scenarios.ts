@@ -28,9 +28,9 @@ fi
 exec /bin/sh "$@"
 `;
 
-/** A command that notes whether it was handed the token, in a file of its `kind`, and ends. */
+/** A command that notes whether it was handed the token or launcher argv, and ends. */
 const witness = (kind: string) =>
-  `printf '%s\\n' "\${OSC7577_TOKEN-unset}" >> "$PROGRAM_RESUME_E2E_LOG.${kind}"`;
+  `printf '%s %s\\n' "\${OSC7577_TOKEN-unset}" "\${CLAUDE_PROGRAM_RESUME_ARGV-unset}" >> "$PROGRAM_RESUME_E2E_LOG.${kind}"`;
 
 type Report = { pid: number; time: number; argv?: string[]; cwd?: string; isClear: boolean };
 
@@ -111,6 +111,11 @@ const isResume = (r: Report, s: Session): string => {
 
 const status = [slashCommand("program-resume", "Show the command"), { press: "Enter" }];
 const say = (text: string): Step[] => [{ type: text }, { press: "Enter" }, { wait: "Noted." }];
+const noReports: Step = {
+  run: async (s) => {
+    assert.equal(reports(s).length, 0, `unexpected reports: ${JSON.stringify(reports(s))}`);
+  },
+};
 
 export default scenarios({
   plugin: "program-resume",
@@ -159,7 +164,7 @@ export default scenarios({
     empty: {
       about: "a session with no message has nothing to resume, and nothing is written",
       test: "steps",
-      steps: [...status, { wait: "the session has no messages yet" }],
+      steps: [...status, { wait: "the session has no messages yet" }, noReports],
     },
     cleared: {
       about: "/clear takes the report back; the next message reports the new session",
@@ -260,23 +265,28 @@ export default scenarios({
       about: "another config folder and no launcher to name the command: nothing is reported",
       test: "steps",
       start: { env: { CLAUDE_PROGRAM_RESUME_ARGV: "" } },
-      steps: [...say("hello"), ...status, { wait: "no launcher states the command" }],
+      steps: [...say("hello"), ...status, { wait: "no launcher states the command" }, noReports],
     },
     unknownFlag: {
       about: "a flag the plugin does not know: nothing is reported, and it says which",
       test: "steps",
       start: { env: { CLAUDE_PROGRAM_RESUME_ARGV: '["claude","--frobnicate","hard"]' } },
-      steps: [...say("hello"), ...status, { wait: "what --frobnicate takes is not known" }],
+      steps: [
+        ...say("hello"),
+        ...status,
+        { wait: "what --frobnicate takes is not known" },
+        noReports,
+      ],
     },
     noToken: {
       about: "a terminal that offers no program resume: the mod says so and writes nothing",
       test: "steps",
       start: { env: { OSC7577_TOKEN: "" } },
-      steps: [...say("hello"), ...status, { wait: "offers no program resume" }],
+      steps: [...say("hello"), ...status, { wait: "offers no program resume" }, noReports],
     },
     startup: {
       about:
-        "what Claude Code starts as it starts (an MCP server, a SessionStart hook) is not handed the token, and its debug log holds none",
+        "what Claude Code starts as it starts (an MCP server, a SessionStart hook) is not handed the token or launcher argv, and its debug log holds none",
       test: "steps",
       start: {
         mcp: { witness: { command: "/bin/sh", args: ["-c", witness("mcp")] } },
@@ -303,8 +313,8 @@ export default scenarios({
             for (const kind of ["mcp", "hook"])
               assert.deepEqual(
                 [...new Set(readFileSync(path(kind), "utf8").trim().split("\n"))],
-                ["unset"],
-                `the ${kind} was started without the token`,
+                ["unset unset"],
+                `the ${kind} was started without the token or launcher argv`,
               );
             // The log of everything Claude Code and the mod did: the report is in it, the token not.
             // The mod logs the report once its write is done, a moment after the reply is on screen.
@@ -324,7 +334,7 @@ export default scenarios({
       about: "inside tmux the report would not reach the terminal: nothing is written",
       test: "steps",
       start: { env: { TMUX: "/tmp/tmux-1000/default,4242,0" } },
-      steps: [...say("hello"), ...status, { wait: "tmux does not pass the report on" }],
+      steps: [...say("hello"), ...status, { wait: "tmux does not pass the report on" }, noReports],
     },
   },
 });
