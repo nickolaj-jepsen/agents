@@ -23,7 +23,7 @@ import type { FooterState } from "./state.ts";
 
 /**
  * What a control on the row does when it is clicked: where the click landed, when there was one, so
- * the menu it opens can stand under the control rather than in the middle of the screen.
+ * the menu it opens can stand above the control rather than in the middle of the screen.
  */
 export type FooterAction = (ctx: ExtensionContext, clicked?: ClickAnchor) => void | Promise<void>;
 
@@ -51,8 +51,8 @@ const keyAction = (state: FooterState, id: AppKeybinding, hint: string): FooterA
 
 /**
  * Invokes the checkout action another plugin owns, through pi's own command path, saying where the
- * control was clicked: the owner draws its menu under that control, the folder's under the path and
- * the branch's under the branch itself.
+ * control was clicked: the owner draws its menu above that control, the folder's above the path and
+ * the branch's above the branch itself.
  *
  * A click reaches the owner even while its own menu holds the keyboard, which is how a second click
  * on the same control closes that menu and a click on the other control swaps one menu for the
@@ -71,7 +71,7 @@ const checkout =
 export const createActions = (pi: ExtensionAPI, state: FooterState) => ({
   /** Where the session is: the folder in an editor, a terminal or the file manager, and its path. */
   folder: checkout(pi, state, "open"),
-  /** The branch, its repository and its pull request: the git menu, under the branch's own cell. */
+  /** The branch, its repository and its pull request: the git menu, above the branch's own cell. */
   git: checkout(pi, state, "git"),
   // pi's own picker. A click while it or any other dialog holds focus closes that instead of
   // stacking the picker on top: pi closes those on Escape without telling anyone.
@@ -85,5 +85,3 @@ export const createActions = (pi: ExtensionAPI, state: FooterState) => ({
   }) as FooterAction,
   effort: keyAction(state, "app.thinking.cycle", "press shift+tab"),
 });
-
-export type Actions = ReturnType<typeof createActions>;

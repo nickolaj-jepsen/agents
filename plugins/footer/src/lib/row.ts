@@ -17,7 +17,7 @@
  * | path, dimmed to its last segment | the same | `$.session.cwd()` and `$HOME` |
  * | branch: its glyph, dirty mark, operation, conflicts and upstream | the same | `gatherGit` (`git status`) |
  * | pull-request glyph | the same | one `gh pr view` per branch, again when its upstream changes, and after a `gh pr` command |
- * | absent | the pull request's checks at the end of the branch block: done over total (led by `✗` and the failed count once one failed), then `✓`, or `✗` and the count, a control of its own | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
+ * | pull-request checks: done over total (led by `✗` and the failed count once one failed), then `✓`, or `✗` and the count, a control of its own | the same | one held `gh pr checks --watch` at a time, restarted after a push, a branch switch or a `gh pr` command |
  *
  * Nothing is filled in for a gap: a reading the host did not report is left out, never drawn as a
  * zero, and a model the host has not named yet is left out too rather than drawn as `no model` — the

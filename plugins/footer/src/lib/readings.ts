@@ -23,11 +23,6 @@ export type Measured = {
   speed?: string;
 };
 
-/** The ids the readings are claimed by, the same ones the layout carries. */
-export const READING_IDS = ["context", "cost", "speed"] as const;
-
-export type ReadingId = (typeof READING_IDS)[number];
-
 /** What the row draws under its own rules: the context pill, and the two meters as parts. */
 export type RowReadings = {
   /** The share of the window and the window itself, beside the meters. */

@@ -1,8 +1,8 @@
 /**
- * pi's half of the checks watch: one held `gh pr checks --watch` child, started, restarted and
- * ended as `stepWatch` says, and its output counted with `parseChecks`. The step function is the
- * one Claude's half uses; this holds the child the way a node process can, through an
- * injected start, and never through a shell string.
+ * The shared checks watch for both Claude and pi: one held `gh pr checks --watch` child, started,
+ * restarted and ended as `stepWatch` says, and its output counted with `parseChecks`. Each host
+ * injects its own child starter (`$.process.open` in Claude, `spawn` in pi) and timer, never a
+ * shell string.
  *
  * Without `gh`, without a pull request, or when `gh` fails, no check is printed and none is drawn;
  * a child that fails is not started again until the branch, a push or a `gh pr` command gives a
