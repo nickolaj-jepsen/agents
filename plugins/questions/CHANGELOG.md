@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-26
+
 - `Ctrl+C` now cancels the dialog immediately even while editing a write-in or note, or confirming discard.
 - Multi-select questions in non-terminal hosts can now uncheck selected options, and cancelling a single-select write-in cancels the question cleanly.
 
