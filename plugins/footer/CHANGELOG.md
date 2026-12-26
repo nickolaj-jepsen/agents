@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-26
+
 - **Breaking:** needs Claude Code 2.1.358 or later.
 - Claude Code: moving to another checkout on the same branch name now clears the old checkout's checks mark and restarts `gh pr checks --watch` in the new checkout; late git, pull-request and usage readings no longer overwrite the row after a checkout switch or `/clear`, and an absent cost clears the previous cost.
 - pi: headless sessions (`pi -p`, RPC) no longer spawn `git` or `gh` on tool or turn end, and unmounting the footer clears pending git and hover timers.
