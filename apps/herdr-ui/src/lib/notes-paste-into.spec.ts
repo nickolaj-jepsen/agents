@@ -19,7 +19,7 @@ vi.mock("herdr", () => ({
     if (name === "pane.focus" && args) world.onFocus(args.terminal);
   },
 }));
-const { pasteInto, pasting, isBusy } = await import("../mods/notes/paste.js");
+const { pasteInto, pasting, isBusy } = await import("../mods/notes/paste.ts");
 
 const target = { terminal: "t1", label: "bash" };
 /** A context whose clipboard `taken` can change after the write. */

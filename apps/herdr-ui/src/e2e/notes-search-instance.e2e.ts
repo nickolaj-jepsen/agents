@@ -6,7 +6,7 @@
 // It needs `herdr-app` and Linux; with them, an instance that does not start fails the spec.
 import { tmpdir } from "node:os";
 import { copyFileSync, readFileSync } from "node:fs";
-import { READER_PAD } from "../mods/notes/ui.js";
+import { READER_PAD } from "../mods/notes/ui.ts";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   canStart,

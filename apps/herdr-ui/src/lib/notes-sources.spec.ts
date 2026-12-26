@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { headingsOf, sectionsOf } from "../mods/notes/readers/contents.pure.js";
-import { definitionsOf, withDefinitions } from "../mods/notes/readers/refs.pure.js";
+import { headingsOf, sectionsOf } from "../mods/notes/readers/contents.pure.ts";
+import { definitionsOf, withDefinitions } from "../mods/notes/readers/refs.pure.ts";
 import {
   arrangeSource,
   reportOf,
@@ -8,9 +8,9 @@ import {
   contentsGroups,
   sourceFormat,
   sourcesOf,
-} from "../mods/notes/readers/source.pure.js";
-import { readingTime, reportRow } from "../mods/notes/lists/reports.pure.js";
-import { outlineOf } from "../mods/notes/readers/outline.pure.js";
+} from "../mods/notes/readers/source.pure.ts";
+import { readingTime, reportRow } from "../mods/notes/lists/reports.pure.ts";
+import { outlineOf } from "../mods/notes/readers/outline.pure.ts";
 
 // A report's sources: which notes they are, how one opens, links that resolve although a note is
 // drawn a section at a time, and the reading time on a report's row. All without Herdr.
@@ -177,19 +177,20 @@ test("a section's view gets the definitions it uses, and no other", () => {
   const defs = definitionsOf(REFS);
   expect([...defs.keys()]).toEqual(["1", "other"]);
   const sections = withDefinitions(sectionsOf(REFS));
-  expect(sections[0].text).toContain("[1]: https://one.example");
-  expect(sections[0].text).toContain("[other]: https://other.example");
+  const [s0, s1, s2] = sections;
+  expect(s0!.text).toContain("[1]: https://one.example");
+  expect(s0!.text).toContain("[other]: https://other.example");
   // The second section uses both, by `[Other][]` too; the fenced one is code, so 2 is not defined.
-  expect(sections[1].text).toContain("[1]: https://one.example");
-  expect(sections[1].text).toContain("[other]: https://other.example");
-  expect(sections[1].text).not.toContain("https://fenced.example\n\n");
-  expect(sections[1].text.match(/https:\/\/fenced\.example/g)).toHaveLength(1);
+  expect(s1!.text).toContain("[1]: https://one.example");
+  expect(s1!.text).toContain("[other]: https://other.example");
+  expect(s1!.text).not.toContain("https://fenced.example\n\n");
+  expect(s1!.text.match(/https:\/\/fenced\.example/g)).toHaveLength(1);
   // The third holds the definitions itself and uses none: nothing is added, so nothing is drawn twice.
-  expect(sections[2].text).toBe(sectionsOf(REFS)[2].text);
-  expect(sections[2].text.match(/\[1\]:/g)).toHaveLength(1);
+  expect(s2!.text).toBe(sectionsOf(REFS)[2]!.text);
+  expect(s2!.text.match(/\[1\]:/g)).toHaveLength(1);
   // A footnote is not a link definition and is left where it is.
-  expect(sections[0].text).not.toContain("[^note]:");
-  expect(sections[1].text).not.toContain("[^note]:");
+  expect(s0!.text).not.toContain("[^note]:");
+  expect(s1!.text).not.toContain("[^note]:");
 });
 
 test("a note without reference links, or with only definitions in code, comes back as it was", () => {

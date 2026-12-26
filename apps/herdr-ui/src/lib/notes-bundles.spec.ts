@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { FILTERS, filtersOf, recentOf } from "../mods/notes/lists/recent.pure.js";
-import { siblingsOf } from "../mods/notes/readers/contents.pure.js";
-import { forestOf, rowsOf } from "../mods/notes/tree.js";
+import { FILTERS, filtersOf, recentOf } from "../mods/notes/lists/recent.pure.ts";
+import { siblingsOf } from "../mods/notes/readers/contents.pure.ts";
+import { forestOf, rowsOf } from "../mods/notes/tree.ts";
 import { typeOf } from "@agents/notes/catalog.ts";
 
 // Recent's rows are things, not files: a plan's folder, a report with its sources, a folder of
@@ -53,8 +53,8 @@ const store = (
   return { groups: out };
 };
 const entryOf = (n: Note) => ({ type: n.type, title: `T:${n.path}`, pending: false });
-const rows = (snapshot: unknown, o = {}) =>
-  recentOf(snapshot, entryOf as never, { now: NOW, ...o }).flatMap((g: any) => g.rows) as any[];
+const rows = (snapshot: Parameters<typeof recentOf>[0], o = {}) =>
+  recentOf(snapshot, entryOf as never, { now: NOW, ...o }).flatMap((g) => g.rows) as any[];
 
 test("a plan of 40 files is one row, and moves up when any of them is written", () => {
   const paths: Record<string, number> = { "ideas/a.md": 500 };

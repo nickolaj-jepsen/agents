@@ -1,7 +1,7 @@
 import { utimesSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { SAID_FOR } from "../mods/notes/paste.pure.js";
+import { SAID_FOR } from "../mods/notes/paste.pure.ts";
 import {
   canStart,
   named,

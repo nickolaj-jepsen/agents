@@ -2,7 +2,7 @@ import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { canStart, named, startNotes, type NotesInstance } from "../test/notes-instance.ts";
-import { GROUP_HEAD, IDEA_ROW_PLAIN } from "../mods/notes/ui.js";
+import { GROUP_HEAD, IDEA_ROW_PLAIN } from "../mods/notes/ui.ts";
 
 describe.skipIf(!canStart)(named("Pick, Reject and Undo in a real Herdr"), () => {
   let h: NotesInstance;

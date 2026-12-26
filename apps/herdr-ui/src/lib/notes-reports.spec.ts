@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { cutOf, layoutOf, linesOf } from "../mods/notes/lists/fit.pure.js";
-import { reportRow, reportSize } from "../mods/notes/lists/reports.pure.js";
+import { cutOf, layoutOf, linesOf } from "../mods/notes/lists/fit.pure.ts";
+import { reportRow, reportSize } from "../mods/notes/lists/reports.pure.ts";
 
 // The Reports list's rows have a fixed size in a virtual list, so what a title takes is known
 // before it is drawn. Fixtures are invented.

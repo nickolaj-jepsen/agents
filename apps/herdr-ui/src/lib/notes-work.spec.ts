@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createNotes, followKey, followOf } from "../mods/notes/work.js";
+import { createNotes, followKey, followOf } from "../mods/notes/work.ts";
 
 // The Notes tab runs the notes plugin's own steps (`./gather.js`, generated from
 // `plugins/notes/src/lib`), over a `Host` this file fakes: a folder tree with each file's time, and

@@ -1,10 +1,10 @@
 import { expect, test, vi } from "vitest";
-import * as recent from "../mods/notes/lists/recent.js";
-import * as plans from "../mods/notes/lists/plans.js";
-import * as reports from "../mods/notes/lists/reports.js";
-import * as ideas from "../mods/notes/lists/ideas.js";
-import * as fixes from "../mods/notes/lists/fixes.js";
-import * as files from "../mods/notes/lists/files.js";
+import * as recent from "../mods/notes/lists/recent.ts";
+import * as plans from "../mods/notes/lists/plans.ts";
+import * as reports from "../mods/notes/lists/reports.ts";
+import * as ideas from "../mods/notes/lists/ideas.ts";
+import * as fixes from "../mods/notes/lists/fixes.ts";
+import * as files from "../mods/notes/lists/files.ts";
 
 // What each list says for a store that has none to list: the link's own words, not "No plans yet".
 vi.mock("gpui-kit", () => {
@@ -62,7 +62,7 @@ for (const [name, list] of Object.entries(LISTS)) {
 }
 
 test("a tab key does nothing while a search's results are drawn, and leaves the list as it was", async () => {
-  const { takeTab } = await import("../mods/notes/keys.js");
+  const { takeTab } = await import("../mods/notes/keys.ts");
   const view = { panel: { query: "needle", tab: "plans" } };
   expect(takeTab(view as never, { key: "3", modifiers: {} })).toBe(false);
   expect(takeTab(view as never, { key: "]", modifiers: {} })).toBe(false);
@@ -73,8 +73,8 @@ test("a tab key does nothing while a search's results are drawn, and leaves the 
 });
 
 test("c toggles the contents panel of the mode the reader is drawn in, not the stored one", async () => {
-  const { takeReader } = await import("../mods/notes/keys.js");
-  const { contents, floating, place } = await import("../mods/notes/reader-state.js");
+  const { takeReader } = await import("../mods/notes/keys.ts");
+  const { contents, floating, place } = await import("../mods/notes/reader-state.ts");
   place.mode = "docked"; // asked for, but the dock could not open
   floating.drawn = "floating";
   floating.reader = { version: 0 } as never;

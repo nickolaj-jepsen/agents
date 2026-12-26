@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { dismiss, parse, serialize, type Suggestion } from "@agents/docfix/docfix.ts";
-import { createController, store } from "../mods/notes/controller.js";
-import { createNotes } from "../mods/notes/work.js";
-import { TABS, badgeOf, firstTab } from "../mods/notes/tabs.js";
+import { createController, store } from "../mods/notes/controller.ts";
+import { createNotes } from "../mods/notes/work.ts";
+import { TABS, badgeOf, firstTab } from "../mods/notes/tabs.ts";
 import {
   applyOf,
   applyTextOf,
@@ -15,7 +15,7 @@ import {
   stepFixes,
   toggled,
   visibleRows,
-} from "../mods/notes/lists/fixes.pure.js";
+} from "../mods/notes/lists/fixes.pure.ts";
 import {
   applyPaste,
   batchesIn,
@@ -28,9 +28,9 @@ import {
   undoDismiss,
   undoOnce,
   undoWordsIn,
-} from "../mods/notes/lists/fixes.act.js";
-import { undoWords } from "../mods/notes/lists/acts.js";
-import { guardedWrite } from "../mods/notes/write.js";
+} from "../mods/notes/lists/fixes.act.ts";
+import { undoWords } from "../mods/notes/lists/acts.ts";
+import { guardedWrite } from "../mods/notes/write.ts";
 import { readBody } from "@agents/notes/gather.ts";
 
 // What a mark draws is read off a recording stand-in for the kit's elements.
@@ -467,15 +467,15 @@ test("the list's Undo says what one press restores: the latest batch", async () 
     string,
     string
   >);
-  await dismissFixes(d, { shelf: SHELF }, [{ note: noteOf("a.md"), text: a }]);
-  await dismissFixes(d, { shelf: SHELF }, [{ note: noteOf("b.md"), text: b }]);
+  await dismissFixes(d, { shelf: SHELF }, [{ note: noteOf("a.md"), text: a! }]);
+  await dismissFixes(d, { shelf: SHELF }, [{ note: noteOf("b.md"), text: b! }]);
   expect(undoWordsIn(SHELF).label).toBe("Undo");
   // Two batches, but a press restores the latest, one fix.
   expect(batchesIn(SHELF)).toHaveLength(2);
   await undoOnce(d, { shelf: SHELF });
   await dismissFixes(d, { shelf: SHELF }, [
-    { note: noteOf("b.md"), text: b },
-    { note: noteOf("c.md"), text: c },
+    { note: noteOf("b.md"), text: b! },
+    { note: noteOf("c.md"), text: c! },
   ]);
   expect(undoWordsIn(SHELF).label).toBe("Undo (2)");
   leave();
@@ -705,8 +705,8 @@ test("L2, R1 the panel and the reader share what was dismissed (one module), the
 });
 
 test("L4 a chosen mark is filled with the foreground colour, not the accent", async () => {
-  const { selectMark } = await import("../mods/notes/lists/parts.js");
-  const t = { accent: "ACCENT", foreground: "FG", background: "BG", dim: "DIM" };
+  const { selectMark } = await import("../mods/notes/lists/parts.ts");
+  const t = { accent: "ACCENT", foreground: "FG", background: "BG", dim: "DIM" } as never;
   drawn.calls.length = 0;
   selectMark(t, { id: "m", on: true, press: () => {} });
   const colours = drawn.calls

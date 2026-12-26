@@ -1,7 +1,5 @@
 {
   "extends": "../../tsconfig.base.node.json",
-  // Most mods are plain JavaScript still, and a new file may be TypeScript: the build bundles either
-  // (scripts/build.ts). The specs type-check against what they infer, and nothing here is emitted.
-  "compilerOptions": { "allowJs": true },
+  // Every mod, shared helper, spec, and build script is strict TypeScript; nothing here is emitted.
   "include": ["src", "scripts"]
 }

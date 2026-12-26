@@ -97,7 +97,7 @@ async function hostWith(env: Record<string, string> = {}): Promise<Host> {
   herdr.home = home;
   herdr.env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, ...GIT, ...env };
   vi.resetModules();
-  const { herdrHost } = (await import("../mods/notes/host.js")) as { herdrHost: () => Host };
+  const { herdrHost } = (await import("../mods/notes/host.ts")) as { herdrHost: () => Host };
   return herdrHost();
 }
 

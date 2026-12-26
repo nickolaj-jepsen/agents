@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { GIVE_UP, LOOK, createReader } from "../mods/notes/reader-state.js";
-import { createNotes } from "../mods/notes/work.js";
-import { reportsOf, stepReports } from "../mods/notes/lists/reports.pure.js";
+import { GIVE_UP, LOOK, createReader, type ReaderHolder } from "../mods/notes/reader-state.ts";
+import { createNotes } from "../mods/notes/work.ts";
+import { reportsOf, stepReports } from "../mods/notes/lists/reports.pure.ts";
 
 // The floating reader is pinned to the note it opened: focus moving to a terminal in another folder
 // or repository changes nothing it draws, and it notices its own file rewritten or deleted by a look
@@ -42,7 +42,7 @@ function setup() {
   const rawDisk: Record<string, string | undefined> = {};
   const t = {
     shown: listing("repo-a", note(1)) as Shown,
-    holder: { reader: null as null | { note: Note; body?: Body; path: string; version: number } },
+    holder: { reader: null } as ReaderHolder<Note>,
     disk,
     rawDisk,
     calls,

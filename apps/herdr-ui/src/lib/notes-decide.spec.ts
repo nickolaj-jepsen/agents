@@ -13,8 +13,8 @@ import {
   replacing,
   running,
   undoDecided,
-} from "../mods/notes/lists/ideas.act.js";
-import { undoWords } from "../mods/notes/lists/acts.js";
+} from "../mods/notes/lists/ideas.act.ts";
+import { undoWords } from "../mods/notes/lists/acts.ts";
 import {
   chosenIdeas,
   heldMarks,
@@ -26,7 +26,7 @@ import {
   ideasOf,
   stepIdeas,
   targetsOfIdeas,
-} from "../mods/notes/lists/ideas.pure.js";
+} from "../mods/notes/lists/ideas.pure.ts";
 
 // Pick and Reject: one `Status:` line of an item written through the guarded write, over a fake
 // disk. Every other byte of the file must stay. Fixtures are invented.

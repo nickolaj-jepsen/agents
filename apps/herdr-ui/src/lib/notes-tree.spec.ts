@@ -9,7 +9,7 @@ import {
   stepRow,
   titleAfter,
   toggleFold,
-} from "../mods/notes/tree.js";
+} from "../mods/notes/tree.ts";
 
 // The store as a tree, without drawing it: a group's notes under the folders their names give, the
 // count each folder holds, folders before files, the default folds, a search's kept rows, and the
@@ -52,8 +52,8 @@ const names = (nodes: { name: string; kind: string }[]) =>
 
 test("a deep path is a chain of folders, each counting the one note under it", () => {
   const [plans] = forestOf([group("plans", ["api/v2/design/budget.md", "top.md"])]);
-  expect(plans.notes).toBe(2);
-  const api = plans.children[0] as (typeof plans.children)[number];
+  expect(plans!.notes).toBe(2);
+  const api = plans!.children[0]!;
   expect(api).toMatchObject({
     id: "store:plans/api",
     name: "api",
@@ -61,9 +61,13 @@ test("a deep path is a chain of folders, each counting the one note under it", (
     depth: 1,
     notes: 1,
   });
-  const v2 = api.children[0];
+  if (api.kind !== "dir") throw new Error("expected dir");
+  const v2 = api.children[0]!;
   expect(v2).toMatchObject({ id: "store:plans/api/v2", depth: 2, notes: 1 });
-  expect(v2.children[0].children[0]).toMatchObject({
+  if (v2.kind !== "dir") throw new Error("expected dir");
+  const design = v2.children[0]!;
+  if (design.kind !== "dir") throw new Error("expected dir");
+  expect(design.children[0]).toMatchObject({
     id: "store:plans/api/v2/design/budget.md",
     name: "budget.md",
     kind: "file",
@@ -87,9 +91,9 @@ test("a folder lists its own folders before its files, and the store keeps loose
   const [plans] = forestOf([
     group("plans", ["zeta.md", "beta.md", "web/index.html", "api/notes.md"]),
   ]);
-  expect(names(plans.children as never)).toEqual(["d:api", "d:web", "f:beta.md", "f:zeta.md"]);
+  expect(names(plans!.children as never)).toEqual(["d:api", "d:web", "f:beta.md", "f:zeta.md"]);
   // Two folders, then two files: the count is every note under the group.
-  expect(plans.notes).toBe(4);
+  expect(plans!.notes).toBe(4);
   // A loose file sits in the store's own root, which starts closed like every folder.
   const loose = forestOf([group("store", ["loose.md"])]);
   expect(ids(rowsIn(loose, { state: none }))).toEqual(["store:store"]);

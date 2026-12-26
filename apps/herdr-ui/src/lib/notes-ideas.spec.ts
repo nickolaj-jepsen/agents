@@ -12,9 +12,9 @@ import {
   sameItem,
   sizeOf,
   stepIdeas,
-} from "../mods/notes/lists/ideas.pure.js";
-import { outlineOf } from "../mods/notes/readers/outline.pure.js";
-import { TABS } from "../mods/notes/tabs.js";
+} from "../mods/notes/lists/ideas.pure.ts";
+import { outlineOf } from "../mods/notes/readers/outline.pure.ts";
+import { TABS } from "../mods/notes/tabs.ts";
 
 // The Ideas list and what a reader of an idea or finding file shows, from the file's own text.
 // Fixtures are invented.

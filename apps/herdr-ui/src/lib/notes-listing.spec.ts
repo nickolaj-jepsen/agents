@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseListing, parseTree } from "../mods/notes/listing.js";
+import { parseListing, parseTree } from "../mods/notes/listing.ts";
 
 // The Notes tab's host lists a folder with one shell command, and this is how its output is read.
 // The store's script, the walk and the shelf are `@agents/notes`, with their own specs.

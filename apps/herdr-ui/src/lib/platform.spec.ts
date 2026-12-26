@@ -15,11 +15,11 @@ import {
   tilde,
   within,
 } from "../shared/platform.ts";
-import { editOf } from "../mods/notes/edit.pure.js";
-import { targetsOf } from "../mods/notes/paste.pure.js";
-import { followOf } from "../mods/notes/work.js";
-import { liveTunnel, tunnelArgv } from "../mods/open-in/tunnel-plan.js";
-import { agentCalls } from "../mods/workqueue/queue.js";
+import { editOf } from "../mods/notes/edit.pure.ts";
+import { targetsOf } from "../mods/notes/paste.pure.ts";
+import { followOf } from "../mods/notes/work.ts";
+import { liveTunnel, tunnelArgv } from "../mods/open-in/tunnel-plan.ts";
+import { agentCalls } from "../mods/workqueue/queue.ts";
 
 const via = (target: string) => ({ name: "wsl", via: true, target });
 

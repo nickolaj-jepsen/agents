@@ -6,7 +6,7 @@ import {
   startNotes,
   type NotesInstance,
 } from "../test/notes-instance.ts";
-import { READER_PAD } from "../mods/notes/ui.js";
+import { READER_PAD } from "../mods/notes/ui.ts";
 
 // The Ideas tab and the reader of an idea file, in a real Herdr: the tab is drawn, a row opens the
 // reader, and nothing the mod draws fails. Fixtures are invented.

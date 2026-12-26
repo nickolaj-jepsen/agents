@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { baseName, headingOf, searchState } from "../mods/notes/present.js";
+import { baseName, headingOf, searchState } from "../mods/notes/present.ts";
 
 // How the tab presents what the steps read, without drawing it: a repository's name, a note as a
 // file and the folders above it, the rows a folder puts on screen, the keyboard's walk over them,

@@ -10,10 +10,10 @@ import {
   over,
   parse,
   readable,
-} from "../mods/notes/colors.pure.js";
-import { tabKey } from "../mods/notes/keys.pure.js";
-import { shownTabs } from "../mods/notes/tabs.js";
-import { contentsHint, tabBar, tabWidth } from "../mods/notes/ui.js";
+} from "../mods/notes/colors.pure.ts";
+import { tabKey } from "../mods/notes/keys.pure.ts";
+import { shownTabs } from "../mods/notes/tabs.ts";
+import { contentsHint, tabBar, tabWidth } from "../mods/notes/ui.ts";
 
 const IDS = ["recent", "plans", "reports", "ideas", "fixes", "files"];
 

@@ -12,11 +12,11 @@ import {
   sectionsOf,
   siblingsOf,
   windowKey,
-} from "../mods/notes/readers/contents.pure.js";
-import { progressArrange } from "../mods/notes/readers/plan.pure.js";
-import { openable } from "../mods/notes/readers/links.pure.js";
-import { outlineOf } from "../mods/notes/readers/outline.pure.js";
-import { contents, toggleContents } from "../mods/notes/reader-state.js";
+} from "../mods/notes/readers/contents.pure.ts";
+import { progressArrange } from "../mods/notes/readers/plan.pure.ts";
+import { openable } from "../mods/notes/readers/links.pure.ts";
+import { outlineOf } from "../mods/notes/readers/outline.pure.ts";
+import { contents, toggleContents } from "../mods/notes/reader-state.ts";
 
 // The reader's contents panel and its window, without Herdr: what the headings of a note are, the
 // sections it is cut into, which notes sit beside it, where the panel lies, and how big the window
@@ -254,7 +254,7 @@ describe("front matter", () => {
   test("is a section of its own, with no heading, and the sections are still the note", () => {
     const sections = sectionsOf(memory);
     expect(sections.map((s) => s.id)).toEqual([null, null, "part"]);
-    expect(sections[0].text.startsWith("---\nname: harbour")).toBe(true);
+    expect(sections[0]!.text.startsWith("---\nname: harbour")).toBe(true);
     expect(sections.map((s) => s.text).join("")).toBe(memory);
     expect(sections.every((s) => s.offset === memory.indexOf(s.text))).toBe(true);
     expect(headingsOf(memory).map((h) => h.text)).toEqual(["Part"]);
@@ -262,12 +262,12 @@ describe("front matter", () => {
 
   test("its lines come out without the dashes, and only for a section that is nothing else", () => {
     const [front, body] = sectionsOf(memory);
-    expect(frontLines(front.text)).toEqual([
+    expect(frontLines(front!.text)).toEqual([
       "name: harbour",
       "description: the pier lights",
       "type: project",
     ]);
-    expect(frontLines(body.text)).toBeNull();
+    expect(frontLines(body!.text)).toBeNull();
     expect(frontLines("# Title\n\nwords\n")).toBeNull();
   });
 

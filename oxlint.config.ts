@@ -314,10 +314,12 @@ export default {
         "no-restricted-globals": ["error", ...LIB_GLOBALS("mod")],
       },
     },
-    // Herdr mods run in gpui-shell, which has no working setTimeout/setInterval (use cx.timer.*).
+    // Herdr mods run in gpui-shell, which has no working setTimeout/setInterval (use cx.timer.*),
+    // and cross-mod shared channels go through src/shared/bus.ts so shapes are type-checked.
     {
       files: ["apps/herdr-ui/src/mods/**", "apps/herdr-ui/src/shared/**"],
       rules: {
+        "no-empty": ["error", { allowEmptyCatch: false }],
         "no-restricted-globals": [
           "error",
           {
@@ -329,6 +331,19 @@ export default {
             message: "Herdr mods have no working setInterval; use cx.timer.every().",
           },
         ],
+      },
+    },
+    {
+      files: ["apps/herdr-ui/src/mods/**"],
+      rules: {
+        "no-restricted-imports": restrictedImports(SHIPPED_APP, [
+          {
+            name: "herdr",
+            importNames: ["shared", "setShared"],
+            message:
+              "Use typed readShared/writeShared from src/shared/bus.ts instead of raw shared()/setShared().",
+          },
+        ]),
       },
     },
     // The site pages reach into tools/ and packages/ui/ for types only; loaders read the model.

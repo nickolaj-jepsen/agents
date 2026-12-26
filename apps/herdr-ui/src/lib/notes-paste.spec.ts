@@ -11,7 +11,7 @@ import {
   referenceOf,
   rememberFocus,
   targetsOf,
-} from "../mods/notes/paste.pure.js";
+} from "../mods/notes/paste.pure.ts";
 
 // Pasting a note's path, or an owner question with room for the answer, into an agent's prompt:
 // the text made safe, the path an agent there can open, and the terminal it goes to. Live Herdr

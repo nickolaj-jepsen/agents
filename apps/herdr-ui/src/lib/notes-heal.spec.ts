@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { LONGEST, createHeal, waitAfter } from "../mods/notes/heal.pure.js";
+import { LONGEST, createHeal, waitAfter } from "../mods/notes/heal.pure.ts";
 
 /** Plays a copy that starts a draw it never ends at each ask, over `seconds`; when it was asked. */
 function failing(seconds: number, key = () => "a") {

@@ -6,8 +6,8 @@ import {
   startNotes,
   type NotesInstance,
 } from "../test/notes-instance.ts";
-import { LABELS_NEED, READER_HEAD, READER_PAD } from "../mods/notes/ui.js";
-import { readerBox } from "../mods/notes/readers/contents.pure.js";
+import { LABELS_NEED, READER_HEAD, READER_PAD } from "../mods/notes/ui.ts";
+import { readerBox } from "../mods/notes/readers/contents.pure.ts";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const LONG = `# Long report\n\nIntro words.\n\n${Array.from(

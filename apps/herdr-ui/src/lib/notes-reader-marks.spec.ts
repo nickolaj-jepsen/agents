@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { marks } from "../mods/notes/reader-state.js";
+import { marks } from "../mods/notes/reader-state.ts";
 
 // The words a search opened a note on are marked in the parts of an idea file the reader draws as
 // Markdown, and the item that holds them is scrolled to. Herdr's kit is a recording stand-in.
@@ -33,7 +33,7 @@ vi.mock("gpui-base", () => {
   };
 });
 
-const { draw } = await import("../mods/notes/readers/ideas.js");
+const { draw } = await import("../mods/notes/readers/ideas.ts");
 
 const TEXT = [
   "# Ideas: harbour",
@@ -73,19 +73,17 @@ test("a search's words are marked in an idea file's Markdown parts, and its item
     path: "ideas/h.md",
     type: "idea",
     name: "h.md",
+    kind: "markdown" as const,
+    at: 0,
   };
   (marks as { file: string | null }).file = note.file;
   marks.needle = "zeppelin";
   marks.scrolled = false;
-  draw(
-    view,
-    { foreground: "#fff", dim: "#888", muted: "#999", border: "#333" },
-    {
-      note,
-      body: { text: TEXT, raw: TEXT },
-      where: {},
-    },
-  );
+  draw(view, { foreground: "#fff", dim: "#888", muted: "#999", border: "#333" } as never, {
+    note,
+    body: { text: TEXT, raw: TEXT },
+    where: {},
+  });
   expect(seen.marked.length).toBeGreaterThanOrEqual(2);
   expect(new Set(seen.marked)).toEqual(new Set(["zeppelin"]));
   expect(spawned).toHaveLength(1);

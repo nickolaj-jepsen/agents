@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { EVERY, GONE, createController, createPanel, store } from "../mods/notes/controller.js";
-import { createNotes } from "../mods/notes/work.js";
+import { EVERY, GONE, createController, createPanel, store } from "../mods/notes/controller.ts";
+import { createNotes } from "../mods/notes/work.ts";
 
 // The tab's behaviour, as `main.js` runs it: the view holds nothing but the drawing, so what it
 // does — a count cleared in the same look that cleared it, a link asked about again when the tab
@@ -119,7 +119,7 @@ function tab({
   open = false,
   follow = { cwd: REPO, machine: null } as Follow,
 } = {}) {
-  const shared: { key: string; badge: number; newest: string | null; rev: string }[] = [];
+  const shared: { key: string | null; badge: number; newest: string | null; rev: string }[] = [];
   const view = {
     follow,
     open,

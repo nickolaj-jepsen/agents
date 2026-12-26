@@ -14,21 +14,21 @@ vi.mock("herdr", () => ({
   props: () => ({}),
   run: () => {},
 }));
-vi.mock("../mods/notes/reader.js", () => ({ drawReader: () => ({}) }));
-vi.mock("../mods/notes/readers/contents.js", () => ({
+vi.mock("../mods/notes/reader.ts", () => ({ drawReader: () => ({}) }));
+vi.mock("../mods/notes/readers/contents.ts", () => ({
   outlineOf: () => ({ sections: [] }),
   scrollToSection: () => {},
 }));
-vi.mock("../mods/notes/readers/index.js", () => ({ readerOf: () => ({}) }));
-vi.mock("../mods/notes/paste.js", () => ({ noticeFocus: () => {} }));
-vi.mock("../mods/notes/where.js", () => ({
+vi.mock("../mods/notes/readers/index.ts", () => ({ readerOf: () => ({}) }));
+vi.mock("../mods/notes/paste.ts", () => ({ noticeFocus: () => {} }));
+vi.mock("../mods/notes/where.ts", () => ({
   appSize: () => ({ width: 2000, height: 1000 }),
   node: () => ({ hidden: false }),
   panelNow: () => 368,
   placeWindow: () => {},
 }));
-const { readerDock } = await import("../mods/notes/dock.js");
-const { floating, place } = await import("../mods/notes/reader-state.js");
+const { readerDock } = await import("../mods/notes/dock.ts");
+const { floating, place } = await import("../mods/notes/reader-state.ts");
 
 const record = (id: string) => ({ note: { id }, version: 0 });
 

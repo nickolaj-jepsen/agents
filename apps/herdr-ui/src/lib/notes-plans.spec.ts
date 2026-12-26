@@ -8,7 +8,7 @@ import {
   stepPlans as stepPlansRaw,
   stepsOf,
   waitingBadge,
-} from "../mods/notes/lists/plans.pure.js";
+} from "../mods/notes/lists/plans.pure.ts";
 
 // The Plans list over invented stores: a plan is a folder (or one file) under plans/, its steps come
 // from the Items table of its PROGRESS.md and nothing is read out of prose. Fixtures are invented.

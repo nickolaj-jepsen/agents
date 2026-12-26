@@ -9,8 +9,8 @@ import {
   dockPlan,
   terminalWidth,
   topSection,
-} from "../mods/notes/dock.pure.js";
-import { contents, place, restoreState, snapshotState } from "../mods/notes/reader-state.js";
+} from "../mods/notes/dock.pure.ts";
+import { contents, place, restoreState, snapshotState } from "../mods/notes/reader-state.ts";
 
 const layout = JSON.parse(
   readFileSync(new URL("../layouts/nested.json", import.meta.url), "utf8"),

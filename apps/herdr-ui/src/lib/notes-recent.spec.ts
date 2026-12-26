@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { EVERY, POLL, WATCH_AGAIN, createController, store } from "../mods/notes/controller.js";
-import { READS, READ_TIMEOUT, RETRY, createCatalog, createNotes } from "../mods/notes/work.js";
-import { TABS, badgeOf, firstTab, listShown } from "../mods/notes/tabs.js";
+import { EVERY, POLL, WATCH_AGAIN, createController, store } from "../mods/notes/controller.ts";
+import { READS, READ_TIMEOUT, RETRY, createCatalog, createNotes } from "../mods/notes/work.ts";
+import { TABS, badgeOf, firstTab, listShown } from "../mods/notes/tabs.ts";
 import {
   CHIP_GAP,
   FILTERS,
@@ -9,9 +9,9 @@ import {
   chipWidth,
   periodOf,
   recentOf,
-} from "../mods/notes/lists/recent.pure.js";
-import { FILTER_WIDTH, TAB_GAP, TAB_INSET, TAB_PAD, tabWidth } from "../mods/notes/ui.js";
-import { reportsOf } from "../mods/notes/lists/reports.pure.js";
+} from "../mods/notes/lists/recent.pure.ts";
+import { FILTER_WIDTH, TAB_GAP, TAB_INSET, TAB_PAD, tabWidth } from "../mods/notes/ui.ts";
+import { reportsOf } from "../mods/notes/lists/reports.pure.ts";
 
 // The catalogue as the Notes tab runs it: every note's type and title, read once for each time it
 // is written, with bounded reads, and the Recent list over it. The steps are the real ones
@@ -156,7 +156,7 @@ test("an 800-note store is read once; its second load reads only the note that c
   const note = t
     .snapshot()
     .groups.flatMap((g) => g.notes)
-    .find((n) => n.path === "ideas/n6.md");
+    .find((n) => n.path === "ideas/n6.md")!;
   expect(t.notes.entry(note)).toMatchObject({ type: "idea", title: "Title 6" });
   // A list that needs more than the title takes the text from the catalogue: no read of its own.
   expect(t.controller.textOf(note)).toBe("# Title 6\n\nBody of note 6.\n");
@@ -175,7 +175,7 @@ test("an 800-note store is read once; its second load reads only the note that c
   const again = t
     .snapshot()
     .groups.flatMap((g) => g.notes)
-    .find((n) => n.path === "ideas/n6.md");
+    .find((n) => n.path === "ideas/n6.md")!;
   expect(t.notes.entry(again).title).toBe("Title six, rewritten");
 });
 
@@ -381,7 +381,7 @@ test("reads that never answer free their slots after a while, and the other titl
   void t.notes.catalog.fill(notes);
   await flush();
   const title = (name: string) =>
-    t.notes.entry(notes.find((n) => n.path === `plans/${name}.md`)).title;
+    t.notes.entry(notes.find((n) => n.path === `plans/${name}.md`)!).title;
   // Every slot is held: the rows are drawn by name, and nothing else has been read.
   expect(title("tide")).toBe("tide");
   now += READ_TIMEOUT + 1;

@@ -1,8 +1,8 @@
 import { beforeEach, expect, test } from "vitest";
 import { MAX_READ_BYTES } from "@agents/notes/hand.ts";
 import { TYPES } from "@agents/notes/catalog.ts";
-import { createController, createPanel, store } from "../mods/notes/controller.js";
-import { createNotes } from "../mods/notes/work.js";
+import { createController, createPanel, store } from "../mods/notes/controller.ts";
+import { createNotes } from "../mods/notes/work.ts";
 import {
   groupsOfHits,
   newJob,
@@ -11,7 +11,7 @@ import {
   sayOf,
   snippetOf,
   stepRow,
-} from "../mods/notes/lists/search.pure.js";
+} from "../mods/notes/lists/search.pure.ts";
 
 // The search over every note: it matches a note's path, title and text as the catalogue read them
 // (reading only what the catalogue lacks), in slices between awaits, and the view groups what it

@@ -34,9 +34,9 @@ import {
   TAB_BAR,
   tabBar,
   tabWidth,
-} from "../mods/notes/ui.js";
-import { shownTabs } from "../mods/notes/tabs.js";
-import { PANEL_WIDTH, readerBox, windowKey } from "../mods/notes/readers/contents.pure.js";
+} from "../mods/notes/ui.ts";
+import { shownTabs } from "../mods/notes/tabs.ts";
+import { PANEL_WIDTH, readerBox, windowKey } from "../mods/notes/readers/contents.pure.ts";
 import { takeSlot } from "./slots.ts";
 
 const script = fileURLToPath(new URL("../../scripts/instance.sh", import.meta.url));
