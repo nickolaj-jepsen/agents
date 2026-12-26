@@ -241,15 +241,17 @@ export const layoutFooter = (
   if (layout.git) {
     const start = rightEnd + layout.gitGap;
     spans.push({ text: " ".repeat(layout.gitGap) });
-    const lit = layout.git.action !== undefined && layout.git.id === hovered;
-    for (const s of spansOf(layout.git))
+    for (const s of spansOf(layout.git)) {
+      // A span that is its own control (the checks' mark) keeps it; the rest press the block.
+      const hit = s.hit ?? (layout.git.action ? layout.git.id : undefined);
+      const lit = hit !== undefined && hit === hovered;
       spans.push({
         ...s,
         role: lit && s.role === "dim" ? "text" : s.role,
         bold: lit ? true : s.bold,
-        // A span that is its own control (the checks' mark) keeps it; the rest press the block.
-        hit: s.hit ?? (layout.git.action ? layout.git.id : undefined),
+        hit,
       });
+    }
     if (layout.git.action)
       regions.push({
         x0: start,

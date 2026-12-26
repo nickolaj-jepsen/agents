@@ -204,6 +204,35 @@ describe("the footer's line", () => {
     expect(lit.map((s) => s.text.trim())).toEqual(["fixture", "Replay (fixture)"]);
   });
 
+  it("lights only the checks mark on checks hover, and only the branch spans on branch hover", () => {
+    const state = parseStatus(CLEAN);
+    const checks = { total: 3, done: 2, failed: 1, url: "https://x.invalid/run/1" };
+    const withChecks = input(state, PATH, {
+      git: (mode) => {
+        const drawn = branchPart(state, null, mode, "cwd", checks, "checks");
+        return drawn ? { ...drawn, action: "git" } : null;
+      },
+    });
+
+    const onChecks = layoutFooter(160, withChecks, "checks");
+    const checksSpans = onChecks.spans.filter((s) => s.hit === "checks");
+    const branchSpans = onChecks.spans.filter((s) => s.hit === "branch");
+    expect(checksSpans.map((s) => s.text)).toEqual([" ✗1", " 2/3"]);
+    expect(checksSpans.every((s) => s.bold === true)).toBe(true);
+    expect(branchSpans.every((s) => !s.bold)).toBe(true);
+    expect(branchSpans.find((s) => s.text.includes("feature/frame-extract"))?.role).toBe("dim");
+
+    const onBranch = layoutFooter(160, withChecks, "branch");
+    expect(onBranch.spans.filter((s) => s.hit === "checks").every((s) => !s.bold)).toBe(true);
+    expect(onBranch.spans.filter((s) => s.hit === "branch").every((s) => s.bold === true)).toBe(
+      true,
+    );
+    expect(
+      onBranch.spans.find((s) => s.hit === "branch" && s.text.includes("feature/frame-extract"))
+        ?.role,
+    ).toBe("text");
+  });
+
   it("draws a branch's dirty mark and untracked count", () => {
     const dirty = parseStatus(
       `${CLEAN}1 .M N... 100644 100644 100644 1a2b3c4 1a2b3c4 README.md\n? notes.txt\n`,
