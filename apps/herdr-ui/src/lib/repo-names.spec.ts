@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { repoNames } from "../mods/nested-spaces/repo-names.js";
+import { repoNames } from "../mods/nested-spaces/repo-names.ts";
 
 const NOW = 100 * 86400000;
 const space = (id: string, name: string, named = false) => ({ id, name, named });

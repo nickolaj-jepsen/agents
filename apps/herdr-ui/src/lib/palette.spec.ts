@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
@@ -23,7 +23,8 @@ describe("palette entries", () => {
 
   test.each(entries)("$title names a command $name handles", ({ name, command }) => {
     expect(command.startsWith(`${name}.`)).toBe(true);
-    const source = readFileSync(join(mods, name, "main.js"), "utf8");
+    const entry = ["main.ts", "main.js"].map((f) => join(mods, name, f)).find(existsSync)!;
+    const source = readFileSync(entry, "utf8");
     expect(source).toContain(`case ${JSON.stringify(command.slice(name.length + 1))}:`);
   });
 });

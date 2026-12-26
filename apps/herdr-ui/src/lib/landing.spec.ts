@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { landingChip, landingOf, tipsOf } from "../mods/nested-spaces/landing.js";
+import { landingChip, landingOf, tipsOf } from "../mods/nested-spaces/landing.ts";
 
 // Real git in a scratch repository, away from the user's config and hooks.
 const env = {

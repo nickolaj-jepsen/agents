@@ -6,14 +6,50 @@ const COMMITTED = /^(commit|cherry-pick|revert|am:)/m;
 // How long a comparison git failed at waits before it is tried again on the same commits.
 const RETRY = 300000;
 
+export interface GitRunResult {
+  code: number;
+  stdout: string;
+  stderr?: string;
+}
+
+export type GitRunner = (args: string[]) => Promise<GitRunResult>;
+
+export interface BranchTips {
+  branch: string;
+  into: string;
+  tip: string;
+  tree: string;
+  base: string;
+  ref: string;
+}
+
+export interface LandingCount {
+  done: number;
+  total: number;
+}
+
+export interface Landing {
+  key: string;
+  branch: string;
+  into: string;
+  count: LandingCount | null;
+  failedAt: number | null;
+}
+
+export interface LandingChipData {
+  text: string;
+  whole: boolean;
+  tip: string;
+}
+
 // The checked-out branch and the default one, as `wt` picks it: the branch origin/HEAD names,
 // else main, else master. null on the default branch itself, a detached HEAD or an unborn branch.
-export function tipsOf(stdout) {
+export function tipsOf(stdout: string): BranchTips | null {
   const refs = stdout
     .split("\n")
     .filter(Boolean)
     .map((line) => {
-      const [sha, tree, ref, symref] = line.slice(2).split(" ");
+      const [sha = "", tree = "", ref = "", symref] = line.slice(2).split(" ");
       return { here: line[0] === "*", sha, tree, ref, symref };
     });
   const own = refs.find((r) => r.here);
@@ -24,7 +60,7 @@ export function tipsOf(stdout) {
     .map((name) => refs.find((r) => r.ref === name))
     .find(Boolean);
   if (!own || !into || own === into) return null;
-  const short = (ref) => ref.slice("refs/heads/".length);
+  const short = (ref: string) => ref.slice("refs/heads/".length);
   return {
     branch: short(own.ref),
     into: short(into.ref),
@@ -37,8 +73,11 @@ export function tipsOf(stdout) {
 
 // { done, total } of the branch's commits, done === total once all of it is in; null when there
 // is nothing to say. Counted by change, so a rebased or cherry-picked commit is in too.
-async function compare(git, { tip, tree, base, ref }) {
-  const ask = async (...args) => {
+async function compare(
+  git: GitRunner,
+  { tip, tree, base, ref }: BranchTips,
+): Promise<LandingCount | null> {
+  const ask = async (...args: string[]): Promise<string> => {
     const r = await git(args);
     if (r.code !== 0) throw new Error(r.stderr || `git ${args[0]} failed`);
     return r.stdout;
@@ -66,7 +105,11 @@ async function compare(git, { tip, tree, base, ref }) {
 
 // A checkout's landing: { key, branch, into, count, failedAt }, `count` as `compare` gives it.
 // `previous` is handed back while neither branch has moved. null: no branch to compare.
-export async function landingOf(git, previous, now = Date.now()) {
+export async function landingOf(
+  git: GitRunner,
+  previous?: Landing | null,
+  now = Date.now(),
+): Promise<Landing | null> {
   const refs = await git([
     "for-each-ref",
     "--format=%(HEAD) %(objectname) %(tree) %(refname) %(symref)",
@@ -89,9 +132,12 @@ export async function landingOf(git, previous, now = Date.now()) {
 
 // What the chip says of a landing, for a checkout whose git is `g`; null: no chip. `whole` is
 // that nothing of the checkout is left to land.
-export function landingChip(landing, g) {
+export function landingChip(
+  landing: Pick<Landing, "branch" | "into" | "count"> | null | undefined,
+  g: { branch?: string; dirty?: boolean | null } | null | undefined,
+): LandingChipData | null {
   // The branch was switched since: the next look answers for the new one.
-  if (!landing?.count || landing.branch !== g?.branch) return null;
+  if (!landing?.count || !g || landing.branch !== g.branch) return null;
   const { done, total } = landing.count;
   const all = done === total;
   const left = total - done;

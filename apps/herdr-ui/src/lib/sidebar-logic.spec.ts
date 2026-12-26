@@ -21,7 +21,7 @@ import {
   repoName,
   shellName,
   waitingSince,
-} from "../mods/nested-spaces/sidebar-logic.js";
+} from "../mods/nested-spaces/sidebar-logic.ts";
 
 const store = (v: Record<string, string>) => ({ getItem: (k: string) => v[k] ?? null });
 

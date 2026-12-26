@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { agentName } from "../mods/nested-spaces/agent-name.js";
+import { agentName } from "../mods/nested-spaces/agent-name.ts";
 
 const claude = (title: string) => ({ title, app: "claude-code", program: { name: "Claude Code" } });
 const pi = (title: string) => ({ title, app: "pi", program: { name: "Pi" } });

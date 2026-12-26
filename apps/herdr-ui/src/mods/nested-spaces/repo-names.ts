@@ -10,10 +10,31 @@
 const DAY = 86400000;
 const KEEP = 30;
 
-export function repoNames(spaces, repoOf, given, now) {
+export interface GivenSpaceName {
+  name: string;
+  day: number;
+}
+
+export interface SpaceRename {
+  id: string;
+  name: string;
+}
+
+export interface RenameSpaceLike {
+  id: string;
+  name: string;
+  named: boolean;
+}
+
+export function repoNames<S extends RenameSpaceLike>(
+  spaces: readonly S[],
+  repoOf: (space: S) => string | null | undefined,
+  given: Record<string, GivenSpaceName>,
+  now: number,
+): { renames: SpaceRename[]; given: Record<string, GivenSpaceName> } {
   const day = Math.floor(now / DAY);
-  const renames = [];
-  const next = {};
+  const renames: SpaceRename[] = [];
+  const next: Record<string, GivenSpaceName> = {};
   for (const [id, g] of Object.entries(given)) if (day - g.day <= KEEP) next[id] = g;
   for (const s of spaces) {
     const mine = s.named && given[s.id]?.name === s.name;

@@ -1,7 +1,7 @@
 import { childrenValue } from "@agents/herdr/children.ts";
 import { CHILDREN } from "@agents/herdr/labels.ts";
 import { expect, test } from "vitest";
-import { childCounts, childRow, childrenOf } from "../mods/nested-spaces/child-row.js";
+import { childCounts, childRow, childrenOf } from "../mods/nested-spaces/child-row.ts";
 
 const terminal = (app: string, value: string) => ({
   report: { app, state: "working" },
@@ -25,10 +25,10 @@ test("an agent's children are read off its own label, for the app it reports", (
 
 test("a row says what the child is doing, else what it was asked, and its state honestly", () => {
   const [scout, fixer] = childrenOf(terminal("pi", childrenValue("pi", kids))).children;
-  expect(childRow(scout)).toMatchObject({ label: "Working", tone: "working", line: "Reading" });
-  expect(childRow(scout).tooltip).toBe("scout · Working\nMap the sidebar\nNow: Reading");
-  expect(childRow(fixer)).toMatchObject({ label: "Failed", tone: "blocked", line: "" });
-  expect(childRow(fixer).tooltip).toBe("fixer · Failed\nm · /w");
+  expect(childRow(scout!)).toMatchObject({ label: "Working", tone: "working", line: "Reading" });
+  expect(childRow(scout!).tooltip).toBe("scout · Working\nMap the sidebar\nNow: Reading");
+  expect(childRow(fixer!)).toMatchObject({ label: "Failed", tone: "blocked", line: "" });
+  expect(childRow(fixer!).tooltip).toBe("fixer · Failed\nm · /w");
   // Waiting on its parent is not waiting on the person; a finished child is done.
   expect(childRow({ ...scout, state: "waiting" }).tone).toBe("idle");
   expect(childRow({ ...scout, state: "idle" }).label).toBe("Finished");

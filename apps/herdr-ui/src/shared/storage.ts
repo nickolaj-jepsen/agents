@@ -12,7 +12,7 @@ export const isObjectOfObjects = (v: unknown): v is Record<string, Record<string
 
 /** Reads JSON from `storage`, returning `fallback` when absent, malformed, or failing `ok`. */
 export function readStorage<T>(
-  storage: StorageLike,
+  storage: Pick<StorageLike, "getItem">,
   key: string,
   fallback: T,
   ok: (v: unknown) => boolean,
