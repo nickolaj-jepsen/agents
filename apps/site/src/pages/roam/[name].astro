@@ -17,6 +17,7 @@ import Changes from '../../components/Changes.astro';
 import GetIt from '../../components/GetIt.astro';
 import InProgress from '../../components/InProgress.astro';
 import OnThisPage from '../../components/OnThisPage.astro';
+import OpenLinked from '../../components/OpenLinked.astro';
 import Requires from '../../components/Requires.astro';
 import VersionFact from '../../components/VersionFact.astro';
 import { changesOf, hasSection } from '../../lib/changes.ts';
@@ -84,6 +85,7 @@ const toc = [...headings(body), ...(hasSection(changes) ? [{ id: 'changelog', le
         {hasSection(changes) && <h2 id="changelog">Changelog</h2>}
         <Changes changes={changes} file={r.changelog} />
       </MarkdownProse>
+      <OpenLinked />
     </PageMain>
 
     {

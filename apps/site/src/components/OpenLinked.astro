@@ -1,0 +1,13 @@
+---
+/**
+ * Opens the fold with the heading that the address names. A browser does so itself when it goes there, but Chromium
+ * leaves the fold closed when the page is loaded again. It stands after the folds.
+ */
+---
+
+<script is:inline>
+  {
+    let at = document.getElementById(location.hash.slice(1));
+    while ((at = at?.closest('details:not([open])'))) at.open = true;
+  }
+</script>
