@@ -38,15 +38,15 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   // The task's result as `bg_wait` returns it, and the top of the completion message under it.
   bg: { pi: { rect: R(2, 106) } },
   // The peer's message with its reply address, and `list_agents` under it.
-  "claude-peers": { pi: { rect: R(2, 157, 594, 250) } },
-  // The first message and `/program-resume` below it: the command and directory the terminal holds.
-  "program-resume": { claude: { rect: R(2, 108) } },
+  "claude-peers": { pi: { rect: R(2, 157, 634, 250) } },
+  // The first message and `/program-resume` below it: the command the terminal holds, up to its flags, and the directory.
+  "program-resume": { claude: { rect: R(2, 129, 844, 236) } },
   // The border is as wide as the terminal, so the still from a narrow one holds it whole: the name,
   // the chips and the share of the window, under the reply that filled it.
   "prompt-frame": { pi: { still: "narrow.png", rect: R(4, 146, 664, 260) } },
   // The poster is pi's empty startup screen; the still has the stashed-draft line beside the editor.
   // A short crop, centred in the frame, so it is the stash and the editor and not black.
-  "claude-commands": { pi: { still: "stashed.png", rect: R(2, 595, 594, 140) } },
+  "claude-commands": { pi: { still: "stashed.png", rect: R(2, 595, 644, 140) } },
   // Panes start at their own left rule (x 680), so no neighbouring pane shows; pi's sidebar starts
   // at its own (x 660), with nothing but the empty transcript to its left. Claude's ends under
   // the card the keyboard is on, which is two rows and would be cut through at the default height.
@@ -55,9 +55,9 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
     pi: { still: "pi.png", rect: R(666, 6, 566, 250) },
   },
   // pi's session picker, with the name as its only row, over the footer that shows it too.
-  "auto-name": { pi: { rect: R(2, 484, 594, 258) } },
+  "auto-name": { pi: { rect: R(2, 484, 634, 258) } },
   // The search and its first 2 results, down to a whole line.
-  exa: { pi: { rect: R(2, 57) } },
+  exa: { pi: { rect: R(2, 57, 634, 294) } },
   // The line is as wide as the terminal too: the narrow stills hold it whole, under a reply.
   footer: {
     claude: { still: "narrow.png", rect: R(4, 102, 664, 308) },
@@ -72,7 +72,7 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   // card's picture. pi's is the reply with its two linked pictures: the reply and the first of them.
   "image-preview": {
     claude: { still: "images.png", rect: R(686, 30, 540) },
-    pi: { rect: R(2, 62) },
+    pi: { rect: R(2, 62, 634) },
   },
   // The demo's poster is the reader over the whole terminal; the still has the list in its pane, the
   // rows down to the third folder. pi's is the sidebar on a note, from its own left rule.
@@ -93,7 +93,7 @@ const CROPS: Record<string, Partial<Record<Harness, Crop>>> = {
   // The demo's poster is the tool call alone; the still has the dialog on its review tab.
   questions: { pi: { still: "review.png", rect: R(2, 442, 594, 246) } },
   // pi's review stands on the prompt: the sheet with its rows, without the draft, which starts further left.
-  spellfix: { claude: { rect: R(2, 476, 594, 270) }, pi: { rect: R(254, 370, 724, 258) } },
+  spellfix: { claude: { rect: R(2, 476, 634, 270) }, pi: { rect: R(254, 370, 724, 258) } },
   "transcript-tweaks": { pi: { rect: R(2, 267, 594, 273) } },
   // The tool's result and the message that tells the moved session where it is now. Claude's has
   // no demo, so its still is the picture: the ask, the worktree `wt` made and the reply.
