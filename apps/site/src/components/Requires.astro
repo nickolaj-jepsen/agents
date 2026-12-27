@@ -1,0 +1,30 @@
+---
+/** What a skill or a Roam plugin asks for, a line each, as a fact. It must stand directly in a Facts. */
+import Fact from '@fireproofed/design/astro/Fact.astro';
+
+interface Props {
+  /** As HTML. */
+  needs: string[];
+}
+const { needs } = Astro.props;
+---
+
+{
+  needs.length > 0 && (
+    <Fact label="Requires">
+      <ul role="list">
+        {needs.map((need) => (
+          <li set:html={need} />
+        ))}
+      </ul>
+    </Fact>
+  )
+}
+
+<style>
+  /* A second line of one is further in, so that the next one can be told from it. */
+  li {
+    padding-inline-start: 1em;
+    text-indent: -1em;
+  }
+</style>

@@ -1,13 +1,24 @@
 ---
 import type { GetStaticPaths } from 'astro';
+import Breadcrumb from '@fireproofed/design/astro/Breadcrumb.astro';
+import Breadcrumbs from '@fireproofed/design/astro/Breadcrumbs.astro';
+import Fact from '@fireproofed/design/astro/Fact.astro';
+import Facts from '@fireproofed/design/astro/Facts.astro';
+import Intro from '@fireproofed/design/astro/Intro.astro';
+import Link from '@fireproofed/design/astro/Link.astro';
+import MarkdownProse from '@fireproofed/design/astro/MarkdownProse.astro';
+import Page from '@fireproofed/design/astro/Page.astro';
+import PageMain from '@fireproofed/design/astro/PageMain.astro';
+import PageRail from '@fireproofed/design/astro/PageRail.astro';
+import Pager from '@fireproofed/design/astro/Pager.astro';
+import PagerLink from '@fireproofed/design/astro/PagerLink.astro';
 import Base from '../../layouts/Base.astro';
-import Changelog from '../../components/Changelog.astro';
+import Changes from '../../components/Changes.astro';
 import GetIt from '../../components/GetIt.astro';
-import Notice from '../../components/Notice.astro';
-import Pager from '../../components/Pager.astro';
-import Toc from '../../components/Toc.astro';
-import Version from '../../components/Version.astro';
-import Wip from '../../components/Wip.astro';
+import InProgress from '../../components/InProgress.astro';
+import OnThisPage from '../../components/OnThisPage.astro';
+import Requires from '../../components/Requires.astro';
+import VersionFact from '../../components/VersionFact.astro';
 import { changesOf, hasSection } from '../../lib/changes.ts';
 import { bodyAfterTagline, content, github, href, roamHref, type RoamPlugin } from '../../lib/content.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
@@ -30,72 +41,66 @@ const tagline = await renderInline(r.tagline, file);
 const requires = await Promise.all(requirements(r.body).map((need) => renderInline(need, file)));
 const body = await renderMarkdown(bodyAfterTagline(r), file);
 const changes = changesOf(r.changes);
-const sections = headings(body);
-const toc = sections.filter((h) => h.level === 2).length >= 2 ? sections : [];
+const toc = [...headings(body), ...(hasSection(changes) ? [{ id: 'changelog', level: 2, text: 'Changelog' }] : [])];
 ---
 
 <Base title={r.name} description={r.tagline.replace(/`/g, '')} nav="roam">
-  <header class="lede wide">
-    <p class="crumb"><a href={href('#roam')}>Roam plugins</a></p>
-    <div class="title-row">
-      <h1 class="mono">{r.name}</h1>
-      {r.tier === 'unfinished' && <Wip />}
-    </div>
-    <p class="lead" set:html={tagline} />
-    <GetIt what={r.name} ways={[{ command: r.install, note: 'Installs every Roam plugin of this repo, at its released version.' }]} />
-    {r.tier === 'unfinished' && <Notice />}
-  </header>
+  <Page as="main">
+    <Intro code title={r.name}>
+      <Breadcrumbs slot="breadcrumbs">
+        <Breadcrumb href={href('#roam')}>Roam plugins</Breadcrumb>
+      </Breadcrumbs>
+      <Fragment slot="lead" set:html={tagline} />
+      <GetIt
+        slot="actions"
+        what={r.name}
+        ways={[{ command: r.install, note: 'Installs every Roam plugin of this repo, at its released version.' }]}
+      >
+        {r.tier === 'unfinished' && <InProgress as="notice" />}
+      </GetIt>
+    </Intro>
 
-  <div class="spread">
-    <div class="main">
-      <div class="prose body" set:html={body} />
-      <Changelog changes={changes} file={r.changelog} />
-    </div>
-    <aside class="rail" aria-label="About this plugin">
-      <dl class="facts">
-        <dt>Version</dt>
-        <dd><Version version={r.version} tier={r.tier} changes={changes} /></dd>
-        {
-          requires.length > 0 && (
-            <>
-              <dt>Requires</dt>
-              <dd>
-                <ul class="plain">
-                  {requires.map((need) => (
-                    <li set:html={need} />
-                  ))}
-                </ul>
-              </dd>
-            </>
-          )
-        }
+    <PageRail as="div" role="group" aria-label="About this plugin">
+      <Facts layout="stack">
+        <VersionFact version={r.version} tier={r.tier} changes={changes} />
+        <Requires needs={requires} />
         {
           r.license && (
-            <>
-              <dt>Licence</dt>
-              <dd>
-                <a class="out" href={github(r.license.file, false)}>
-                  {r.license.id}
-                </a>
-              </dd>
-            </>
+            <Fact label="License">
+              <Link external href={github(r.license.file, false)}>
+                {r.license.id}
+              </Link>
+            </Fact>
           )
         }
-        <dt>Source</dt>
-        <dd><a class="out" href={github(`${r.path}/`)}><code>{r.path}/</code></a></dd>
-      </dl>
-      <Toc label={`Contents of ${r.name}`} headings={toc} changelog={toc.length > 0 && hasSection(changes)} />
-    </aside>
-  </div>
+        <Fact label="Source" mono><Link external href={github(`${r.path}/`)}>{r.path}/</Link></Fact>
+      </Facts>
+      <OnThisPage headings={toc} />
+    </PageRail>
 
-  <Pager
-    label="Roam plugins"
-    all={{ href: href('#roam'), name: 'All Roam plugins' }}
-    prev={prev && { href: roamHref(prev.folder), name: prev.name }}
-    next={next && { href: roamHref(next.folder), name: next.name }}
-  />
+    <PageMain as="div">
+      <MarkdownProse>
+        <Fragment set:html={body} />
+        {hasSection(changes) && <h2 id="changelog">Changelog</h2>}
+        <Changes changes={changes} file={r.changelog} />
+      </MarkdownProse>
+    </PageMain>
+
+    {
+      (prev || next) && (
+        <Pager aria-label="Roam plugins">
+          {prev && (
+            <PagerLink rel="prev" href={roamHref(prev.folder)}>
+              <code>{prev.name}</code>
+            </PagerLink>
+          )}
+          {next && (
+            <PagerLink rel="next" href={roamHref(next.folder)}>
+              <code>{next.name}</code>
+            </PagerLink>
+          )}
+        </Pager>
+      )
+    }
+  </Page>
 </Base>
-
-<script>
-  import '../../client/toc.ts';
-</script>
