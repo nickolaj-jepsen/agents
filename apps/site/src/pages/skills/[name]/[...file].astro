@@ -59,7 +59,7 @@ const lines = f.text.trimEnd().split('\n').length;
 ---
 
 <Base title={`${f.path} | ${s.name}`} description={`${f.path}, a file of the ${s.name} skill.`} nav="skills">
-  <Page as="main">
+  <Page as="main" class={markdown ? undefined : 'source'}>
     <Intro code>
       <Fragment slot="title">
         {folders(f.path).map((part) => <Fragment>{part}<wbr /></Fragment>)}
@@ -99,6 +99,15 @@ const lines = f.text.trimEnd().split('\n').length;
 </Base>
 
 <style>
+  /* Lines of code have all the room that the file list leaves, so that a license shows whole. The longest name in a list
+     fits in 19rem. */
+  .source {
+    --fp-rail: 19rem;
+    --fp-column: max(
+      46rem,
+      min(100vw - 2 * var(--fp-gutter), var(--fp-wide)) - var(--fp-rail) - var(--fp-space-9)
+    );
+  }
   /* A file's own name can be wider than a phone. */
   .path {
     overflow-wrap: anywhere;
