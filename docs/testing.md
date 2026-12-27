@@ -43,7 +43,7 @@ pnpm turbo run readme                        # regenerate the GitHub README afte
 
 Edit plugin READMEs, skill files and `docs/*.md`, not the generated pages. Developer pages take their title from the first `#` heading and their URL from the filename. `docs/_intro.md` feeds the site and the GitHub README; `docs/_install.md` feeds only the README. If the images are missing, see [recording site media](../tools/drive/README.md#site-media): the site builds without them.
 
-The site is built from [Fireproof](https://github.com/nickolaj-jepsen/fireproof-design), the design system in `@fireproofed/design`. It is not on npm yet, so the site installs the packed copy in `apps/site/vendor/`. To renew it, run `pnpm --filter @fireproofed/design pack --pack-destination <this repo>/apps/site/vendor` in a checkout of Fireproof and `pnpm install` here, and commit the tarball with the lockfile. Its guides are in the package, in `dist/docs/`; start with `dist/AGENTS.md`.
+The site is built from [Fireproof](https://github.com/nickolaj-jepsen/fireproof-design), the design system in `@fireproofed/design`. Its guides are in the package, in `dist/docs/`; start with `dist/AGENTS.md`.
 
 The site's styles follow four rules:
 

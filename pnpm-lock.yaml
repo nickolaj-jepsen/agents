@@ -269,8 +269,8 @@ importers:
         specifier: ^7.3.9
         version: 7.3.10
       '@fireproofed/design':
-        specifier: file:vendor/fireproofed-design-0.1.0.tgz
-        version: file:apps/site/vendor/fireproofed-design-0.1.0.tgz(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        specifier: 0.0.1
+        version: 0.0.1(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       astro:
         specifier: ^7.4.12
         version: 7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
@@ -2162,9 +2162,8 @@ packages:
     resolution: {integrity: sha512-a+nAnDsiUA84Sy/a+FKYJtjOjFvNtW8Jcbi3NwE8kJKPpYAxINFLYsC9mev9/wngiNEBA3jfHn0qNFwICeZNJw==}
     engines: {node: '>=20'}
 
-  '@fireproofed/design@file:apps/site/vendor/fireproofed-design-0.1.0.tgz':
-    resolution: {integrity: sha512-TStnDSa30vX3VtuB0MmTsLHBNCT+1bLGL1+1GpWsBpybPPiK3fMYjPqMhqZ+OmWno3MF/MxscnzLsq4LOE623A==, tarball: file:apps/site/vendor/fireproofed-design-0.1.0.tgz}
-    version: 0.1.0
+  '@fireproofed/design@0.0.1':
+    resolution: {integrity: sha512-a0LTepD5NXzAxKy2obXWBRCWz6dLM3x92mlmt4fps6E+dx3fqJseKMn6Wlil2ZP5OXMjLPccj3sikboqez+fow==}
     engines: {node: '>=24'}
     peerDependencies:
       astro: ^7
@@ -5932,7 +5931,7 @@ snapshots:
       - react-native-b4a
       - supports-color
 
-  '@fireproofed/design@file:apps/site/vendor/fireproofed-design-0.1.0.tgz(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))':
+  '@fireproofed/design@0.0.1(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))':
     optionalDependencies:
       astro: 7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
 

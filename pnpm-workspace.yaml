@@ -35,3 +35,6 @@ catalog:
 # A plugin's peerDependencies name the packages pi supplies and stay "*"; its devDependencies pin the
 # one copy it is checked against. autoInstallPeers would add a second, unpinned copy of each peer.
 autoInstallPeers: false
+# pnpm waits a day before it installs a new version. This one is the author's own.
+minimumReleaseAgeExclude:
+  - "@fireproofed/design@0.0.1"
