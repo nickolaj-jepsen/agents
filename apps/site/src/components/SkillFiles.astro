@@ -30,7 +30,7 @@ const folders = [...new Set(s.files.map(folderOf))].filter((f) => f !== '').sort
 const filesIn = (folder: string) => s.files.filter((f) => folderOf(f) === folder).map(row);
 ---
 
-<Files class="files" aria-label="Files of the skill" data-density="compact">
+<Files aria-label="Files of the skill" data-density="compact">
   <FileFolder>
     <Link slot="name" external href={github(`${s.path}/`)}>{s.path}/</Link>
     <FileRow name="SKILL.md" href={skillHref(s.name)} current={current === 'SKILL.md'} />
@@ -46,10 +46,3 @@ const filesIn = (folder: string) => s.files.filter((f) => folderOf(f) === folder
     }
   </FileFolder>
 </Files>
-
-<style>
-  /* In a narrow list the design system leaves no space between a long name and what stands at the end of its row. */
-  .files :global(.fp-list-row) {
-    column-gap: var(--fp-space-3);
-  }
-</style>

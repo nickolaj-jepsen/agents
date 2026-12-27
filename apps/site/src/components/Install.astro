@@ -28,7 +28,7 @@ const several = commands.length > 1;
 <Button variant="underline" popovertarget={id}>
   Install <Icon name="chevron-down" /><span class="fp-visually-hidden">{what}</span>
 </Button>
-<Popover id={id} aria-label={`Install ${what}`} width="34rem">
+<Popover id={id} aria-label={`Install ${what}`} width="38rem">
   {
     commands.map((c) => (
       <div class="way" data-h={c.h && shownFor([c.h])}>
@@ -46,10 +46,6 @@ const several = commands.length > 1;
 </Popover>
 
 <style>
-  /* In a tile, the words beside the button stand on one line with its own. */
-  :global(.fp-grid-meta) {
-    align-items: baseline;
-  }
   .way {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

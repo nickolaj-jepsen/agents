@@ -2163,7 +2163,7 @@ packages:
     engines: {node: '>=20'}
 
   '@fireproofed/design@file:apps/site/vendor/fireproofed-design-0.1.0.tgz':
-    resolution: {integrity: sha512-cPWvYIYFJGVNQZkCKuz4A945/yWaDCTp7YNNTgDWeBu5R8hV62uQ/IU7214hZSOJR70zOxZZrSrMDJ1Yd8WxUw==, tarball: file:apps/site/vendor/fireproofed-design-0.1.0.tgz}
+    resolution: {integrity: sha512-TStnDSa30vX3VtuB0MmTsLHBNCT+1bLGL1+1GpWsBpybPPiK3fMYjPqMhqZ+OmWno3MF/MxscnzLsq4LOE623A==, tarball: file:apps/site/vendor/fireproofed-design-0.1.0.tgz}
     version: 0.1.0
     engines: {node: '>=24'}
     peerDependencies:
