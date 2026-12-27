@@ -14,8 +14,10 @@ import type {
   Section,
   Skill,
 } from "../../../../tools/build/content.ts";
+import { HARNESS, type Harness } from "./harness.ts";
 import { servedAt } from "./media.ts";
 
+export { HARNESS, type Harness };
 export type { Bundle, Content, Doc, Plugin, RoamPlugin, Section, Skill };
 
 /** The model, put together from its collections, in the order the loaders keep them. */
@@ -89,9 +91,6 @@ export const docHref = (slug: string) => href(`dev/${slug}/`);
 export function github(path: string, folder = path.endsWith("/")): string {
   return `${REPO_URL}/${folder ? "tree" : "blob"}/main/${path.replace(/\/$/, "")}`;
 }
-
-export const HARNESS = { claude: "Claude Code", pi: "pi", agy: "Antigravity" } as const;
-export type Harness = keyof typeof HARNESS;
 
 /** Where Claude Code is shown: its terminal, or its VS Code extension. */
 export const SURFACE = { terminal: "Terminal", vscode: "VS Code" } as const;
