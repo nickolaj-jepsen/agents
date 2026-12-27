@@ -17,11 +17,19 @@ const { h } = Astro.props;
 <style>
   .glyph {
     flex: none;
+    /* On the middle of the word beside it, which itself is on the line of the words around them. */
+    align-self: center;
     width: auto;
     height: 1.2em;
   }
   /* A wide mark weighs as much as a square one when it stands a little shorter. */
   .glyph.claude {
     height: 1.08em;
+  }
+  /* The ground is then the system's, and not the one the colors were chosen for. */
+  @media (forced-colors: active) {
+    .glyph {
+      --glyph-ink: CanvasText;
+    }
   }
 </style>

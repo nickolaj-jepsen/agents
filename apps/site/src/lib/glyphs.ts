@@ -13,7 +13,8 @@ interface Logo {
   body: string;
 }
 
-const fill = (color: string) => `style="fill:${color}"`;
+/** Glyph.astro sets `--glyph-ink` where the logos can't have colors of their own. */
+const fill = (color: string) => `style="fill:var(--glyph-ink,${color})"`;
 const LOGOS: Record<Harness, Logo> = {
   claude: {
     box: [0, 5, 24, 15],
