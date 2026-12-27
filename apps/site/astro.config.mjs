@@ -75,8 +75,8 @@ export default defineConfig({
   base,
   // Static HTML redirects need the GitHub Pages project prefix in their destination.
   redirects: {
-    "/dev/layout/": `${base}/dev/development/#change-or-add-a-plugin`,
-    "/dev/testing-plugins/": `${base}/dev/development/#try-the-answer-form`,
+    "/dev/layout/": `${base}/dev/authoring/#change-or-add-a-plugin`,
+    "/dev/testing-plugins/": `${base}/dev/testing/#tasks`,
     // Renamed plugins. READMEs that are released, or on npm, link to the old pages.
     "/plugins/chrome/": `${base}/plugins/prompt-frame/`,
     "/plugins/claude-compat/": `${base}/plugins/claude-commands/`,
