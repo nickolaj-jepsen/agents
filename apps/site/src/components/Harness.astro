@@ -1,0 +1,21 @@
+---
+/** A harness by its logo and its name, for the facts of a plugin and over the pictures on the developer pages. */
+import { HARNESS, type Harness } from '../lib/harness.ts';
+import Glyph from './Glyph.astro';
+
+interface Props {
+  h: Harness;
+}
+const { h } = Astro.props;
+---
+
+<span class="harness"><Glyph h={h} />{HARNESS[h]}</span>
+
+<style>
+  .harness {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--fp-space-2);
+    white-space: nowrap;
+  }
+</style>

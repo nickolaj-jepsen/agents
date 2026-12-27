@@ -1,0 +1,23 @@
+---
+/** Says that a plugin or a skill is unfinished: a word beside its name, or a notice at the top of its page. */
+import Notice from '@fireproofed/design/astro/Notice.astro';
+import State from '@fireproofed/design/astro/State.astro';
+import { IN_PROGRESS } from '../lib/content.ts';
+
+interface Props {
+  as?: 'state' | 'notice';
+}
+const { as = 'state' } = Astro.props;
+---
+
+{
+  as === 'notice' ? (
+    <Notice tone="warning" title="In progress">
+      <p>{IN_PROGRESS}</p>
+    </Notice>
+  ) : (
+    <State state="running" title={IN_PROGRESS}>
+      In progress
+    </State>
+  )
+}

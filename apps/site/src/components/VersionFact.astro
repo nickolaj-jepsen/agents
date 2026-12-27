@@ -1,0 +1,36 @@
+---
+/**
+ * The version in the Facts of a page, with the way to what changed. One that was only published once has no changelog on
+ * its page, so there it says when.
+ */
+import Fact from '@fireproofed/design/astro/Fact.astro';
+import State from '@fireproofed/design/astro/State.astro';
+import { hasSection, type Changes } from '../lib/changes.ts';
+import type { Plugin } from '../lib/content.ts';
+
+interface Props {
+  version: string;
+  tier: Plugin['tier'];
+  changes: Changes;
+}
+const { version, tier, changes } = Astro.props;
+const { first } = changes;
+---
+
+<Fact label="Version" mono>
+  {hasSection(changes) ? <a href="#changelog">{version}</a> : version}{' '}
+  {
+    tier === 'pre-release' && (
+      <State variant="tag" title="Below 1.0.0: usable, and free to change between versions">
+        Pre-release
+      </State>
+    )
+  }
+</Fact>
+{
+  first?.date && (
+    <Fact label="First release" mono>
+      <time datetime={first.date}>{first.date}</time>
+    </Fact>
+  )
+}

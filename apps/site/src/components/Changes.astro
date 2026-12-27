@@ -1,0 +1,60 @@
+---
+/**
+ * What changed in a plugin or a skill: what is on main and in no release yet, the 2 newest releases, and the older ones
+ * behind a disclosure. The heading above it is the page's, with the id `changelog`, and only when `hasSection(changes)`.
+ */
+import Changelog from '@fireproofed/design/astro/Changelog.astro';
+import Details from '@fireproofed/design/astro/Details.astro';
+import MarkdownProse from '@fireproofed/design/astro/MarkdownProse.astro';
+import Release from '@fireproofed/design/astro/Release.astro';
+import State from '@fireproofed/design/astro/State.astro';
+import type { Changes } from '../lib/changes.ts';
+import type { Section } from '../lib/content.ts';
+import { renderMarkdown } from '../lib/markdown.ts';
+
+interface Props {
+  changes: Changes;
+  /** The changelog's repo path, for the links its lines make. */
+  file: string;
+  /** The level of a version's heading, one under the heading of the changelog. */
+  level?: 2 | 3;
+}
+const { changes, file, level = 3 } = Astro.props;
+const html = async (s: Section) => ({ ...s, html: await renderMarkdown(s.body, file, level === 3 ? 4 : 3) });
+const [unreleased, shown, older] = await Promise.all([
+  changes.unreleased && html(changes.unreleased),
+  Promise.all(changes.shown.map(html)),
+  Promise.all(changes.older.map(html)),
+]);
+---
+
+{
+  (unreleased || shown.length > 0) && (
+    <Changelog>
+      {unreleased && (
+        <Release version={unreleased.name} level={level} id="unreleased">
+          <State slot="note" variant="tag">
+            Not yet installable
+          </State>
+          <MarkdownProse size="small" set:html={unreleased.html} />
+        </Release>
+      )}
+      {shown.map((s) => (
+        <Release version={s.name} date={s.date} level={level} id={`v${s.name}`}>
+          <MarkdownProse size="small" set:html={s.html} />
+        </Release>
+      ))}
+      {older.length > 0 && (
+        <Details summary={older.length === 1 ? '1 older release' : `${older.length} older releases`}>
+          <Changelog>
+            {older.map((s) => (
+              <Release version={s.name} date={s.date} level={level} id={`v${s.name}`}>
+                <MarkdownProse size="small" set:html={s.html} />
+              </Release>
+            ))}
+          </Changelog>
+        </Details>
+      )}
+    </Changelog>
+  )
+}
