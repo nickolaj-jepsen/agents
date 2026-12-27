@@ -48,7 +48,7 @@ const { bundle: b, listed, also } = Astro.props;
 const file = `${b.path}/README.md`;
 const lead = await renderInline(b.tagline, file);
 const credit = b.credit && (await renderInline(b.credit, file));
-const body = b.body ? await renderMarkdown(b.body, file) : '';
+const body = b.body && (await renderMarkdown(b.body, file));
 const summaries = new Map(
   await Promise.all([...listed, ...also].map(async (s) => [s.name, await renderInline(s.summary, `${s.path}/SKILL.md`)] as const)),
 );
@@ -64,9 +64,6 @@ const groups = [
   { id: 'named', title: 'Skills', end: undefined, skills: listed },
   { id: 'also', title: 'Also installs', end: 'What the skills above read or load', skills: also },
 ].filter((g) => g.skills.length > 0);
-// Both lists start their texts on one edge, after the longest name. A character of a name is 0.6 of its size wide.
-const longest = Math.max(...[...listed, ...also].map((s) => s.name.length));
-const nameWidth = `minmax(0, min(12rem, ${longest + 0.5} * 0.6 * var(--fp-size-label)))`;
 ---
 
 <Base title={b.name} description={b.tagline.replace(/`/g, '')} nav="skills">
@@ -80,32 +77,13 @@ const nameWidth = `minmax(0, min(12rem, ${longest + 0.5} * 0.6 * var(--fp-size-l
       <GetIt slot="actions" what={b.name} ways={bundleInstall(b)} />
     </Intro>
 
-    <PageMain as="div">
-      {
-        body && (
-          <div>
-            <MarkdownProse set:html={body} />
-          </div>
-        )
-      }
-      {
-        groups.map((g) => (
-          <Section id={g.id} title={g.title} count={g.skills.length > 2 ? g.skills.length : undefined} end={g.end}>
-            <List columns={`${nameWidth} minmax(0, 1fr)${g.skills.some((s) => s.tier === 'unfinished') ? ' auto' : ''} auto`}>
-              {g.skills.map((s) => (
-                <ListRow code name={s.name} href={skillHref(s.name)}>
-                  <ListText>
-                    <Fragment set:html={summaries.get(s.name)} />
-                  </ListText>
-                  {s.tier === 'unfinished' && <InProgress />}
-                  <ListEnd>{s.version}</ListEnd>
-                </ListRow>
-              ))}
-            </List>
-          </Section>
-        ))
-      }
-    </PageMain>
+    {
+      body && (
+        <PageMain as="div">
+          <MarkdownProse set:html={body} />
+        </PageMain>
+      )
+    }
 
     <PageRail as="div" role="group" aria-label="About this bundle">
       <Facts layout="stack">
@@ -127,5 +105,22 @@ const nameWidth = `minmax(0, min(12rem, ${longest + 0.5} * 0.6 * var(--fp-size-l
         <Fact label="Source" mono><Link external href={github(file, false)}>{file}</Link></Fact>
       </Facts>
     </PageRail>
+
+    {
+      groups.map((g) => (
+        <Section id={g.id} title={g.title} count={g.skills.length > 2 ? g.skills.length : undefined} end={g.end}>
+          <List>
+            {g.skills.map((s) => (
+              <ListRow code name={s.name} href={skillHref(s.name)}>
+                <ListText>
+                  <Fragment set:html={summaries.get(s.name)} /> {s.tier === 'unfinished' && <InProgress />}
+                </ListText>
+                <ListEnd>{s.version}</ListEnd>
+              </ListRow>
+            ))}
+          </List>
+        </Section>
+      ))
+    }
   </Page>
 </Base>
