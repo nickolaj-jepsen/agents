@@ -17,28 +17,36 @@ function syncUrl(): void {
   history.replaceState(null, "", url);
 }
 
-// What is at the reading line, a third of the way down under the bar, stays there: the picture, or, when its harness is
-// switched away, the other one's of the same story, so that the switch flips one for the other. Or else the heading.
-// `mark` is called before the change, and gives back what puts the page right after it.
-const parts = [...document.querySelectorAll<HTMLElement>("#stories > section, #stories ~ section")];
+// What is being read stays where it is: the last heading, drawing or feature to start above the reading line, a third of
+// the way down under the bar. When a drawing is switched away, the other harness's of its story takes its place, so that
+// the switch flips one for the other. Where there is none, the story's heading is what stays.
+const parts = [...document.querySelectorAll(".fp-section-head, .render, .features tr")];
 const visible = (el: Element) => el.getClientRects().length > 0;
+const topOf = (el: Element) => el.getBoundingClientRect().top;
+let held: { part: Element; at: number } | undefined;
+/** Called before the change, it gives back what puts the page right after it. */
 function mark(): () => void {
-  const start = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-  const line = start + (innerHeight - start) / 3;
-  const atLine = (el: Element) => {
-    const { top, bottom } = el.getBoundingClientRect();
-    return top <= line && bottom > line;
-  };
-  const here = parts.find(atLine) ?? parts.find((el) => el.getBoundingClientRect().bottom > start);
-  if (!here) return () => {};
-  const head = here.querySelector("h2") ?? here;
-  const renders = [...here.querySelectorAll(".render")];
-  const anchor = renders.find((r) => visible(r) && atLine(r)) ?? head;
-  const before = anchor.getBoundingClientRect().top;
+  // Without a scroll since the last change it is still the same part, so that switching back undoes the switch.
+  if (!held || Math.abs(scrollY - held.at) > 1) {
+    const start = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const line = start + (innerHeight - start) / 3;
+    const above = parts.filter((el) => visible(el) && topOf(el) <= line);
+    // Of those side by side, the first.
+    const part = above.sort((a, b) => topOf(b) - topOf(a))[0];
+    held = part && { part, at: scrollY };
+  }
+  if (!held) return () => {};
+  const { part } = held;
+  const story = part.closest("section")!;
+  const shown = () => (visible(part) ? part : [...story.querySelectorAll(".render")].find(visible));
+  const was = shown();
+  const before = topOf(was ?? story);
+  const head = topOf(story);
   return () => {
-    const after = visible(anchor) ? anchor : (renders.find(visible) ?? head);
-    const moved = after.getBoundingClientRect().top - before;
+    const now = shown();
+    const moved = was && now ? topOf(now) - before : topOf(story) - head;
     if (Math.abs(moved) >= 1) scrollTo({ top: scrollY + moved, behavior: "instant" });
+    held = { part, at: scrollY };
   };
 }
 
