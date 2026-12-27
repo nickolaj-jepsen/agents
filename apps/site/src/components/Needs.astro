@@ -1,24 +1,41 @@
 ---
-/** What a plugin needs, a sentence each. One that only a harness needs is hidden with it (styles/site.css). */
+/** What a plugin needs, a line each. One that only a harness needs is hidden with it (styles/site.css). */
 import { shownFor, type Need } from '../lib/harness.ts';
 
 interface Props {
   needs: Need[];
 }
 const { needs } = Astro.props;
-// Without any that shows, the block goes too, and leaves no gap.
+// Without any that shows, the word "Needs" goes too, and leaves no gap.
 const harnesses = needs.flatMap((n) => n.h ?? []);
 const shown = harnesses.length === needs.length ? shownFor([...new Set(harnesses)]) : undefined;
 ---
 
 {
   needs.length > 0 && (
-    <div data-h={shown}>
-      {needs.map((n) => (
-        <p data-h={n.h && shownFor([n.h])}>
-          Needs <Fragment set:html={n.html} />.
-        </p>
-      ))}
+    <div class="needs" data-h={shown}>
+      <p>Needs</p>
+      <ul role="list">
+        {needs.map((n) => (
+          <li data-h={n.h && shownFor([n.h])} set:html={n.html} />
+        ))}
+      </ul>
     </div>
   )
 }
+
+<style>
+  .needs {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--fp-space-4);
+  }
+  p {
+    color: var(--fp-text-soft);
+  }
+  /* A second line of one is further in, so that the next one can be told from it. */
+  li {
+    padding-inline-start: 1em;
+    text-indent: -1em;
+  }
+</style>

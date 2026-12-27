@@ -18,7 +18,7 @@ export interface Way {
 
 export const labelOf = (way: Way): string => way.label ?? (way.h ? HARNESS[way.h] : "");
 
-/** Something a plugin needs, as HTML that reads after "Needs". With `h`, only that harness needs it. */
+/** Something a plugin needs, as HTML that reads after "Needs", without a period. With `h`, only that harness needs it. */
 export interface Need {
   h?: Harness;
   html: string;
