@@ -81,15 +81,11 @@ const groups = [
 </Base>
 
 <style>
-  /* Wider than the other pages, with the masthead and the footer: a terminal of 70 columns and the pane of VS Code then
-     stand side by side. Every page here is, so that the rail stays where it is from one to the next. */
-  :global(:root:has(.dev)) {
-    --fp-wide: 86rem;
-  }
+  /* What the rail leaves holds a terminal of 70 columns with the pane of VS Code beside it, or one of 160 whole. */
   .dev {
-    --fp-rail: 12rem;
+    --fp-rail: 9.5rem;
     --fp-column: 100%;
-    column-gap: var(--fp-space-6);
+    column-gap: var(--fp-space-5);
   }
   /* The masthead scrolls away, and the bar isn't above the rail. */
   .dev-bar {

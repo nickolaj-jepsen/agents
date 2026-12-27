@@ -89,7 +89,8 @@ const [reason, another] = perHarness((h) => terminals.find((t) => t.h === h)!.re
     display: flex;
     flex-wrap: wrap;
     align-items: start;
-    gap: var(--fp-space-5);
+    justify-content: space-between;
+    gap: var(--fp-space-5) var(--fp-space-3);
   }
   .terminals {
     display: grid;
