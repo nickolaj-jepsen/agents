@@ -14,7 +14,9 @@ import { content, docHref, github } from '../../lib/content.ts';
 import { HARNESS } from '../../lib/harness.ts';
 import { renderInline } from '../../lib/markdown.ts';
 
-const components = await getComponents();
+const components = await Promise.all(
+  (await getComponents()).map(async (c) => ({ ...c, purpose: await renderInline(c.purpose, 'packages/ui/README.md') })),
+);
 // The first sentence of a doc says what it is for.
 const docs = await Promise.all(
   (await content()).docs.map(async (d) => ({
@@ -24,7 +26,7 @@ const docs = await Promise.all(
 );
 const guides = [
   ['AGENTS.md', 'What an agent working here reads first.'],
-  ['packages/ui/README.md', 'The UI kit, and how this catalogue is built.'],
+  ['packages/ui/README.md', 'The UI kit, and how this catalog is built.'],
   ['tools/drive/README.md', '<code>pnpm drive</code>: real agents, screen tests and the site’s media.'],
   ['skills/agent-plugin-dev/references/style.md', 'The house style of plugin screens.'],
 ] as const;
@@ -98,10 +100,10 @@ const features = components.reduce((n, c) => n + c.features.length, 0);
 
   <Section id="kit" count={components.length} end={`${stories} stories, ${features} features`}>
     <span slot="title" id="kit-h">UI kit</span>
-    <Table aria-labelledby="kit-title" minWidth="52rem">
+    <Table class="kit" aria-labelledby="kit-title" minWidth="55rem">
       <thead>
         <tr>
-          <th scope="col" rowspan="2">Component</th>
+          <th class="name" scope="col" rowspan="2">Component</th>
           <th scope="col" rowspan="2">What it is</th>
           {HARNESSES.map((h) => <th class="first" scope="colgroup" colspan="4">{HARNESS[h]}</th>)}
         </tr>
@@ -117,9 +119,9 @@ const features = components.reduce((n, c) => n + c.features.length, 0);
         {
           components.map((c) => (
             <tr>
-              <th scope="row"><a href={catalogHref(c)}>{c.name}</a></th>
+              <th class="name" scope="row"><a href={catalogHref(c)}>{c.name}</a></th>
               <td>
-                {c.purpose}
+                <Fragment set:html={c.purpose} />
                 {perHarness((h) => c.impl[h].exports).map(({ h, it }) => it.length > 0 && (
                   <>
                     <br />
@@ -138,7 +140,7 @@ const features = components.reduce((n, c) => n + c.features.length, 0);
           ))
         }
         <tr>
-          <th scope="row">All</th>
+          <th class="name" scope="row">All</th>
           <td>{features} features</td>
           {HARNESSES.map((h) => numbers(total(h)).map((n, i) => <td class={first(i)} data-align="end">{n}</td>))}
         </tr>
@@ -146,7 +148,7 @@ const features = components.reduce((n, c) => n + c.features.length, 0);
     </Table>
     <Prose size="small">
       <p>
-        Yes, Partly and No count the features that work in a harness. Each component’s manifest is <code>src/manifest.ts</code> in its package under <a href={github('packages/ui/components/')}><code>packages/ui/components/</code></a>, and <code>turbo run catalog:docs</code> rewrites <a href={github('packages/ui/catalog/COMPONENTS.md')}><code>COMPONENTS.md</code></a>.
+        Yes, Partly and No count a component’s features by whether they work in that harness. Stories counts what the harness draws, as “4 of 5” where a picture is missing. Each component’s manifest is <code>src/manifest.ts</code> in its package under <a href={github('packages/ui/components/')}><code>packages/ui/components/</code></a>, and <code>turbo run catalog:docs</code> rewrites <a href={github('packages/ui/catalog/COMPONENTS.md')}><code>COMPONENTS.md</code></a>.
       </p>
     </Prose>
   </Section>
@@ -156,5 +158,25 @@ const features = components.reduce((n, c) => n + c.features.length, 0);
   /* The numbers of a harness stand together. */
   .first {
     padding-inline-start: var(--fp-space-5);
+  }
+  /* The name stays while the numbers scroll, over what goes by under it and in the room before it. Its line is then its
+     own, which it isn't in collapsed borders. */
+  .kit > :global(table) {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .name {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--fp-bg);
+  }
+  .name::before {
+    content: '';
+    position: absolute;
+    inset-block: 0 calc(-1 * var(--fp-hair));
+    inset-inline-end: 100%;
+    width: var(--fp-reach);
+    background: inherit;
   }
 </style>
