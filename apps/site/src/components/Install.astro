@@ -46,6 +46,10 @@ const several = commands.length > 1;
 </Popover>
 
 <style>
+  /* In a tile, the words beside the button stand on one line with its own. */
+  :global(.fp-grid-meta) {
+    align-items: baseline;
+  }
   .way {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
