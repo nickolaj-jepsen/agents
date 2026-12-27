@@ -1,9 +1,17 @@
 ---
+import Breadcrumb from '@fireproofed/design/astro/Breadcrumb.astro';
+import Breadcrumbs from '@fireproofed/design/astro/Breadcrumbs.astro';
+import Intro from '@fireproofed/design/astro/Intro.astro';
+import Link from '@fireproofed/design/astro/Link.astro';
+import MarkdownProse from '@fireproofed/design/astro/MarkdownProse.astro';
+import Pager from '@fireproofed/design/astro/Pager.astro';
+import PagerLink from '@fireproofed/design/astro/PagerLink.astro';
 import type { GetStaticPaths } from 'astro';
 import Shell from '../../components/catalog/Shell.astro';
-import Pager from '../../components/Pager.astro';
+import { catalogHref } from '../../lib/catalog.ts';
 import { content, docHref, github, type Doc } from '../../lib/content.ts';
 import { renderMarkdown } from '../../lib/markdown.ts';
+import { headings } from '../../lib/skill.ts';
 
 export const getStaticPaths = (async () =>
   (await content()).docs.map((doc, i, all) => ({
@@ -18,17 +26,17 @@ interface Props {
 }
 const { doc, prev, next } = Astro.props;
 const body = await renderMarkdown(doc.body, doc.path);
+const contents = headings(body).map((h) => ({ depth: h.level, slug: h.id, text: h.text }));
 ---
 
-<Shell title={doc.title} description={`${doc.title}: developer notes for the agents repo.`} doc={doc.slug} crumbs={[{ name: doc.title }]}>
-  <header class="lede">
-    <h1>{doc.title}</h1>
-    <p class="sub doc-src"><a class="lnk" href={github(doc.path)}><code>{doc.path}</code></a></p>
-  </header>
-  <div class="prose" set:html={body} />
-  <Pager
-    label="Developer docs"
-    prev={prev && { href: docHref(prev.slug), name: prev.title }}
-    next={next && { href: docHref(next.slug), name: next.title }}
-  />
+<Shell title={doc.title} description={`${doc.title}: developer notes for the agents repo.`} doc={doc.slug} headings={contents}>
+  <Intro title={doc.title}>
+    <Breadcrumbs slot="breadcrumbs"><Breadcrumb href={catalogHref()}>Developers</Breadcrumb></Breadcrumbs>
+    <Link slot="meta" href={github(doc.path)} external>{doc.path}</Link>
+  </Intro>
+  <MarkdownProse set:html={body} />
+  <Pager slot="after" aria-label="Developer docs">
+    {prev && <PagerLink rel="prev" href={docHref(prev.slug)}>{prev.title}</PagerLink>}
+    {next && <PagerLink rel="next" href={docHref(next.slug)}>{next.title}</PagerLink>}
+  </Pager>
 </Shell>
