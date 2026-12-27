@@ -1,105 +1,90 @@
 ---
 /**
- * The install command in a page's header, in full: installing is what the page is for. With more
- * than one way (a harness each, or the skills CLI) a switch picks which is shown. The switch is
- * radio buttons and the choosing is CSS, so it needs no script, and it starts on the harness the
- * visitor chose before (Pick.astro).
+ * The install command of the thing a page is about, in its Intro. With more than one way there is a switch, which starts
+ * on the harness the visitor chose before. All ways stand in the same place and only one shows, so nothing under them
+ * moves when another is chosen, here or in the gallery.
  */
-import Command from './Command.astro';
+import Command from '@fireproofed/design/astro/Command.astro';
+import { labelOf, type Way } from '../lib/harness.ts';
 import Needs from './Needs.astro';
+import OtherWays from './OtherWays.astro';
 import Pick from './Pick.astro';
-import type { Harness } from '../lib/content.ts';
 
-interface Way {
-  /** The harness this is for, so the visitor's own is the one first shown. */
-  h?: Harness;
-  /** The harness or way, on the switch and over the command. */
-  label?: string;
-  command: string;
-  /** What it needs to work this way, each as HTML. */
-  needs?: { html: string }[];
-  /** A line under this command, as HTML. */
-  note?: string;
-}
 interface Props {
-  /** What it installs, for the buttons' names. */
   what: string;
-  /** The ways, three at most: the rules below name each by its place. */
+  /** With more than one, each has its own `h`, which the switch goes by. The first is the one chosen. */
   ways: Way[];
-  /** Other ways, behind a disclosure. */
-  more?: Way[];
+  more?: { label: string; command: string }[];
 }
 const { what, ways, more = [] } = Astro.props;
 const several = ways.length > 1;
+if (several && new Set(ways.map((w) => w.h ?? '')).size < ways.length)
+  throw new Error(`GetIt for ${what}: 2 ways with the same harness, or without one`);
 ---
 
-<div class="getit">
+<div class="get-it">
+  <slot />
   {
     several && (
       <Pick
+        class="pick"
         name="way"
-        label={`Install ${what} with`}
+        aria-label={`Install ${what} with`}
         store="agents-h"
-        options={ways.map((w, i) => ({ value: String(i), label: w.label ?? `Way ${i + 1}`, h: w.h }))}
+        options={ways.map((w) => ({ value: w.h ?? '', label: labelOf(w) }))}
       />
     )
   }
-  {
-    ways.map((w, i) => (
-      <div class="getit-way" data-way={i}>
-        {several && w.label && <span class="cmd-label">{w.label}</span>}
-        <Command command={w.command} what={`${what}${w.label ? ` for ${w.label}` : ''}`} />
-        {w.needs && <Needs needs={w.needs} />}
-        {w.note && <p class="inst-note" set:html={w.note} />}
-      </div>
-    ))
-  }
-  {
-    more.length > 0 && (
-      <details class="inst-more">
-        <summary>More ways</summary>
-        {more.map((w) => (
-          <div class="inst-cmd">
-            {w.label && <span class="cmd-label">{w.label}</span>}
-            <Command command={w.command} what={w.label ?? what} />
-          </div>
-        ))}
-      </details>
-    )
-  }
+  <div class="ways">
+    {
+      ways.map((w) => (
+        <div class="way" data-way={w.h}>
+          <Command
+            command={w.command}
+            copyLabel={`Copy the install command of ${what}${several ? ` for ${labelOf(w)}` : ''}`}
+          />
+          <Needs needs={w.needs ?? []} />
+          {w.note && <p class="note" set:html={w.note} />}
+        </div>
+      ))
+    }
+  </div>
+  <OtherWays more={more} />
 </div>
 
 <style>
-  /* The install command, whole, under the lead: a switch when there are several ways, one shown. */
-  .getit {
-    margin-top: calc(3 * var(--u));
-    font-size: var(--fs-ui);
-    line-height: calc(3 * var(--u));
+  .get-it,
+  .way {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--fp-space-3);
   }
-  /* The switch is Pick's element, not one written here, so the gap after it has to say so. */
-  .getit > * + *,
-  .getit > :global(.pick) + * {
-    margin-top: calc(1.5 * var(--u));
+  .get-it {
+    flex: 1 1 100%;
+    max-width: var(--fp-column);
+    font-size: var(--fp-size-ui);
+    line-height: var(--fp-line-ui);
   }
-  .getit :global(.cmd pre) {
-    color: var(--text);
+  .ways {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
-  /* The switch's chosen radio shows its way and hides the others, and the switch names the way, so
-     the label over the command goes. A browser without :has() lists every way under its label. */
-  .getit:has(input[name="way"][value="0"]:checked) .getit-way:not([data-way="0"]),
-  .getit:has(input[name="way"][value="1"]:checked) .getit-way:not([data-way="1"]),
-  .getit:has(input[name="way"][value="2"]:checked) .getit-way:not([data-way="2"]) {
-    display: none;
+  .way {
+    grid-area: 1 / 1;
   }
-  .getit:has(input[name="way"]:checked) .getit-way .cmd-label {
-    display: none;
+  .pick {
+    justify-self: start;
   }
-  .getit .inst-note,
-  .getit :global(.needs) {
-    margin-top: var(--u);
-    max-width: var(--measure);
+  .note {
+    max-width: var(--fp-measure);
+    color: var(--fp-text-quiet);
+    font-size: var(--fp-size-small);
+    line-height: var(--fp-line-small);
   }
-  .getit .inst-more > .inst-cmd {
-    margin-top: var(--u);
+  .get-it:has([name="way"][value="claude"]:checked) .way:not([data-way="claude"]),
+  .get-it:has([name="way"][value="pi"]:checked) .way:not([data-way="pi"]),
+  .get-it:has([name="way"][value="agy"]:checked) .way:not([data-way="agy"]) {
+    visibility: hidden;
   }
 </style>

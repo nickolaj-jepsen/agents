@@ -1,0 +1,26 @@
+---
+/** The ways to install a skill that most people don't need, closed until somebody asks. */
+import Command from '@fireproofed/design/astro/Command.astro';
+import Details from '@fireproofed/design/astro/Details.astro';
+import Fact from '@fireproofed/design/astro/Fact.astro';
+import Facts from '@fireproofed/design/astro/Facts.astro';
+
+interface Props {
+  more: { label: string; command: string }[];
+}
+const { more } = Astro.props;
+---
+
+{
+  more.length > 0 && (
+    <Details summary="Other ways to install">
+      <Facts layout="stack">
+        {more.map((w) => (
+          <Fact label={w.label}>
+            <Command command={w.command} copyLabel={`Copy the install command: ${w.label}`} />
+          </Fact>
+        ))}
+      </Facts>
+    </Details>
+  )
+}

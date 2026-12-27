@@ -17,6 +17,7 @@ import {
   roamHref,
   skillHref,
   skillInstall,
+  type Plugin,
 } from '../lib/content.ts';
 import { looksOf, uncropped } from '../lib/posters.ts';
 import { renderInline } from '../lib/markdown.ts';
@@ -36,6 +37,7 @@ const needs = new Map(
     ),
   ),
 );
+const installs = (p: Plugin) => pluginInstall(p).map((w) => ({ ...w, note: w.h === 'claude' ? CLAUDE_NOTE(p.version) : undefined }));
 const summaries = new Map(await Promise.all(c.skills.map(async (s) => [s.name, await inline(s.summary)] as const)));
 const bundleLines = new Map(await Promise.all(c.bundles.map(async (b) => [b.name, await inline(b.tagline, `${b.path}/README.md`)] as const)));
 const roamLines = new Map(await Promise.all(c.roam.map(async (r) => [r.name, await inline(r.tagline, `${r.path}/README.md`)] as const)));
@@ -68,12 +70,12 @@ if (cropless.length > 0)
       <div class="aside">
         <Pick
           name="harness"
-          label="Show the plugins for"
+          aria-label="Show the plugins for"
           store="agents-h"
           options={[
-            { value: 'both', label: 'Both', h: 'both' },
-            { value: 'claude', label: HARNESS.claude, h: 'claude' },
-            { value: 'pi', label: HARNESS.pi, h: 'pi' },
+            { value: 'both', label: 'Both' },
+            { value: 'claude', label: HARNESS.claude },
+            { value: 'pi', label: HARNESS.pi },
           ]}
         />
       </div>
@@ -113,7 +115,7 @@ if (cropless.length > 0)
                   <Marks harnesses={harnesses(p)} short />
                 </div>
                 {pluginInstall(p).length > 0 && (
-                  <Install what={p.name} commands={pluginInstall(p)} needs={needs.get(p.name)} note={p.install.claude ? CLAUDE_NOTE(p.version) : undefined} align="end" />
+                  <Install what={p.name} id={`install-plugin-${p.name}`} commands={installs(p)} needs={needs.get(p.name)} />
                 )}
               </div>
               <p class="tagline" set:html={taglines.get(p.name)} />
@@ -134,7 +136,7 @@ if (cropless.length > 0)
                   {p.tier === 'unfinished' && <Wip />}
                   <Marks harnesses={harnesses(p)} short />
                   {pluginInstall(p).length > 0 && (
-                    <Install what={p.name} commands={pluginInstall(p)} needs={needs.get(p.name)} note={p.install.claude ? CLAUDE_NOTE(p.version) : undefined} align="end" />
+                    <Install what={p.name} id={`install-plugin-${p.name}`} commands={installs(p)} needs={needs.get(p.name)} />
                   )}
                 </span>
               </li>
@@ -164,7 +166,7 @@ if (cropless.length > 0)
               <span class="what" set:html={roamLines.get(r.name)} />
               <span class="end">
                 {r.tier === 'unfinished' && <Wip />}
-                <Install what={r.name} commands={[{ command: r.install }]} align="end" />
+                <Install what={r.name} id={`install-roam-${r.name}`} commands={[{ command: r.install }]} />
               </span>
             </li>
           ))}
@@ -202,7 +204,7 @@ if (cropless.length > 0)
                 </a>
                 <span class="what" set:html={bundleLines.get(b.name)} />
                 <span class="end">
-                  <Install what={b.name} commands={bundleInstall(b)} align="end" />
+                  <Install what={b.name} id={`install-bundle-${b.name}`} commands={bundleInstall(b).map(({ note: _, ...w }) => w)} />
                 </span>
               </li>
             ))}
@@ -233,7 +235,7 @@ if (cropless.length > 0)
                   <span class="what" set:html={summaries.get(s.name)} />
                   <span class="end">
                     {s.tier === 'unfinished' && <Wip />}
-                    <Install what={s.name} commands={inst.commands} more={inst.more} align="end" />
+                    <Install what={s.name} id={`install-skill-${s.name}`} commands={inst.commands} more={inst.more} />
                   </span>
                 </li>
               );

@@ -33,13 +33,13 @@ const rules = sizes
 <div class="toolbar">
   <Pick
     name="kit-h"
-    label="Harness"
+    aria-label="Harness"
     store="agents-h"
     query="h"
     options={[
-      { value: 'both', label: 'Both', h: 'both' },
-      { value: 'claude', label: TITLES.claude, h: 'claude' },
-      { value: 'pi', label: TITLES.pi, h: 'pi' },
+      { value: 'both', label: 'Both' },
+      { value: 'claude', label: TITLES.claude },
+      { value: 'pi', label: TITLES.pi },
     ]}
   />
   {
@@ -47,10 +47,10 @@ const rules = sizes
       <div class="ctl" title="Terminal size, columns by rows">
         <Pick
           name="kit-size"
-          label="Terminal size, columns by rows"
+          aria-label="Terminal size, columns by rows"
           store="kit-size"
           query="size"
-          options={sizes.map((x) => ({ value: sizeKey(x), label: sizeLabel(x), as: sizeKey(x), data: { 'data-has': x.by.join(' ') } }))}
+          options={sizes.map((x) => ({ value: sizeKey(x), label: sizeLabel(x) }))}
         />
         {sizes.flatMap((x) =>
           x.near.map((h) => (

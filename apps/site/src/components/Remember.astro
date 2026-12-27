@@ -1,0 +1,21 @@
+---
+/**
+ * Remembers the control right before it for the next page: radios or a select, such as a Segmented, a Select, or the
+ * choice between the sets of a Gallery when it stands in the slot `actions`. The first script puts the choice back
+ * before what it changes is drawn, and the second keeps it (client/remember.ts).
+ */
+import { restoring, type Store } from '../lib/remember.ts';
+
+interface Props {
+  /** Where the choice is kept. Every control on the site that asks the same thing has the same one. */
+  store: Store;
+  /** The name in the address, such as `h` for `?h=pi`, that says the choice and wins over the one kept. */
+  query?: string;
+}
+const { store, query } = Astro.props;
+---
+
+<script is:inline data-store={store} data-query={query} set:html={restoring()} />
+<script>
+  import '../client/remember.ts';
+</script>

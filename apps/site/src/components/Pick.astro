@@ -1,112 +1,22 @@
 ---
 /**
- * A switch that works without script: radio buttons drawn as the boxed row of choices. Whatever
- * the choice changes reads it in CSS, with `:has(input[value="…"]:checked)` on an ancestor of both.
- *
- * A switch with a `store` is remembered: site.ts saves the choice there, and the line of script
- * after the radios puts it back before anything under them is drawn, so the page never starts on
- * one choice and jumps to another. A `query` is a URL parameter that says the choice, and wins.
+ * A choice that is remembered, as a Segmented. It changes nothing by itself: CSS reads its radios, so it works without
+ * script. For the harness that is the rule in styles/site.css.
  */
-import Glyph from './Glyph.astro';
-import type { Harness } from '../lib/content.ts';
+import Segmented from '@fireproofed/design/astro/Segmented.astro';
+import type { ComponentProps } from 'astro/types';
+import type { Store } from '../lib/remember.ts';
+import Remember from './Remember.astro';
 
-interface Option {
-  value: string;
-  label: string;
-  /** The harness this choice is, or `both` for the choice that is neither: drawn with its mark. */
-  h?: Harness | 'both';
-  /** What is remembered for this choice, when it is not the harness. A choice with neither forgets. */
-  as?: string;
-  /** Other attributes of the radio, for the page's CSS to read. */
-  data?: Record<string, string>;
-}
-interface Props {
-  /** The radio group's name: one per switch on a page. */
-  name: string;
-  /** What the switch chooses, for a screen reader. */
-  label: string;
-  /** The choices, the first one chosen to begin with. */
-  options: Option[];
-  /** The localStorage key the choice is kept under, shared by every switch that chooses the same thing. */
-  store?: 'agents-h' | 'agents-s' | 'kit-size';
-  /** The URL parameter that names the choice. */
+type Own = Pick<ComponentProps<typeof Segmented>, 'name' | 'options' | 'value' | 'variant' | 'class'>;
+interface Props extends Own {
+  /** What is chosen, for a screen reader. */
+  'aria-label': string;
+  store: Store;
   query?: string;
 }
-const { name, label, options, store, query } = Astro.props;
-// Runs where it stands, straight after the radios: the choice named in the URL, else the one kept.
-const RESTORE =
-  '{const g=document.currentScript.previousElementSibling,d=g.dataset;let v;' +
-  'try{v=(d.query&&new URLSearchParams(location.search).get(d.query))||localStorage.getItem(d.store)}catch{}' +
-  'if(v)for(const r of g.querySelectorAll("input"))if(r.dataset.as===v)r.checked=true}';
+const { store, query, ...rest } = Astro.props;
 ---
 
-<div class="pick" role="radiogroup" aria-label={label} data-store={store} data-query={query}>
-  {
-    options.map((o, i) => (
-      <label>
-        <input type="radio" name={name} value={o.value} data-as={o.as ?? o.h} checked={i === 0} {...o.data} />
-        {o.h && o.h !== 'both' && (
-          <span class={`k ${o.h}`}>
-            <Glyph h={o.h} />
-          </span>
-        )}
-        {o.label}
-      </label>
-    ))
-  }
-</div>
-{(store || query) && <script is:inline set:html={RESTORE} />}
-
-<style>
-  /* A hairline row of choices, the chosen one lit with the accent under it. */
-  .pick {
-    display: inline-flex;
-    border: 1px solid var(--ui-hi);
-  }
-  .pick label {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    font-family: var(--mono);
-    font-size: var(--fs-sm);
-    line-height: calc(4 * var(--u) - 2px);
-    padding: 0 calc(1.5 * var(--u));
-    color: var(--text-2);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .pick label + label {
-    box-shadow: inset 1px 0 0 var(--ui-alt);
-  }
-  .pick label:hover {
-    color: var(--text);
-  }
-  .pick label:has(:checked) {
-    color: var(--white);
-    box-shadow: inset 0 -2px 0 var(--accent);
-  }
-  .pick label + label:has(:checked) {
-    box-shadow:
-      inset 1px 0 0 var(--ui-alt),
-      inset 0 -2px 0 var(--accent);
-  }
-  .pick label:has(:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  /* The radio itself is not drawn, and stays where the keyboard and a screen reader find it. */
-  .pick input {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-  .pick .k {
-    display: inline-flex;
-    margin-right: 0.45em;
-  }
-  .pick :global(.gl) {
-    --gl: 1.25em;
-  }
-</style>
+<Segmented {...rest} />
+<Remember store={store} query={query} />

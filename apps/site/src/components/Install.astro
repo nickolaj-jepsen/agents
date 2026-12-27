@@ -1,132 +1,62 @@
 ---
 /**
- * An install control: a small button that opens the commands for each harness, each with a copy
- * button, under it. The panel is a popover, so the browser opens it without script, closes it on
- * Escape or a click elsewhere, and keeps one open at a time; CSS anchors it under its button and
- * inside the page. A browser without anchor positioning opens it in the middle of the screen.
+ * The install control of a row or a tile: a button, and the commands in a panel under it. The panel comes right after its
+ * button and nothing is around the 2, so a list row or a tile sees the button as its last cell.
  */
-import Command from './Command.astro';
+import Button from '@fireproofed/design/astro/Button.astro';
+import Command from '@fireproofed/design/astro/Command.astro';
+import Icon from '@fireproofed/design/astro/Icon.astro';
+import Popover from '@fireproofed/design/astro/Popover.astro';
+import { labelOf, shownFor, type Need, type Way } from '../lib/harness.ts';
 import Needs from './Needs.astro';
-import type { Harness } from '../lib/content.ts';
+import OtherWays from './OtherWays.astro';
 
-interface Cmd {
-  /** The harness this is for, so a page's harness switch can show only its own. */
-  h?: Harness;
-  /** The harness or way, over the command when there is more than one. */
-  label?: string;
-  command: string;
-}
 interface Props {
-  /** What it installs, for the buttons' names. */
+  /** The name of the thing, which the button says to a screen reader. */
   what: string;
-  commands: Cmd[];
-  /** Other ways, behind a second disclosure. */
-  more?: Cmd[];
-  /** What it needs to work, each as HTML. */
-  needs?: { h?: Harness; html: string }[];
-  /** A line under the commands, as HTML. */
-  note?: string;
-  /** Which edge of the button the panel lines up with. */
-  align?: 'start' | 'end';
+  /** The id of the panel. One of its own for each on the page, such as `install-plugin-answer`. */
+  id: string;
+  /** With more than one, each has its `label` over it. The page's harness switch hides those of another harness. */
+  commands: Way[];
+  needs?: Need[];
+  more?: { label: string; command: string }[];
 }
-const { what, commands, more = [], needs = [], note, align = 'start' } = Astro.props;
-const labelled = commands.length > 1;
-// One id per control on the page, for the button to name its panel and the panel its anchor.
-const locals = Astro.locals as { installs?: number };
-const id = `inst-${(locals.installs = (locals.installs ?? 0) + 1)}`;
+const { what, id, commands, needs = [], more = [] } = Astro.props;
+const several = commands.length > 1;
 ---
 
-<span class="inst" data-align={align}>
-  <button type="button" popovertarget={id} aria-label={`Install ${what}`} style={`anchor-name: --${id}`}>install</button>
-  <div class="inst-pop" popover id={id} style={`position-anchor: --${id}`}>
-    {
-      commands.map((c) => (
-        <div class="inst-cmd" data-h={c.h}>
-          {labelled && c.label && <span class="cmd-label">{c.label}</span>}
-          <Command command={c.command} what={`${what}${c.label ? ` for ${c.label}` : ''}`} />
-        </div>
-      ))
-    }
-    {
-      more.length > 0 && (
-        <details class="inst-more">
-          <summary>More ways</summary>
-          {more.map((c) => (
-            <div class="inst-cmd">
-              {c.label && <span class="cmd-label">{c.label}</span>}
-              <Command command={c.command} what={c.label ?? what} />
-            </div>
-          ))}
-        </details>
-      )
-    }
-    <Needs needs={needs} />
-    {note && <p class="inst-note" set:html={note} />}
-  </div>
-</span>
+<Button variant="underline" popovertarget={id}>
+  Install <Icon name="chevron-down" /><span class="fp-visually-hidden">{what}</span>
+</Button>
+<Popover id={id} aria-label={`Install ${what}`} width="34rem">
+  {
+    commands.map((c) => (
+      <div class="way" data-h={c.h && shownFor([c.h])}>
+        {several && <p class="label">{labelOf(c)}</p>}
+        <Command
+          command={c.command}
+          copyLabel={`Copy the install command of ${what}${several ? ` for ${labelOf(c)}` : ''}`}
+        />
+        {c.note && <p class="note" set:html={c.note} />}
+      </div>
+    ))
+  }
+  <Needs needs={needs} />
+  <OtherWays more={more} />
+</Popover>
 
 <style>
-  /* ---- the install control: a button, and a hairline panel under it ----------------------- */
-
-  .inst {
-    display: inline-block;
-    font-size: var(--fs-ui);
-    line-height: calc(3 * var(--u));
+  .way {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--fp-space-1);
   }
-  .inst > button {
-    display: block;
-    cursor: pointer;
-    font-family: var(--mono);
-    font-size: var(--fs-sm);
-    line-height: calc(3 * var(--u) - 2px);
-    padding: 0 var(--u);
-    background: none;
-    border: 1px solid var(--ui-hi);
-    border-radius: 0;
-    color: var(--text-2);
-    white-space: nowrap;
-    user-select: none;
+  .label {
+    color: var(--fp-text-soft);
   }
-  .inst > button::after {
-    content: " ▾";
-    color: var(--text-3);
-  }
-  .inst > button:hover,
-  .inst:has(:popover-open) > button {
-    color: var(--white);
-    border-color: var(--text-2);
-  }
-  .inst:has(:popover-open) > button::after {
-    content: " ▴";
-  }
-  .inst-pop {
-    --w: min(34rem, calc(100% - 2 * var(--gutter)));
-    width: var(--w);
-    padding: calc(2 * var(--u));
-    background: var(--bg);
-    border: 1px solid var(--ui-hi);
-    color: var(--text-2);
-    font-size: var(--fs-ui);
-    line-height: calc(3 * var(--u));
-  }
-  /* Under its button, starting at the button's left edge or ending at its right, and pushed in from
-     either side of the screen: it never leaves the page. The lengths are of the screen, where a
-     popover is laid out. */
-  @supports (top: anchor(bottom)) {
-    .inst-pop {
-      inset: auto;
-      margin: 0;
-      top: calc(anchor(bottom) + var(--u));
-      left: max(var(--gutter), min(anchor(left), calc(100% - var(--w) - var(--gutter))));
-    }
-    .inst[data-align="end"] .inst-pop {
-      left: max(var(--gutter), min(calc(anchor(right) - var(--w)), calc(100% - var(--w) - var(--gutter))));
-    }
-  }
-  .inst-pop > :global(* + *) {
-    margin-top: calc(1.5 * var(--u));
-  }
-  .inst-pop :global(.cmd pre) {
-    color: var(--text);
+  .note {
+    color: var(--fp-text-quiet);
+    font-size: var(--fp-size-small);
+    line-height: var(--fp-line-small);
   }
 </style>

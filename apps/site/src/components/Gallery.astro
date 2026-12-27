@@ -76,7 +76,7 @@ const staged = items.map((_, i) => `.gallery:has(.g-thumbs input[value="${i}"]:n
       {(harnesses.length > 1 || surfaces.length > 1) && (
         <div class="g-bar">
           {harnesses.length > 1 ? (
-            <Pick name="g-h" label="Harness" store="agents-h" options={harnesses.map((h) => ({ value: h, label: HARNESS[h], h }))} />
+            <Pick name="g-h" aria-label="Harness" store="agents-h" options={harnesses.map((h) => ({ value: h, label: HARNESS[h] }))} />
           ) : (
             <span class="g-of">
               <span class="k claude">
@@ -92,9 +92,9 @@ const staged = items.map((_, i) => `.gallery:has(.g-thumbs input[value="${i}"]:n
               </span>
               <Pick
                 name="g-s"
-                label={`${HARNESS.claude} in`}
+                aria-label={`${HARNESS.claude} in`}
                 store="agents-s"
-                options={surfaces.map((s) => ({ value: s, label: SURFACE[s], as: s }))}
+                options={surfaces.map((s) => ({ value: s, label: SURFACE[s] }))}
               />
             </div>
           )}
