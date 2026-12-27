@@ -7,7 +7,7 @@ import Gallery from '@fireproofed/design/astro/Gallery.astro';
 import GalleryItem from '@fireproofed/design/astro/GalleryItem.astro';
 import GallerySet from '@fireproofed/design/astro/GallerySet.astro';
 import Plate from '@fireproofed/design/astro/Plate.astro';
-import { HARNESS, mediaUrl, type Plugin } from '../lib/content.ts';
+import { HARNESS, harnesses, mediaUrl, type Plugin } from '../lib/content.ts';
 import Remember from './Remember.astro';
 
 interface Props {
@@ -50,14 +50,15 @@ const sets = [HARNESS.claude, VSCODE, HARNESS.pi]
   .map((name) => ({ name, shots: shots.filter((s) => s.set === name) }))
   .filter((set) => set.shots.length > 0);
 const opening = sets[0]?.shots[0];
-// The gallery is as wide as most of the pictures are, so that there is no space around those. On a phone, where the
-// width is short, it is as high as the squarest one is at the full width.
-const shapes = shots.map((s) => s.width / s.height).sort((a, b) => a - b);
-const highest = Math.max(...shots.map((s) => s.height));
+// With one set there is no switch that names the harness, and the plugin can have more than that one.
+const where = sets.length === 1 && harnesses(plugin).length > 1 ? `In ${sets[0]?.name}: ` : '';
+const shape = (s: { width: number; height: number }) => (s.width / s.height).toFixed(3);
+const shapes = shots.map(shape).sort((a, b) => Number(a) - Number(b));
 const style = [
-  `--shape: ${shapes[Math.floor(shapes.length / 2)]?.toFixed(3)}`,
-  `--squarest: ${shapes[0]?.toFixed(3)}`,
-  `--highest: ${highest}px`,
+  `--shape: ${shapes[Math.floor(shapes.length / 2)]}`,
+  `--squarest: ${shapes[0]}`,
+  `--highest: ${Math.max(...shots.map((s) => s.height))}px`,
+  `--most: ${Math.max(...sets.map((set) => set.shots.length))}`,
 ].join('; ');
 ---
 
@@ -72,7 +73,7 @@ const style = [
       alt={`${plugin.name} in ${opening.set}, full size`}
       href={opening.src}
       loading="eager"
-      caption={opening.caption}
+      caption={where + opening.caption}
     />
   )
 }
@@ -83,7 +84,7 @@ const style = [
       {sets.map((set) => (
         <GallerySet name={set.name}>
           {set.shots.map((s) => (
-            <GalleryItem name={s.name} caption={s.caption}>
+            <GalleryItem name={s.name} caption={where + s.caption}>
               {s.video ? (
                 <video
                   controls
@@ -94,13 +95,20 @@ const style = [
                   poster={s.src}
                   width={s.width}
                   height={s.height}
+                  style={`--own: ${shape(s)}`}
                   aria-label={`${plugin.name} in ${set.name}`}
                   data-autoplay
                 >
                   <source src={s.video} type="video/mp4" />
                 </video>
               ) : (
-                <img src={s.src} width={s.width} height={s.height} alt="" loading={s === opening ? 'eager' : 'lazy'} />
+                <img
+                  src={s.src}
+                  width={s.width}
+                  height={s.height}
+                  alt={`${plugin.name} in ${set.name}: ${s.name}`}
+                  loading={s === opening ? 'eager' : 'lazy'}
+                />
               )}
             </GalleryItem>
           ))}
@@ -115,16 +123,37 @@ const style = [
 </script>
 
 <style>
-  /* As tall as the design system makes it, or less when the pictures are. Only as wide as they then are, so that they
-     start on the edge of the text. */
+  /* As tall as the design system makes it, or less when the pictures are. Only as wide as most of the pictures then are,
+     so that there is no space beside those. Where the width is short, the place is as high as the squarest one needs. */
   .shots {
     --tall: min(clamp(18rem, 56svh, 36rem), var(--highest));
     --fp-gallery-height: min(var(--tall), 100cqi / var(--squarest));
     width: 100%;
     max-width: calc(var(--tall) * var(--shape));
   }
+  @container (min-width: 60rem) {
+    .shots {
+      --fp-gallery-height: calc(100cqi / var(--shape));
+    }
+  }
   /* A narrow terminal is drawn at its own size, and not larger than the wide ones beside it. */
   .shots :global(.fp-gallery-picture > img) {
     object-fit: scale-down;
+  }
+  /* No larger than its picture, or the browser draws the controls on the space beside it. */
+  .shots :global(.fp-gallery-picture > video) {
+    position: absolute;
+    inset: 0;
+    width: min(100%, var(--fp-gallery-height) * var(--own));
+    height: auto;
+    margin: auto;
+    aspect-ratio: var(--own);
+  }
+  /* The small pictures are a little smaller than the design system makes them when all then fit in one row. A phone has 3
+     in a row, as it does without this. */
+  .shots :global(.fp-gallery-set) {
+    --gaps: calc(var(--fp-space-3) * (var(--most) - 1));
+    --small: clamp(6.5rem, (100% - var(--gaps)) / var(--most) - 1px, 9rem);
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--small), (100% - 2 * var(--fp-space-3)) / 3), 1fr));
   }
 </style>
