@@ -1,0 +1,19 @@
+---
+/** The contents of a page, for its rail: from 3 headings, because fewer are seen by themselves. */
+import Contents from '@fireproofed/design/astro/Contents.astro';
+import type { Heading } from '../lib/skill.ts';
+
+interface Props {
+  /** What `headings` found in a text, and the page's own headings without `html`. */
+  headings: (Omit<Heading, 'html'> & { html?: string })[];
+}
+const { headings } = Astro.props;
+---
+
+{
+  headings.length > 2 && (
+    <Contents headings={headings.map((h) => ({ depth: h.level, slug: h.id, text: h.text }))}>
+      {headings.map((h) => h.html && <Fragment slot={h.id} set:html={h.html} />)}
+    </Contents>
+  )
+}

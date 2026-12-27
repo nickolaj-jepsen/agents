@@ -1,0 +1,130 @@
+---
+/**
+ * What a plugin looks like in use: its demo and its pictures in a gallery, with a set for each harness it was recorded
+ * in, or a plate when there is only one picture. Nothing when none was recorded.
+ */
+import Gallery from '@fireproofed/design/astro/Gallery.astro';
+import GalleryItem from '@fireproofed/design/astro/GalleryItem.astro';
+import GallerySet from '@fireproofed/design/astro/GallerySet.astro';
+import Plate from '@fireproofed/design/astro/Plate.astro';
+import { HARNESS, mediaUrl, type Plugin } from '../lib/content.ts';
+import Remember from './Remember.astro';
+
+interface Props {
+  plugin: Plugin;
+}
+const { plugin } = Astro.props;
+
+/** What is in a picture whose file is only named after its harness, or says it badly. */
+const NAMES: Record<string, string> = {
+  'answer/pi': 'Cards',
+  'docfix/pi': 'Evidence',
+  'docfix/set': 'Decided',
+  'footer/pi': 'Row',
+  'image-preview/pi': 'Linked',
+  'linear-issue/pi': 'Draft',
+  'notes/pi': 'Reader',
+  'open/pi': 'Git',
+  'spellfix/pi': 'Review',
+};
+const nameOf = (file: string) => {
+  const stem = file.replace(/^.*\/|\.\w+$/g, '').replace(/^(vscode|pi)-/, '');
+  const word = NAMES[`${plugin.name}/${stem}`] ?? (stem in HARNESS ? 'Picture' : stem);
+  return word.charAt(0).toUpperCase() + word.slice(1);
+};
+
+const VSCODE = 'VS Code';
+const { videos = [], stills = [] } = plugin.media ?? {};
+const shots = [
+  ...videos.map((v) => ({ ...v, set: HARNESS[v.harness], name: 'Video', src: mediaUrl(v.poster), video: mediaUrl(v.mp4) })),
+  ...stills.map((s) => ({
+    ...s,
+    set: s.surface === 'vscode' ? VSCODE : HARNESS[s.harness],
+    name: nameOf(s.png),
+    src: mediaUrl(s.png),
+    video: undefined,
+  })),
+];
+// Remember.astro knows the sets by these names.
+const sets = [HARNESS.claude, VSCODE, HARNESS.pi]
+  .map((name) => ({ name, shots: shots.filter((s) => s.set === name) }))
+  .filter((set) => set.shots.length > 0);
+const opening = sets[0]?.shots[0];
+// The gallery is as wide as most of the pictures are, so that there is no space around those. On a phone, where the
+// width is short, it is as high as the squarest one is at the full width.
+const shapes = shots.map((s) => s.width / s.height).sort((a, b) => a - b);
+const highest = Math.max(...shots.map((s) => s.height));
+const style = [
+  `--shape: ${shapes[Math.floor(shapes.length / 2)]?.toFixed(3)}`,
+  `--squarest: ${shapes[0]?.toFixed(3)}`,
+  `--highest: ${highest}px`,
+].join('; ');
+---
+
+{
+  shots.length === 1 && opening && !opening.video && (
+    <Plate
+      class="shots"
+      style={style}
+      src={opening.src}
+      width={opening.width}
+      height={opening.height}
+      alt={`${plugin.name} in ${opening.set}, full size`}
+      href={opening.src}
+      loading="eager"
+      caption={opening.caption}
+    />
+  )
+}
+{
+  (shots.length > 1 || opening?.video) && (
+    <Gallery class="shots" style={style} aria-label={`${plugin.name} in use`} ratio="5 / 3">
+      {sets.length > 1 && <Remember slot="actions" store="agents-h" />}
+      {sets.map((set) => (
+        <GallerySet name={set.name}>
+          {set.shots.map((s) => (
+            <GalleryItem name={s.name} caption={s.caption}>
+              {s.video ? (
+                <video
+                  controls
+                  muted
+                  loop
+                  playsinline
+                  preload="none"
+                  poster={s.src}
+                  width={s.width}
+                  height={s.height}
+                  aria-label={`${plugin.name} in ${set.name}`}
+                  data-autoplay
+                >
+                  <source src={s.video} type="video/mp4" />
+                </video>
+              ) : (
+                <img src={s.src} width={s.width} height={s.height} alt="" loading={s === opening ? 'eager' : 'lazy'} />
+              )}
+            </GalleryItem>
+          ))}
+        </GallerySet>
+      ))}
+    </Gallery>
+  )
+}
+
+<script>
+  import '../client/play.ts';
+</script>
+
+<style>
+  /* As tall as the design system makes it, or less when the pictures are. Only as wide as they then are, so that they
+     start on the edge of the text. */
+  .shots {
+    --tall: min(clamp(18rem, 56svh, 36rem), var(--highest));
+    --fp-gallery-height: min(var(--tall), 100cqi / var(--squarest));
+    width: 100%;
+    max-width: calc(var(--tall) * var(--shape));
+  }
+  /* A narrow terminal is drawn at its own size, and not larger than the wide ones beside it. */
+  .shots :global(.fp-gallery-picture > img) {
+    object-fit: scale-down;
+  }
+</style>
