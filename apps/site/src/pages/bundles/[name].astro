@@ -4,9 +4,24 @@
  * and then the ones those read or load.
  */
 import type { GetStaticPaths } from 'astro';
+import Breadcrumb from '@fireproofed/design/astro/Breadcrumb.astro';
+import Breadcrumbs from '@fireproofed/design/astro/Breadcrumbs.astro';
+import Fact from '@fireproofed/design/astro/Fact.astro';
+import Facts from '@fireproofed/design/astro/Facts.astro';
+import Intro from '@fireproofed/design/astro/Intro.astro';
+import Link from '@fireproofed/design/astro/Link.astro';
+import List from '@fireproofed/design/astro/List.astro';
+import ListEnd from '@fireproofed/design/astro/ListEnd.astro';
+import ListRow from '@fireproofed/design/astro/ListRow.astro';
+import ListText from '@fireproofed/design/astro/ListText.astro';
+import MarkdownProse from '@fireproofed/design/astro/MarkdownProse.astro';
+import Page from '@fireproofed/design/astro/Page.astro';
+import PageMain from '@fireproofed/design/astro/PageMain.astro';
+import PageRail from '@fireproofed/design/astro/PageRail.astro';
+import Section from '@fireproofed/design/astro/Section.astro';
 import Base from '../../layouts/Base.astro';
 import GetIt from '../../components/GetIt.astro';
-import Wip from '../../components/Wip.astro';
+import InProgress from '../../components/InProgress.astro';
 import { releasedOn } from '../../lib/changes.ts';
 import { bundleInstall, content, github, href, skillHref, type Bundle, type Skill } from '../../lib/content.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
@@ -46,77 +61,71 @@ const updated = [...listed, ...also]
   })
   .sort((a, b) => b.date.localeCompare(a.date) || a.skill.localeCompare(b.skill))[0];
 const groups = [
-  { id: 'named', title: 'Skills', blurb: undefined, skills: listed },
-  { id: 'also', title: 'Also installs', blurb: 'What the skills above read or load.', skills: also },
+  { id: 'named', title: 'Skills', end: undefined, skills: listed },
+  { id: 'also', title: 'Also installs', end: 'What the skills above read or load', skills: also },
 ].filter((g) => g.skills.length > 0);
+// Both lists start their texts on one edge, after the longest name. A character of a name is 0.6 of its size wide.
+const longest = Math.max(...[...listed, ...also].map((s) => s.name.length));
+const nameWidth = `minmax(0, min(12rem, ${longest + 0.5} * 0.6 * var(--fp-size-label)))`;
 ---
 
 <Base title={b.name} description={b.tagline.replace(/`/g, '')} nav="skills">
-  <header class="lede wide">
-    <p class="crumb">
-      <a href={href('#skills')}>Skills</a> / <a href={href('#bundles')}>Bundles</a>
-    </p>
-    <div class="title-row">
-      <h1 class="mono">{b.name}</h1>
-    </div>
-    <p class="lead" set:html={lead} />
-    <GetIt what={b.name} ways={bundleInstall(b)} />
-  </header>
+  <Page as="main">
+    <Intro code title={b.name}>
+      <Breadcrumbs slot="breadcrumbs">
+        <Breadcrumb href={href('#skills')}>Skills</Breadcrumb>
+        <Breadcrumb href={href('#bundles')}>Bundles</Breadcrumb>
+      </Breadcrumbs>
+      <Fragment slot="lead" set:html={lead} />
+      <GetIt slot="actions" what={b.name} ways={bundleInstall(b)} />
+    </Intro>
 
-  <dl class="facts glance">
-    <dt>Skills</dt>
-    <dd>{b.members.length}</dd>
-    {
-      updated && (
-        <>
-          <dt>Updated</dt>
-          <dd>
-            <time datetime={updated.date}>{updated.date}</time>, when <a href={skillHref(updated.skill)}>{updated.skill}</a>{' '}
-            was last released
-          </dd>
-        </>
-      )
-    }
-    {
-      credit && (
-        <>
-          <dt>Credit</dt>
-          <dd set:html={credit} />
-        </>
-      )
-    }
-    <dt>Source</dt>
-    <dd><a class="out" href={github(file, false)}><code>{file}</code></a></dd>
-  </dl>
-
-  {body && <div class="prose body" set:html={body} />}
-
-  <section class="section" aria-label="The skills it installs">
-    {
-      groups.map((g) => (
-        <section class="group" id={g.id} aria-labelledby={`g-${g.id}`}>
-          <div class="group-head">
-            <h3 class="sc" id={`g-${g.id}`}>
-              {g.title}
-            </h3>
-            {g.blurb && <p class="blurb">{g.blurb}</p>}
+    <PageMain as="div">
+      {
+        body && (
+          <div>
+            <MarkdownProse set:html={body} />
           </div>
-          <ul class="srows">
-            {g.skills.map((s) => (
-              <li class:list={{ wip: s.tier === 'unfinished' }}>
-                <a class="name" href={skillHref(s.name)}>
-                  {s.name}
-                </a>
-                <span class="what" set:html={summaries.get(s.name)} />
-                <span class="end">
-                  {s.tier === 'unfinished' && <Wip />}
-                  <code class="ver">{s.version}</code>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))
-    }
-  </section>
+        )
+      }
+      {
+        groups.map((g) => (
+          <Section id={g.id} title={g.title} count={g.skills.length > 2 ? g.skills.length : undefined} end={g.end}>
+            <List columns={`${nameWidth} minmax(0, 1fr)${g.skills.some((s) => s.tier === 'unfinished') ? ' auto' : ''} auto`}>
+              {g.skills.map((s) => (
+                <ListRow code name={s.name} href={skillHref(s.name)}>
+                  <ListText>
+                    <Fragment set:html={summaries.get(s.name)} />
+                  </ListText>
+                  {s.tier === 'unfinished' && <InProgress />}
+                  <ListEnd>{s.version}</ListEnd>
+                </ListRow>
+              ))}
+            </List>
+          </Section>
+        ))
+      }
+    </PageMain>
+
+    <PageRail as="div" role="group" aria-label="About this bundle">
+      <Facts layout="stack">
+        {
+          updated && (
+            <Fact label="Updated">
+              <time datetime={updated.date}>{updated.date}</time>, when <a href={skillHref(updated.skill)}>{updated.skill}</a> was
+              last released
+            </Fact>
+          )
+        }
+        {
+          credit && (
+            <Fact label="Credit">
+              <Fragment set:html={credit} />
+            </Fact>
+          )
+        }
+        <Fact label="Source" mono><Link external href={github(file, false)}>{file}</Link></Fact>
+      </Facts>
+    </PageRail>
+  </Page>
 </Base>
