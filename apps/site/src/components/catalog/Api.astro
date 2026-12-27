@@ -85,7 +85,7 @@ const kits = await Promise.all(
                         <td>
                           <code>{r.type}</code>
                         </td>
-                        {t.defaults && <td>{r.default === undefined ? 'None' : <code>{r.default}</code>}</td>}
+                        {t.defaults && <td>{r.default !== undefined ? <code>{r.default}</code> : r.optional ? 'None' : 'Required'}</td>}
                         {t.docs && <td>{r.html ? <Fragment set:html={r.html} /> : 'Not documented'}</td>}
                       </tr>
                     ))}

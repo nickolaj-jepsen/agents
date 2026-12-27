@@ -44,6 +44,7 @@ interface Props {
 const { c, prev, next } = Astro.props;
 const all = sizesOf(c.stories);
 const sizes = all.length > 1 ? all : [];
+const purpose = await renderInline(c.purpose, 'packages/ui/README.md');
 const differing = c.features.filter(differs).length;
 const plain = (text: string) => text.trim().replace(/\.$/, '').toLowerCase();
 const stories = await Promise.all(
@@ -65,7 +66,8 @@ const headings = [
 ---
 
 <Shell title={`${c.name} | UI kit`} description={c.purpose} component={c.id} headings={headings} bar>
-  <Intro title={c.name} lead={c.purpose}>
+  <Intro title={c.name}>
+    <Fragment slot="lead" set:html={purpose} />
     <Breadcrumbs slot="breadcrumbs"><Breadcrumb href={catalogHref()}>Developers</Breadcrumb></Breadcrumbs>
     <Link slot="actions" href="#props">Read the props</Link>
   </Intro>
