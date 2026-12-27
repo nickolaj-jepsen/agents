@@ -1,7 +1,7 @@
 /**
  * The developer pages. CSS reads the harness and the size (Toolbar.astro), so what is left to script is what goes with a
- * choice: the address says it, so that a link shows the same; `f` changes the harness; and what is being read keeps its
- * place while what is drawn above it changes. A picture that scrolls in its frame can be reached with the keyboard.
+ * choice: the address says it, so that a link shows the same, and what is being read keeps its place while what is drawn
+ * above it changes. A picture that scrolls in its frame can be reached with the keyboard.
  */
 const harness = [...document.querySelectorAll<HTMLInputElement>('input[name="kit-h"]')];
 const chosen = () => harness.find((r) => r.checked)?.value;
@@ -60,19 +60,6 @@ if (bar) {
     settle?.();
     settle = undefined;
     syncUrl();
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "f" || e.ctrlKey || e.metaKey || e.altKey) return;
-    const at = e.target as HTMLElement;
-    if (at.matches("input:not([type=radio]), textarea, select, [contenteditable]")) return;
-    // Claude Code, then pi, then back; from both, Claude Code.
-    const next = harness.find((r) => r.value === (chosen() === "claude" ? "pi" : "claude"));
-    if (!next) return;
-    settle = mark();
-    next.checked = true;
-    // Setting it fires nothing; the bar, and remember.ts, which keeps the choice, hear this.
-    next.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
   syncUrl();
