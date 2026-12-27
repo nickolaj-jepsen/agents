@@ -318,10 +318,6 @@ const COLUMNS = 'minmax(0, 12rem) minmax(0, 1fr) auto auto';
       grid-column: 3;
     }
   }
-  /* With one harness chosen, every command is for that one. */
-  #plugins:has(input[name='harness']:not([value='both']):checked) :global(.way > .label) {
-    display: none;
-  }
   /* A small head for the rows of a group, which hang from its line as they do from that of a section. */
   .head {
     display: flex;
