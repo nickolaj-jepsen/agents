@@ -1,14 +1,24 @@
 ---
-/** Page shell: masthead, main, the footer, the client script. */
-import { Font } from 'astro:assets';
+/** What every page has around it: the head, the masthead and the footer. The page brings its own `main` (Page, PageMain). */
+import '@fireproofed/design/css/fonts.css';
+import '@fireproofed/design/css/core.css';
+// Markdown can make a line with a link in it on a page that has no Link of its own.
+import '@fireproofed/design/css/link.css';
+import '../styles/site.css';
+import Footer from '@fireproofed/design/astro/Footer.astro';
+import Masthead from '@fireproofed/design/astro/Masthead.astro';
+import ThemePicker from '@fireproofed/design/astro/ThemePicker.astro';
+import monoBold from '@fireproofed/design/fonts/openmono-bold.woff2?url';
+import mono from '@fireproofed/design/fonts/openmono-regular.woff2?url';
+import serif from '@fireproofed/design/fonts/source-serif-4-latin-opsz-normal.woff2?url';
+import { themeInit } from '@fireproofed/design/scripts/theme';
+import theme from '@fireproofed/design/theme.json';
 import Sprite from '../components/Sprite.astro';
 import { BUILT_FROM } from '../lib/build.ts';
 import { github, href, LICENSE, REPO_URL } from '../lib/content.ts';
-import '../styles/tokens.css';
-import '../styles/site.css';
 
 interface Props {
-  /** The document title is "<title> · agents", or "agents" when omitted. */
+  /** The document title is "<title> | agents", or the site's own when omitted. */
   title?: string;
   description: string;
   /** Nav entry marked current. */
@@ -16,15 +26,23 @@ interface Props {
   noindex?: boolean;
   /** The picture a shared link shows; the site's card when omitted. */
   image?: { src: string; width: number; height: number; alt: string };
-  /** Class on <main>. */
-  mainClass?: string;
+  /** The page has a bar of its own that stays in view, so the masthead scrolls away. */
+  bar?: boolean;
 }
+const SITE = 'agents: plugins and skills for Claude Code and pi';
 // Drawn by scripts/social.sh.
-const CARD = { src: href('social.png'), width: 1200, height: 630, alt: 'agents: plugins and skills for Claude Code and pi' };
-const { title, description, nav, noindex = false, image = CARD, mainClass } = Astro.props;
-const docTitle = title ? `${title} · agents` : 'agents: plugins and skills for Claude Code and pi';
+const CARD = { src: href('social.png'), width: 1200, height: 630, alt: SITE };
+const { title, description, nav, noindex = false, image = CARD, bar = false } = Astro.props;
 const canonical = noindex ? undefined : new URL(Astro.url.pathname, Astro.site).href;
-const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
+const parts = [
+  { id: 'plugins', to: href('#plugins'), label: 'Plugins' },
+  { id: 'roam', to: href('#roam'), label: 'Roam' },
+  { id: 'skills', to: href('#skills'), label: 'Skills' },
+  { id: 'dev', to: href('dev/'), label: 'Dev' },
+] as const;
+// The part that this page is in, and not the page itself, is "true".
+const current = (p: (typeof parts)[number]) =>
+  p.id !== nav ? undefined : Astro.url.pathname === p.to ? 'page' : 'true';
 ---
 
 <!doctype html>
@@ -32,9 +50,11 @@ const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#1c1b1a" />
+    <script is:inline set:html={themeInit} />
+    <meta name="theme-color" content={`#${theme.light.roles.bg}`} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={`#${theme.dark.roles.bg}`} media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href={href('favicon.svg')} />
-    <title>{docTitle}</title>
+    <title>{title ? `${title} | agents` : SITE}</title>
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}
     {canonical && <link rel="canonical" href={canonical} />}
@@ -48,187 +68,36 @@ const here = (k: Props['nav']) => (k === nav ? 'page' : undefined);
     <meta property="og:image:height" content={String(image.height)} />
     <meta property="og:image:alt" content={image.alt} />
     <meta name="twitter:card" content="summary_large_image" />
-    <Font cssVariable="--serif" preload={[{ style: 'normal' }]} />
-    <Font cssVariable="--mono" preload={[{ weight: '400' }, { weight: '700' }]} />
-    {/* What only script can work (`data-js`) is drawn from the start, so nothing moves when the script
-        arrives; a visitor without script never sees it. */}
-    <noscript><style is:inline>[data-js]{display:none!important}</style></noscript>
-    <slot name="head" />
+    {[serif, mono, monoBold].map((font) => <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />)}
   </head>
   <body>
     <Sprite />
-    <a class="skip" href="#main">Skip to content</a>
-    <div class="page">
-      <header class="masthead">
-        <a class="brand" href={href()} aria-label="agents, home"><span class="bar" aria-hidden="true"></span>agents</a>
-        <nav class="nav" aria-label="Site">
-          <a href={href('#plugins')} aria-current={here('plugins')}>plugins</a>
-          <a href={href('#roam')} aria-current={here('roam')}>roam</a>
-          <a href={href('#skills')} aria-current={here('skills')}>skills</a>
-          <a href={href('dev/')} aria-current={here('dev')}>dev</a>
-          <a href={REPO_URL}>github</a>
-        </nav>
-      </header>
-      <main id="main" class={mainClass} tabindex="-1">
-        <slot />
-      </main>
-      <footer class="foot">
-        <p>
-          <a href={REPO_URL}>nickolaj-jepsen/agents</a> on GitHub{
-            BUILT_FROM && (
-              <>
-                , built from{' '}
-                <a href={`${REPO_URL}/commit/${BUILT_FROM.sha}`}>
-                  <code>{BUILT_FROM.short}</code>
-                </a>{' '}
-                of <time datetime={BUILT_FROM.date}>{BUILT_FROM.date}</time>
-              </>
-            )
-          }.
-          {
-            LICENSE && (
-              <>
-                {' '}
-                Under <a href={github(LICENSE.file, false)}>{LICENSE.id}</a>, but for a folder that carries a licence of its
-                own.
-              </>
-            )
-          }
-        </p>
-      </footer>
-    </div>
-    {/* What script says to a screen reader (client/say.ts): it has to be on the page before it is written to. */}
-    <p class="vh" role="status" data-say></p>
-    <script>
-      import '../client/site.ts';
-    </script>
+    <Masthead name="agents" href={href()} position={bar ? 'static' : undefined}>
+      {parts.map((p) => <a href={p.to} aria-current={current(p)}>{p.label}</a>)}
+      <a href={REPO_URL}>GitHub</a>
+    </Masthead>
+    <slot />
+    <Footer>
+      <a href={REPO_URL}>nickolaj-jepsen/agents</a> on GitHub{
+        BUILT_FROM && (
+          <>
+            , built from{' '}
+            <a href={`${REPO_URL}/commit/${BUILT_FROM.sha}`}>
+              <code>{BUILT_FROM.short}</code>
+            </a>{' '}
+            of <time datetime={BUILT_FROM.date}>{BUILT_FROM.date}</time>
+          </>
+        )
+      }.
+      {
+        LICENSE && (
+          <>
+            {' '}
+            Under <a href={github(LICENSE.file, false)}>{LICENSE.id}</a>, except for a folder with a license of its own.
+          </>
+        )
+      }
+      <ThemePicker slot="end" />
+    </Footer>
   </body>
 </html>
-
-<style>
-  .skip {
-    position: absolute;
-    left: var(--gutter);
-    top: -10rem;
-    background: var(--bg);
-    padding: 0 var(--u);
-  }
-  .skip:focus {
-    top: var(--u);
-  }
-
-  /* ---- page shell ----------------------------------------------------------------------- */
-
-  .page {
-    max-width: calc(var(--wide) + 2 * var(--gutter));
-    margin: 0 auto;
-    padding: 0 var(--gutter) calc(6 * var(--u));
-  }
-  .masthead {
-    display: flex;
-    align-items: center;
-    gap: calc(2 * var(--u)) calc(4 * var(--u));
-    flex-wrap: wrap;
-    min-height: var(--mast);
-    /* Stays in view, the page's rule under it; the catalogue's bar and sidebar hang from it. */
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    background:
-      linear-gradient(var(--rule-strong), var(--rule-strong)) bottom / 100% 1px no-repeat,
-      var(--bg);
-    margin-bottom: calc(6 * var(--u));
-  }
-  .brand {
-    font-family: var(--mono);
-    font-weight: 700;
-    font-size: var(--fs-md);
-    line-height: var(--l);
-    color: var(--white);
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35em;
-  }
-  /* transcript-tweaks' ▌ reply rule, drawn: the glyph sits high in Hack at this line height. */
-  .brand .bar {
-    display: inline-block;
-    width: 0.3em;
-    height: 1.15em;
-    background: var(--accent);
-    margin-right: 0.15em;
-  }
-  .nav {
-    display: flex;
-    gap: calc(3 * var(--u));
-    margin-left: auto;
-    font-family: var(--mono);
-    font-size: var(--fs-code);
-  }
-  .nav a {
-    color: var(--text-2);
-    padding: var(--u) 0;
-  }
-  .nav a:hover,
-  .nav a[aria-current] {
-    color: var(--text);
-  }
-  .nav a[aria-current] {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.45em;
-    text-decoration-color: var(--accent);
-  }
-
-  /* ---- footer: where the source is, and what it was built from ------------------------------ */
-
-  .foot {
-    margin-top: calc(10 * var(--u));
-    padding-top: calc(2 * var(--u));
-    background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
-    font-size: var(--fs-sm);
-    line-height: calc(3 * var(--u));
-    color: var(--text-3);
-  }
-  .foot a {
-    color: var(--text-2);
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.2em;
-    text-decoration-color: var(--link-line);
-  }
-  .foot a:hover {
-    color: var(--white);
-    text-decoration-color: currentColor;
-  }
-  .foot code {
-    font-size: var(--mono-em);
-  }
-
-  /* ---- phones -------------------------------------------------------------------------- */
-
-  @media (max-width: 40rem) {
-    .masthead {
-      margin-bottom: calc(4 * var(--u));
-    }
-    .nav {
-      gap: calc(2 * var(--u));
-    }
-  }
-  @media (max-width: 26rem) {
-    .nav {
-      margin-left: 0;
-      width: 100%;
-      justify-content: space-between;
-    }
-    .masthead {
-      padding-top: var(--u);
-      gap: 0;
-    }
-  }
-
-  @media (forced-colors: active) {
-    .masthead {
-      border-bottom: 1px solid CanvasText;
-    }
-  }
-</style>

@@ -1,10 +1,10 @@
 ---
 /**
- * A harness's logo, drawn from the sprite in Base.astro and set in `currentColor`, so the
- * colour is the caller's (`.k.claude`, `.k.pi`). Decorative: the name goes beside it.
+ * A harness's logo from the sprite in Base.astro, in its own colors. It says nothing to a screen reader, and the word
+ * always stands beside it: use Harness.astro, or write the name yourself.
  */
-import type { Harness } from '../lib/content.ts';
 import { logoBox } from '../lib/glyphs.ts';
+import type { Harness } from '../lib/harness.ts';
 
 interface Props {
   h: Harness;
@@ -12,4 +12,16 @@ interface Props {
 const { h } = Astro.props;
 ---
 
-<svg class={`gl ${h}`} viewBox={logoBox(h)} aria-hidden="true" focusable="false"><use href={`#h-${h}`} /></svg>
+<svg class:list={['glyph', h]} viewBox={logoBox(h)} aria-hidden="true" focusable="false"><use href={`#h-${h}`}></use></svg>
+
+<style>
+  .glyph {
+    flex: none;
+    width: auto;
+    height: 1.2em;
+  }
+  /* A wide mark weighs as much as a square one when it stands a little shorter. */
+  .glyph.claude {
+    height: 1.08em;
+  }
+</style>

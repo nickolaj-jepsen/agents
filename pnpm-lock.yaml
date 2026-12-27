@@ -268,12 +268,18 @@ importers:
       '@astrojs/markdown-remark':
         specifier: ^7.3.9
         version: 7.3.10
-      '@fontsource-variable/source-serif-4':
-        specifier: ^5.3.1
-        version: 5.3.1
+      '@fireproofed/design':
+        specifier: file:vendor/fireproofed-design-0.1.0.tgz
+        version: file:apps/site/vendor/fireproofed-design-0.1.0.tgz(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       astro:
         specifier: ^7.4.12
         version: 7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      sharp:
+        specifier: ^0.35.5
+        version: 0.35.5(@types/node@26.6.11)
+      shiki:
+        specifier: ^4.6.0
+        version: 4.6.0
     devDependencies:
       '@agents/build':
         specifier: workspace:*
@@ -2156,8 +2162,18 @@ packages:
     resolution: {integrity: sha512-a+nAnDsiUA84Sy/a+FKYJtjOjFvNtW8Jcbi3NwE8kJKPpYAxINFLYsC9mev9/wngiNEBA3jfHn0qNFwICeZNJw==}
     engines: {node: '>=20'}
 
-  '@fontsource-variable/source-serif-4@5.3.1':
-    resolution: {integrity: sha512-4Rtay22SC4lMvw11r/+9kxANB6P3M0X8s1NudBC2v0J1KU2y3DcMoNcT3lBoZ/CqLirzf+StlO6UlJilyrvaUg==}
+  '@fireproofed/design@file:apps/site/vendor/fireproofed-design-0.1.0.tgz':
+    resolution: {integrity: sha512-cPWvYIYFJGVNQZkCKuz4A945/yWaDCTp7YNNTgDWeBu5R8hV62uQ/IU7214hZSOJR70zOxZZrSrMDJ1Yd8WxUw==, tarball: file:apps/site/vendor/fireproofed-design-0.1.0.tgz}
+    version: 0.1.0
+    engines: {node: '>=24'}
+    peerDependencies:
+      astro: ^7
+      react: ^19
+    peerDependenciesMeta:
+      astro:
+        optional: true
+      react:
+        optional: true
 
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
@@ -5916,7 +5932,9 @@ snapshots:
       - react-native-b4a
       - supports-color
 
-  '@fontsource-variable/source-serif-4@5.3.1': {}
+  '@fireproofed/design@file:apps/site/vendor/fireproofed-design-0.1.0.tgz(astro@7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))':
+    optionalDependencies:
+      astro: 7.4.13(@astrojs/markdown-remark@7.3.10)(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
 
   '@google/genai@3.6.1':
     dependencies:
@@ -5929,8 +5947,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@img/colour@1.1.0':
-    optional: true
+  '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.5':
     optionalDependencies:
@@ -8695,7 +8712,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.5
       '@img/sharp-win32-x64': 0.35.5
       '@types/node': 26.6.11
-    optional: true
 
   shebang-command@2.0.0:
     dependencies:

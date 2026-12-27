@@ -2,13 +2,11 @@
 import { cpSync, createReadStream, existsSync, rmSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig, fontProviders } from "astro/config";
+import { defineConfig } from "astro/config";
 import { mediaFolders, recordingAt } from "./src/lib/media.ts";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const base = "/agents";
-const fonts = "./src/assets/fonts";
-const serif = "./node_modules/@fontsource-variable/source-serif-4/files";
 
 const types = /** @type {Record<string, string>} */ ({
   ".mp4": "video/mp4",
@@ -88,40 +86,4 @@ export default defineConfig({
   build: { format: "directory" },
   devToolbar: { enabled: false },
   integrations: [mediaDir()],
-  fonts: [
-    {
-      provider: fontProviders.local(),
-      name: "Source Serif 4",
-      cssVariable: "--serif",
-      fallbacks: ["Georgia", "serif"],
-      display: "optional",
-      options: {
-        variants: [
-          {
-            src: [`${serif}/source-serif-4-latin-opsz-normal.woff2`],
-            weight: "200 900",
-            style: "normal",
-          },
-          {
-            src: [`${serif}/source-serif-4-latin-opsz-italic.woff2`],
-            weight: "200 900",
-            style: "italic",
-          },
-        ],
-      },
-    },
-    {
-      provider: fontProviders.local(),
-      name: "Hack",
-      cssVariable: "--mono",
-      fallbacks: ["ui-monospace", "DejaVu Sans Mono", "Menlo", "monospace"],
-      display: "optional",
-      options: {
-        variants: [
-          { src: [`${fonts}/hack-regular.woff2`], weight: "400", style: "normal" },
-          { src: [`${fonts}/hack-bold.woff2`], weight: "700", style: "normal" },
-        ],
-      },
-    },
-  ],
 });
