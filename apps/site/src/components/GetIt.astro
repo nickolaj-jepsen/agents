@@ -28,7 +28,7 @@ if (several && new Set(ways.map((w) => w.h ?? '')).size < ways.length)
     several && (
       <Pick
         class="pick"
-        name="way"
+        name={`way-${what}`}
         aria-label={`Install ${what} with`}
         store="agents-h"
         options={ways.map((w) => ({ value: w.h ?? '', label: labelOf(w) }))}
@@ -62,7 +62,7 @@ if (several && new Set(ways.map((w) => w.h ?? '')).size < ways.length)
   }
   .get-it {
     flex: 1 1 100%;
-    max-width: var(--fp-column);
+    max-width: var(--fp-measure);
     font-size: var(--fp-size-ui);
     line-height: var(--fp-line-ui);
   }
@@ -77,14 +77,13 @@ if (several && new Set(ways.map((w) => w.h ?? '')).size < ways.length)
     justify-self: start;
   }
   .note {
-    max-width: var(--fp-measure);
     color: var(--fp-text-quiet);
     font-size: var(--fp-size-small);
     line-height: var(--fp-line-small);
   }
-  .get-it:has([name="way"][value="claude"]:checked) .way:not([data-way="claude"]),
-  .get-it:has([name="way"][value="pi"]:checked) .way:not([data-way="pi"]),
-  .get-it:has([name="way"][value="agy"]:checked) .way:not([data-way="agy"]) {
+  .get-it:has([value="claude"]:checked) .way:not([data-way="claude"]),
+  .get-it:has([value="pi"]:checked) .way:not([data-way="pi"]),
+  .get-it:has([value="agy"]:checked) .way:not([data-way="agy"]) {
     visibility: hidden;
   }
 </style>
