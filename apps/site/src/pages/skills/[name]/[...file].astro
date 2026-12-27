@@ -5,14 +5,21 @@
  * its source. The skill's file list stays in the rail, so the folder reads like one place.
  */
 import type { GetStaticPaths } from 'astro';
+import Breadcrumb from '@fireproofed/design/astro/Breadcrumb.astro';
+import Breadcrumbs from '@fireproofed/design/astro/Breadcrumbs.astro';
 import Code from '@fireproofed/design/astro/Code.astro';
+import Intro from '@fireproofed/design/astro/Intro.astro';
+import Link from '@fireproofed/design/astro/Link.astro';
+import MarkdownProse from '@fireproofed/design/astro/MarkdownProse.astro';
+import Page from '@fireproofed/design/astro/Page.astro';
+import PageMain from '@fireproofed/design/astro/PageMain.astro';
+import PageRail from '@fireproofed/design/astro/PageRail.astro';
 import Base from '../../../layouts/Base.astro';
-import Files from '../../../components/Files.astro';
-import Toc from '../../../components/Toc.astro';
+import OnThisPage from '../../../components/OnThisPage.astro';
+import SkillFiles from '../../../components/SkillFiles.astro';
 import { content, github, href, skillFiles, skillHref, type Skill, type SkillFile } from '../../../lib/content.ts';
 import { highlight, langOf, renderMarkdown } from '../../../lib/markdown.ts';
 import { headings, linkReferences } from '../../../lib/skill.ts';
-import '../../../styles/skill.css';
 
 export const getStaticPaths = (async () => {
   const c = await content();
@@ -39,62 +46,61 @@ interface Props {
 const { file: f, skill: s, category, paged } = Astro.props;
 const path = `${s.path}/${f.path}`;
 const markdown = /\.(md|markdown)$/i.test(f.path);
-// A reference's own first heading stays: it is the file's title, and the page's is its path.
-const rendered = markdown ? await renderMarkdown(f.text, path) : '';
-const toc = markdown ? headings(rendered) : [];
-const body = markdown ? linkReferences(rendered, toc) : rendered;
+const atLevel = (n: 2 | 3) => renderMarkdown(f.text, path, n);
+// A reference's own first heading stays, one under the page's: it is the file's title, and the page's is its path.
+const plain = markdown ? await atLevel(2) : '';
+const level = plain.includes('<h1') ? 3 : 2;
+const rendered = level === 3 ? await atLevel(3) : plain;
+const toc = headings(rendered, level);
+const body = linkReferences(rendered, toc);
+/** A path in its folders, each with its slash, so that a narrow page can break it after one. */
+const folders = (whole: string) => whole.split(/(?<=\/)/);
 const lines = f.text.trimEnd().split('\n').length;
 ---
 
-<Base title={`${f.path} · ${s.name}`} description={`${f.path}, a file of the ${s.name} skill.`} nav="skills">
-  <header class="lede wide">
-    <p class="crumb">
-      <a href={href('#skills')}>Skills</a> / <a href={href(`#${category.slug}`)}>{category.title}</a> /{' '}
-      <a href={skillHref(s.name)}>{s.name}</a>
-    </p>
-    <div class="title-row">
-      <h1 class="mono path">{f.path}</h1>
-    </div>
-    <p class="lead">
-      A file of the <a class="lnk" href={skillHref(s.name)}><code>{s.name}</code></a> skill, which the agent reads or runs when
-      the skill sends it there.
-    </p>
-  </header>
+<Base title={`${f.path} | ${s.name}`} description={`${f.path}, a file of the ${s.name} skill.`} nav="skills">
+  <Page as="main">
+    <Intro code>
+      <Fragment slot="title">
+        {folders(f.path).map((part) => <Fragment>{part}<wbr /></Fragment>)}
+      </Fragment>
+      <Breadcrumbs slot="breadcrumbs">
+        <Breadcrumb href={href('#skills')}>Skills</Breadcrumb>
+        <Breadcrumb href={href(`#${category.slug}`)}>{category.title}</Breadcrumb>
+        <Breadcrumb href={skillHref(s.name)}><code>{s.name}</code></Breadcrumb>
+      </Breadcrumbs>
+      <Fragment slot="lead">
+        A file of the <a href={skillHref(s.name)}><code>{s.name}</code></a> skill, which the agent reads or runs when the skill
+        sends it there.
+      </Fragment>
+      <Fragment slot="meta">
+        <span>{lines} {lines === 1 ? 'line' : 'lines'}</span>
+        <span class="path">
+          <Link external href={github(path, false)}>{folders(path).map((part) => <Fragment>{part}<wbr /></Fragment>)}</Link>
+        </span>
+      </Fragment>
+    </Intro>
 
-  <div class="spread">
-    <div class="main">
-      <div class="file">
-        <div class="file-head">
-          <code>{path}</code>
-          <span>
-            {lines} lines · <a class="out" href={github(path, false)}>source</a>
-          </span>
-        </div>
-        {markdown ? (
-          <div class="file-body prose" set:html={body} />
+    <PageMain as="div">
+      {
+        markdown ? (
+          <MarkdownProse set:html={body} />
         ) : (
-          <Code name={path} lang={langOf(f.path)} code={f.text} highlight={highlight} copy />
-        )}
-      </div>
-    </div>
+          <Code name={f.path} lang={langOf(f.path)} code={f.text} highlight={highlight} copy />
+        )
+      }
+    </PageMain>
 
-    <aside class="rail" aria-label="The skill's files">
-      <Files skill={s} paged={new Set(paged)} current={f.path} />
-      <p class="rail-source"><a class="out" href={github(`${s.path}/`)}><code>{s.path}/</code></a></p>
-      <Toc label={`Contents of ${f.path}`} headings={toc} />
-    </aside>
-  </div>
+    <PageRail as="div">
+      <SkillFiles skill={s} paged={paged} current={f.path} />
+      <OnThisPage headings={toc} />
+    </PageRail>
+  </Page>
 </Base>
 
-<script>
-  import '../../../client/toc.ts';
-</script>
-
 <style>
-  /* A file's own page: the path as the title, the file whole. */
-  h1.mono.path {
-    font-size: var(--fs-title);
-    line-height: calc(5 * var(--u));
+  /* A file's own name can be wider than a phone. */
+  .path {
     overflow-wrap: anywhere;
   }
 </style>

@@ -1,0 +1,48 @@
+---
+/**
+ * The files of a skill, for the rail: SKILL.md first, then the others under their folders. One with a page of its own
+ * links to it. Another project's manual, a library, or what is too large to read as a page is on GitHub, and says so.
+ */
+import FileFolder from '@fireproofed/design/astro/FileFolder.astro';
+import FileRow from '@fireproofed/design/astro/FileRow.astro';
+import Files from '@fireproofed/design/astro/Files.astro';
+import Link from '@fireproofed/design/astro/Link.astro';
+import { github, skillFileHref, skillHref, type Skill } from '../lib/content.ts';
+
+interface Props {
+  skill: Skill;
+  /** The paths, under the skill's folder, of the files that have a page. */
+  paged: string[];
+  /** The file on this page: `SKILL.md`, or a path under the skill's folder. */
+  current: string;
+}
+const { skill: s, paged, current } = Astro.props;
+
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
+const row = (path: string) => ({
+  name: path.slice(folderOf(path).length),
+  current: path === current,
+  ...(paged.includes(path)
+    ? { href: skillFileHref(s.name, path) }
+    : { href: github(`${s.path}/${path}`, false), size: 'GitHub' }),
+});
+const folders = [...new Set(s.files.map(folderOf))].filter((f) => f !== '').sort();
+const filesIn = (folder: string) => s.files.filter((f) => folderOf(f) === folder).map(row);
+---
+
+<Files aria-label="Files of the skill" data-density="compact">
+  <FileFolder>
+    <Link slot="name" external href={github(`${s.path}/`)}>{s.path}/</Link>
+    <FileRow name="SKILL.md" href={skillHref(s.name)} current={current === 'SKILL.md'} />
+    {filesIn('').map((file) => <FileRow {...file} />)}
+    {
+      folders.map((folder) => (
+        <FileFolder name={folder}>
+          {filesIn(folder).map((file) => (
+            <FileRow {...file} />
+          ))}
+        </FileFolder>
+      ))
+    }
+  </FileFolder>
+</Files>

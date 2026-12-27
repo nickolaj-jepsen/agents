@@ -1,14 +1,27 @@
 ---
 import type { GetStaticPaths } from 'astro';
+import Breadcrumb from '@fireproofed/design/astro/Breadcrumb.astro';
+import Breadcrumbs from '@fireproofed/design/astro/Breadcrumbs.astro';
+import Details from '@fireproofed/design/astro/Details.astro';
+import Fact from '@fireproofed/design/astro/Fact.astro';
+import Facts from '@fireproofed/design/astro/Facts.astro';
+import Intro from '@fireproofed/design/astro/Intro.astro';
+import Link from '@fireproofed/design/astro/Link.astro';
+import MarkdownProse from '@fireproofed/design/astro/MarkdownProse.astro';
+import Page from '@fireproofed/design/astro/Page.astro';
+import PageMain from '@fireproofed/design/astro/PageMain.astro';
+import PageRail from '@fireproofed/design/astro/PageRail.astro';
+import Pager from '@fireproofed/design/astro/Pager.astro';
+import PagerLink from '@fireproofed/design/astro/PagerLink.astro';
+import Section from '@fireproofed/design/astro/Section.astro';
 import Base from '../../layouts/Base.astro';
-import Changelog from '../../components/Changelog.astro';
-import Files from '../../components/Files.astro';
+import Changes from '../../components/Changes.astro';
 import GetIt from '../../components/GetIt.astro';
-import Notice from '../../components/Notice.astro';
-import Pager from '../../components/Pager.astro';
-import Toc from '../../components/Toc.astro';
-import Version from '../../components/Version.astro';
-import Wip from '../../components/Wip.astro';
+import InProgress from '../../components/InProgress.astro';
+import OnThisPage from '../../components/OnThisPage.astro';
+import Requires from '../../components/Requires.astro';
+import SkillFiles from '../../components/SkillFiles.astro';
+import VersionFact from '../../components/VersionFact.astro';
 import { changesOf, hasSection } from '../../lib/changes.ts';
 import {
   bundleHref,
@@ -23,8 +36,7 @@ import {
 } from '../../lib/content.ts';
 import { examples } from '../../lib/examples.ts';
 import { renderInline, renderMarkdown } from '../../lib/markdown.ts';
-import { headings, linkReferences, requirements, whenToUse } from '../../lib/skill.ts';
-import '../../styles/skill.css';
+import { folded, headings, linkReferences, requirements, whenToUse } from '../../lib/skill.ts';
 
 export const getStaticPaths = (async () => {
   const c = await content();
@@ -62,253 +74,133 @@ const lead = await renderInline(s.summary, file);
 const credit = s.credit && (await renderInline(s.credit, file));
 const description = await renderInline(s.description, file);
 // The page's own title stands for the body's first heading when that only names the skill.
-const rendered = await renderMarkdown(s.body.replace(new RegExp(`^# ${s.name}\\s*\\n+`), ''), file);
-const toc = headings(rendered);
-const body = linkReferences(rendered, toc);
-const lines = s.lines;
-// Whether the file is long enough to fold to its first screen: decided here, by how much there is
-// to read, where a script used to measure it on the page.
-const folds = rendered.replace(/<[^>]*>/g, '').length > 1800;
+const rendered = await renderMarkdown(s.body.replace(new RegExp(`^# ${s.name}\\s*\\n+`), ''), file, 3);
+const inside = headings(rendered, 3);
+const [first, rest] = folded(linkReferences(rendered, inside));
 const use = whenToUse(s.description);
 const when = use && (await renderInline(use, file));
 const example = examples.get(s.name);
-const inUse = example && (await renderMarkdown(example, `apps/site/src/examples/${s.name}.md`));
+const inUse = example && (await renderMarkdown(example, `apps/site/src/examples/${s.name}.md`, 3));
 const needs = await Promise.all(requirements(s.body).map((r) => renderInline(r, file)));
 const usage = `/${s.name}${s.argumentHint ? ` ${s.argumentHint}` : ''}`;
 const inst = skillInstall(s);
 const changes = changesOf(s.changes);
-// A skill that came with a licence of its own has it as one of its files, with a page here.
-const ownLicence = s.license?.file === `${s.path}/LICENSE` && paged.includes('LICENSE');
+// A skill that came with a license of its own has it as one of its files, with a page here.
+const ownLicense = s.license?.file === `${s.path}/LICENSE` && paged.includes('LICENSE');
 const names = (list: string[], to: (name: string) => string) => list.map((name) => ({ name, href: to(name) }));
 const related = [
   { label: 'In bundles', links: names(s.bundles, bundleHref) },
   { label: 'Uses', links: names(s.uses, skillHref) },
   { label: 'Used by', links: names(usedBy, skillHref) },
 ].filter((r) => r.links.length > 0);
+const page = [
+  ...(inUse ? [{ id: 'in-use', level: 2, text: 'In use' }] : []),
+  { id: 'the-skill', level: 2, text: 'The skill, as the agent reads it' },
+  ...inside,
+  ...(hasSection(changes) ? [{ id: 'changelog', level: 2, text: 'Changelog' }] : []),
+];
 ---
 
 <Base title={s.name} description={s.summary.replace(/`/g, '')} nav="skills">
-  <header class="lede wide">
-    <p class="crumb">
-      <a href={href('#skills')}>Skills</a> / <a href={href(`#${category.slug}`)}>{category.title}</a>
-    </p>
-    <div class="title-row">
-      <h1 class="mono">{s.name}</h1>
-      {s.tier === 'unfinished' && <Wip />}
-    </div>
-    <p class="lead" set:html={lead} />
-    <GetIt what={s.name} ways={inst.commands} more={inst.more} />
-    {s.tier === 'unfinished' && <Notice />}
-  </header>
+  <Page as="main">
+    <Intro code title={s.name}>
+      <Breadcrumbs slot="breadcrumbs">
+        <Breadcrumb href={href('#skills')}>Skills</Breadcrumb>
+        <Breadcrumb href={href(`#${category.slug}`)}>{category.title}</Breadcrumb>
+      </Breadcrumbs>
+      <Fragment slot="lead" set:html={lead} />
+      <GetIt slot="actions" what={s.name} ways={inst.commands} more={inst.more}>
+        {s.tier === 'unfinished' && <InProgress as="notice" />}
+      </GetIt>
+    </Intro>
 
-  <dl class="facts glance">
-    <dt>Version</dt>
-    <dd><Version version={s.version} tier={s.tier} changes={changes} /></dd>
-    {
-      related.map((r) => (
-        <>
-          <dt>{r.label}</dt>
-          <dd>
-            {r.links.map((l, i) => (
-              <>
-                {i > 0 && ', '}
-                <a href={l.href}>{l.name}</a>
-              </>
-            ))}
-          </dd>
-        </>
-      ))
-    }
-    <dt>Command</dt>
-    <dd><code>{usage}</code></dd>
-    {
-      when && (
-        <>
-          <dt>Used when</dt>
-          <dd set:html={when} />
-        </>
-      )
-    }
-    {
-      needs.length > 0 && (
-        <>
-          <dt>Requires</dt>
-          <dd>
-            <ul class="plain">
-              {needs.map((n) => (
-                <li set:html={n} />
+    <PageMain as="div">
+      <Facts labelWidth="7rem">
+        <VersionFact version={s.version} tier={s.tier} changes={changes} />
+        {
+          related.map((r) => (
+            <Fact label={r.label}>
+              {r.links.map((l, i) => (
+                <Fragment>
+                  {i > 0 && ', '}
+                  <a href={l.href}>{l.name}</a>
+                </Fragment>
               ))}
-            </ul>
-          </dd>
-        </>
-      )
-    }
-    {
-      credit && (
-        <>
-          <dt>Credit</dt>
-          <dd set:html={credit} />
-        </>
-      )
-    }
-    {
-      s.license && (
-        <>
-          <dt>Licence</dt>
-          <dd>
-            {ownLicence ? (
-              <a href={skillFileHref(s.name, 'LICENSE')}>{s.license.id}</a>
-            ) : (
-              <a class="out" href={github(s.license.file, false)}>
-                {s.license.id}
-              </a>
-            )}
-          </dd>
-        </>
-      )
-    }
-  </dl>
+            </Fact>
+          ))
+        }
+        <Fact label="Command" mono>{usage}</Fact>
+        {
+          when && (
+            <Fact label="Used when">
+              <Fragment set:html={when} />
+            </Fact>
+          )
+        }
+        <Requires needs={needs} />
+        {
+          credit && (
+            <Fact label="Credit">
+              <Fragment set:html={credit} />
+            </Fact>
+          )
+        }
+        {
+          s.license && (
+            <Fact label="License">
+              {ownLicense ? (
+                <a href={skillFileHref(s.name, 'LICENSE')}>{s.license.id}</a>
+              ) : (
+                <Link external href={github(s.license.file, false)}>
+                  {s.license.id}
+                </Link>
+              )}
+            </Fact>
+          )
+        }
+      </Facts>
 
-  <div class="spread">
-    <div class="main">
       {
         inUse && (
-          <section class="in-use" aria-labelledby="use-h">
-            <h2 id="use-h">In use</h2>
-            <p class="sub">An example, made up and shortened.</p>
-            <div class="prose use-body" set:html={inUse} />
-          </section>
+          <Section id="in-use" title="In use" end="An example, made up and shortened">
+            <MarkdownProse set:html={inUse} />
+          </Section>
         )
       }
-      <section class="agent-reads" aria-labelledby="reads-h">
-        <h2 id="reads-h">The skill, as the agent reads it</h2>
-        <p class="sub">The description decides when the agent uses the skill. The rest is what it then follows.</p>
-        <div class:list={['file', { folds }]}>
-          <div class="file-head">
-            <code>{file}</code>
-            <a class="out" href={github(file, false)}>source</a>
-          </div>
-          <div class="file-desc">
-            <span class="sc">description</span>
-            <p set:html={description} />
-          </div>
-          <div class="file-clip" id="skill-body">
-            <div class="prose file-body" set:html={body} />
-          </div>
-          {
-            folds && (
-              <label class="file-toggle">
-                <input type="checkbox" aria-controls="skill-body" />
-                <span class="more">Read all of SKILL.md ({lines} lines)</span>
-                <span class="less">Show less</span>
-              </label>
-            )
-          }
-        </div>
-      </section>
-      {s.changelog && <Changelog changes={changes} file={s.changelog} />}
-    </div>
 
-    <aside class="rail" aria-label="The skill's files">
-      <Files skill={s} paged={new Set(paged)} current="SKILL.md" />
-      <p class="rail-source"><a class="out" href={github(`${s.path}/`)}><code>{s.path}/</code></a></p>
-      <Toc label="Contents of SKILL.md" headings={toc} changelog={toc.length > 0 && hasSection(changes)} />
-    </aside>
-  </div>
+      <Section id="the-skill" title="The skill, as the agent reads it">
+        <p>The description decides when the agent uses the skill. The rest is what it then follows.</p>
+        <Facts labelWidth="7rem">
+          <Fact label="Description"><Fragment set:html={description} /></Fact>
+          <Fact label="Source" mono><Link external href={github(file, false)}>{file}</Link></Fact>
+        </Facts>
+        <MarkdownProse set:html={first} />
+        {
+          rest && (
+            <Details summary={`The rest of SKILL.md, ${s.lines} lines in all`}>
+              <MarkdownProse set:html={rest} />
+            </Details>
+          )
+        }
+      </Section>
 
-  <Pager
-    label="Skills"
-    prev={prev && { href: skillHref(prev.name), name: prev.name }}
-    next={next && { href: skillHref(next.name), name: next.name }}
-  />
+      {
+        hasSection(changes) && (
+          <Section id="changelog" title="Changelog">
+            <Changes changes={changes} file={s.changelog} />
+          </Section>
+        )
+      }
+    </PageMain>
+
+    <PageRail as="div">
+      <SkillFiles skill={s} paged={paged} current="SKILL.md" />
+      <OnThisPage headings={page} />
+    </PageRail>
+
+    <Pager aria-label="Skills">
+      {prev && <PagerLink rel="prev" href={skillHref(prev.name)}><code>{prev.name}</code></PagerLink>}
+      {next && <PagerLink rel="next" href={skillHref(next.name)}><code>{next.name}</code></PagerLink>}
+    </Pager>
+  </Page>
 </Base>
-
-<script>
-  import '../../client/toc.ts';
-</script>
-
-<style>
-  /* ---- skill page: the SKILL.md as a file ------------------------------------------------- */
-
-  .in-use {
-    margin-bottom: calc(8 * var(--u));
-  }
-  .in-use > h2,
-  .agent-reads h2 {
-    font-size: var(--fs-h2);
-    line-height: var(--l);
-    font-weight: 600;
-    color: var(--white);
-  }
-  .in-use > .sub,
-  .agent-reads > .sub {
-    font-size: var(--fs-ui);
-    line-height: calc(3 * var(--u));
-    margin-top: var(--u);
-  }
-
-  .use-body {
-    margin-top: calc(2 * var(--u));
-  }
-
-  /* A long SKILL.md shows its first screen, faded into the ground, until it is opened: by the
-     checkbox under it, or by a link to one of its headings, which :target opens it for. No script. */
-  .file.folds:not(:has(.file-toggle input:checked)):not(:has(.file-clip :target)) .file-clip {
-    max-height: calc(60 * var(--u));
-    overflow: hidden;
-    position: relative;
-  }
-  .file.folds:not(:has(.file-toggle input:checked)):not(:has(.file-clip :target)) .file-clip::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0 0;
-    height: calc(14 * var(--u));
-    background: linear-gradient(to bottom, transparent, var(--bg));
-    pointer-events: none;
-  }
-  .file-toggle {
-    position: relative;
-    display: block;
-    padding: var(--u) calc(2 * var(--u));
-    background: linear-gradient(var(--ui-hi), var(--ui-hi)) top / 100% 1px no-repeat;
-    font-family: var(--mono);
-    font-size: var(--fs-sm);
-    line-height: calc(3 * var(--u));
-    color: var(--white);
-  }
-  /* The checkbox is not drawn; it covers the row, so the row is what is pressed. */
-  .file-toggle input {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-  .file-toggle:has(:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .file-toggle::before {
-    content: "▾ ";
-  }
-  .file-toggle .less,
-  .file-toggle:has(:checked) .more {
-    display: none;
-  }
-  .file-toggle:has(:checked) {
-    color: var(--text-2);
-  }
-  .file-toggle:has(:checked):hover {
-    color: var(--white);
-  }
-  .file-toggle:has(:checked)::before {
-    content: "▴ ";
-  }
-  .file-toggle:has(:checked) .less {
-    display: inline;
-  }
-  /* Opened by a link, the file has no fold to offer until the address lets go of the heading. */
-  .file.folds:has(.file-clip :target):not(:has(.file-toggle input:checked)) .file-toggle {
-    display: none;
-  }
-</style>
