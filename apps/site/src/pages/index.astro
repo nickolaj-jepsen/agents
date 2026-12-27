@@ -1,584 +1,310 @@
 ---
+import Details from '@fireproofed/design/astro/Details.astro';
+import Filter from '@fireproofed/design/astro/Filter.astro';
+import Grid from '@fireproofed/design/astro/Grid.astro';
+import GridTile from '@fireproofed/design/astro/GridTile.astro';
+import Intro from '@fireproofed/design/astro/Intro.astro';
+import Item from '@fireproofed/design/astro/Item.astro';
+import ItemList from '@fireproofed/design/astro/ItemList.astro';
+import Link from '@fireproofed/design/astro/Link.astro';
+import List from '@fireproofed/design/astro/List.astro';
+import ListRow from '@fireproofed/design/astro/ListRow.astro';
+import ListText from '@fireproofed/design/astro/ListText.astro';
+import Page from '@fireproofed/design/astro/Page.astro';
+import PageMain from '@fireproofed/design/astro/PageMain.astro';
+import Section from '@fireproofed/design/astro/Section.astro';
+import Stack from '@fireproofed/design/astro/Stack.astro';
 import Base from '../layouts/Base.astro';
-import Pick from '../components/Pick.astro';
+import InProgress from '../components/InProgress.astro';
 import Install from '../components/Install.astro';
-import Marks from '../components/Marks.astro';
-import Wip from '../components/Wip.astro';
+import Pick from '../components/Pick.astro';
 import {
   CLAUDE_NOTE,
   HARNESS,
+  bundleHref,
+  bundleInstall,
   content,
   harnesses,
   pluginHref,
   pluginInstall,
   pluginNeeds,
-  bundleHref,
-  bundleInstall,
   roamHref,
   skillHref,
   skillInstall,
-  type Plugin,
 } from '../lib/content.ts';
-import { looksOf, uncropped } from '../lib/posters.ts';
+import { shownFor } from '../lib/harness.ts';
 import { renderInline } from '../lib/markdown.ts';
+import { FRAME, looksOf } from '../lib/posters.ts';
 
 const c = await content();
 const intro = await renderInline(c.intro, 'docs/_intro.md');
-const inline = (md: string, file = 'README.md') => renderInline(md, file);
-const taglines = new Map(await Promise.all(c.plugins.map(async (p) => [p.name, await inline(p.tagline)] as const)));
-const needs = new Map(
-  await Promise.all(
-    c.plugins.map(
-      async (p) =>
-        [
-          p.name,
-          await Promise.all(pluginNeeds(p).map(async (n) => ({ h: n.h, html: await inline(n.text, `${p.path}/README.md`) }))),
-        ] as const,
-    ),
-  ),
+const plugins = await Promise.all(
+  c.plugins.map(async (p) => {
+    const inline = (md: string) => renderInline(md, `${p.path}/README.md`);
+    return {
+      p,
+      names: harnesses(p).map((h) => HARNESS[h]),
+      looks: looksOf(p),
+      line: await inline(p.tagline),
+      commands: pluginInstall(p).map((w) => ({ ...w, note: w.h === 'claude' ? CLAUDE_NOTE(p.version) : undefined })),
+      needs: await Promise.all(pluginNeeds(p).map(async (n) => ({ h: n.h, html: await inline(n.text) }))),
+    };
+  }),
 );
-const installs = (p: Plugin) => pluginInstall(p).map((w) => ({ ...w, note: w.h === 'claude' ? CLAUDE_NOTE(p.version) : undefined }));
-const summaries = new Map(await Promise.all(c.skills.map(async (s) => [s.name, await inline(s.summary)] as const)));
-const bundleLines = new Map(await Promise.all(c.bundles.map(async (b) => [b.name, await inline(b.tagline, `${b.path}/README.md`)] as const)));
-const roamLines = new Map(await Promise.all(c.roam.map(async (r) => [r.name, await inline(r.tagline, `${r.path}/README.md`)] as const)));
-// The categories that start folded to their heading: the skills here that are someone else's first.
+// A plugin with a picture is a tile. One without is an item under the tiles, since an empty frame says nothing.
+const pictured = plugins.filter(({ looks }) => looks.length > 0);
+const bare = plugins.filter(({ looks }) => looks.length === 0);
+const uncut = pictured.flatMap(({ p, looks }) => looks.filter((l) => l.uncut).map((l) => `${p.name} (${l.h})`));
+if (uncut.length > 0)
+  console.warn(`home page: no crop for ${uncut.join(', ')}: the tile shows the top left of the capture (src/lib/posters.ts)`);
+const count = (h: 'claude' | 'pi') => c.plugins.filter((p) => harnesses(p).includes(h)).length;
+
+const roam = await Promise.all(
+  c.roam.map(async (r) => ({ r, line: await renderInline(r.tagline, `${r.path}/README.md`) })),
+);
+const bundles = await Promise.all(
+  c.bundles.map(async (b) => ({ b, line: await renderInline(b.tagline, `${b.path}/README.md`) })),
+);
+const categories = await Promise.all(
+  c.categories.map(async ({ skills, blurb, ...cat }) => ({
+    ...cat,
+    blurb: blurb && (await renderInline(blurb, 'README.md')),
+    skills: await Promise.all(skills.map(async (s) => ({ s, line: await renderInline(s.summary, 'README.md') }))),
+  })),
+);
+// The categories that start folded: the skills here that are someone else's first.
 const FOLDED = new Set(['modified-public']);
-// A plugin with a picture is a tile; one without is a row under the tiles, since an empty plate says nothing.
-const pictured = c.plugins.filter((p) => looksOf(p).length > 0);
-const bare = c.plugins.filter((p) => looksOf(p).length === 0);
-const cropless = uncropped(c.plugins);
-if (cropless.length > 0)
-  console.warn(`home page: no crop for ${cropless.join(', ')}: the tile shows the top left of the capture (src/lib/posters.ts)`);
+const COLUMNS = 'minmax(0, 12rem) minmax(0, 1fr) auto auto';
 ---
 
 <Base description="Plugins for Claude Code and the pi coding agent, and agent skills for any agent that reads them.">
-  <h1 class="vh">Plugins and skills for Claude Code and pi</h1>
-  <section class="intro" aria-label="About">
-    <p class="lead" set:html={intro} />
-  </section>
+  <Page>
+    <PageMain>
+      <Intro title="agents">
+        <Fragment slot="lead" set:html={intro} />
+      </Intro>
 
-  <section class="section" id="plugins" aria-labelledby="plugins-h">
-    <div class="section-head">
-      <h2 id="plugins-h">Plugins</h2>
-      <span class="count">
-        {
-          (['both', 'claude', 'pi'] as const).map((h) => (
-            <span data-n={h}>{h === 'both' ? c.plugins.length : c.plugins.filter((p) => harnesses(p).includes(h)).length}</span>
-          ))
-        }
-      </span>
-      <div class="aside">
+      <Section id="plugins" title="Plugins">
+        <Fragment slot="count">
+          <span data-h="both">{c.plugins.length}</span>
+          <span data-h="claude">{count('claude')}</span>
+          <span data-h="pi">{count('pi')}</span>
+        </Fragment>
         <Pick
+          slot="end"
           name="harness"
           aria-label="Show the plugins for"
           store="agents-h"
+          variant="underline"
           options={[
-            { value: 'both', label: 'Both' },
+            { value: 'both', label: 'All' },
             { value: 'claude', label: HARNESS.claude },
             { value: 'pi', label: HARNESS.pi },
           ]}
         />
-      </div>
-    </div>
-    <div class="plugins">
-      <ul class="tiles">
         {
-          pictured.map((p, i) => (
-            <li class="tile" aria-labelledby={`p-${p.name}`} data-harnesses={harnesses(p).join(' ')}>
-              <a class="tile-pic" href={pluginHref(p.name)} tabindex="-1" aria-hidden="true">
-                {looksOf(p).map((look, n) => {
-                  const r = look.rect;
-                  return (
-                    <span
-                      class:list={['crop', { whole: !r }]}
-                      data-h={look.h}
-                      style={r ? `--w:${r.w};--h:${r.h};--iw:${look.width};--x:${r.x};--y:${r.y}` : undefined}
-                    >
+          pictured.length > 0 && (
+            <Grid
+              class="tiles"
+              min="max(18rem, (100% - var(--fp-space-5)) / 2)"
+              ratio={`${FRAME.w + 2} / ${FRAME.h + 2}`}
+            >
+              {pictured.map(({ p, names, looks, line, commands, needs }, i) => (
+                <GridTile href={pluginHref(p.name)} data-h={shownFor(harnesses(p))}>
+                  <div slot="picture" class="picture" data-theme="dark">
+                    {looks.map((look, n) => (
                       <img
                         src={look.src}
-                        width={look.width}
-                        height={look.height}
+                        width={look.rect.w}
+                        height={look.rect.h}
                         alt=""
+                        data-h={look.under}
                         loading={i < 2 && n === 0 ? 'eager' : 'lazy'}
                         decoding="async"
                       />
-                    </span>
-                  );
-                })}
-              </a>
-              <div class="tile-head">
-                <div class="tile-name">
-                  <h3 id={`p-${p.name}`}>
-                    <a href={pluginHref(p.name)}>{p.name}</a>
+                    ))}
+                  </div>
+                  <h3 slot="name" id={`p-${p.name}`}>
+                    <code>{p.name}</code>
                   </h3>
-                  {p.tier === 'unfinished' && <Wip />}
-                  <Marks harnesses={harnesses(p)} short />
-                </div>
-                {pluginInstall(p).length > 0 && (
-                  <Install what={p.name} id={`install-plugin-${p.name}`} commands={installs(p)} needs={needs.get(p.name)} />
-                )}
-              </div>
-              <p class="tagline" set:html={taglines.get(p.name)} />
-            </li>
-          ))
+                  <Fragment slot="text" set:html={line} />
+                  <Fragment slot="meta">
+                    {(p.tier === 'unfinished' ? names : names.slice(0, -1)).map((name) => (
+                      <span>{name}</span>
+                    ))}
+                    <div class="last">
+                      {p.tier === 'unfinished' ? <InProgress /> : <span>{names.at(-1)}</span>}
+                      {commands.length > 0 && (
+                        <Install what={p.name} id={`install-plugin-${p.name}`} commands={commands} needs={needs} />
+                      )}
+                    </div>
+                  </Fragment>
+                </GridTile>
+              ))}
+            </Grid>
+          )
         }
-      </ul>
-      {
-        bare.length > 0 && (
-          <ul class="srows prows" aria-label="Plugins without a picture yet">
-            {bare.map((p) => (
-              <li data-harnesses={harnesses(p).join(' ')}>
-                <a class="name" href={pluginHref(p.name)}>
-                  {p.name}
-                </a>
-                <span class="what" set:html={taglines.get(p.name)} />
-                <span class="end">
-                  {p.tier === 'unfinished' && <Wip />}
-                  <Marks harnesses={harnesses(p)} short />
-                  {pluginInstall(p).length > 0 && (
-                    <Install what={p.name} id={`install-plugin-${p.name}`} commands={installs(p)} needs={needs.get(p.name)} />
+        {
+          bare.length > 0 && (
+            <ItemList aria-label="Plugins without a picture yet">
+              {bare.map(({ p, names, line, commands, needs }) => (
+                <Item href={pluginHref(p.name)} data-h={shownFor(harnesses(p))}>
+                  <h3 slot="name" id={`p-${p.name}`}>
+                    <code>{p.name}</code>
+                  </h3>
+                  <Fragment slot="text" set:html={line} />
+                  <Fragment slot="meta">
+                    {names.map((name) => (
+                      <span>{name}</span>
+                    ))}
+                    {p.tier === 'unfinished' && <InProgress />}
+                  </Fragment>
+                  {commands.length > 0 && (
+                    <Install
+                      slot="actions"
+                      what={p.name}
+                      id={`install-plugin-${p.name}`}
+                      commands={commands}
+                      needs={needs}
+                    />
                   )}
-                </span>
-              </li>
-            ))}
-          </ul>
+                </Item>
+              ))}
+            </ItemList>
+          )
+        }
+      </Section>
+
+      {
+        roam.length > 0 && (
+          <Section id="roam" title="Roam plugins" count={roam.length > 2 ? roam.length : undefined}>
+            <Fragment slot="end">
+              For <Link href="https://docs.earendil.com/pi/latest/roam" external>Pi Roam</Link>, pi in the browser
+            </Fragment>
+            <List columns={COLUMNS}>
+              {roam.map(({ r, line }) => (
+                <ListRow code name={r.name} href={roamHref(r.folder)}>
+                  <ListText>
+                    <Fragment set:html={line} />
+                  </ListText>
+                  {r.tier === 'unfinished' && <InProgress />}
+                  <Install what={r.name} id={`install-roam-${r.name}`} commands={[{ command: r.install }]} />
+                </ListRow>
+              ))}
+            </List>
+          </Section>
         )
       }
-    </div>
-  </section>
 
-  {
-    c.roam.length > 0 && (
-      <section class="section" id="roam" aria-labelledby="roam-h">
-        <div class="section-head">
-          <h2 id="roam-h">Roam plugins</h2>
-          <span class="count">{c.roam.length}</span>
-          <span class="note">
-            For <a href="https://docs.earendil.com/pi/latest/roam">Pi Roam</a>, pi in the browser
-          </span>
-        </div>
-        <ul class="srows">
-          {c.roam.map((r) => (
-            <li>
-              <a class="name" href={roamHref(r.folder)}>
-                {r.name}
-              </a>
-              <span class="what" set:html={roamLines.get(r.name)} />
-              <span class="end">
-                {r.tier === 'unfinished' && <Wip />}
-                <Install what={r.name} id={`install-roam-${r.name}`} commands={[{ command: r.install }]} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    )
-  }
-
-  <section class="section" id="skills" aria-labelledby="skills-h">
-    <div class="section-head">
-      <h2 id="skills-h">Skills</h2>
-      <span class="count" data-skill-count>{c.skills.length}</span>
-      <span class="note">For any agent that reads skills</span>
-      <label class="filter aside" data-js>
-        <span class="vh">Filter the skills and bundles</span>
-        <input type="search" placeholder="Filter" autocomplete="off" spellcheck="false" data-filter />
-        <kbd aria-hidden="true">/</kbd>
-      </label>
-    </div>
-    <p class="none" data-none hidden>No skill or bundle matches.</p>
-    {
-      c.bundles.length > 0 && (
-        <section class="group" id="bundles" aria-labelledby="c-bundles">
-          <div class="group-head">
-            <h3 class="sc" id="c-bundles">
-              Bundles
-            </h3>
-            <p class="blurb">Sets of skills that work together, installed in one go.</p>
-          </div>
-          <ul class="srows">
-            {c.bundles.map((b) => (
-              <li>
-                <a class="name" href={bundleHref(b.name)}>
-                  {b.name}
-                </a>
-                <span class="what" set:html={bundleLines.get(b.name)} />
-                <span class="end">
-                  <Install what={b.name} id={`install-bundle-${b.name}`} commands={bundleInstall(b).map(({ note: _, ...w }) => w)} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )
-    }
-    {
-      c.categories.map((cat) => {
-        const head = (
-          <>
-            <h3 class="sc" id={`c-${cat.slug}`}>
-              {cat.title}
-            </h3>
-            {FOLDED.has(cat.slug) && <span class="count">{cat.skills.length}</span>}
-            {cat.blurb && <p class="blurb">{cat.blurb}</p>}
-          </>
-        );
-        const rows = (
-          <ul class="srows">
-            {cat.skills.map((s) => {
-              const inst = skillInstall(s);
-              return (
-                <li class:list={{ wip: s.tier === 'unfinished' }}>
-                  <a class="name" href={skillHref(s.name)}>
-                    {s.name}
-                  </a>
-                  <span class="what" set:html={summaries.get(s.name)} />
-                  <span class="end">
-                    {s.tier === 'unfinished' && <Wip />}
-                    <Install what={s.name} id={`install-skill-${s.name}`} commands={inst.commands} more={inst.more} />
-                  </span>
-                </li>
+      <Section id="skills" title="Skills and bundles" count={c.skills.length + c.bundles.length}>
+        <Filter
+          slot="end"
+          list="skill-list"
+          things="skills and bundles"
+          placeholder="Search"
+          words={{ empty: 'No skill or bundle matches “{term}”.' }}
+          slash
+        />
+        <Stack id="skill-list">
+          {
+            bundles.length > 0 && (
+              <section id="bundles" aria-labelledby="c-bundles">
+                <div class="head">
+                  <h3 id="c-bundles">Bundles</h3>
+                  <p>Sets of skills that work together, installed in one go.</p>
+                </div>
+                <List columns={COLUMNS}>
+                  {bundles.map(({ b, line }) => (
+                    <ListRow code name={b.name} href={bundleHref(b.name)} data-fp-filter-item="">
+                      <ListText>
+                        <Fragment set:html={line} />
+                      </ListText>
+                      <Install
+                        what={b.name}
+                        id={`install-bundle-${b.name}`}
+                        commands={bundleInstall(b).map(({ note: _, ...w }) => w)}
+                      />
+                    </ListRow>
+                  ))}
+                </List>
+              </section>
+            )
+          }
+          {
+            categories.map((cat) => {
+              const folded = FOLDED.has(cat.slug);
+              const rows = (
+                <List id={folded ? cat.slug : undefined} class={folded ? 'folded' : undefined} columns={COLUMNS}>
+                  {cat.skills.map(({ s, line }) => (
+                    <ListRow code name={s.name} href={skillHref(s.name)} data-fp-filter-item="">
+                      <ListText>
+                        <Fragment set:html={line} />
+                      </ListText>
+                      {s.tier === 'unfinished' && <InProgress />}
+                      <Install what={s.name} id={`install-skill-${s.name}`} {...skillInstall(s)} />
+                    </ListRow>
+                  ))}
+                </List>
               );
-            })}
-          </ul>
-        );
-        return FOLDED.has(cat.slug) ? (
-          <details class="group fold" id={cat.slug}>
-            <summary class="group-head">{head}</summary>
-            {rows}
-          </details>
-        ) : (
-          <section class="group" id={cat.slug} aria-labelledby={`c-${cat.slug}`}>
-            <div class="group-head">{head}</div>
-            {rows}
-          </section>
-        );
-      })
-    }
-  </section>
-  <script>
-    import '../client/home.ts';
-  </script>
+              return (
+                <section id={folded ? undefined : cat.slug} aria-labelledby={`c-${cat.slug}`}>
+                  <div class="head">
+                    <h3 id={`c-${cat.slug}`}>{cat.title}</h3>
+                    {cat.blurb && <p set:html={cat.blurb} />}
+                  </div>
+                  {folded ? <Details summary={`${cat.skills.length} skills`}>{rows}</Details> : rows}
+                </section>
+              );
+            })
+          }
+        </Stack>
+      </Section>
+    </PageMain>
+  </Page>
 </Base>
 
 <style>
-  /* ---- section head: the switch goes under the heading when it doesn't fit ------------------- */
-
-  .section-head {
-    flex-wrap: wrap;
-    row-gap: var(--u);
+  .picture {
+    height: 100%;
   }
-  @media (max-width: 40rem) {
-    .section-head .aside {
-      flex-basis: 100%;
-      margin-left: 0;
-      align-self: flex-start;
-    }
-  }
-
-  /* ---- the skills' head: what they are for, and the filter at its end ---------------------- */
-
-  .section-head .note {
-    font-size: var(--fs-ui);
-    color: var(--text-2);
-  }
-  .group[hidden] {
-    display: none;
-  }
-  .group-head .count {
-    font-family: var(--mono);
-    font-size: var(--fs-sm);
-    color: var(--text-3);
-  }
-
-  /* ---- home ----------------------------------------------------------------------------- */
-
-  /* One sentence saying what is here, small enough that the plugins start on the first screen. */
-  .intro .lead {
-    margin-top: 0;
-    max-width: 44rem;
-    font-size: var(--fs-lead);
-    line-height: var(--l);
-    color: var(--white);
-  }
-  .intro + .section {
-    margin-top: calc(6 * var(--u));
-  }
-
-  /* Plugins: a two-column grid of posters, each with its name, marks, install and tagline. A tile is
-   three rows of the grid's own (picture, name, tagline), so the three line up across a row of tiles
-   whatever one tile's name or tagline wraps to. */
-  .tiles {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: calc(5 * var(--u)) calc(4 * var(--u));
-  }
-  @media (min-width: 44rem) {
-    .tiles {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  .tile {
-    display: grid;
-    grid-row: span 3;
-    grid-template-rows: subgrid;
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 0;
-    align-items: start;
-  }
-  /* The harness switch (Pick.astro) is radio buttons, and everything it changes reads the chosen
-     one from here. A plugin that does not run in the chosen harness goes: */
-  #plugins:has(input[name="harness"][value="claude"]:checked) [data-harnesses]:not([data-harnesses~="claude"]),
-  #plugins:has(input[name="harness"][value="pi"]:checked) [data-harnesses]:not([data-harnesses~="pi"]) {
-    display: none;
-  }
-  /* the number beside the heading is how many that leaves, each count written at build: */
-  .count [data-n]:not([data-n="both"]),
-  #plugins:has(input[name="harness"]:not([value="both"]):checked) .count [data-n="both"] {
-    display: none;
-  }
-  #plugins:has(input[name="harness"][value="claude"]:checked) .count [data-n="claude"],
-  #plugins:has(input[name="harness"][value="pi"]:checked) .count [data-n="pi"] {
-    display: inline;
-  }
-  /* an install panel lists only the chosen harness's command, unlabelled, and what it needs: */
-  #plugins:has(input[name="harness"][value="claude"]:checked) :global(:is(.inst-cmd, .needs li)[data-h]:not([data-h="claude"])),
-  #plugins:has(input[name="harness"][value="pi"]:checked) :global(:is(.inst-cmd, .needs li)[data-h]:not([data-h="pi"])) {
-    display: none;
-  }
-  #plugins:has(input[name="harness"]:not([value="both"]):checked) :global(.cmd-label) {
-    display: none;
-  }
-  /* and a tile with a picture from the chosen harness shows that one, where it showed its first. */
-  #plugins:has(input[name="harness"][value="claude"]:checked)
-    .tile-pic:has(.crop[data-h="claude"])
-    .crop:not([data-h="claude"]),
-  #plugins:has(input[name="harness"][value="pi"]:checked) .tile-pic:has(.crop[data-h="pi"]) .crop:not([data-h="pi"]) {
-    display: none;
-  }
-  #plugins:has(input[name="harness"][value="claude"]:checked) .tile-pic .crop[data-h="claude"],
-  #plugins:has(input[name="harness"][value="pi"]:checked) .tile-pic .crop[data-h="pi"] {
-    display: block;
-  }
-  .tile-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 0 calc(1.5 * var(--u));
-    margin-top: calc(2 * var(--u));
-  }
-  /* The name, its tag and its marks wrap among themselves; install keeps the row's end. */
-  .tile-name {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0 calc(1.5 * var(--u));
-    min-height: var(--l);
-  }
-  .tile-head :global(.inst > button) {
-    margin-top: calc(0.5 * var(--u));
-  }
-  .tile-head h3 {
-    font-family: var(--mono);
-    font-weight: 700;
-    font-size: var(--fs-h3);
-    line-height: var(--l);
-    color: var(--white);
-  }
-  .tile-head h3 a:hover {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.2em;
-  }
-  .tile-head :global(.marks) {
-    font-size: var(--fs-ui);
-  }
-  .tile .tagline {
-    margin-top: var(--u);
-    font-size: var(--fs-md);
-    line-height: calc(3 * var(--u));
-    color: var(--text-2);
-    text-wrap: pretty;
-  }
-
-  /* In a tile or a skill row the panel hangs from the whole tile or row, so it never leaves the page. */
-  .tile {
-    position: relative;
-  }
-
-  /* ---- posters: a crop of the capture, shown at 1:1 (never upscaled) ---------------------- */
-
-  /* The plate: a hairline frame on the capture's own ground, the crop centred in it. Every plate has
-   the one shape, so a row of tiles keeps one line of pictures. */
-  .tiles .tile-pic {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: center;
-    justify-items: center;
-    aspect-ratio: 620 / 290;
-    overflow: hidden;
-    background: var(--bg);
-    border: 1px solid var(--ui-alt);
-  }
-  .tile-pic .crop {
-    position: relative;
-    display: block;
-    width: calc(var(--w) * 1px);
-    /* Never wider than the plate, so never scaled up; shrinks only when the plate is narrower. */
-    max-width: 100%;
-    aspect-ratio: calc(var(--w) / var(--h));
-    overflow: hidden;
-  }
-  /* A plugin with a picture per harness shows its first, until the switch chooses one. */
-  .tile-pic .crop ~ .crop {
-    display: none;
-  }
-  /* A capture nobody wrote a crop for: its top left, at the plate's width, as much as the plate holds. */
-  .tile-pic .crop.whole {
-    align-self: stretch;
-    width: 100%;
-    aspect-ratio: auto;
-  }
-  .tile-pic .crop.whole img {
+  /* A picture stands at its own size, and gets smaller only where the frame is. */
+  .tiles .picture img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    object-position: top left;
+    object-fit: scale-down;
   }
-  /* The image is placed by the crop's origin, in percent of the box, so it scales with it. */
-  .tile-pic .crop:not(.whole) img {
-    position: absolute;
-    width: calc(var(--iw) / var(--w) * 100%);
-    max-width: none;
-    height: auto;
-    left: calc(var(--x) / var(--w) * -100%);
-    top: calc(var(--y) / var(--h) * -100%);
+  /* The last fact and the button wrap together, so that the button is never alone on a line. */
+  .last {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--fp-space-4);
   }
-  .tiles .tile:hover .tile-pic {
-    border-color: var(--text-3);
-  }
-
-  /* ---- the skills' head: what they are for, and the filter at its end ---------------------- */
-
-  .filter {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--u);
-    padding: 0 var(--u);
-    border: 1px solid var(--ui-hi);
-  }
-  .filter:focus-within {
-    border-color: var(--text-2);
-  }
-  .filter input {
-    width: 11rem;
-    padding: 0;
-    border: 0;
-    outline: 0;
-    background: none;
-    font-family: var(--mono);
-    font-size: var(--fs-sm);
-    line-height: calc(4 * var(--u) - 2px);
-    color: var(--white);
-  }
-  .filter input::placeholder {
-    color: var(--text-3);
-    opacity: 1;
-  }
-  .filter input::-webkit-search-cancel-button {
+  /* With one harness chosen, every command is for that one. */
+  #plugins:has(input[name='harness']:not([value='both']):checked) :global(.way > .label) {
     display: none;
   }
-  .filter kbd {
-    font-size: var(--fs-xs);
-    line-height: calc(2.5 * var(--u));
-    padding: 0 0.5em;
-    border: 1px solid var(--ui-alt);
-    color: var(--text-3);
+  /* A small head for the rows of a group, which hang from its line as they do from that of a section. */
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--fp-space-3);
+    padding-block-end: calc(var(--fp-space-2) - var(--fp-hair));
+    border-block-end: var(--fp-hair) solid var(--fp-rule-strong);
+    color: var(--fp-text-soft);
+    font-size: var(--fp-size-ui);
+    line-height: var(--fp-line-ui);
   }
-  .filter:focus-within kbd {
-    visibility: hidden;
+  .head h3 {
+    color: var(--fp-text-strong);
+    font-size: var(--fp-size-h3);
+    font-weight: var(--fp-weight-strong);
+    line-height: var(--fp-line-h3);
   }
-  @media (max-width: 40rem) {
-    .filter input {
-      flex: 1;
-      width: auto;
-    }
-  }
-  @media (hover: none) {
-    .filter kbd {
-      display: none;
-    }
-  }
-  .none {
-    font-size: var(--fs-ui);
-    line-height: calc(3 * var(--u));
-    color: var(--text-3);
-  }
-
-  /* ---- a folded group: its head is the control, the rows open under it ---------------------- */
-
-  .fold > summary {
-    list-style: none;
-    cursor: pointer;
-  }
-  .fold > summary::-webkit-details-marker {
-    display: none;
-  }
-  .fold > summary .sc::before {
-    content: "▸ ";
-    color: var(--text-3);
-    font-variant-caps: normal;
-    letter-spacing: 0;
-  }
-  .fold[open] > summary .sc::before {
-    content: "▾ ";
-  }
-  .fold > summary:hover .sc {
-    color: var(--white);
-  }
-
-  /* ---- plugins without a picture: rows under the tiles ------------------------------------- */
-
-  .prows {
-    margin-top: calc(5 * var(--u));
-    background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
-  }
-  .prows :global(.marks) {
-    font-size: var(--fs-ui);
-  }
-  /* On a narrow screen the name keeps its line whole: its tag, marks and install wrap under it first. */
-  @media (max-width: 48rem) {
-    .prows > li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0 calc(1.5 * var(--u));
-    }
-    .prows .name {
-      flex: 1 0 auto;
-    }
-    .prows .what {
-      order: 1;
-      flex: 1 0 100%;
-    }
-  }
-
-  /* ---- rows: install is always there, and quiet until the row is pointed at ---------------- */
-
-  @media (hover: hover) {
-    .srows .end :global(.inst > button) {
-      opacity: 0.55;
-      transition: opacity 0.12s;
-    }
-    .srows > li:hover .end :global(.inst > button),
-    .srows > li:focus-within .end :global(.inst > button),
-    .srows .end :global(.inst:has(:popover-open) > button) {
-      opacity: 1;
-    }
-  }
-  @media (hover: hover) and (prefers-reduced-motion: reduce) {
-    .srows .end :global(.inst > button) {
-      transition: none;
-    }
+  /* The browser opens what a link leads into, so the id is on the rows. This leaves room for the head above them. */
+  .folded {
+    scroll-margin-block-start: calc(var(--fp-space-10) + var(--fp-space-4));
   }
 </style>
