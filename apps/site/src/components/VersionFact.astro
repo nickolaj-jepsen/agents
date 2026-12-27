@@ -18,7 +18,13 @@ const { first } = changes;
 ---
 
 <Fact label="Version" mono>
-  {hasSection(changes) ? <a href="#changelog">{version}</a> : version}{' '}
+  {
+    hasSection(changes) ? (
+      <a href="#changelog" title="What changed in each version">{version}<span class="fp-visually-hidden">, changelog</span></a>
+    ) : (
+      version
+    )
+  }{' '}
   {
     tier === 'pre-release' && (
       <State variant="tag" title="Below 1.0.0: usable, and free to change between versions">

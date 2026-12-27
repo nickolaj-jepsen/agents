@@ -1,6 +1,6 @@
 ---
-import Button from '@fireproofed/design/astro/Button.astro';
 import Intro from '@fireproofed/design/astro/Intro.astro';
+import Link from '@fireproofed/design/astro/Link.astro';
 import Page from '@fireproofed/design/astro/Page.astro';
 import Base from '../layouts/Base.astro';
 import { href } from '../lib/content.ts';
@@ -9,7 +9,7 @@ import { href } from '../lib/content.ts';
 <Base title="Not found" description="No page at this address." noindex>
   <Page as="main">
     <Intro title="This page is not here" lead="The address may be old, or have a typo.">
-      <Button slot="actions" variant="underline" href={href()}>See all plugins and skills</Button>
+      <Link slot="actions" href={href()}>See all plugins and skills</Link>
     </Intro>
   </Page>
 </Base>

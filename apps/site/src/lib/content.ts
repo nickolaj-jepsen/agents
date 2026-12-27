@@ -163,7 +163,7 @@ const PI_NOTE =
  * is not named: one installed before a rename has the old name.
  */
 const NPM_NOTE =
-  "If pi list shows a copy of it under ~/.nickolaj-agents, run pi remove with that path first: pi would load both.";
+  "If <code>pi list</code> shows a copy of it under <code>~/.nickolaj-agents</code>, run <code>pi remove</code> with that path first: pi would load both.";
 
 /** The same, for a page's header: a command carries its note under it. */
 export const pluginWays = (p: Plugin) =>
@@ -181,7 +181,7 @@ export const pluginWays = (p: Plugin) =>
  * installed the bundle for every project from a clone: that copy stays until it is removed.
  */
 const BUNDLE_NOTE =
-  "Installs into the current project; add -g to have it in every project. If pi list shows a copy of it under ~/.nickolaj-agents, run pi remove with that path first: pi would find each skill twice.";
+  "Installs into the current project; add <code>-g</code> to have it in every project. If <code>pi list</code> shows a copy of it under <code>~/.nickolaj-agents</code>, run <code>pi remove</code> with that path first: pi would find each skill twice.";
 
 /**
  * A bundle's install: one command per way, each labelled. The skills CLI's is the one for pi, so it
@@ -194,7 +194,7 @@ export const bundleInstall = (
   { h: "pi", label: "pi and other agents", command: b.install.skills, note: BUNDLE_NOTE },
 ];
 
-/** A skill's install: one command, and the other ways behind "More ways". */
+/** A skill's install: one command, and the other ways behind "Other ways to install". */
 export const skillInstall = (s: Skill) => ({
   commands: s.install.map((command) => ({ command })),
   more: [

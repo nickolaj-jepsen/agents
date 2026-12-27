@@ -40,6 +40,8 @@ const parts = [
   { id: 'skills', to: href('#skills'), label: 'Skills' },
   { id: 'dev', to: href('dev/'), label: 'Dev' },
 ] as const;
+const builtOn =
+  BUILT_FROM && new Date(BUILT_FROM.date).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 // The part that this page is in, and not the page itself, is "true".
 const current = (p: (typeof parts)[number]) =>
   p.id !== nav ? undefined : Astro.url.pathname === p.to ? 'page' : 'true';
@@ -85,7 +87,7 @@ const current = (p: (typeof parts)[number]) =>
             <a href={`${REPO_URL}/commit/${BUILT_FROM.sha}`}>
               <code>{BUILT_FROM.short}</code>
             </a>{' '}
-            of <time datetime={BUILT_FROM.date}>{BUILT_FROM.date}</time>
+            on <time datetime={BUILT_FROM.date}>{builtOn}</time>
           </>
         )
       }.
