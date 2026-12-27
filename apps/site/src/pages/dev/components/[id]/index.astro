@@ -8,7 +8,6 @@ import Intro from '@fireproofed/design/astro/Intro.astro';
 import Link from '@fireproofed/design/astro/Link.astro';
 import Pager from '@fireproofed/design/astro/Pager.astro';
 import PagerLink from '@fireproofed/design/astro/PagerLink.astro';
-import Prose from '@fireproofed/design/astro/Prose.astro';
 import Section from '@fireproofed/design/astro/Section.astro';
 import State from '@fireproofed/design/astro/State.astro';
 import type { GetStaticPaths } from 'astro';
@@ -98,12 +97,7 @@ const headings = [
       stories.map(({ s, about, features }) => (
         <Section id={storyAnchor(s)}>
           <code slot="title">{s.state}</code>
-          {about && (
-            <Prose size="small">
-              <p set:html={about} />
-            </Prose>
-          )}
-          <Renders c={c} s={s} sizes={sizes} />
+          <Renders c={c} s={s} about={about} sizes={sizes} />
           {features.length > 0 && <Features features={features} aria-label={`Features of ${s.state}`} />}
         </Section>
       ))

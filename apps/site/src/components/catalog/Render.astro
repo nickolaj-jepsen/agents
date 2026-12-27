@@ -23,13 +23,13 @@ interface Props {
   h: Harness;
   /** The harness, or where else it runs. */
   name: string;
-  /** What the kit was called with. */
-  settings?: string;
+  /** What the kit was called with, when that isn't said over both. */
+  call?: string;
   pictures: Picture[];
   /** In place of the pictures, as HTML. */
   reason?: string;
 }
-const { h, name, settings, pictures, reason } = Astro.props;
+const { h, name, call, pictures, reason } = Astro.props;
 const keys = (sizes?: Size[]) => sizes?.map(sizeKey).join(' ') || undefined;
 const own = (p: Picture) => p.at?.filter((size) => !p.near?.includes(size));
 ---
@@ -49,7 +49,7 @@ const own = (p: Picture) => p.at?.filter((size) => !p.near?.includes(size));
         </>
       ))
     }
-    {settings && <code>{settings}</code>}
+    {call && <code>{call}</code>}
   </Row>
   {
     pictures.map(({ src, width, height, alt, at }) => (
@@ -81,6 +81,7 @@ const own = (p: Picture) => p.at?.filter((size) => !p.near?.includes(size));
     margin-block-end: var(--fp-space-2);
   }
   .label > code {
+    flex-basis: 100%;
     line-height: inherit;
   }
   .name {

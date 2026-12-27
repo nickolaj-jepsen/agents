@@ -1,7 +1,7 @@
 ---
 /**
- * A story as each harness draws it: the terminals under each other, so that their columns line up, and the pane of VS
- * Code beside them where there is room.
+ * A story: what it is and what the kit was called with, and as each harness draws it. The terminals stand under each
+ * other, so that their columns line up, and the pane of VS Code beside them where there is room.
  */
 import Prose from '@fireproofed/design/astro/Prose.astro';
 import {
@@ -18,17 +18,19 @@ import {
   type Size,
   type Story,
 } from '../../lib/catalog.ts';
-import { HARNESS } from '../../lib/harness.ts';
+import { HARNESS, shownFor } from '../../lib/harness.ts';
 import { renderInline } from '../../lib/markdown.ts';
 import Render, { type Picture } from './Render.astro';
 
 interface Props {
   c: Component;
   s: Story;
+  /** What it shows, as HTML. */
+  about?: string;
   /** The sizes of the page's switch. With none, the first picture is the one that shows. */
   sizes: Size[];
 }
-const { c, s, sizes } = Astro.props;
+const { c, s, about, sizes } = Astro.props;
 
 /** The pictures that a size shows, each with those sizes. */
 const shown = <T extends object>(all: T[], pick: (size: Size) => T, draw: (x: T, at?: Size[]) => Picture) =>
@@ -62,27 +64,45 @@ const why = (h: Harness) => {
   const words = whyNot(c, s, h);
   return renderInline(`${words[0]!.toUpperCase()}${words.slice(1)}.`, 'packages/ui/README.md');
 };
+/** Said once, or over each drawing when they differ. */
+const [call, otherCall] = perHarness((h) => s.by[h]?.settings);
 const terminals = await Promise.all(
   HARNESSES.map(async (h) => {
     const pictures = terminal(h);
     return {
       h,
       name: HARNESS[h],
-      settings: s.by[h]?.settings,
+      call: otherCall && s.by[h]?.settings,
       pictures,
       reason: pictures.length === 0 ? await why(h) : undefined,
     };
   }),
 );
-/** Said once when it is why neither has a picture. */
-const [reason, another] = perHarness((h) => terminals.find((t) => t.h === h)!.reason);
+/** The same for why neither has a picture. */
+const [reason, otherReason] = perHarness((h) => terminals.find((t) => t.h === h)!.reason);
+const once = {
+  call: otherCall ? undefined : call?.it,
+  reason: otherReason ? undefined : reason?.it,
+};
 ---
 
-{!another && reason?.it && <Prose size="small"><p set:html={reason.it} /></Prose>}
-<div class="renders">
-  {(another || !reason?.it) && <div class="terminals">{terminals.map((t) => <Render {...t} />)}</div>}
-  {vscode.length > 0 && <Render h="claude" name="VS Code" pictures={vscode} />}
-</div>
+{
+  (about || once.call || once.reason) && (
+    <Prose size="small">
+      {about && <p set:html={about} />}
+      {once.call && <p><code>{once.call}</code></p>}
+      {once.reason && <p set:html={once.reason} />}
+    </Prose>
+  )
+}
+{
+  (!once.reason || vscode.length > 0) && (
+    <div class="renders" data-h={once.reason && shownFor(['claude'])}>
+      {!once.reason && <div class="terminals">{terminals.map((t) => <Render {...t} />)}</div>}
+      {vscode.length > 0 && <Render h="claude" name="VS Code" pictures={vscode} />}
+    </div>
+  )
+}
 
 <style>
   .renders {
