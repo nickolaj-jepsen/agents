@@ -129,11 +129,13 @@ const COLUMNS = 'minmax(0, 12rem) minmax(0, 1fr) auto auto';
                   </h3>
                   <Fragment slot="text" set:html={line} />
                   <Fragment slot="meta">
-                    {(p.tier === 'unfinished' ? names : names.slice(0, -1)).map((name) => (
-                      <span>{name}</span>
-                    ))}
+                    <span class="names">
+                      {names.map((name) => (
+                        <span>{name}</span>
+                      ))}
+                    </span>
                     <div class="last">
-                      {p.tier === 'unfinished' ? <InProgress /> : <span>{names.at(-1)}</span>}
+                      {p.tier === 'unfinished' && <InProgress />}
                       {commands.length > 0 && (
                         <Install what={p.name} id={`install-plugin-${p.name}`} commands={commands} needs={needs} />
                       )}
@@ -273,13 +275,26 @@ const COLUMNS = 'minmax(0, 12rem) minmax(0, 1fr) auto auto';
     height: 100%;
     object-fit: scale-down;
   }
-  /* The last fact and the button wrap together, so that the button is never alone on a line. */
+  /* The names of the harnesses stay on one line, and what comes after them on one: that or the next. */
+  .names,
   .last {
     display: flex;
-    flex: 1 1 auto;
     align-items: baseline;
-    justify-content: space-between;
-    gap: var(--fp-space-4);
+  }
+  .names,
+  .last,
+  .tiles :global(.fp-grid-meta) {
+    column-gap: var(--fp-space-3);
+  }
+  /* The room that a button has over its word, so that the names are as far from the sentence in every tile. */
+  .names {
+    padding-block-start: calc((var(--fp-control) - var(--fp-line-label)) / 2);
+  }
+  .last {
+    flex: 1 1 auto;
+  }
+  .last > :global(.fp-button) {
+    margin-inline-start: auto;
   }
   /* With one harness chosen, every command is for that one. */
   #plugins:has(input[name='harness']:not([value='both']):checked) :global(.way > .label) {
