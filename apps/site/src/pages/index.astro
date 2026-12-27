@@ -296,6 +296,28 @@ const COLUMNS = 'minmax(0, 12rem) minmax(0, 1fr) auto auto';
   .last > :global(.fp-button) {
     margin-inline-start: auto;
   }
+  /* A row without a state gives that room to its sentence, which is then as wide in every group. */
+  @container (width > 50rem) {
+    :global(.fp-list-row > .fp-list-text:has(+ .fp-button)) {
+      grid-column-end: span 2;
+    }
+  }
+  /* The package folds a row under 34rem. A sentence beside 3 other cells is too narrow long before that, so it goes under
+     the name, and the state and the button stay beside it. */
+  @container (34rem < width <= 50rem) {
+    :global(.fp-list-row > .fp-list-name) {
+      grid-column-end: span 2;
+    }
+    :global(.fp-list-row > .fp-list-text) {
+      grid-area: 2 / 1 / auto / -1;
+    }
+    :global(.fp-list-row > :is(.fp-state, .fp-button)) {
+      grid-row: 1;
+    }
+    :global(.fp-list-row > .fp-state) {
+      grid-column: 3;
+    }
+  }
   /* With one harness chosen, every command is for that one. */
   #plugins:has(input[name='harness']:not([value='both']):checked) :global(.way > .label) {
     display: none;
