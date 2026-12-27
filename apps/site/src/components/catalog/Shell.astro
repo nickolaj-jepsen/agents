@@ -1,295 +1,104 @@
 ---
 /**
- * The developer pages' shell: the site's Base and a sidebar of the kit's components (the current
- * one's stories and props under it) and the docs. Below 64rem it follows the page, and a menu at the
- * top (`.cat-jump`) stands in for it. The pages' controls are Toolbar.astro, in the slot.
+ * The layout of the developer pages: a rail with the kit's components and the docs, folded into a line above the text
+ * where there is no room beside it, and the page. The current page has its headings under its link.
  */
+import Contents, { type Heading } from '@fireproofed/design/astro/Contents.astro';
+import Details from '@fireproofed/design/astro/Details.astro';
+import Nav from '@fireproofed/design/astro/Nav.astro';
+import NavGroup from '@fireproofed/design/astro/NavGroup.astro';
+import NavLink from '@fireproofed/design/astro/NavLink.astro';
+import Page from '@fireproofed/design/astro/Page.astro';
+import PageMain from '@fireproofed/design/astro/PageMain.astro';
+import PageRail from '@fireproofed/design/astro/PageRail.astro';
 import Base from '../../layouts/Base.astro';
-import { catalogHref, getComponents, type Component } from '../../lib/catalog.ts';
-import { content, docHref, href } from '../../lib/content.ts';
-import '../../styles/catalog.css';
+import { catalogHref, getComponents } from '../../lib/catalog.ts';
+import { content, docHref } from '../../lib/content.ts';
 
 interface Props {
   title: string;
   description: string;
-  /** The component whose page this is. */
-  current?: Component;
-  /** The doc whose page this is. */
+  /** The id of the component, or the slug of the doc, whose page this is. Neither on the overview. */
+  component?: string;
   doc?: string;
-  /** The overview, which has no trail of its own. */
-  overview?: boolean;
-  /** Breadcrumb trail after "Developers", each a link but the last. */
-  crumbs?: { name: string; href?: string }[];
+  /** The headings of the page. */
+  headings?: Heading[];
+  /** The page has a Toolbar, which stays at the top in place of the masthead. */
+  bar?: boolean;
 }
-const { title, description, current, doc, overview = false, crumbs = [] } = Astro.props;
-const components = await getComponents();
-const docs = (await content()).docs;
+const { title, description, component, doc, headings = [], bar = false } = Astro.props;
+const groups = [
+  {
+    title: 'UI kit',
+    links: [
+      { href: catalogHref(), name: 'Overview', current: !component && !doc },
+      ...(await getComponents()).map((c) => ({ href: catalogHref(c), name: c.name, current: c.id === component })),
+    ],
+  },
+  {
+    title: 'Docs',
+    links: (await content()).docs.map((d) => ({ href: docHref(d.slug), name: d.title, current: d.slug === doc })),
+  },
+];
 ---
 
-<Base title={title} description={description} nav="dev">
-  <div class="kc">
-    <div class="cat-main">
-      <div class="cat-top">
-        <nav class="crumb" aria-label="Breadcrumb">
+<Base title={title} description={description} nav="dev" bar={bar}>
+  <Page rail="start" class={bar ? 'dev dev-bar' : 'dev'}>
+    <PageRail as="div">
+      <Details summary="Developer pages">
+        <Nav aria-label="Developer pages">
           {
-            overview ? (
-              <span aria-current="page">Developers</span>
-            ) : (
-              <a href={href('dev/')}>Developers</a>
-            )
-          }
-          {
-            crumbs.map((c, i) => (
-              <>
-                {' / '}
-                {c.href && i < crumbs.length - 1 ? <a href={c.href}>{c.name}</a> : <span aria-current="page">{c.name}</span>}
-              </>
+            groups.map(({ title, links }) => (
+              <NavGroup title={title}>
+                {links.map(({ href, name, current }) =>
+                  current && headings.length > 0 ? (
+                    <li>
+                      <a class="fp-nav-link" href={href} aria-current="page">
+                        {name}
+                      </a>
+                      <Contents headings={headings} />
+                    </li>
+                  ) : (
+                    <NavLink href={href} current={current}>
+                      {name}
+                    </NavLink>
+                  ),
+                )}
+              </NavGroup>
             ))
           }
-        </nav>
-        <details class="cat-jump">
-          <summary>{current ? current.name : overview ? 'Overview' : (docs.find((d) => d.slug === doc)?.title ?? 'Pages')}</summary>
-          <div class="jump-cols">
-            <ul>
-              <li><a href={catalogHref()} aria-current={overview ? 'page' : undefined}>Overview</a></li>
-              {components.map((c) => (
-                <li><a href={catalogHref(c)} aria-current={c.id === current?.id ? 'page' : undefined}>{c.name}</a></li>
-              ))}
-            </ul>
-            <ul>
-              {docs.map((d) => (
-                <li><a href={docHref(d.slug)} aria-current={d.slug === doc ? 'page' : undefined}>{d.title}</a></li>
-              ))}
-            </ul>
-          </div>
-        </details>
-      </div>
+        </Nav>
+      </Details>
+    </PageRail>
+    <PageMain>
       <slot />
-    </div>
-
-    <nav class="cat-side" aria-label="Developer pages">
-      <h2 class="side-h sc">UI kit</h2>
-      <ul class="cat-list">
-        <li>
-          <a href={catalogHref()} class="comp" aria-current={overview ? 'page' : undefined}><span class="name">Overview</span></a>
-        </li>
-        {
-          components.map((c) => (
-            <li class:list={{ here: c.id === current?.id }}>
-              <a href={catalogHref(c)} class="comp" aria-current={c.id === current?.id ? 'page' : undefined}>
-                <span class="name">{c.name}</span>
-              </a>
-              <ul class="stories">
-                {c.stories.map((s) => (
-                  <li>
-                    <a href={catalogHref(c, s)}>
-                      <span class="name">{s.state}</span>
-                    </a>
-                  </li>
-                ))}
-                <li class="to-props">
-                  <a href={`${catalogHref(c)}#props`}>
-                    <span class="name">Props</span>
-                  </a>
-                </li>
-              </ul>
-            </li>
-          ))
-        }
-      </ul>
-      <h2 class="side-h sc">Docs</h2>
-      <ul class="cat-list">
-        {
-          docs.map((d) => (
-            <li>
-              <a href={docHref(d.slug)} class="comp" aria-current={d.slug === doc ? 'page' : undefined}>
-                <span class="name">{d.title}</span>
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-    </nav>
-  </div>
+    </PageMain>
+    <slot name="after" />
+  </Page>
   <script>
     import '../../client/catalog.ts';
   </script>
 </Base>
 
 <style>
-/* The page is as wide as every other, masthead included. The sidebar sits in the column, under the
-   masthead's brand, and the content takes the rest; where the margin can hold the whole sidebar
-   (and the gutter beside it) it hangs there instead, and the content is the masthead's width. */
-.kc {
-  --side: 10.5rem;
-  --gap: calc(3 * var(--u));
-  /* What stays at the top of the screen above the sidebar: the masthead, where it stays. */
-  --stuck: var(--mast);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(4 * var(--u));
-}
-@media (min-width: 64rem) {
-  .kc {
-    grid-template-columns: var(--side) minmax(0, 1fr);
-    column-gap: var(--gap);
+  /* Wider than the other pages, with the masthead and the footer: a terminal of 70 columns and the pane of VS Code then
+     stand side by side. Every page here is, so that the rail stays where it is from one to the next. */
+  :global(:root:has(.dev)) {
+    --fp-wide: 86rem;
   }
-  .cat-side {
-    grid-column: 1;
-    grid-row: 1;
-    /* As tall as its content, not stretched to the row: a sticky box needs room to move. */
-    align-self: start;
-    position: sticky;
-    top: calc(var(--stuck) + 3 * var(--u));
-    max-height: calc(100vh - var(--stuck) - 6 * var(--u));
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--ui-hi) transparent;
+  .dev {
+    --fp-rail: 12rem;
+    --fp-column: 100%;
+    column-gap: var(--fp-space-6);
   }
-  .cat-main {
-    grid-column: 2;
+  /* The masthead scrolls away, and the bar isn't above the rail. */
+  .dev-bar {
+    --fp-mast: 0px;
   }
-  .cat-jump {
+  .dev :global(.fp-nav .fp-contents) {
+    margin-inline-start: var(--fp-space-4);
+  }
+  .dev :global(.fp-nav .fp-contents-title) {
     display: none;
   }
-}
-
-/* 76rem of column, a 3rem gutter and the sidebar on each side. */
-@media (min-width: 106rem) {
-  .kc {
-    margin-left: calc(-1 * (var(--side) + var(--gap)));
-  }
-}
-
-/* On phones the component list follows the page, after a rule. */
-@media (max-width: 63.99rem) {
-  .cat-side {
-    padding-top: calc(3 * var(--u));
-    background: linear-gradient(var(--rule-strong), var(--rule-strong)) top / 100% 1px no-repeat;
-  }
-}
-.cat-top {
-  margin-bottom: calc(3 * var(--u));
-}
-
-/* Below 64rem the sidebar follows the page; this menu at the top stands in for it. */
-.cat-jump {
-  margin-top: calc(2 * var(--u));
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-}
-.cat-jump > summary {
-  display: inline-flex;
-  gap: var(--u);
-  padding: 0 calc(1.5 * var(--u));
-  line-height: calc(4 * var(--u) - 2px);
-  border: 1px solid var(--ui-hi);
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  color: var(--text);
-  cursor: pointer;
-  list-style: none;
-}
-.cat-jump > summary::-webkit-details-marker {
-  display: none;
-}
-.cat-jump > summary::after {
-  content: "▾";
-  color: var(--text-3);
-}
-.cat-jump[open] > summary::after {
-  content: "▴";
-}
-.jump-cols {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: calc(2 * var(--u)) calc(3 * var(--u));
-  padding: var(--u) 0 calc(2 * var(--u));
-  background: linear-gradient(var(--rule), var(--rule)) bottom / 100% 1px no-repeat;
-}
-.jump-cols a {
-  display: block;
-  padding: calc(0.5 * var(--u)) 0;
-  color: var(--text-2);
-}
-.jump-cols a:hover {
-  color: var(--text);
-}
-.jump-cols a[aria-current="page"] {
-  color: var(--white);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.3em;
-  text-decoration-color: var(--accent);
-}
-
-/* ---- sidebar ---------------------------------------------------------------------------- */
-
-.cat-side {
-  font-size: var(--fs-code);
-  line-height: calc(3 * var(--u));
-}
-.cat-list a {
-  display: flex;
-  align-items: baseline;
-  gap: var(--u);
-  padding: calc(0.5 * var(--u)) 0;
-  color: var(--text-2);
-}
-.cat-list a:hover,
-.cat-list a[aria-current] {
-  color: var(--text);
-}
-
-/* The story in view: white, with the accent over the rule that runs beside the list. The accent is
-   drawn beside the link, which keeps its box: marking moves nothing. */
-.stories a {
-  position: relative;
-}
-.stories a[aria-current="location"] {
-  color: var(--white);
-}
-.stories a[aria-current="location"]::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 calc(-1.5 * var(--u));
-  width: 2px;
-  background: var(--accent);
-}
-.cat-list a[aria-current="page"] .name {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.3em;
-  text-decoration-color: var(--accent);
-}
-.cat-list .name {
-  flex: 1;
-  min-width: 0;
-}
-.cat-list .comp {
-  font-weight: 600;
-}
-.cat-list > li + li {
-  margin-top: calc(0.5 * var(--u));
-}
-.stories {
-  display: none;
-  padding-left: calc(1.5 * var(--u));
-  margin-left: 2px;
-  background: linear-gradient(var(--rule), var(--rule)) left / 1px 100% no-repeat;
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-}
-.cat-list > li.here > .stories {
-  display: block;
-}
-
-/* The last entry under the stories is the props: a section, not a story, so not set as data. */
-.stories .to-props {
-  font-family: var(--serif);
-  font-size: var(--fs-code);
-}
-.cat-side > .side-h:first-child {
-  margin-top: 0;
-}
 </style>

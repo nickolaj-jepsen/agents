@@ -1,238 +1,129 @@
 ---
+import Breadcrumb from '@fireproofed/design/astro/Breadcrumb.astro';
+import Breadcrumbs from '@fireproofed/design/astro/Breadcrumbs.astro';
+import Empty from '@fireproofed/design/astro/Empty.astro';
+import Fact from '@fireproofed/design/astro/Fact.astro';
+import Facts from '@fireproofed/design/astro/Facts.astro';
+import Intro from '@fireproofed/design/astro/Intro.astro';
+import Link from '@fireproofed/design/astro/Link.astro';
+import Pager from '@fireproofed/design/astro/Pager.astro';
+import PagerLink from '@fireproofed/design/astro/PagerLink.astro';
+import Prose from '@fireproofed/design/astro/Prose.astro';
+import Section from '@fireproofed/design/astro/Section.astro';
+import State from '@fireproofed/design/astro/State.astro';
 import type { GetStaticPaths } from 'astro';
-import Shell from '../../../../components/catalog/Shell.astro';
-import Mark from '../../../../components/catalog/Mark.astro';
-import Status from '../../../../components/catalog/Status.astro';
-import Absent from '../../../../components/catalog/Absent.astro';
-import Renders from '../../../../components/catalog/Renders.astro';
-import Features from '../../../../components/catalog/Features.astro';
-import Toolbar from '../../../../components/catalog/Toolbar.astro';
 import Api from '../../../../components/catalog/Api.astro';
+import Exports from '../../../../components/catalog/Exports.astro';
+import Features from '../../../../components/catalog/Features.astro';
+import Renders from '../../../../components/catalog/Renders.astro';
+import Shell from '../../../../components/catalog/Shell.astro';
+import Toolbar from '../../../../components/catalog/Toolbar.astro';
 import {
   catalogHref,
   differs,
   getComponents,
   HARNESSES,
-  implMark,
+  perHarness,
   sizesOf,
   storyAnchor,
-  TITLES,
   type Component,
 } from '../../../../lib/catalog.ts';
+import { HARNESS } from '../../../../lib/harness.ts';
+import { renderInline } from '../../../../lib/markdown.ts';
 
 export const getStaticPaths = (async () =>
-  (await getComponents()).map((c) => ({ params: { id: c.id }, props: { c } }))) satisfies GetStaticPaths;
+  (await getComponents()).map((c, i, all) => ({
+    params: { id: c.id },
+    props: { c, prev: all[i - 1], next: all[i + 1] },
+  }))) satisfies GetStaticPaths;
 
 interface Props {
   c: Component;
+  prev?: Component;
+  next?: Component;
 }
-const { c } = Astro.props;
-// A size is one a harness shows its nearest for when a story it drew was not drawn at that size.
-const sizes = sizesOf(c.stories).map((size) => ({
-  ...size,
-  near: HARNESSES.filter((h) =>
-    c.stories.some((s) => (s.shots[h] ?? []).length > 0 && !s.shots[h]!.some((x) => x.w === size.w && x.h === size.h)),
-  ),
-}));
-// The sizes the renders are marked for: the switch's, when the page has one.
-const switched = sizes.length > 1 ? sizes : [];
-const nd = c.features.filter(differs).length;
-// A feature no story shows has no story to sit under: it closes the list.
+const { c, prev, next } = Astro.props;
+const all = sizesOf(c.stories);
+const sizes = all.length > 1 ? all : [];
+const differing = c.features.filter(differs).length;
+const plain = (text: string) => text.trim().replace(/\.$/, '').toLowerCase();
+const stories = await Promise.all(
+  c.stories.map(async (s) => {
+    const features = c.features.filter((f) => HARNESSES.some((h) => f.story[h] === s.id));
+    const about = HARNESSES.map((h) => s.by[h]?.about).find(Boolean);
+    // A feature that says the same has it in the table.
+    const said = !about || features.some((f) => plain(f.label) === plain(about));
+    return { s, features, about: said ? '' : await renderInline(`${about.replace(/\.$/, '')}.`, 'packages/ui/README.md') };
+  }),
+);
+// A feature that no story shows closes the list.
 const unshown = c.features.filter((f) => !c.stories.some((s) => HARNESSES.some((h) => f.story[h] === s.id)));
+const headings = [
+  ...c.stories.map((s) => ({ depth: 2, slug: storyAnchor(s), text: s.state })),
+  ...(unshown.length > 0 ? [{ depth: 2, slug: 'other-features', text: 'Other features' }] : []),
+  { depth: 2, slug: 'props', text: 'Props' },
+];
 ---
 
-<Shell title={`${c.name} · Components`} description={c.purpose} current={c} crumbs={[{ name: 'UI kit', href: catalogHref() }, { name: c.name }]}>
-  <header class="lede">
-    <h1>{c.name}</h1>
-    <p class="lead">{c.purpose}</p>
-    <ul class="summary">
-      {
-        HARNESSES.map((h) => (
-          <li>
-            <Mark h={h} state={implMark(c, h)} /> {TITLES[h]} <Status status={c.impl[h].state} />{' '}
-            {c.impl[h].state === 'none' ? (
-              <span class="sub">{c.impl[h].reason}</span>
-            ) : (
-              <span>
-                {c.impl[h].exports.map((e, i) => (
-                  <>
-                    {i > 0 && ', '}
-                    <code>{e}</code>
-                  </>
-                ))}
-              </span>
-            )}
-          </li>
-        ))
-      }
-      <li>
-        {c.stories.length} {c.stories.length === 1 ? 'story' : 'stories'}, {c.features.length} {c.features.length === 1 ? 'feature' : 'features'}
-        {nd > 0 && <> ({nd} differ between the harnesses)</>}
-      </li>
-      <li><a href="#props">Props ↓</a></li>
-    </ul>
-  </header>
+<Shell title={`${c.name} | UI kit`} description={c.purpose} component={c.id} headings={headings} bar>
+  <Intro title={c.name} lead={c.purpose}>
+    <Breadcrumbs slot="breadcrumbs"><Breadcrumb href={catalogHref()}>Developers</Breadcrumb></Breadcrumbs>
+    <Link slot="actions" href="#props">Read the props</Link>
+  </Intro>
+
+  <Facts>
+    {
+      perHarness((h) => c.impl[h]).map(({ h, it }) => (
+        <Fact label={h ? HARNESS[h] : 'Exports'}>
+          {it.state === 'none' ? (
+            <>
+              <State state="failed">Not possible</State> {it.reason}
+            </>
+          ) : (
+            <Exports names={it.exports} />
+          )}
+        </Fact>
+      ))
+    }
+    <Fact label="Stories" mono>{c.stories.length}</Fact>
+    <Fact label="Features">
+      {c.features.length}{differing > 0 && `, and ${differing} ${differing === 1 ? 'differs' : 'differ'} between Claude Code and pi`}
+    </Fact>
+  </Facts>
 
   <Toolbar sizes={sizes} />
 
-  <section id="stories" class="cat-section" aria-labelledby="stories-h">
-    <div class="section-head">
-      <h2 id="stories-h">Stories</h2>
-      <span class="count">{c.stories.length}</span>
-    </div>
+  <div id="stories">
     {
-      c.stories.length === 0 ? (
-        <p class="sub">No stories yet.</p>
-      ) : (
-        <ul class="story-rows">
-          {c.stories.map((s) => {
-            const about = HARNESSES.map((h) => s.by[h]?.about).find(Boolean);
-            const features = c.features.filter((f) => HARNESSES.some((h) => f.story[h] === s.id));
-            const undrawn = HARNESSES.some((h) => (s.shots[h] ?? []).length === 0);
-            return (
-              <li id={storyAnchor(s)} class="story-stage">
-                <div class="rhead">
-                  <a class="title" href={`#${storyAnchor(s)}`}>
-                    {s.state}
-                  </a>
-                  {about && <span class="about">{about}</span>}
-                </div>
-                <Renders s={s} sizes={switched} />
-                {(undrawn || features.length > 0) && (
-                  <div class="story-text">
-                    <Absent c={c} s={s} />
-                    <Features features={features} about={about} />
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )
+      stories.map(({ s, about, features }) => (
+        <Section id={storyAnchor(s)}>
+          <code slot="title">{s.state}</code>
+          {about && (
+            <Prose size="small">
+              <p set:html={about} />
+            </Prose>
+          )}
+          <Renders c={c} s={s} sizes={sizes} />
+          {features.length > 0 && <Features features={features} aria-label={`Features of ${s.state}`} />}
+        </Section>
+      ))
     }
-    {
-      unshown.length > 0 && (
-        <div class="unshown">
-          <h3 class="side-h sc">Features no story shows</h3>
-          <Features features={unshown} />
-        </div>
-      )
-    }
-  </section>
+    {c.stories.length === 0 && <Empty title="No stories yet." />}
+  </div>
+  {
+    unshown.length > 0 && (
+      <Section id="other-features" title="Other features" end="No story shows them">
+        <Features features={unshown} aria-label="Other features" />
+      </Section>
+    )
+  }
+  <Section id="props" end="Read from the kits’ source and doc comments">
+    <span slot="title" id="props-h">Props</span>
+    <Api c={c} />
+  </Section>
 
-  <section id="props" class="cat-section" aria-labelledby="props-h">
-    <div class="section-head">
-      <h2 id="props-h">Props</h2>
-      <span class="aside">Read from the kits' source and doc comments</span>
-    </div>
-    <div class="api-cols">
-      {HARNESSES.map((h) => <Api c={c} h={h} />)}
-    </div>
-  </section>
+  <Pager slot="after" aria-label="UI kit components">
+    {prev && <PagerLink rel="prev" href={catalogHref(prev)}>{prev.name}</PagerLink>}
+    {next && <PagerLink rel="next" href={catalogHref(next)}>{next.name}</PagerLink>}
+  </Pager>
 </Shell>
-
-<style>
-/* What the page is, in a line: the kit in each harness, the counts, a way to the props. */
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--u) calc(4 * var(--u));
-  margin-top: calc(2 * var(--u));
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-}
-.summary > li {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.5em;
-}
-.summary > li[hidden] {
-  display: none;
-}
-.summary :global(.mk) {
-  align-self: center;
-}
-.summary code {
-  font-size: var(--mono-em);
-  color: var(--white);
-}
-.summary a {
-  color: var(--text-2);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-  text-decoration-color: var(--link-line);
-}
-.summary a:hover {
-  color: var(--text);
-}
-
-/* Story rows: the state and its line, the renders, then the features. */
-.story-rows > li {
-  padding: calc(3 * var(--u)) 0;
-  background: linear-gradient(var(--rule), var(--rule)) bottom / 100% 1px no-repeat;
-}
-.story-rows > li:first-child {
-  padding-top: var(--u);
-}
-.rhead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 calc(2 * var(--u));
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-}
-.rhead .title {
-  font-family: var(--mono);
-  font-weight: 700;
-  font-size: var(--fs-code);
-  color: var(--white);
-}
-.rhead .about {
-  color: var(--text-2);
-  flex: 1;
-}
-.rhead .title:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.25em;
-}
-
-/* A story is a row that wraps: its name and line across the top, then the renders at their own
-   width and the text (any harness without a render, and the features). The text stands beside the
-   renders where they leave it 18rem, and follows them where they do not. */
-.story-stage {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: calc(2 * var(--u)) calc(4 * var(--u));
-}
-.story-stage > .rhead {
-  flex: 0 0 100%;
-}
-.story-stage > :global(.pair) {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-}
-.story-text {
-  flex: 1 1 18rem;
-  min-width: 0;
-}
-.story-text > :global(:first-child) {
-  margin-top: 0;
-}
-.unshown {
-  margin-top: calc(4 * var(--u));
-}
-
-/* Props: one harness after the other, each across the column. */
-.api-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(6 * var(--u));
-}
-</style>

@@ -1,437 +1,160 @@
 ---
+import Intro from '@fireproofed/design/astro/Intro.astro';
+import List from '@fireproofed/design/astro/List.astro';
+import ListRow from '@fireproofed/design/astro/ListRow.astro';
+import ListText from '@fireproofed/design/astro/ListText.astro';
+import Prose from '@fireproofed/design/astro/Prose.astro';
+import Section from '@fireproofed/design/astro/Section.astro';
+import State from '@fireproofed/design/astro/State.astro';
+import Table from '@fireproofed/design/astro/Table.astro';
+import Exports from '../../components/catalog/Exports.astro';
 import Shell from '../../components/catalog/Shell.astro';
-import Glyph from '../../components/Glyph.astro';
-import { catalogHref, drawsIn, getComponents, HARNESSES, TITLES, type Component, type Harness } from '../../lib/catalog.ts';
+import { catalogHref, drawsIn, getComponents, HARNESSES, perHarness, type Component, type Harness } from '../../lib/catalog.ts';
 import { content, docHref, github } from '../../lib/content.ts';
+import { HARNESS } from '../../lib/harness.ts';
 import { renderInline } from '../../lib/markdown.ts';
 
 const components = await getComponents();
-// What to read: the docs on this site, each with its opening paragraph, then the repo's guides.
+// The first sentence of a doc says what it is for.
 const docs = await Promise.all(
   (await content()).docs.map(async (d) => ({
     ...d,
-    lead: await renderInline(d.body.split(/\n\s*\n/)[0] ?? '', d.path),
+    lead: await renderInline(/^.*?[.?!](?=\s|$)/s.exec(d.body)?.[0] ?? '', d.path),
   })),
 );
 const guides = [
-  ['AGENTS.md', 'What an agent working here reads first'],
-  ['packages/ui/README.md', 'The UI kit, and how this catalogue is built'],
-  ['tools/drive/README.md', 'pnpm drive: real agents, screen tests and the site’s media'],
-  ['skills/agent-plugin-dev/references/style.md', 'The house style of plugin screens'],
+  ['AGENTS.md', 'What an agent working here reads first.'],
+  ['packages/ui/README.md', 'The UI kit, and how this catalogue is built.'],
+  ['tools/drive/README.md', '<code>pnpm drive</code>: real agents, screen tests and the site’s media.'],
+  ['skills/agent-plugin-dev/references/style.md', 'The house style of plugin screens.'],
 ] as const;
 
-const counts = (c: Component, h: Harness) => {
-  const n = { yes: 0, partial: 0, no: 0 };
+/** Features by whether the harness has them, and the stories it draws, `of` those it could. */
+interface Counts {
+  yes: number;
+  partial: number;
+  no: number;
+  drawn: number;
+  of: number;
+}
+const NONE: Counts = { yes: 0, partial: 0, no: 0, drawn: 0, of: 0 };
+const counts = (c: Component, h: Harness): Counts => {
+  if (c.impl[h].state === 'none') return NONE;
+  const n = { ...NONE };
   for (const f of c.features) n[f.support[h].status]++;
+  n.drawn = c.stories.filter((s) => s.shots[h]?.length).length;
+  n.of = c.stories.filter((s) => drawsIn(s, h)).length;
   return n;
 };
-const rendered = (c: Component, h: Harness) => c.stories.filter((s) => (s.shots[h]?.length ?? 0) > 0).length;
-/** The stories a harness draws: not those only the graphical clients draw. */
-const drawn = (c: Component, h: Harness) => c.stories.filter((s) => drawsIn(s, h)).length;
-const total = Object.fromEntries(
-  HARNESSES.map((h) => {
-    const n = { yes: 0, partial: 0, no: 0, r: 0, of: 0 };
-    for (const c of components) {
-      if (c.impl[h].state === 'none') continue;
-      const k = counts(c, h);
-      n.yes += k.yes;
-      n.partial += k.partial;
-      n.no += k.no;
-      n.r += rendered(c, h);
-      n.of += drawn(c, h);
-    }
-    return [h, n];
-  }),
-) as Record<Harness, { yes: number; partial: number; no: number; r: number; of: number }>;
+const total = (h: Harness): Counts =>
+  components
+    .map((c) => counts(c, h))
+    .reduce((a, b) => ({
+      yes: a.yes + b.yes,
+      partial: a.partial + b.partial,
+      no: a.no + b.no,
+      drawn: a.drawn + b.drawn,
+      of: a.of + b.of,
+    }), NONE);
+const numbers = (n: Counts) => [n.yes, n.partial, n.no, n.drawn === n.of ? n.of : `${n.drawn} of ${n.of}`];
+const first = (i: number) => (i === 0 ? 'first' : undefined);
 const stories = components.reduce((n, c) => n + c.stories.length, 0);
 const features = components.reduce((n, c) => n + c.features.length, 0);
-const chips = [
-  ['yes', '✓', 'yes'],
-  ['partial', '~', 'partly'],
-  ['no', '✗', 'no'],
-] as const;
-const storyCount = (r: number, of: number) => (r === of ? `${of} ${of === 1 ? 'story' : 'stories'}` : `${r} of ${of} stories`);
 ---
 
-<Shell title="Developers" overview description="How the agents repo is built: the shared UI kit's components in pi and in Claude Code, and the developer notes.">
-  <header class="lede">
-    <h1>Developers</h1>
-    <p class="lead">
-      How this repo is built: the UI kit its plugins draw with, in Claude Code and in pi, and the notes
-      for working on it.
-    </p>
-  </header>
+<Shell
+  title="Developers"
+  description="How the agents repo is built: the shared UI kit's components in pi and in Claude Code, and the developer notes."
+>
+  <Intro
+    title="Developers"
+    lead="How this repo is built: the UI kit its plugins draw with, in Claude Code and in pi, and the notes for working on it."
+  />
 
-  <section class="cat-section first" aria-labelledby="read-h">
-    <div class="section-head">
-      <h2 id="read-h">Read first</h2>
-    </div>
-    <div class="reading">
-      <div>
-        <h3 class="side-h sc">On this site</h3>
-        <ul class="read-list">
-          {
-            docs.map((d) => (
-              <li>
-                <a class="rname" href={docHref(d.slug)}>
-                  {d.title}
-                </a>
-                <p class="rwhat" set:html={d.lead} />
-              </li>
-            ))
-          }
-        </ul>
-      </div>
-      <div>
-        <h3 class="side-h sc">In the repo</h3>
-        <ul class="read-list">
-          {
-            guides.map(([path, what]) => (
-              <li>
-                <a class="rname" href={github(path)}>
-                  <code>{path}</code>
-                </a>
-                <p class="rwhat">{what}</p>
-              </li>
-            ))
-          }
-        </ul>
-      </div>
-    </div>
-  </section>
+  <Section id="docs">
+    <span slot="title" id="read-h">Docs</span>
+    <List columns="minmax(0, 12rem) minmax(0, 1fr)">
+      {
+        docs.map((d) => (
+          <ListRow name={d.title} href={docHref(d.slug)}>
+            <ListText set:html={d.lead} />
+          </ListRow>
+        ))
+      }
+    </List>
+  </Section>
 
-  <section class="cat-section" aria-labelledby="kit-h">
-    <div class="section-head">
-      <h2 id="kit-h">UI kit</h2>
-      <span class="count">{components.length}</span>
-      <span class="aside">{stories} stories, {features} features</span>
-    </div>
-    <p class="kit-how">
-      Each component as each harness draws it: what the kit exports there and how many of its features
-      work (<span class="count yes"><span aria-hidden="true">✓</span> yes</span>, <span class="count partial"><span aria-hidden="true">~</span> partly</span>, <span class="count no"><span aria-hidden="true">✗</span> no</span>), or why it can't. Each component's manifest is <code>src/manifest.ts</code> in its package under <a href={github('packages/ui/components/')}><code>packages/ui/components/</code></a>, and <code>turbo run catalog:docs</code> rewrites <a href={github('packages/ui/catalog/COMPONENTS.md')}><code>COMPONENTS.md</code></a>.
-    </p>
+  <Section id="repo" title="In the repo">
+    <List columns="minmax(0, 25rem) minmax(0, 1fr)">
+      {
+        guides.map(([path, what]) => (
+          <ListRow code name={path} href={github(path)}>
+            <ListText set:html={what} />
+          </ListRow>
+        ))
+      }
+    </List>
+  </Section>
 
-    <div class="table scroll" role="region" aria-label="Components by harness" tabindex="0">
-      <table class="matrix">
-        <thead>
-          <tr>
-            <th scope="col">Component</th>
-            {
-              HARNESSES.map((h) => (
-                <th scope="col">
-                  <span class="hh">
-                    <span class={`k ${h}`}>
-                      <Glyph h={h} />
-                    </span>
-                    {TITLES[h]}
-                  </span>
-                </th>
-              ))
-            }
-          </tr>
-        </thead>
-        <tbody>
+  <Section id="kit" count={components.length} end={`${stories} stories, ${features} features`}>
+    <span slot="title" id="kit-h">UI kit</span>
+    <Table aria-labelledby="kit-title" minWidth="52rem">
+      <thead>
+        <tr>
+          <th scope="col" rowspan="2">Component</th>
+          <th scope="col" rowspan="2">What it is</th>
+          {HARNESSES.map((h) => <th class="first" scope="colgroup" colspan="4">{HARNESS[h]}</th>)}
+        </tr>
+        <tr>
           {
-            components.map((c) => (
-              <tr>
-                <th scope="row">
-                  <a href={catalogHref(c)}>{c.name}</a>
-                  <span class="purpose">{c.purpose}</span>
-                </th>
-                {HARNESSES.map((h) => {
-                  const impl = c.impl[h];
-                  const n = counts(c, h);
-                  return (
-                    <td>
-                      <span class="hh cell-h" aria-hidden="true">
-                        <span class={`k ${h}`}>
-                          <Glyph h={h} />
-                        </span>
-                        {TITLES[h]}
-                      </span>
-                      {impl.state === 'none' ? (
-                        <>
-                          <p class="state no">
-                            <span class="g" aria-hidden="true">
-                              ✗
-                            </span>
-                            Not possible
-                          </p>
-                          <p class="note">{impl.reason}</p>
-                        </>
-                      ) : (
-                        <>
-                          <p class="exports">
-                            {impl.exports.map((e, i) => (
-                                <>
-                                  {i > 0 && ', '}
-                                  <code>{e}</code>
-                                </>
-                              ))}
-                          </p>
-                          <p class="note">
-                            <span class="counts">
-                              {chips
-                                .filter(([k]) => n[k] > 0)
-                                .map(([k, g, t]) => (
-                                  <span class={`count ${k}`} title={`${n[k]} ${n[k] === 1 ? 'feature' : 'features'}: ${t}`}>
-                                    <span aria-hidden="true">{g}</span>
-                                    {n[k]}
-                                    <span class="vh"> {t}</span>
-                                  </span>
-                                ))}
-                            </span>
-                            <span class="nstories">{storyCount(rendered(c, h), drawn(c, h))}</span>
-                          </p>
-                        </>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))
+            HARNESSES.map(() => ['Yes', 'Partly', 'No', 'Stories'].map((head, i) => (
+              <th class={first(i)} scope="col" data-align="end">{head}</th>
+            )))
           }
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">All</th>
-            {
-              HARNESSES.map((h) => (
-                <td>
-                  <span class="hh cell-h" aria-hidden="true">
-                    <span class={`k ${h}`}>
-                      <Glyph h={h} />
-                    </span>
-                    {TITLES[h]}
-                  </span>
-                  <p class="note">
-                    <span class="counts">
-                      {chips
-                        .filter(([k]) => total[h][k] > 0)
-                        .map(([k, g, t]) => (
-                          <span class={`count ${k}`} title={`${total[h][k]} features: ${t}`}>
-                            <span aria-hidden="true">{g}</span>
-                            {total[h][k]}
-                            <span class="vh"> {t}</span>
-                          </span>
-                        ))}
-                    </span>
-                    <span class="nstories">{storyCount(total[h].r, total[h].of)}</span>
-                  </p>
-                </td>
-              ))
-            }
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-  </section>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          components.map((c) => (
+            <tr>
+              <th scope="row"><a href={catalogHref(c)}>{c.name}</a></th>
+              <td>
+                {c.purpose}
+                {perHarness((h) => c.impl[h].exports).map(({ h, it }) => it.length > 0 && (
+                  <>
+                    <br />
+                    {h && `${HARNESS[h]}: `}<Exports names={it} />
+                  </>
+                ))}
+              </td>
+              {HARNESSES.map((h) =>
+                c.impl[h].state === 'none' ? (
+                  <td class="first" colspan="4"><State state="failed">Not possible</State> {c.impl[h].reason}</td>
+                ) : (
+                  numbers(counts(c, h)).map((n, i) => <td class={first(i)} data-align="end">{n}</td>)
+                ),
+              )}
+            </tr>
+          ))
+        }
+        <tr>
+          <th scope="row">All</th>
+          <td>{features} features</td>
+          {HARNESSES.map((h) => numbers(total(h)).map((n, i) => <td class={first(i)} data-align="end">{n}</td>))}
+        </tr>
+      </tbody>
+    </Table>
+    <Prose size="small">
+      <p>
+        Yes, Partly and No count the features that work in a harness. Each component’s manifest is <code>src/manifest.ts</code> in its package under <a href={github('packages/ui/components/')}><code>packages/ui/components/</code></a>, and <code>turbo run catalog:docs</code> rewrites <a href={github('packages/ui/catalog/COMPONENTS.md')}><code>COMPONENTS.md</code></a>.
+      </p>
+    </Prose>
+  </Section>
 </Shell>
 
 <style>
-/* What to read first: the site's docs and the repo's guides, two lists side by side. */
-.reading {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: calc(2 * var(--u)) calc(5 * var(--u));
-}
-.reading .side-h {
-  margin-top: 0;
-}
-.read-list li {
-  padding: var(--u) 0;
-  background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
-}
-.rname {
-  font-weight: 650;
-  color: var(--white);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-  text-decoration-color: var(--link-line);
-}
-.rname:hover {
-  text-decoration-color: currentColor;
-}
-.rname code {
-  font-size: var(--fs-sm);
-  font-weight: 400;
-}
-
-/* A doc's opening paragraph, held to two lines. */
-.rwhat {
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-}
-.rwhat :global(code) {
-  font-size: var(--mono-em);
-  color: var(--text);
-}
-.kit-how {
-  max-width: var(--measure);
-  margin-bottom: calc(3 * var(--u));
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-}
-.kit-how code {
-  font-size: var(--mono-em);
-  color: var(--text);
-}
-.kit-how a {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-  text-decoration-color: var(--link-line);
-}
-
-/* The components, a row each: the component, then each harness's exports and counts, or why not. */
-.scroll {
-  position: relative;
-  overflow-x: auto;
-}
-.matrix {
-  border-collapse: collapse;
-  width: 100%;
-  table-layout: fixed;
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-}
-.matrix th,
-.matrix td {
-  text-align: left;
-  vertical-align: top;
-  padding: calc(1.5 * var(--u)) calc(3 * var(--u)) calc(1.5 * var(--u) - 1px) 0;
-  border-bottom: 1px solid var(--rule);
-}
-.matrix thead th {
-  font-weight: 600;
-  color: var(--text);
-  border-bottom-color: var(--rule-strong);
-  padding-top: 0;
-}
-.matrix thead th:first-child {
-  width: 40%;
-  font-variant-caps: all-small-caps;
-  font-synthesis-small-caps: none;
-  letter-spacing: 0.08em;
-  font-weight: 500;
-  color: var(--text-2);
-}
-.hh {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u);
-}
-.hh :global(.gl) {
-  --gl: 1.15em;
-}
-
-/* Each cell says its harness only where the table is stacked (a phone). */
-.cell-h {
-  display: none;
-}
-.matrix tbody th a {
-  font-weight: 650;
-  color: var(--white);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-  text-decoration-color: var(--link-line);
-}
-.matrix tbody th a:hover {
-  text-decoration-color: currentColor;
-}
-.matrix .purpose {
-  display: block;
-  font-weight: 400;
-  color: var(--text-2);
-  max-width: 30rem;
-}
-.matrix tfoot th,
-.matrix tfoot td {
-  border-bottom: 0;
-  color: var(--text-2);
-}
-.matrix tfoot th {
-  font-weight: 600;
-  color: var(--text);
-}
-.matrix code {
-  font-size: var(--mono-em);
-  color: var(--white);
-}
-.exports {
-  overflow-wrap: anywhere;
-}
-.state {
-  color: var(--text);
-}
-.state .g {
-  font-family: var(--mono);
-  font-weight: 700;
-  margin-right: 0.4em;
-}
-.state.no .g {
-  color: var(--red);
-}
-.matrix .note {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 calc(2 * var(--u));
-  margin-top: calc(0.5 * var(--u));
-}
-.counts {
-  display: inline-flex;
-  gap: calc(1.5 * var(--u));
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-.kit-how .count {
-  white-space: nowrap;
-}
-.kit-how .count > span:first-child {
-  font-family: var(--mono);
-  font-weight: 700;
-}
-
-/* A phone: each component a block, its harnesses one under the other, each naming itself. */
-@media (max-width: 40rem) {
-  .matrix,
-  .matrix tbody,
-  .matrix tfoot,
-  .matrix tr,
-  .matrix th,
-  .matrix td {
-    display: block;
-    width: auto !important;
+  /* The numbers of a harness stand together. */
+  .first {
+    padding-inline-start: var(--fp-space-5);
   }
-  .matrix thead {
-    display: none;
-  }
-  .matrix tr {
-    padding: calc(1.5 * var(--u)) 0;
-    background: linear-gradient(var(--rule), var(--rule)) bottom / 100% 1px no-repeat;
-  }
-  .matrix th,
-  .matrix td {
-    border: 0;
-    padding: 0;
-  }
-  .matrix td {
-    margin-top: var(--u);
-  }
-  .cell-h {
-    display: inline-flex;
-    font-weight: 600;
-    color: var(--text);
-  }
-}
 </style>

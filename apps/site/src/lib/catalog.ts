@@ -9,10 +9,9 @@ import type { Harness } from "../../../../packages/ui/core/src/manifest.ts";
 import type { Layout } from "../../../../packages/ui/catalog/src/crops.ts";
 import { href, mediaUrl } from "./content.ts";
 
-export type { Harness, Layout };
+export type { Harness };
 /** Claude Code first, as everywhere on the site; the columns and the switch follow it. */
 export const HARNESSES: Harness[] = ["claude", "pi"];
-export const TITLES: Record<Harness, string> = { pi: "pi", claude: "Claude Code" };
 
 /** One render of a story: the terminal size it was drawn at, and the crop's URL and pixels. */
 export type Shot = { w: number; h: number; src: string; width: number; height: number };
@@ -61,45 +60,29 @@ export const LAYOUT_LABEL: Record<Layout, string> = { wide: "Wide window", narro
 export const WIDE_FROM = 110;
 
 /** The overview is `/dev/`; a component has a page; a story is an anchor on it. */
-export const catalogHref = (c?: Component, s?: Story) =>
-  c ? href(`dev/components/${c.id}/${s ? `#${storyAnchor(s)}` : ""}`) : href("dev/");
+export const catalogHref = (c?: Component) => href(c ? `dev/components/${c.id}/` : "dev/");
 
 export const storyAnchor = (s: Story) => `s-${s.state}`;
 
-export const sizeKey = (s: { w: number; h: number }) => `${s.w}x${s.h}`;
-export const sizeLabel = (s: { w: number; h: number }) => `${s.w}×${s.h}`;
+/** The size of a terminal, columns by rows. */
+export type Size = { w: number; h: number };
+export const sizeKey = (s: Size) => `${s.w}x${s.h}`;
+export const sizeLabel = (s: Size) => `${s.w}×${s.h}`;
 
-/** Every terminal size the stories were drawn at, narrowest first, with the harnesses drawn at it. */
-export function sizesOf(stories: Story[]): { w: number; h: number; by: Harness[] }[] {
-  const seen = new Map<string, { w: number; h: number; by: Harness[] }>();
-  for (const s of stories)
-    for (const h of HARNESSES)
-      for (const x of s.shots[h] ?? []) {
-        const k = sizeKey(x);
-        const e = seen.get(k) ?? { w: x.w, h: x.h, by: [] };
-        if (!e.by.includes(h)) e.by.push(h);
-        seen.set(k, e);
-      }
-  return [...seen.values()].sort((a, b) => a.w - b.w || a.h - b.h);
+/** Every terminal size the stories were drawn at, narrowest first. */
+export function sizesOf(stories: Story[]): Size[] {
+  const shots = stories.flatMap((s) => HARNESSES.flatMap((h) => s.shots[h] ?? []));
+  return [...new Map(shots.map(({ w, h }) => [sizeKey({ w, h }), { w, h }])).values()].sort(
+    (a, b) => a.w - b.w || a.h - b.h,
+  );
 }
 
-export type Mark = "on" | "none";
-export const MARK_TEXT: Record<Mark, string> = {
-  on: "has it",
-  none: "not possible",
-};
-
-/** A component's state in a harness: implemented or not possible. */
-export const implMark = (c: Component, h: Harness): Mark =>
-  ({ exists: "on", none: "none" })[c.impl[h].state] as Mark;
-
-/** A story's state in a harness: rendered or not possible. */
-export const storyMark = (c: Component, s: Story, h: Harness): Mark =>
-  c.impl[h].state === "none" || !drawsIn(s, h)
-    ? "none"
-    : (s.shots[h]?.length ?? 0) > 0
-      ? "on"
-      : "none";
+/** What the harnesses say of the same thing: once without a harness when they agree, or else each its own. */
+export function perHarness<T>(of: (h: Harness) => T): { h?: Harness; it: T }[] {
+  const all = HARNESSES.map((h) => ({ h, it: of(h) }));
+  const [first, ...rest] = all.map(({ it }) => JSON.stringify(it));
+  return rest.every((it) => it === first) ? [{ it: all[0]!.it }] : all;
+}
 
 /** Whether a harness draws the story at all: one only the graphical clients draw is in neither terminal. */
 export const drawsIn = (s: Story, h: Harness) => s.by[h] !== undefined || !s.isGui;
@@ -107,35 +90,9 @@ export const drawsIn = (s: Story, h: Harness) => s.by[h] !== undefined || !s.isG
 export const differs = (f: Component["features"][number]) =>
   f.support.pi.status !== f.support.claude.status;
 
-/** Why a harness shows no render of a story at a size. */
+/** Why a harness shows no render of a story, as Markdown. */
 export function whyNot(c: Component, s: Story, h: Harness): string {
   if (c.impl[h].state === "none") return `not possible: ${s.missing[h] ?? c.impl[h].reason ?? ""}`;
   if (!s.by[h]) return s.missing[h] ? `no terminal drawing: ${s.missing[h]}` : "no story yet";
-  return "no render yet (pnpm turbo run media)";
+  return "no render yet (`pnpm turbo run media`)";
 }
-
-export const STATUS_GLYPH = {
-  yes: "✓",
-  partial: "~",
-  no: "✗",
-  exists: "✓",
-  none: "✗",
-} as const;
-export const STATUS_LABEL = {
-  yes: "yes",
-  partial: "partial",
-  no: "no",
-  exists: "exists",
-  none: "not possible",
-} as const;
-/** What a status means, for its tooltip. */
-export const STATUS_HELP = {
-  yes: "works",
-  partial: "works with a caveat",
-  no: "the engine cannot",
-  exists: "the kit has it",
-  none: "not possible in this harness",
-} as const;
-export type StatusKey = keyof typeof STATUS_LABEL;
-/** The colour class of a status. */
-export const statusKind = (s: StatusKey) => (s === "exists" ? "yes" : s === "none" ? "no" : s);

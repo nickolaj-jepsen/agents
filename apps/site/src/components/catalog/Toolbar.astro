@@ -1,114 +1,83 @@
 ---
 /**
- * The catalogue's controls, one sticky bar for the whole page: the harness (both, one above the
- * other, or one alone) and the terminal size. Both are radio buttons that CSS reads (Pick.astro),
- * so they work without script and the page is drawn on the remembered choice from the start. A
- * size none of the shown harnesses was drawn at is struck through, and a harness that shows its
- * nearest size instead gets one note here saying so.
+ * What the pictures of a component's page show: the harness, and the size of the terminal where there is more than one.
+ * CSS reads both, so they work without script: styles/site.css hides the other harness, and the rules here the pictures
+ * that aren't for the size (`data-at`, Renders.astro). It stands before them, so none is drawn on another choice first.
+ * The id is the one of a heading that stood here: links to it keep working, as with `props-h`, `read-h` and `kit-h`.
  */
+import Row from '@fireproofed/design/astro/Row.astro';
+import Select from '@fireproofed/design/astro/Select.astro';
+import { HARNESSES, sizeKey, sizeLabel, type Size } from '../../lib/catalog.ts';
+import { HARNESS } from '../../lib/harness.ts';
 import Pick from '../Pick.astro';
-import { sizeKey, sizeLabel, TITLES, type Harness } from '../../lib/catalog.ts';
+import Remember from '../Remember.astro';
 
 interface Props {
-  /**
-   * The terminal sizes the stories were drawn at; none, or one, hides the size switch. `by` is the
-   * harnesses drawn at the size, `near` the ones with a story that shows its nearest size for it.
-   */
-  sizes?: { w: number; h: number; by: Harness[]; near: Harness[] }[];
+  /** The sizes to choose between, or none. */
+  sizes: Size[];
 }
-const { sizes = [] } = Astro.props;
-// What a size shows carries the sizes it stands for (`data-at`, Renders.astro), and a size tag the
-// size it is (`data-size`). One rule per size, since CSS cannot compare the chosen value itself.
-const chosen = (k: string) => `.kc:has(input[name="kit-size"][value="${k}"]:checked)`;
+const { sizes } = Astro.props;
+// A rule for each size, since CSS can't compare what is chosen with an attribute.
 const rules = sizes
   .map(sizeKey)
-  .map(
-    (k) =>
-      `${chosen(k)} :is(.view,.sz,.size-note):not([data-at~="${k}"]){display:none}` +
-      `${chosen(k)} .sz[data-size]:not([data-size="${k}"]){color:var(--yellow)}`,
-  )
+  .map((k) => `.dev:has([name="kit-size"] option[value="${k}"]:checked) [data-at]:not([data-at~="${k}"]){display:none}`)
   .join('');
 ---
 
-<div class="toolbar">
+<Row id="stories-h" class="bar" role="group" aria-label="What the pictures show">
   <Pick
     name="kit-h"
     aria-label="Harness"
     store="agents-h"
     query="h"
-    options={[
-      { value: 'both', label: 'Both' },
-      { value: 'claude', label: TITLES.claude },
-      { value: 'pi', label: TITLES.pi },
-    ]}
+    options={[{ value: 'both', label: 'Both' }, ...HARNESSES.map((h) => ({ value: h, label: HARNESS[h] }))]}
   />
   {
-    sizes.length > 1 && (
-      <div class="ctl" title="Terminal size, columns by rows">
-        <Pick
+    sizes.length > 0 && (
+      <>
+        <Select
+          class="size"
           name="kit-size"
-          aria-label="Terminal size, columns by rows"
-          store="kit-size"
-          query="size"
-          options={sizes.map((x) => ({ value: sizeKey(x), label: sizeLabel(x) }))}
+          aria-label="Terminal size"
+          title="Columns by rows"
+          options={sizes.map((s) => ({ value: sizeKey(s), label: sizeLabel(s) }))}
         />
-        {sizes.flatMap((x) =>
-          x.near.map((h) => (
-            <span class="size-note" data-at={sizeKey(x)} data-h={h}>
-              No {sizeLabel(x)} for {TITLES[h]}: the nearest is shown
-            </span>
-          )),
-        )}
-      </div>
+        <Remember store="kit-size" query="size" />
+        <style is:inline set:html={rules} />
+      </>
     )
   }
-  {sizes.length > 1 && <style is:inline set:html={rules} />}
-</div>
+</Row>
 
 <style>
-/* The page's controls stay in view while it scrolls under them: the stories, then the props. */
-.toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--u) calc(3 * var(--u));
-  padding: calc(1.5 * var(--u)) 0;
-  background:
-    linear-gradient(var(--rule-strong), var(--rule-strong)) bottom / 100% 1px no-repeat,
-    var(--bg);
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-}
-
-/* On a phone it wraps to several rows: too much of the screen to keep. */
-@media (max-width: 40rem) {
-  .toolbar {
-    position: static;
+  /* It stays in view through all of the page, and covers what scrolls under it, also what reaches past the text. */
+  .bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--fp-layer-bar);
+    margin-inline: calc(-1 * var(--fp-reach));
+    padding: var(--fp-space-3) var(--fp-reach);
+    background: var(--fp-bg);
   }
-}
-
-/* One row at the content's width: the choices a little tighter than elsewhere. */
-.toolbar :global(.pick label) {
-  padding: 0 var(--u);
-}
-.ctl {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u) calc(1.5 * var(--u));
-  flex-wrap: wrap;
-}
-.size-note {
-  font-size: var(--fs-sm);
-  color: var(--yellow);
-}
-/* A size none of the harnesses on screen was drawn at: it can be chosen, and shows the nearest. */
-.toolbar:has(input[name="kit-h"][value="claude"]:checked) :global(label:has(input[data-has]:not([data-has~="claude"]))),
-.toolbar:has(input[name="kit-h"][value="pi"]:checked) :global(label:has(input[data-has]:not([data-has~="pi"]))) {
-  color: var(--text-3);
-  text-decoration: line-through;
-  text-decoration-color: var(--text-3);
-}
+  .bar::after {
+    content: '';
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: var(--fp-reach);
+    border-block-end: var(--fp-hair) solid var(--fp-rule-control);
+  }
+  /* It is in view already, but inside of the page's scroll-padding, so the browser would scroll up for a focus in it. */
+  .bar :global(:is(input, select, option)) {
+    scroll-margin-block-start: -100vh;
+  }
+  .size {
+    flex: 1 1 7rem;
+    max-width: 9rem;
+  }
+  /* A phone held sideways, or a very narrow one, where it takes 2 lines: too much of the screen to keep. */
+  @media (max-height: 30rem), (max-width: 22rem) {
+    .bar {
+      position: relative;
+    }
+  }
 </style>

@@ -1,0 +1,9 @@
+---
+/** The names a component exports, on a line with commas. */
+interface Props {
+  names: string[];
+}
+const { names } = Astro.props;
+---
+
+{names.map((name, i) => <>{i > 0 && ', '}<code>{name}</code></>)}

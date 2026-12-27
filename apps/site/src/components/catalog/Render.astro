@@ -1,0 +1,111 @@
+---
+/** One drawing of a story: whose it is and how it was drawn, over its picture for each size, or why there is none. */
+import Plate from '@fireproofed/design/astro/Plate.astro';
+import Row from '@fireproofed/design/astro/Row.astro';
+import State from '@fireproofed/design/astro/State.astro';
+import { sizeKey, sizeLabel, type Harness, type Size } from '../../lib/catalog.ts';
+import { shownFor } from '../../lib/harness.ts';
+import Glyph from '../Glyph.astro';
+
+export interface Picture {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  /** How large the terminal or the window was. */
+  label: string;
+  /** The sizes of the switch that it is shown for (Toolbar.astro). Without a switch it always is. */
+  at?: Size[];
+  /** Those of them that it wasn't drawn at. */
+  near?: Size[];
+}
+interface Props {
+  h: Harness;
+  /** The harness, or where else it runs. */
+  name: string;
+  /** What the kit was called with. */
+  settings?: string;
+  pictures: Picture[];
+  /** In place of the pictures, as HTML. */
+  reason?: string;
+}
+const { h, name, settings, pictures, reason } = Astro.props;
+const keys = (sizes?: Size[]) => sizes?.map(sizeKey).join(' ') || undefined;
+const own = (p: Picture) => p.at?.filter((size) => !p.near?.includes(size));
+---
+
+<div class="render" data-h={shownFor([h])}>
+  <Row class="label">
+    <strong class="name"><Glyph h={h} />{name}</strong>
+    {
+      pictures.map((p) => (
+        <>
+          {(!p.at || own(p)!.length > 0) && <span class="size" data-at={keys(own(p))}>{p.label}</span>}
+          {p.near?.map((size) => (
+            <State state="warning" data-at={sizeKey(size)}>
+              {`${p.label}, the nearest to ${sizeLabel(size)}`}
+            </State>
+          ))}
+        </>
+      ))
+    }
+    {settings && <code>{settings}</code>}
+  </Row>
+  {
+    pictures.map(({ src, width, height, alt, at }) => (
+      <Plate data-at={keys(at)}>
+        <div class="view" data-theme="dark">
+          <img src={src} width={width} height={height} alt={alt} loading="lazy" decoding="async" />
+        </div>
+      </Plate>
+    ))
+  }
+  {reason && <p set:html={reason} />}
+</div>
+
+<style>
+  .render {
+    flex: none;
+    max-width: 100%;
+  }
+  /* As wide as its picture, so that a long label wraps over it and doesn't make it wider. */
+  .render:has(.view) {
+    width: min-content;
+  }
+  .render > p {
+    font-size: var(--fp-size-ui);
+    line-height: var(--fp-line-ui);
+  }
+  .label {
+    row-gap: 0;
+    margin-block-end: var(--fp-space-2);
+  }
+  .label > code {
+    line-height: inherit;
+  }
+  .name {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--fp-space-2);
+    white-space: nowrap;
+  }
+  .size {
+    color: var(--fp-text-soft);
+    font-family: var(--fp-mono);
+    font-size: var(--fp-size-label);
+  }
+  /* A terminal can't be read when it is made smaller, and is on the dark ground that it was taken on. */
+  .view {
+    overflow-x: auto;
+    padding: var(--fp-space-2);
+    background: var(--fp-bg);
+    scrollbar-width: thin;
+  }
+  .view > img {
+    max-width: none;
+  }
+  /* The frame would cut off a ring around it. */
+  .view:focus-visible {
+    outline-offset: calc(-1 * var(--fp-mark));
+  }
+</style>

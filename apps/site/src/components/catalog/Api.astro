@@ -1,186 +1,103 @@
 ---
-/** One harness's props for a component: each export's signature and rows, then its types'. */
-import { TITLES, type Component, type Harness } from '../../lib/catalog.ts';
-import { renderMarkdown, renderInline } from '../../lib/markdown.ts';
+/** What the kit exports for a component, and the types it takes. Once, unless the harnesses differ. */
+import Code from '@fireproofed/design/astro/Code.astro';
+import Prose from '@fireproofed/design/astro/Prose.astro';
+import Table from '@fireproofed/design/astro/Table.astro';
+import { perHarness, type Component } from '../../lib/catalog.ts';
+import { HARNESS, shownFor } from '../../lib/harness.ts';
+import { highlight, renderInline } from '../../lib/markdown.ts';
 
 interface Props {
   c: Component;
-  h: Harness;
 }
-const { c, h } = Astro.props;
-const api = c.api[h];
-const impl = c.impl[h];
-const kitFile = `packages/ui/components/${c.source}`;
-type Row = { name: string; type: string; optional: boolean; default?: string; doc: string };
-const sig = (code: string) => renderMarkdown('```ts\n' + code + '\n```', kitFile);
-const doc = (md: string) => (md ? renderInline(md, kitFile) : Promise.resolve(''));
-const rows = async (list: Row[]) => Promise.all(list.map(async (r) => ({ ...r, html: await doc(r.doc) })));
-const blocks = api
-  ? [
-      ...(await Promise.all(
-        api.exports.map(async (e) => ({
-          sig: await sig(e.signature),
-          doc: await doc(e.doc),
-          groups: [
-            ['Parameters', await rows(e.params)],
-            ['Members', await rows(e.members)],
-          ] as const,
-        })),
-      )),
-      ...(await Promise.all(
-        api.types.map(async (t) => ({
-          sig: await sig(t.signature),
-          doc: await doc(t.doc),
-          groups: [['Properties', await rows(t.rows)]] as const,
-        })),
-      )),
-    ]
-  : [];
+const { c } = Astro.props;
+type Api = NonNullable<Component['api']['pi']>;
+type Property = Api['types'][number]['rows'][number];
+
+const html = async (md: string) => md && (await renderInline(md, `packages/ui/components/${c.source}`));
+const table = async (what: string, of: string, rows: Property[]) => ({
+  what,
+  label: `${what === 'Property' ? 'Properties' : `${what}s`} of ${of}`,
+  rows: await Promise.all(rows.map(async (r) => ({ ...r, html: await html(r.doc) }))),
+  /** Columns that nothing fills are left out. */
+  defaults: rows.some((r) => r.default !== undefined),
+  docs: rows.some((r) => r.doc),
+});
+const blocks = async (api: Api) =>
+  Promise.all([
+    ...api.exports.map(async (e) => ({
+      ...e,
+      title: e.name,
+      html: await html(e.doc),
+      // The signature says all but what a parameter is for.
+      tables: [
+        e.params.some((p) => p.doc) && (await table('Parameter', e.name, e.params)),
+        e.members.length > 0 && (await table('Member', e.name, e.members)),
+      ].filter((t) => t !== false),
+    })),
+    ...api.types.map(async (t) => ({
+      ...t,
+      // Often no more than `type Name`, which the title then says.
+      title: t.signature === `type ${t.name}` ? t.signature : t.name,
+      html: await html(t.doc),
+      tables: t.rows.length > 0 ? [await table('Property', t.name, t.rows)] : [],
+    })),
+  ]);
+const kits = await Promise.all(
+  perHarness((h) => ({ api: c.api[h], reason: c.impl[h].reason })).map(async ({ h, it }) => ({
+    h,
+    reason: it.reason ? `Not possible: ${it.reason}` : 'Planned: the kit does not have it yet.',
+    blocks: it.api && (await blocks(it.api)),
+  })),
+);
 ---
 
-<section class="api" data-h={h} aria-label={`${TITLES[h]} props`}>
-  <h3>{TITLES[h]}</h3>
-  {
-    !api ? (
-      <p class="sub">{impl.state === 'none' ? `Not possible: ${impl.reason}` : 'Planned: the kit does not have it yet.'}</p>
-    ) : (
-      blocks.map((b) => (
-        <div class="block">
-          <div class="sig" set:html={b.sig} />
-          {b.doc && <p class="doc" set:html={b.doc} />}
-          {b.groups
-            .filter(([, list]) => list.length > 0)
-            .map(([title, list]) => (
-              <>
-                <h4 class="sc">{title}</h4>
-                {list.every((r) => !r.html) ? (
-                  <p class="props-line">
-                    {list.map((r, i) => (
-                      <>
-                        {i > 0 && <span class="sep">, </span>}
-                        <code>
-                          <span class="pname">{r.name}</span>
-                          {r.optional && '?'}
-                          {r.type && (
-                            <>
-                              : <span class="ptype">{r.type}</span>
-                            </>
-                          )}
-                          {r.default !== undefined && (
-                            <>
-                              {' = '}
-                              <span class="pdef">{r.default}</span>
-                            </>
-                          )}
-                        </code>
-                      </>
+{
+  kits.map((kit) => {
+    const Name = kit.h ? 'h4' : 'h3';
+    return (
+      <Prose size="small" class="api" data-h={kit.h && shownFor([kit.h])}>
+        {kit.h && <h3>{HARNESS[kit.h]}</h3>}
+        {kit.blocks ? (
+          kit.blocks.map((b) => (
+            <>
+              <Name>
+                <code>{b.title}</code>
+              </Name>
+              {b.title !== b.signature && <Code code={b.signature} lang="ts" highlight={highlight} wrap aria-label={b.name} />}
+              {b.html && <p set:html={b.html} />}
+              {b.tables.map((t) => (
+                <Table aria-label={t.label} minWidth="32rem">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t.what}</th>
+                      <th scope="col">Type</th>
+                      {t.defaults && <th scope="col">Unless set</th>}
+                      {t.docs && <th scope="col">What it is</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.rows.map((r) => (
+                      <tr>
+                        <th scope="row">
+                          <code>{r.optional ? `${r.name}?` : r.name}</code>
+                        </th>
+                        <td>
+                          <code>{r.type}</code>
+                        </td>
+                        {t.defaults && <td>{r.default === undefined ? 'None' : <code>{r.default}</code>}</td>}
+                        {t.docs && <td>{r.html ? <Fragment set:html={r.html} /> : 'Not documented'}</td>}
+                      </tr>
                     ))}
-                  </p>
-                ) : (
-                  <dl class="props">
-                    {list.map((r) => (
-                      <div class="prow">
-                        <dt>
-                          <code>
-                            <span class="pname">{r.name}</span>
-                            {r.optional && '?'}
-                            {r.type && (
-                              <>
-                                : <span class="ptype">{r.type}</span>
-                              </>
-                            )}
-                            {r.default !== undefined && (
-                              <>
-                                {' = '}
-                                <span class="pdef">{r.default}</span>
-                              </>
-                            )}
-                          </code>
-                        </dt>
-                        {r.html && <dd set:html={r.html} />}
-                      </div>
-                    ))}
-                  </dl>
-                )}
-              </>
-            ))}
-        </div>
-      ))
-    )
-  }
-</section>
-
-<style>
-.api h3 {
-  font-weight: 650;
-  color: var(--white);
-  margin-bottom: calc(2 * var(--u));
+                  </tbody>
+                </Table>
+              ))}
+            </>
+          ))
+        ) : (
+          <p>{kit.reason}</p>
+        )}
+      </Prose>
+    );
+  })
 }
-.api .block + .block {
-  margin-top: calc(4 * var(--u));
-}
-.api .sig :global(pre) {
-  font-size: var(--fs-sm);
-  line-height: calc(3 * var(--u));
-  padding: var(--u) calc(1.5 * var(--u)) calc(var(--u) - 2px);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.api .doc {
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-  color: var(--text-2);
-  margin-top: var(--u);
-  max-width: var(--measure);
-}
-.api h4 {
-  margin-top: calc(2 * var(--u));
-}
-.props,
-.props-line {
-  font-size: var(--fs-ui);
-  line-height: calc(3 * var(--u));
-}
-
-/* A row: the name and type, then what it is; side by side where the column is wide. */
-.prow {
-  padding: var(--u) 0;
-  background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
-}
-@media (min-width: 64rem) {
-  .prow {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: 0 calc(3 * var(--u));
-  }
-}
-.props :global(code),
-.props-line code {
-  font-size: var(--fs-sm);
-  overflow-wrap: anywhere;
-}
-.props-line {
-  padding-top: var(--u);
-  background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat;
-}
-.props-line .sep {
-  color: var(--text-3);
-}
-.pname {
-  color: var(--white);
-  font-weight: 700;
-}
-.ptype {
-  color: var(--yellow);
-}
-.pdef {
-  color: var(--purple);
-}
-.props dd {
-  color: var(--text-2);
-}
-.props dd :global(code) {
-  font-size: var(--mono-em);
-  color: var(--text);
-}
-</style>

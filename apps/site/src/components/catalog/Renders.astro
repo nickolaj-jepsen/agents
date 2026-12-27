@@ -1,184 +1,100 @@
 ---
 /**
- * A story's renders, one figure per harness that has any: every size it was drawn at, each marked
- * with the chosen sizes it is the one to show for (`data-at`): that size's own render, else the
- * nearest by width. The size switch's CSS shows the one (Toolbar.astro). A story the graphical
- * clients draw has a figure of its pane in VS Code too, Claude Code's: a wide window's docked pane
- * for a wide terminal size, a narrow one's pane above the prompt for a narrow size.
+ * A story as each harness draws it: the terminals under each other, so that their columns line up, and the pane of VS
+ * Code beside them where there is room.
  */
-import Glyph from '../Glyph.astro';
+import Prose from '@fireproofed/design/astro/Prose.astro';
 import {
   guiShots,
   HARNESSES,
   LAYOUT_LABEL,
+  perHarness,
   sizeKey,
   sizeLabel,
-  TITLES,
   WIDE_FROM,
+  whyNot,
+  type Component,
+  type Harness,
+  type Size,
   type Story,
 } from '../../lib/catalog.ts';
+import { HARNESS } from '../../lib/harness.ts';
+import { renderInline } from '../../lib/markdown.ts';
+import Render, { type Picture } from './Render.astro';
 
 interface Props {
+  c: Component;
   s: Story;
-  /** The sizes the page's switch chooses between; none when the page has no switch. */
-  sizes?: { w: number; h: number }[];
-  /** Load the pictures at once. */
-  eager?: boolean;
+  /** The sizes of the page's switch. With none, the first picture is the one that shows. */
+  sizes: Size[];
 }
-const { s, sizes = [], eager = false } = Astro.props;
-const switched = sizes.length > 0;
-/**
- * The chosen sizes that show `x` of `all`, as the switch's CSS reads them; `shown` says which shot
- * a size shows. Without a switch the first is the one shown, and the rest are hidden outright.
- */
-function marks<T>(all: T[], x: T, shown: (size: { w: number; h: number }) => T | undefined) {
-  return switched
-    ? { 'data-at': sizes.filter((size) => shown(size) === x).map(sizeKey).join(' ') }
-    : { hidden: x !== all[0] };
-}
-type Shot = NonNullable<Story['shots']['pi']>[number];
-/** The shot at the size, else the nearest by width. */
-const nearest = (shots: Shot[]) => (size: { w: number; h: number }) =>
-  shots.find((x) => x.w === size.w && x.h === size.h) ??
-  shots.reduce((a, b) => (Math.abs(b.w - size.w) < Math.abs(a.w - size.w) ? b : a));
-const drawn = HARNESSES.filter((h) => (s.shots[h] ?? []).length > 0);
+const { c, s, sizes } = Astro.props;
+
+/** The pictures that a size shows, each with those sizes. */
+const shown = <T extends object>(all: T[], pick: (size: Size) => T, draw: (x: T, at?: Size[]) => Picture) =>
+  sizes.length === 0
+    ? all.slice(0, 1).map((x) => draw(x))
+    : all.map((x) => draw(x, sizes.filter((size) => pick(size) === x))).filter((p) => p.at!.length > 0);
+
+const terminal = (h: Harness) => {
+  const shots = s.shots[h] ?? [];
+  const nearest = (size: Size) =>
+    shots.find((x) => sizeKey(x) === sizeKey(size)) ??
+    shots.reduce((a, b) => (Math.abs(b.w - size.w) < Math.abs(a.w - size.w) ? b : a));
+  return shown(shots, nearest, (x, at) => ({
+    ...x,
+    at,
+    near: at?.filter((size) => sizeKey(size) !== sizeKey(x)),
+    label: sizeLabel(x),
+    alt: `${HARNESS[h]}: ${s.id} at ${sizeLabel(x)}`,
+  }));
+};
 const gui = guiShots(s);
-const layoutFor = (size: { w: number }) => gui.find((x) => x.layout === (size.w < WIDE_FROM ? 'narrow' : 'wide')) ?? gui[0];
+const pane = (size: Size) => gui.find((x) => x.layout === (size.w < WIDE_FROM ? 'narrow' : 'wide')) ?? gui[0]!;
+const vscode = shown(gui, pane, (x, at) => ({
+  ...x,
+  at,
+  label: LAYOUT_LABEL[x.layout],
+  alt: `Claude Code in VS Code: ${s.id}, ${LAYOUT_LABEL[x.layout].toLowerCase()}`,
+}));
+
+const why = (h: Harness) => {
+  const words = whyNot(c, s, h);
+  return renderInline(`${words[0]!.toUpperCase()}${words.slice(1)}.`, 'packages/ui/README.md');
+};
+const terminals = await Promise.all(
+  HARNESSES.map(async (h) => {
+    const pictures = terminal(h);
+    return {
+      h,
+      name: HARNESS[h],
+      settings: s.by[h]?.settings,
+      pictures,
+      reason: pictures.length === 0 ? await why(h) : undefined,
+    };
+  }),
+);
+/** Said once when it is why neither has a picture. */
+const [reason, another] = perHarness((h) => terminals.find((t) => t.h === h)!.reason);
 ---
 
-{
-  (drawn.length > 0 || gui.length > 0) && (
-    <div class="pair">
-      {drawn.map((h) => {
-        const shots = s.shots[h]!;
-        return (
-          <figure class="cell" data-h={h}>
-            <figcaption>
-              <span class={`k ${h}`}>
-                <Glyph h={h} />
-              </span>
-              <strong>{TITLES[h]}</strong>
-              {s.by[h]?.settings && <code>{s.by[h]!.settings}</code>}
-              {shots.map((x) => (
-                <span class="sz" data-size={sizeKey(x)} {...marks(shots, x, nearest(shots))}>
-                  {sizeLabel(x)}
-                </span>
-              ))}
-            </figcaption>
-            {shots.map((x) => (
-              <div class="view" {...marks(shots, x, nearest(shots))}>
-                <img
-                  src={x.src}
-                  width={x.width}
-                  height={x.height}
-                  alt={`${TITLES[h]}: ${s.id} at ${sizeLabel(x)}`}
-                  loading={eager ? 'eager' : 'lazy'}
-                  decoding="async"
-                />
-              </div>
-            ))}
-          </figure>
-        );
-      })}
-      {gui.length > 0 && (
-        <figure class="cell gui" data-h="claude">
-          <figcaption>
-            <span class="k claude">
-              <Glyph h="claude" />
-            </span>
-            <strong>VS Code</strong>
-            {gui.map((x) => (
-              <span class="sz" {...marks(gui, x, layoutFor)}>
-                {LAYOUT_LABEL[x.layout]}
-              </span>
-            ))}
-          </figcaption>
-          {gui.map((x) => (
-            <div class="view" {...marks(gui, x, layoutFor)}>
-              <img
-                src={x.src}
-                width={x.width}
-                height={x.height}
-                alt={`Claude Code in VS Code: ${s.id}, ${LAYOUT_LABEL[x.layout].toLowerCase()}`}
-                loading={eager ? 'eager' : 'lazy'}
-                decoding="async"
-              />
-            </div>
-          ))}
-        </figure>
-      )}
-    </div>
-  )
-}
+{!another && reason?.it && <Prose size="small"><p set:html={reason.it} /></Prose>}
+<div class="renders">
+  {(another || !reason?.it) && <div class="terminals">{terminals.map((t) => <Render {...t} />)}</div>}
+  {vscode.length > 0 && <Render h="claude" name="VS Code" pictures={vscode} />}
+</div>
 
 <style>
-/* A story's renders, one above the other, each at its own size; one wider than the column scrolls
-   sideways inside its frame. A render is never enlarged, nor shrunk. */
-.pair {
-  display: flex;
-  flex-direction: column;
-  gap: calc(3 * var(--u));
-  align-items: flex-start;
-}
-
-/* A render is a terminal window, so it reads as an object among the page's hairlines: a bright
-   frame, a title bar filled a step off the page (the harness, what was drawn, at what size), and
-   the capture with a margin of its own canvas. */
-.cell {
-  flex: none;
-  /* As wide as the render: the title bar wraps inside it rather than widening it. */
-  width: min-content;
-  min-width: 0;
-  max-width: 100%;
-  border: 1px solid var(--ui-hi);
-  background: var(--bg);
-}
-.cell figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 calc(1.5 * var(--u));
-  align-items: center;
-  padding: 0 calc(1.5 * var(--u));
-  min-height: calc(4 * var(--u));
-  background: var(--bg-alt);
-  box-shadow: inset 0 -1px 0 var(--ui-hi);
-  font-size: var(--fs-code);
-  line-height: calc(4 * var(--u) - 1px);
-}
-.cell figcaption :global(.gl) {
-  --gl: 1.25em;
-}
-.cell figcaption .k.claude {
-  color: var(--claude);
-}
-.cell figcaption .k.pi {
-  color: var(--pi);
-}
-.cell figcaption strong {
-  font-weight: 600;
-  color: var(--white);
-}
-.cell figcaption code {
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-}
-
-/* The size drawn, at the bar's end; yellow when it is the nearest to the size chosen (Toolbar.astro). */
-.cell figcaption .sz {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-}
-.view {
-  padding: var(--u);
-  overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ui-hi) transparent;
-}
-.view img {
-  display: block;
-  max-width: none;
-  height: auto;
-}
+  .renders {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--fp-space-5);
+  }
+  .terminals {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--fp-space-5);
+    max-width: 100%;
+  }
 </style>
