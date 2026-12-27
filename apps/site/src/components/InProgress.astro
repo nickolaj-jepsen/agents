@@ -16,7 +16,7 @@ const { as = 'state' } = Astro.props;
       <p>{IN_PROGRESS}</p>
     </Notice>
   ) : (
-    <State state="running" title={IN_PROGRESS}>
+    <State state="warning" title={IN_PROGRESS}>
       In progress
     </State>
   )
