@@ -5,11 +5,12 @@
  * its source. The skill's file list stays in the rail, so the folder reads like one place.
  */
 import type { GetStaticPaths } from 'astro';
+import Code from '@fireproofed/design/astro/Code.astro';
 import Base from '../../../layouts/Base.astro';
 import Files from '../../../components/Files.astro';
 import Toc from '../../../components/Toc.astro';
 import { content, github, href, skillFiles, skillHref, type Skill, type SkillFile } from '../../../lib/content.ts';
-import { renderMarkdown, renderSource } from '../../../lib/markdown.ts';
+import { highlight, langOf, renderMarkdown } from '../../../lib/markdown.ts';
 import { headings, linkReferences } from '../../../lib/skill.ts';
 import '../../../styles/skill.css';
 
@@ -39,7 +40,7 @@ const { file: f, skill: s, category, paged } = Astro.props;
 const path = `${s.path}/${f.path}`;
 const markdown = /\.(md|markdown)$/i.test(f.path);
 // A reference's own first heading stays: it is the file's title, and the page's is its path.
-const rendered = markdown ? await renderMarkdown(f.text, path) : await renderSource(f.text, f.path);
+const rendered = markdown ? await renderMarkdown(f.text, path) : '';
 const toc = markdown ? headings(rendered) : [];
 const body = markdown ? linkReferences(rendered, toc) : rendered;
 const lines = f.text.trimEnd().split('\n').length;
@@ -69,7 +70,11 @@ const lines = f.text.trimEnd().split('\n').length;
             {lines} lines · <a class="out" href={github(path, false)}>source</a>
           </span>
         </div>
-        <div class:list={['file-body', markdown ? 'prose' : 'source']} set:html={body} />
+        {markdown ? (
+          <div class="file-body prose" set:html={body} />
+        ) : (
+          <Code name={path} lang={langOf(f.path)} code={f.text} highlight={highlight} copy />
+        )}
       </div>
     </div>
 
