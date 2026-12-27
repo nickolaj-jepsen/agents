@@ -7,7 +7,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { root } from "astro:config/server";
-import { harnesses, href, type Harness, type Plugin } from "./content.ts";
+import { harnesses, href, type Plugin } from "./content.ts";
+import type { Harness } from "./harness.ts";
 
 interface Rect {
   x: number;

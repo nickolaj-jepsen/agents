@@ -17,7 +17,6 @@ import type {
 import { HARNESS, type Harness } from "./harness.ts";
 import { servedAt } from "./media.ts";
 
-export { HARNESS, type Harness };
 export type { Bundle, Content, Doc, Plugin, RoamPlugin, Section, Skill };
 
 /** The model, put together from its collections, in the order the loaders keep them. */
@@ -92,10 +91,6 @@ export function github(path: string, folder = path.endsWith("/")): string {
   return `${REPO_URL}/${folder ? "tree" : "blob"}/main/${path.replace(/\/$/, "")}`;
 }
 
-/** Where Claude Code is shown: its terminal, or its VS Code extension. */
-export const SURFACE = { terminal: "Terminal", vscode: "VS Code" } as const;
-export type Surface = keyof typeof SURFACE;
-
 export function harnesses(p: Plugin): Harness[] {
   return (["claude", "pi", "agy"] as const).filter((h) => p.harness[h]);
 }
@@ -116,21 +111,6 @@ export function posterOf(p: Plugin): { src: string; width: number; height: numbe
   if (v) return { src: mediaUrl(v.poster), width: v.width, height: v.height };
   const s = terminalStills(p)[0];
   return s && { src: mediaUrl(s.png), width: s.width, height: s.height };
-}
-
-/**
- * A plugin's pictures for the home page, one per harness that has media: the one it is known by
- * first (`posterOf`), so a visitor who has chosen a harness there sees that harness's.
- */
-export function postersOf(p: Plugin): { h: Harness; src: string; width: number; height: number }[] {
-  const out = harnesses(p).flatMap((h) => {
-    const v = p.media?.videos.find((m) => m.harness === h);
-    const s = terminalStills(p).find((m) => m.harness === h);
-    const m = v ? { src: v.poster, ...v } : s && { src: s.png, ...s };
-    return m ? [{ h, src: mediaUrl(m.src), width: m.width, height: m.height }] : [];
-  });
-  const first = p.media?.videos[0]?.harness ?? terminalStills(p)[0]?.harness;
-  return out.sort((a, b) => Number(b.h === first) - Number(a.h === first));
 }
 
 /** A plugin's install commands, one per harness, for the install control. */

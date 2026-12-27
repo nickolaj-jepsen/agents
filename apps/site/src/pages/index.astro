@@ -18,21 +18,8 @@ import Base from '../layouts/Base.astro';
 import InProgress from '../components/InProgress.astro';
 import Install from '../components/Install.astro';
 import Pick from '../components/Pick.astro';
-import {
-  CLAUDE_NOTE,
-  HARNESS,
-  bundleHref,
-  bundleInstall,
-  content,
-  harnesses,
-  pluginHref,
-  pluginInstall,
-  pluginNeeds,
-  roamHref,
-  skillHref,
-  skillInstall,
-} from '../lib/content.ts';
-import { shownFor } from '../lib/harness.ts';
+import { CLAUDE_NOTE, bundleHref, bundleInstall, content, harnesses, pluginHref, pluginInstall, pluginNeeds, roamHref, skillHref, skillInstall } from '../lib/content.ts';
+import { shownFor, HARNESS } from '../lib/harness.ts';
 import { renderInline } from '../lib/markdown.ts';
 import { FRAME, looksOf } from '../lib/posters.ts';
 
@@ -339,22 +326,5 @@ const COLUMNS = 'minmax(0, 12rem) minmax(0, 1fr) auto auto';
   /* The browser opens what a link leads into, so the id is on the rows. This leaves room for the head above them. */
   .folded {
     scroll-margin-block-start: calc(var(--fp-space-10) + var(--fp-space-4));
-  }
-  /* Until the package has it: as it stands, Firefox puts a panel out of the window once the page is scrolled. */
-  @supports (position-area: block-end) {
-    :global(.fp-popover:popover-open) {
-      inset-block-end: auto;
-      position-try-fallbacks:
-        flip-block,
-        --install-tall,
-        flip-block --install-tall;
-    }
-  }
-  @position-try --install-tall {
-    position-area: block-end span-all;
-    inset-block: auto;
-    align-self: stretch;
-    height: auto;
-    min-height: calc(50svh - var(--fp-gutter) - var(--fp-space-9));
   }
 </style>
