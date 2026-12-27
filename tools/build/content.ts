@@ -127,7 +127,7 @@ export type Category = { slug: string; title: string; blurb?: string; skills: Sk
 export type Bundle = BundleSpec & {
   /** Every skill it installs, in name order. */
   members: string[];
-  install: { claude: string; skills: string; pi: string };
+  install: { claude: string; skills: string };
 };
 export type Doc = { slug: string; title: string; body: string; path: string };
 /** The constants both readers print, carried with the model so neither imports this module. */
@@ -135,7 +135,8 @@ export type Meta = {
   repoUrl: string;
   siteUrl: string;
   inProgress: string;
-  marketplaceAdd: string;
+  /** Installs every skill at once: with the skills CLI, or as one Claude Code plugin. */
+  everySkill: { skills: string; claude: string };
   /** The lowest Claude Code every mod's manifest asks for (engine.ts). */
   claudeCode: string;
   /** The repo's own licence; absent in a checkout that states none. */
@@ -194,18 +195,30 @@ export function lineProblems(line: string): string[] {
 /** What an unfinished plugin or skill (0.0.x) says about itself. */
 export const IN_PROGRESS = "Unfinished, and not ready for anyone else to use.";
 
+/** The repo as GitHub, the marketplace and the skills CLI name it. */
+export const REPO = "nickolaj-jepsen/agents";
+
 /**
- * Where the skills CLI installs a skill from: the `dist` branch, which holds each skill at its
- * released version. Without the `#dist` the CLI reads main, where an edit has no version yet.
+ * Installs with the skills CLI from a ref: the `dist` branch, which holds each skill at its
+ * released version, or a release tag. Without one the CLI reads main, where an edit has no version
+ * yet. `@<skill>` after the ref picks one skill, and a folder after the repo installs what is in it.
  * Quoted, because zsh's extended globbing reads a bare `#`.
  */
-export const SKILLS_REPO = "nickolaj-jepsen/agents";
-export const SKILLS_SOURCE = `'${SKILLS_REPO}#dist'`;
+const skillsAdd = ({
+  skill,
+  folder,
+  ref = "dist",
+}: {
+  skill?: string;
+  folder?: string;
+  ref?: string;
+}) => `npx skills add '${REPO}${folder ? `/${folder}` : ""}#${ref}${skill ? `@${skill}` : ""}'`;
 
-/** Adds the marketplace once per machine; a plugin's Claude install runs it first. */
-export const MARKETPLACE_ADD = "claude plugin marketplace add nickolaj-jepsen/agents";
+/** Installs a marketplace entry by its name, and adds the marketplace first where it is not there. */
+const claudeInstall = (entry: string): string =>
+  `claude plugin install ${entry} --marketplace ${REPO}`;
 
-/** Where a pi or Antigravity install keeps its clone of `dist`: pi runs a package from there. */
+/** Where a pi install that is not from npm keeps its clone of `dist`: pi runs a package from there. */
 const CHECKOUT = "~/.nickolaj-agents";
 /**
  * Clones `dist`, or updates the clone an earlier install made. pi can't install one folder of a git
@@ -225,7 +238,7 @@ export const npmName = (plugin: string): string => `${NPM_SCOPE}/pi-${plugin}`;
 export const npmInstall = (plugin: string): string => `pi install npm:${npmName(plugin)}`;
 
 /** Installs every Roam plugin here at its released version: Roam takes a git source whole. */
-export const ROAM_INSTALL = `pi-roam plugin install git:github.com/${SKILLS_REPO}@dist`;
+export const ROAM_INSTALL = `pi-roam plugin install git:github.com/${REPO}@dist`;
 
 export { repoRoot };
 
@@ -354,13 +367,13 @@ function loadPlugins(root: string): Plugin[] {
         );
       const install: Plugin["install"] = {};
       // A released Claude half is on the marketplace (marketplace.ts), which is written from the same facts.
-      if (harness.claude)
-        install.claude = `${MARKETPLACE_ADD} && claude plugin install ${name}@nickolaj-jepsen`;
+      if (harness.claude) install.claude = claudeInstall(name);
       // The built package at its released version, from npm or dist: a plugin's source imports the workspace.
       const onNpm = pkg.npm === true;
       if (harness.pi)
         install.pi = onNpm ? npmInstall(name) : `${FETCH} && pi install ${CHECKOUT}/${name}`;
-      if (harness.agy) install.agy = `${FETCH} && agy plugin install ${CHECKOUT}/${name}/agy`;
+      // Antigravity takes one folder of a branch by its URL, and copies it: run again, it updates.
+      if (harness.agy) install.agy = `agy plugin install ${REPO_URL}/tree/dist/${name}/agy`;
       const changelog = join(dir, "CHANGELOG.md");
       const license = licenseOf(root, `plugins/${name}`, repo);
       return [
@@ -434,9 +447,8 @@ function loadSkills(root: string): Skill[] {
       tier: tierOf(skillVersion),
       ...(typeof meta.credit === "string" ? { credit: meta.credit } : {}),
       ...(typeof data["argument-hint"] === "string" ? { argumentHint: data["argument-hint"] } : {}),
-      install: [`npx skills add ${SKILLS_SOURCE} --skill ${name}`],
-      // `#<tag>`, not `@<tag>`: the CLI reads `@x` as a ref only when x looks like a bare version.
-      pinnedInstall: `npx skills add '${SKILLS_REPO}#${tagName(name, skillVersion)}' --skill ${name}`,
+      install: [skillsAdd({ skill: name })],
+      pinnedInstall: skillsAdd({ skill: name, ref: tagName(name, skillVersion) }),
       ...(existsSync(join(dir, "CHANGELOG.md"))
         ? { changelog: `skills/${name}/CHANGELOG.md` }
         : {}),
@@ -528,9 +540,8 @@ function loadBundles(root: string, skills: Skill[]): Bundle[] {
       ...b,
       members,
       install: {
-        claude: `${MARKETPLACE_ADD} && claude plugin install ${b.name}@nickolaj-jepsen`,
-        skills: `npx skills add ${REPO_URL}/tree/dist/${b.path}`,
-        pi: `${FETCH} && pi install ${CHECKOUT}/${b.path}`,
+        claude: claudeInstall(b.name),
+        skills: skillsAdd({ folder: b.path }),
       },
     };
   });
@@ -556,7 +567,7 @@ export function loadContent(root: string = repoRoot): Content {
       repoUrl: REPO_URL,
       siteUrl: SITE_URL,
       inProgress: IN_PROGRESS,
-      marketplaceAdd: MARKETPLACE_ADD,
+      everySkill: { skills: skillsAdd({}), claude: claudeInstall("skills") },
       claudeCode: CLAUDE_CODE,
       ...(repo ? { license: repo } : {}),
     },

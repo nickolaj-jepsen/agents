@@ -414,19 +414,44 @@ describe("page fields", () => {
   it("offers a skill install at its release tag", () => {
     const content = loadContent(checkout(SKILL));
     expect(content.skills[0]?.pinnedInstall).toBe(
-      "npx skills add 'nickolaj-jepsen/agents#demo--v1.2.3' --skill demo",
+      "npx skills add 'nickolaj-jepsen/agents#demo--v1.2.3@demo'",
     );
   });
 
   it("installs a skill and a pi package from the dist branch, where the released versions are", () => {
     const content = loadContent(checkout({ ...PLUGIN, ...SKILL }));
     expect(content.skills[0]?.install).toEqual([
-      "npx skills add 'nickolaj-jepsen/agents#dist' --skill demo",
+      "npx skills add 'nickolaj-jepsen/agents#dist@demo'",
     ]);
     // One folder for every install, cloned the first time and pulled after that.
     expect(content.plugins[0]?.install.pi).toBe(
       "git clone --branch dist https://github.com/nickolaj-jepsen/agents ~/.nickolaj-agents || git -C ~/.nickolaj-agents pull && pi install ~/.nickolaj-agents/demo",
     );
+  });
+
+  it("installs a Claude Code or Antigravity half in one command, with nothing to add or clone first", () => {
+    const file = "plugins/demo/package.json";
+    const pkg = JSON.parse(PLUGIN[file]!) as object;
+    const content = loadContent(
+      checkout({ ...PLUGIN, [file]: JSON.stringify({ ...pkg, claude: {}, agy: {} }) }),
+    );
+    expect(content.plugins[0]?.install).toMatchObject({
+      claude: "claude plugin install demo --marketplace nickolaj-jepsen/agents",
+      agy: "agy plugin install https://github.com/nickolaj-jepsen/agents/tree/dist/demo/agy",
+    });
+  });
+
+  it("installs a bundle, and every skill, with Claude Code or the skills CLI", () => {
+    const bundle = "---\ntitle: Set\ntagline: A set.\nskills: [demo]\n---\n";
+    const content = loadContent(checkout({ ...SKILL, "bundles/set/README.md": bundle }));
+    expect(content.bundles[0]?.install).toEqual({
+      claude: "claude plugin install set --marketplace nickolaj-jepsen/agents",
+      skills: "npx skills add 'nickolaj-jepsen/agents/bundles/set#dist'",
+    });
+    expect(content.meta.everySkill).toEqual({
+      claude: "claude plugin install skills --marketplace nickolaj-jepsen/agents",
+      skills: "npx skills add 'nickolaj-jepsen/agents#dist'",
+    });
   });
 
   it("installs a pi half from npm once it is there", () => {

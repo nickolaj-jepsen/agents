@@ -23,7 +23,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { addNote } from "./changelog.ts";
-import { npmInstall, npmName, SKILLS_REPO } from "./content.ts";
+import { npmInstall, npmName, REPO } from "./content.ts";
 import { DIST_BRANCH, type Ledger } from "./dist.ts";
 import { rootOf } from "./git.ts";
 import {
@@ -220,7 +220,7 @@ export const trustArgs = (plugin: string): string[] => [
   "github",
   npmName(plugin),
   "--repo",
-  SKILLS_REPO,
+  REPO,
   "--file",
   "ci.yml",
   "--env",

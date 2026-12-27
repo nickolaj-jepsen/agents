@@ -61,7 +61,6 @@ const { meta } = (await getEntry("site", "site"))!.data;
 
 export const REPO_URL = meta.repoUrl;
 export const IN_PROGRESS = meta.inProgress;
-export const MARKETPLACE_ADD = meta.marketplaceAdd;
 export const CLAUDE_CODE = meta.claudeCode;
 /** The repo's own licence, which covers every unit that carries none of its own. */
 export const LICENSE = meta.license;
@@ -178,13 +177,22 @@ export const pluginWays = (p: Plugin) =>
     }[w.h],
   }));
 
-/** A bundle's install: one command per way, each labelled. */
+/**
+ * Said under a bundle's install with the skills CLI. pi had a command of its own here, which
+ * installed the bundle for every project from a clone: that copy stays until it is removed.
+ */
+const BUNDLE_NOTE =
+  "Installs into the current project; add -g to have it in every project. If pi list shows a copy of it under ~/.nickolaj-agents, run pi remove with that path first: pi would find each skill twice.";
+
+/**
+ * A bundle's install: one command per way, each labelled. The skills CLI's is the one for pi, so it
+ * is what a visitor who chose pi sees first.
+ */
 export const bundleInstall = (
   b: Bundle,
 ): { h?: Harness; label: string; command: string; note?: string }[] => [
   { h: "claude", label: "Claude Code", command: b.install.claude },
-  { label: "skills CLI", command: b.install.skills },
-  { h: "pi", label: "pi", command: b.install.pi, note: PI_NOTE },
+  { h: "pi", label: "pi and other agents", command: b.install.skills, note: BUNDLE_NOTE },
 ];
 
 /** A skill's install: one command, and the other ways behind "More ways". */
@@ -192,10 +200,7 @@ export const skillInstall = (s: Skill) => ({
   commands: s.install.map((command) => ({ command })),
   more: [
     { label: "This version", command: s.pinnedInstall },
-    { label: "Every skill", command: "npx skills add 'nickolaj-jepsen/agents#dist'" },
-    {
-      label: "Every skill, as a Claude Code plugin",
-      command: `${MARKETPLACE_ADD} && claude plugin install skills@nickolaj-jepsen`,
-    },
+    { label: "Every skill", command: meta.everySkill.skills },
+    { label: "Every skill, as a Claude Code plugin", command: meta.everySkill.claude },
   ],
 });
