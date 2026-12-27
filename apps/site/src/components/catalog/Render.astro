@@ -3,9 +3,9 @@
 import Plate from '@fireproofed/design/astro/Plate.astro';
 import Row from '@fireproofed/design/astro/Row.astro';
 import State from '@fireproofed/design/astro/State.astro';
-import { sizeKey, sizeLabel, type Harness, type Size } from '../../lib/catalog.ts';
+import { sizeKey, sizeLabel, type Harness as H, type Size } from '../../lib/catalog.ts';
 import { shownFor } from '../../lib/harness.ts';
-import Glyph from '../Glyph.astro';
+import Harness from '../Harness.astro';
 
 export interface Picture {
   src: string;
@@ -20,7 +20,7 @@ export interface Picture {
   near?: Size[];
 }
 interface Props {
-  h: Harness;
+  h: H;
   /** The harness, or where else it runs. */
   name: string;
   /** What the kit was called with, when that isn't said over both. */
@@ -36,7 +36,7 @@ const own = (p: Picture) => p.at?.filter((size) => !p.near?.includes(size));
 
 <div class="render" data-h={shownFor([h])}>
   <Row class="label">
-    <strong class="name"><Glyph h={h} />{name}</strong>
+    <strong><Harness h={h}>{name}</Harness></strong>
     {
       pictures.map((p) => (
         <>
@@ -83,12 +83,6 @@ const own = (p: Picture) => p.at?.filter((size) => !p.near?.includes(size));
   .label > code {
     flex-basis: 100%;
     line-height: inherit;
-  }
-  .name {
-    display: inline-flex;
-    align-items: baseline;
-    gap: var(--fp-space-2);
-    white-space: nowrap;
   }
   .size {
     color: var(--fp-text-soft);

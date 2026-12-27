@@ -1,8 +1,8 @@
 ---
 /**
  * The install command of the thing a page is about, in its Intro. With more than one way there is a switch, which starts
- * on the harness the visitor chose before. All ways stand in the same place and only one shows, so nothing under them
- * moves when another is chosen, here or in the gallery.
+ * on the harness the visitor chose before. All ways stand in the same place and only one shows, so the gallery under
+ * them stays where it is when another is chosen in it.
  */
 import Command from '@fireproofed/design/astro/Command.astro';
 import { labelOf, type Way } from '../lib/harness.ts';
@@ -40,6 +40,7 @@ if (several && new Set(ways.map((w) => w.h ?? '')).size < ways.length)
       ways.map((w) => (
         <div class="way" data-way={w.h}>
           <Command
+            class="command"
             command={w.command}
             copyLabel={`Copy the install command of ${what}${several ? ` for ${labelOf(w)}` : ''}`}
           />
@@ -62,7 +63,7 @@ if (several && new Set(ways.map((w) => w.h ?? '')).size < ways.length)
   }
   .get-it {
     flex: 1 1 100%;
-    max-width: var(--fp-measure);
+    max-width: 54rem;
     font-size: var(--fp-size-ui);
     line-height: var(--fp-line-ui);
   }
@@ -76,6 +77,16 @@ if (several && new Set(ways.map((w) => w.h ?? '')).size < ways.length)
   .pick {
     justify-self: start;
   }
+  /* As wide as the text, or as the command when that is longer, which then takes one line. */
+  .command {
+    width: fit-content;
+    min-width: min(100%, var(--fp-measure));
+    max-width: 100%;
+  }
+  .get-it > :global(:not(.ways)),
+  .way > :global(:not(.fp-command)) {
+    max-width: var(--fp-measure);
+  }
   .note {
     color: var(--fp-text-quiet);
     font-size: var(--fp-size-small);
@@ -84,6 +95,12 @@ if (several && new Set(ways.map((w) => w.h ?? '')).size < ways.length)
   .get-it:has([value="claude"]:checked) .way:not([data-way="claude"]),
   .get-it:has([value="pi"]:checked) .way:not([data-way="pi"]),
   .get-it:has([value="agy"]:checked) .way:not([data-way="agy"]) {
-    visibility: hidden;
+    display: none;
+
+    /* The choice between the pictures of a gallery changes the way too, and would push itself away. */
+    :global(main:has(.fp-gallery-bar)) & {
+      display: grid;
+      visibility: hidden;
+    }
   }
 </style>

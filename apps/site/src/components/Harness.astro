@@ -1,5 +1,8 @@
 ---
-/** A harness by its logo and its name, for the facts of a plugin and over the pictures on the developer pages. */
+/**
+ * A harness by its logo and its name, for the facts of a plugin and over the pictures on the developer pages. The slot is
+ * for another name, such as where else it runs.
+ */
 import { HARNESS, type Harness } from '../lib/harness.ts';
 import Glyph from './Glyph.astro';
 
@@ -9,7 +12,7 @@ interface Props {
 const { h } = Astro.props;
 ---
 
-<span class="harness"><Glyph h={h} />{HARNESS[h]}</span>
+<span class="harness"><Glyph h={h} /><slot>{HARNESS[h]}</slot></span>
 
 <style>
   .harness {

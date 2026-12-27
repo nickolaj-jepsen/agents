@@ -17,10 +17,17 @@ const { more } = Astro.props;
       <Facts layout="stack">
         {more.map((w) => (
           <Fact label={w.label}>
-            <Command command={w.command} copyLabel={`Copy the install command: ${w.label}`} />
+            <Command class="command" command={w.command} copyLabel={`Copy the install command: ${w.label}`} />
           </Fact>
         ))}
       </Facts>
     </Details>
   )
 }
+
+<style>
+  /* Its frame doesn't touch the words over it. */
+  .command {
+    margin-block: var(--fp-space-1);
+  }
+</style>
