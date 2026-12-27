@@ -307,4 +307,21 @@ const COLUMNS = 'minmax(0, 12rem) minmax(0, 1fr) auto auto';
   .folded {
     scroll-margin-block-start: calc(var(--fp-space-10) + var(--fp-space-4));
   }
+  /* Until the package has it: as it stands, Firefox puts a panel out of the window once the page is scrolled. */
+  @supports (position-area: block-end) {
+    :global(.fp-popover:popover-open) {
+      inset-block-end: auto;
+      position-try-fallbacks:
+        flip-block,
+        --install-tall,
+        flip-block --install-tall;
+    }
+  }
+  @position-try --install-tall {
+    position-area: block-end span-all;
+    inset-block: auto;
+    align-self: stretch;
+    height: auto;
+    min-height: calc(50svh - var(--fp-gutter) - var(--fp-space-9));
+  }
 </style>
