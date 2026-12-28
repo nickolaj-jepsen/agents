@@ -48,20 +48,26 @@ The file is read as you save it. Without one, the plugin does nothing.
 
 ## Settings
 
-| Key            | What it is                                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------- |
-| `title`        | The provider's name, as the button shows it                                                             |
-| `issuer`       | The provider's issuer URL, exactly as its discovery document gives it; `https` only                     |
-| `clientId`     | The client's id                                                                                         |
-| `clientSecret` | For a confidential client: `"$NAME"`, a variable of the server's, or `"!command"`, which prints it      |
-| `redirectUri`  | The Pi's address, then `/_pi-roam/sign-in/<name>/`                                                      |
-| `scopes`       | More scopes to ask for, such as `["groups"]`, when your provider wants one for the claim                |
-| `owner`        | The claim of the ID token that names you, and its value. Optional with `people`                         |
-| `people`       | Who else may sign in, and as what; see [below](#let-other-people-in)                                    |
-| `autoRedirect` | `true` sends a signed-out page straight to this provider, also when a sign-in made here ends by its age |
+| Key             | What it is                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
+| `title`         | The provider's name, as the button shows it                                                             |
+| `issuer`        | The provider's issuer URL, exactly as its discovery document gives it; `https` only                     |
+| `clientId`      | The client's id                                                                                         |
+| `clientSecret`  | For a confidential client: `"$NAME"`, a variable of the server's, or `"!command"`, which prints it      |
+| `redirectUri`   | The Pi's address, then `/_pi-roam/sign-in/<name>/`                                                      |
+| `scopes`        | More scopes to ask for, such as `["groups"]`, when your provider wants one for the claim                |
+| `owner`         | The claim of the ID token that names you, and its value. Optional with `people`                         |
+| `people`        | Who else may sign in, and as what; see [below](#let-other-people-in)                                    |
+| `autoRedirect`  | `true` sends a signed-out page straight to this provider, also when a sign-in made here ends by its age |
+| `chooseAccount` | `true` has the provider ask which account to use at every sign-in (`prompt=select_account`), if it can  |
 
 Up to four providers run at once. With `autoRedirect`, a page still waits for a click after you sign out or
 go back.
+
+A provider that finds someone signed in may take that account without asking. Whoever has several, and came
+with the wrong one, then has to sign out at the provider to use another. With `chooseAccount` they try again
+and pick it. Google can do this. Leave it out for a provider that does not know `select_account`: it may refuse
+the sign-in. With `autoRedirect` too, a page still goes to the provider by itself, which then asks.
 
 The name of a provider stands for the accounts at its `issuer`. When you move to another issuer, give the
 new one a new name: under the old name, a person there could get the account of someone else who had the

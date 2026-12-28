@@ -57,6 +57,13 @@ describe("a sign-in", () => {
     assert.equal((await post({ state, code: "code" })).status, 500);
   });
 
+  it("has the provider ask for an account only where the file says so", async () => {
+    assert.equal((await begin()).to.searchParams.get("prompt"), null);
+    await configure({ idp: { ...KANIDM, chooseAccount: true } });
+    assert.equal((await begin()).to.searchParams.get("prompt"), "select_account");
+    await configure({ idp: KANIDM });
+  });
+
   it("refuses anyone but the owner", async () => {
     for (const other of ["bob", undefined, ["ann"], "Ann"]) {
       idp.claims = { preferred_username: other };

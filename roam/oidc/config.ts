@@ -36,6 +36,7 @@ const Provider = obj({
   owner: opt(obj({ claim: str({ min: 1 }), value: str({ min: 1 }) })),
   people: opt(PeopleEntry),
   autoRedirect: opt(bool()),
+  chooseAccount: opt(bool()),
 });
 const File = obj({ $schema: opt(str()), providers: opt(map(Provider)) });
 

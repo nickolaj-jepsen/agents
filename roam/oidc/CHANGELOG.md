@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `chooseAccount` has the provider ask which account to use at every sign-in, so someone refused can try again with another one without signing out there first.
+
 ## [0.2.0] - 2026-12-25
 
 - Lets in people other than the owner with `people`: each group at your provider gets a role in Roam, from member to owner.

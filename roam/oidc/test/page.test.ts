@@ -94,8 +94,10 @@ async function load(
 
 const signedOut = (providers: readonly NamedProvider[], type = "navigate", path = "/") =>
   load(signedOutScript(providers), `${ORIGIN}${path}`, { type });
-const signIn = (search: string, ...answers: readonly Response[]) => {
-  const script = /<script nonce="n">([\s\S]*)<\/script>/.exec(signInPage(named(), "n"))![1]!;
+const signIn = (search: string, ...answers: readonly Response[]) =>
+  signInWith(named(), search, ...answers);
+const signInWith = (provider: NamedProvider, search: string, ...answers: readonly Response[]) => {
+  const script = /<script nonce="n">([\s\S]*)<\/script>/.exec(signInPage(provider, "n"))![1]!;
   return load(script, `${ORIGIN}${PATH}${search}`, { answers });
 };
 
@@ -177,6 +179,19 @@ describe("the sign-in page", () => {
     assert.equal(page.ids.leave!.hidden, false);
     assert.equal(page.ids.ways!.hidden, false);
     assert.equal(local.getItem(SIGN_IN_STORAGE), null);
+  });
+
+  it("sends a refused account to the provider's choice of accounts where it has one", async () => {
+    const refused = async (more: object) => {
+      session.setItem("fireproof.oidc.state", "s");
+      const answer = Response.json({ account: "bob", leave: "https://idp.test/" }, { status: 403 });
+      return String(status(await signInWith(named(more), "?state=s&code=c", answer)));
+    };
+    assert.match(await refused({}), /sign out at Test <\/script> IdP first\.$/);
+    assert.match(
+      await refused({ chooseAccount: true }),
+      /To use another one, try again and choose it\.$/,
+    );
   });
 
   it("offers the other ways in after a failure, without going straight back", async () => {
