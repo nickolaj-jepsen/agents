@@ -108,6 +108,17 @@ export function parseHookInput(raw: string): HookInput | null {
   };
 }
 
+/**
+ * Completes a hook's output for its event. agy before 1.5.30 denies the tool call when a
+ * `PreToolUse` hook leaves `decision` out; "allow" is what later versions default to.
+ */
+export function hookOutput(
+  event: string | undefined,
+  output: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return event === "PreToolUse" ? { decision: "allow", ...output } : output;
+}
+
 /** Builds a `systemMessage` step for `injectSteps`; `userMarkdown` shows inline to the user only. */
 export function systemMessageStep(text: string, userMarkdown?: string): InjectStep {
   return userMarkdown !== undefined

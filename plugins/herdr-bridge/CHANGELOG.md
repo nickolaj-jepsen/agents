@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - **Breaking:** needs Claude Code 2.1.358 or later.
+- Fixed Antigravity (`agy`) before 1.5.30 denying every question, subagent, swarm and workflow call with "tool call denied by pre-tool hook".
 
 ## [0.2.0] - 2026-12-25
 

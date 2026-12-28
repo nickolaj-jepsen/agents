@@ -1,7 +1,7 @@
 /**
  * Antigravity lifecycle hook for `herdr-bridge`.
  * Updates `agents.session`, `agents.ask`, and `agents.children` on `HC_TERMINAL_ID`.
- * Always fails open and prints `{}` on stdout.
+ * Always fails open: it never blocks a tool call or adds to the turn.
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -72,10 +72,9 @@ async function publishChildren(
 }
 
 async function main(): Promise<void> {
-  const terminal = process.env.HC_TERMINAL_ID;
-  if (!terminal) return writeHookStdout({});
   const input = await readHookStdin();
-  if (!input) return writeHookStdout({});
+  const terminal = process.env.HC_TERMINAL_ID;
+  if (!input || !terminal) return writeHookStdout({});
   const hc = process.env.HERDR_HC || "hc";
   const event = input.hookEventName ?? "";
   const conversationId = input.conversationId ?? "";

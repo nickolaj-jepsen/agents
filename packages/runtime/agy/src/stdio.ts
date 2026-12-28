@@ -9,7 +9,7 @@ import {
   conversationServiceUrl,
   parseListConversations,
 } from "./conversation.ts";
-import { type HookInput, parseHookInput } from "./hooks-core.ts";
+import { type HookInput, hookOutput, parseHookInput } from "./hooks-core.ts";
 import { createMcpHandler, type McpServerOptions } from "./mcp-core.ts";
 
 /** Runs a newline-delimited JSON-RPC 2.0 MCP server on stdin/stdout. */
@@ -32,21 +32,29 @@ export function serveMcpStdio(options: McpServerOptions): void {
   });
 }
 
-/** Reads the whole hook stdin stream and parses it as a `HookInput`. */
+/** The event this hook process answers, known once `readHookStdin` has parsed it. */
+let hookEvent: string | undefined;
+
+/**
+ * Reads the whole hook stdin stream and parses it as a `HookInput`.
+ * Call it before any `writeHookStdout`, whose output depends on the event.
+ */
 export async function readHookStdin(): Promise<HookInput | null> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) {
     chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer));
   }
-  return parseHookInput(Buffer.concat(chunks).toString("utf8"));
+  const input = parseHookInput(Buffer.concat(chunks).toString("utf8"));
+  hookEvent = input?.hookEventName;
+  return input;
 }
 
-/** Writes a JSON response object for an Antigravity lifecycle hook. */
+/** Writes a JSON response object for an Antigravity lifecycle hook, completed by `hookOutput`. */
 export function writeHookStdout(output: Record<string, unknown> = {}): void {
-  process.stdout.write(`${JSON.stringify(output)}\n`);
+  process.stdout.write(`${JSON.stringify(hookOutput(hookEvent, output))}\n`);
 }
 
-/** Runs a hook entrypoint, emitting `{}` on any uncaught error so the host is never blocked. */
+/** Runs a hook entrypoint, emitting an empty response on any uncaught error so the host is never blocked. */
 export function runHook(fn: () => Promise<void>): void {
   fn().catch(() => writeHookStdout({}));
 }

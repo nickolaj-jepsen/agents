@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hookCwd, parseHookInput, systemMessageStep } from "./hooks-core.ts";
+import { hookCwd, hookOutput, parseHookInput, systemMessageStep } from "./hooks-core.ts";
 
 describe("hooks-core", () => {
   it("parses valid hook stdin and rejects invalid payloads", () => {
@@ -26,6 +26,16 @@ describe("hooks-core", () => {
     });
     expect(hookCwd(parsed!)).toBe("/repo/sub");
     expect(hookCwd({ workspacePaths: ["/ws"] })).toBe("/ws");
+  });
+
+  it("answers PreToolUse with a decision, and leaves other events alone", () => {
+    expect(hookOutput("PreToolUse")).toEqual({ decision: "allow" });
+    expect(hookOutput("PreToolUse", { decision: "deny", reason: "no" })).toEqual({
+      decision: "deny",
+      reason: "no",
+    });
+    expect(hookOutput("PostToolUse")).toEqual({});
+    expect(hookOutput(undefined)).toEqual({});
   });
 
   it("builds systemMessage steps with optional user_markdown", () => {
