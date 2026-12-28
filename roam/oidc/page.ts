@@ -78,6 +78,10 @@ export function signedOutScript(providers: readonly NamedProvider[]): string {
 /** The page at a provider's path: starts a login, and ends it when the browser is sent back. */
 export function signInPage({ name, settings }: NamedProvider, nonce: string): string {
   const path = pathOf(name);
+  const again =
+    settings.chooseAccount === true
+      ? "try again and choose it."
+      : `sign out at ${settings.title} first.`;
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -134,7 +138,7 @@ export function signInPage({ name, settings }: NamedProvider, nonce: string): st
     link.textContent = "Sign out at " + title;
     find("leave").hidden = false;
     return fail((done.account ? title + " signed you in as " + done.account + ", an account that" : "This account")
-      + " may not use this Pi. To use another one, sign out at " + title + " first.");
+      + " may not use this Pi. To use another one, " + ${js(again)});
   }
   if (!done?.token) return fail("Something went wrong.");
   localStorage.setItem(${js(SIGN_IN_STORAGE)}, done.token);

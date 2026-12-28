@@ -50,7 +50,7 @@ export class Oidc {
       const id = `${randomBytes(16).toString("base64url")}.${(Date.now() + LOGIN_MS).toString(36)}`;
       const state = `${id}.${this.#derive("state", id)}`;
       const to = new URL(authorization_endpoint);
-      const { owner, people, scopes = [] } = this.#settings;
+      const { owner, people, scopes = [], chooseAccount } = this.#settings;
       const email = [owner?.claim, people?.claim].includes("email") ? ["email"] : [];
       const query = {
         response_type: "code",
@@ -63,6 +63,8 @@ export class Oidc {
           .update(this.#derive("verifier", id))
           .digest("base64url"),
         code_challenge_method: "S256",
+        // A provider may refuse a prompt it doesn't know, so it is asked only where the file says so.
+        ...(chooseAccount === true ? { prompt: "select_account" } : {}),
       };
       for (const [key, value] of Object.entries(query)) to.searchParams.set(key, value);
       return { to: to.href, state };
