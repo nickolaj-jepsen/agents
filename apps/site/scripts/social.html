@@ -23,17 +23,17 @@
       font: 700 104px/1 var(--fp-mono);
       color: var(--fp-text-strong);
     }
-    h1::before {
-      content: "";
-      width: 22px;
-      height: 104px;
-      background: var(--fp-accent);
+    /* The tile is the ground of the page, so only the drawing shows. Its own margin hangs out on the left. */
+    img {
+      width: 152px;
+      height: 152px;
+      margin-left: -10px;
     }
     p {
       margin: 0;
       font: 400 52px/1.35 var(--fp-serif);
     }
   </style>
-  <h1>agents</h1>
+  <h1><img src="../public/favicon.svg" alt="" />agents</h1>
   <p>Plugins and skills for<br />Claude Code and pi</p>
 </html>

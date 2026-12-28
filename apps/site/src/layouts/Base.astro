@@ -13,6 +13,7 @@ import mono from '@fireproofed/design/fonts/openmono-regular.woff2?url';
 import serif from '@fireproofed/design/fonts/source-serif-4-latin-opsz-normal.woff2?url';
 import { themeInit } from '@fireproofed/design/scripts/theme';
 import theme from '@fireproofed/design/theme.json';
+import Logo from '../components/Logo.astro';
 import Sprite from '../components/Sprite.astro';
 import { BUILT_FROM } from '../lib/build.ts';
 import { github, href, LICENSE, REPO_URL } from '../lib/content.ts';
@@ -75,6 +76,7 @@ const current = (p: (typeof parts)[number]) =>
   <body>
     <Sprite />
     <Masthead name="agents" href={href()} position={bar ? 'static' : undefined}>
+      <Logo slot="logo" />
       {parts.map((p) => <a href={p.to} aria-current={current(p)}>{p.label}</a>)}
       <a href={REPO_URL}>GitHub</a>
     </Masthead>
