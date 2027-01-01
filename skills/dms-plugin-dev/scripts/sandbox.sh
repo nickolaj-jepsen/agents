@@ -100,9 +100,12 @@ up() {
   cp -L "$real_home/.cache/dms/dms-colors.json" "$base/home/.cache/dms/" 2>/dev/null || true
   cp -L "$real_home/.local/state/dms/session.json" "$base/home/.local/state/dms/" 2>/dev/null || true
   # The markers of what you've already dismissed, or a welcome window covers the screen.
-  find -L "$real_home/.config/dms" -maxdepth 1 -type f -name '.*' -exec cp -L -t "$base/home/.config/dms/" {} +
+  if [ -d "$real_home/.config/dms" ]; then
+    find -L "$real_home/.config/dms" -maxdepth 1 -type f -name '.*' -exec cp -L -t "$base/home/.config/dms/" {} + 2>/dev/null || true
+  fi
 
   for plugin in "${plugins[@]}"; do
+    [[ "$plugin" == ?*=?* ]] || die "--plugin expects <dir>=<id>"
     cp -RL "${plugin%%=*}" "$base/home/.config/dms/plugins/${plugin##*=}"
     enabled+="${enabled:+,}\"${plugin##*=}\":{\"enabled\":true}"
   done
@@ -139,10 +142,20 @@ up() {
   background "$base/keyboard.log" "$wtype" -s 86400000
 
   background "$dms_log" "$DMS" run --qs-child -c "$DMS_DIR"
+  local dms_pid=$! loaded=0
   for _ in $(seq 1 60); do
-    grep -q 'Daemon plugin loaded\|DankBar: Plugin loaded' "$dms_log" 2>/dev/null && break
+    if grep -q 'Daemon plugin loaded\|DankBar: Plugin loaded' "$dms_log" 2>/dev/null; then
+      loaded=1
+      break
+    fi
+    if ! kill -0 "$dms_pid" 2>/dev/null; then
+      die "dms exited before loading plugin; inspect with sandbox.sh log"
+    fi
     sleep 0.5
   done
+  if [ "$loaded" -eq 0 ]; then
+    printf 'sandbox: plugin did not report loaded; inspect with sandbox.sh log\n' >&2
+  fi
   sleep 2
 }
 

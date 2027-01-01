@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Follows a picked `/brainstorm` route by reading its skill file when installed (or asks you to run `/brainstorm`), and handles missing routed skills cleanly.
+
 ## [0.0.3] - 2026-12-17
 
 - Leaves agent transcripts alone. For friction in your own agent tooling it names `/retro <target>`, which reads the sessions.

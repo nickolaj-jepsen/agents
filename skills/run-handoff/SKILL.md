@@ -18,7 +18,7 @@ You are the lead. You decide who builds each item, check every result yourself, 
 - The run is unattended, and your context is its scarcest resource. Workers build and repair, logs stay in files, and you read reports.
 - Words after the directory are the owner's on models or pace ("sonnet for most work", "review only at the end"). They override the defaults here; record them in the ledger so a resumed lead keeps to them.
 
-Before the first spawn, read the reference for your harness: [Claude Code](references/claude-code.md) or [pi](references/pi.md). It names the models, and how a worker is started, awaited and stopped.
+Before the first spawn, read the reference for your harness: [Claude Code](references/claude-code.md) or [pi](references/pi.md). It names the models, and how a worker is started, awaited and stopped. On another harness (such as Antigravity or Codex): spawn one fresh subagent per item with an explicit model tier (cheaper for routine items and repairs, strongest for `hard` items, escalations and the final review, falling back to the default model if tiers aren't configurable); use the harness's native timer tool for the deadline alarm (e.g. Antigravity `schedule` instead of shell `sleep`), or poll on return if the harness only waits synchronously.
 
 ## Start or resume
 
@@ -27,7 +27,7 @@ Before the first spawn, read the reference for your harness: [Claude Code](refer
 3. **Resume** if `PROGRESS.md` exists. Check it against git: the integration branch, the item branches and worktrees, their commits. Where they disagree, git wins and the ledger is corrected. Keep uncommitted work. An item whose row says `done` stays done. An item in flight whose worker doesn't answer continues from its branch with a fresh one and a new alarm. A check result holds only for the tree it ran on. Continue from "Now".
 4. **First run.**
    - Running a handoff is the user asking for worktrees: create the integration worktree, branch `<slug>`, off the base in Context, with the user's worktree tooling. A plan across repositories gets one integration branch per repository. All building happens in worktrees of this run.
-   - Create `PROGRESS.md` from the template, with the plan's Open questions under "For the owner".
+   - Create `PROGRESS.md` from [references/progress.md](references/progress.md), with the plan's Open questions under "For the owner".
    - Apply Context's setup, then run its checks once. Record their durations and anything that differs from the plan's baseline.
 
 ## Loop
@@ -59,9 +59,9 @@ An item is **integrated** when its commits are on the integration branch and its
 
 Everything else is yours to decide: a default that proves wrong, a proposed interface that doesn't fit, an item that needs splitting, a `Later` line to cut into items (an outcome, a check you ran now, its blockers and marks). Decide, log a **ruling** (what, why, what it costs if wrong) and continue. A spike ends in a ruling too: its answer, and the items it changes.
 
-When the tracer integrates, review it once (see Reviews), then reread the remaining items against what it taught you. Reorder, split or drop them, each with a ruling.
+When the tracer integrates, review it once (read [references/reviews.md](references/reviews.md) before any review: the tracer, each `review` item before its dependents start, any Risks boundary, or the final branch), then reread the remaining items against what it taught you. Reorder, split or drop them, each with a ruling.
 
-The run ends when "Done when" passes, or when every remaining item is parked or downstream of a parked one.
+The run ends when "Done when" passes, or when every remaining item is parked or downstream of a parked one. Read [references/finish.md](references/finish.md) and run the finish sequence.
 
 ## Worker brief
 
@@ -73,61 +73,14 @@ The run ends when "Done when" passes, or when every remaining item is parked or 
 - **Limits:** it builds this one item, on its branch, alone: `HANDOFF.md` and `PROGRESS.md` are the lead's, further agents are the lead's to start, and its only message is the report. A plan decision that blocks it is reported as it stands.
 - **Report:** its final message, at most 15 lines. First line exactly `DONE`, `PARTIAL` or `BLOCKED`. Then the commits, the check command and the last lines of its output, what remains, concerns, and anything that contradicts the plan. Logs stay in files and the report gives their paths.
 
-## Reviews
-
-- By default: the tracer, each `review` item before its dependents start, and the whole branch against its base at the end. A plan of one item is reviewed once, at the end. Add a security review after any item that touches a boundary in the plan's Risks, and at the end.
-- Each review is one reviewer. A second one on the same diff is only ever the security review, or the area readers of a large final review.
-- A reviewer is a fresh, read-only subagent. Give it the exact diff range, the plan's path and the item IDs the diff covers, and for a review before the end, which items are still unbuilt. It gets the diff, never the workers' reports.
-- Ask it for defects, checks that pass without proving the outcome, added tests that cannot fail or that repeat another, scope drift, uncovered Risks, and owner decisions with no reachable path yet. The security reviewer gets only the boundaries and the diff, and is asked for a path by which untrusted input crosses one.
-- One round each. You confirm a finding by reading the code it names. One fresh worker fixes the confirmed defects in one pass, and a closure check ends the review: a fresh cheap reviewer reads only the fix diff against those findings. Notes that block nothing go in the final report for the owner to pick from. Fresh reviewers on a small diff keep finding new edge cases, so a second full review is only for fixes that changed the design.
-- A capped or missing report is not approval.
-- Above about 3,000 changed lines, cheap readers can cover areas separately for the final review. One strong reviewer still reads the whole diff and owns what crosses areas.
-
 ## PROGRESS.md
 
-Rewrite it; don't append. Keep it under about 150 lines: detail lives in commits and log files, and the ledger links to them. Update it before ending a turn and whenever a result changes the next action. Take every time you write from `date`: your own sense of elapsed time is wrong.
-
-```markdown
-# Progress: <slug>
-
-## Now
-
-<Integration worktree, branch, base and tip. In flight: item, worker, branch or worktree, dispatched at, deadline. Uncommitted paths to keep. The next action.>
-
-## Items
-
-| ID | Status | Commits | Check command, exit and log | Built by (model) | Findings and next action |
-
-## Rulings
-
-<Dated, one line each: what was decided, why, and what it costs if wrong.>
-
-## For the owner
-
-<Dated, with an ID (Q1…): what is needed, the evidence, the options and your pick, what was done meanwhile, and the answer once there is one.>
-
-## Surprises
-
-## Retro
-
-<Written when the run ends: what the plan got wrong or left out; which items needed a repair, an escalation or parking, and why; what the run cost in wall-clock and models.>
-```
-
-Status is one of `todo`, `in flight`, `done`, `parked`.
-
-## Finish
-
-1. If the base moved, rebase onto it once. Then run the plan's "Done when" checks on the final tree.
-2. Run the final review, and the security review if the plan's Risks name untrusted input. Fix and verify as in Reviews.
-3. Stop every worker and alarm still running. Fold fixups into the commits they repair, so the branch reads as logical changes; a rewrite that leaves `git rev-parse HEAD^{tree}` unchanged keeps its check results. Write the retro.
-4. Report in chat: what is done, with check results; what is parked and on what; failures and skips, stated plainly; every ruling, since each is a decision the owner may want to reverse; the review notes left unfixed; what the run cost; the retro; the branch and the worktrees left.
-5. Ask, in one round, every unanswered question under "For the owner", with what was done meanwhile as the recommended answer. Use the harness's question tool when they fit. Build what the answers call for.
-6. Landing is the owner's call. Whenever it comes up, name first what is still unanswered. Once the branch has landed and no parked item is left, offer to move the plan directory to `plans/history/<slug>/`, and move it only on a yes.
+Rewrite it; don't append. Keep it under about 150 lines: detail lives in commits and log files, and the ledger links to them. Update it before ending a turn and whenever a result changes the next action. Take every time you write from `date`: your own sense of elapsed time is wrong. Status is one of `todo`, `in flight`, `done`, `parked`. Template for first run: [references/progress.md](references/progress.md).
 
 ## Traps
 
 - Remove a worktree by its path, and only one this run created. A tool that closes a worktree can also prune branches it considers finished, so record a branch's tip before closing anything.
-- Stopping a worker doesn't stop what it launched. Select its processes by `/proc/<pid>/cwd` under its worktree; `pgrep -f <text>` also matches your own shell.
+- Stopping a worker doesn't stop what it launched. Select its processes by working directory under its worktree — on Linux check `/proc/<pid>/cwd`; on macOS use `lsof -a -d cwd -Fn` filtered to the worktree path (`pgrep -f <text>` also matches your own shell).
 - Run a rebase on its own line and check `git status` afterwards: `git rebase … | tail` hides a conflict stop.
 - After a provider or model change, or a long pause, resume from the ledger in a fresh context: carrying the old one rereads the whole run on every turn.
 - A worker killed by a usage limit leaves its commits. After the reset, continue with a fresh worker from the branch. A provider rate limit is a failed dispatch: lower the concurrency instead of repeating the same batch.

@@ -17,11 +17,11 @@ The user wants their agent setup changed so that what went wrong in past session
 
 The arguments set which sessions are the evidence. Say in a line which scope you took and what you'll read, then go.
 
-- None: this session. The conversation in context is the evidence. When part of it was compacted away, read it whole with the reader's `session` command.
+- None: this session. The conversation in context is the evidence. When part of it was compacted away, read it whole with the reader's `session latest --cwd <dir>` command.
 - A session ("the last one here", an id): that session, through the reader.
 - A target, a complaint or a hunch ("agent-setup", "the hub keeps announcing the wrong state", "why is it lazier in this repo?"): every session that bears on it. A bare name means: how has this been going, and what would improve it?
 
-The reader and the rules for reading sessions belong to [mine](../mine/SKILL.md). Read it for every scope except this session in context. Its evidence, findings and privacy sections hold here, and its reply section is for when it runs alone.
+The reader and the rules for reading sessions live in `mine`. Read [mine](../mine/SKILL.md) whenever you use the reader (including when this session was compacted). Its evidence, findings and privacy sections hold here, and its reply section is for when it runs alone.
 
 ## Findings
 
@@ -60,10 +60,10 @@ End with the pick list, one line per change: `N. <finding> · <k of N, or turn n
 
 ## After the picks
 
-Do what the user says with the list: build the picks in this session and run the repo's checks, look into the open ones, or hand a finding to the skill they name. Text an agent will read follows [writing for agents](../writing-for-agents/SKILL.md). Commit by the repo's own rules.
+Do what the user says with the list: build the picks in this session and run the repo's checks, look into the open ones, or hand a finding to the routed skill. Because `/brainstorm` is user-invoked only, follow a picked `/brainstorm` route by reading `../brainstorm/SKILL.md` beside this skill directory if it is present; otherwise ask the user to run `/brainstorm <finding>`. If `/grill-me` isn't installed (for example in a bundle-only install), run a short structured Q&A inline or tell the user. Text an agent will read follows [writing for agents](../writing-for-agents/SKILL.md). Commit by the repo's own rules.
 
 ## The note
 
-A run over many sessions keeps a note: `findings/<target>.md` in the store of the project the target belongs to (the checkout sees the store as `.agents/store`), never committed. It holds the date and the runs read, then each finding with its evidence, its change, the rung the change used and its status: built, open, or rejected with the user's reason. Mine's privacy rules bound what it quotes. A run over one session adds to it only the findings left open.
+A run over many sessions keeps a note: `findings/<target>.md` in `.agents/store/` (create the folder if it is missing, and from another worktree use its absolute path), never committed. For a project target, write it to that project's `.agents/store/`; for a global or cross-repo target, write it to the repo that owns the target, or the current checkout's `.agents/store/` if none owns it. It holds the date and the runs read, then each finding with its evidence, its change, the rung the change used and its status: built, open, or rejected with the user's reason. Mine's privacy rules bound what it quotes. A run over one session adds to it only the findings left open.
 
 When the note already exists this is a rerun. Read it first, pass `--since <its date>` to the reader and update it in place. A rejected finding stays off the list unless its reason no longer holds, and a built one that shows up again is a promotion.

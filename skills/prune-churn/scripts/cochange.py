@@ -17,7 +17,7 @@ left out.
 
 import argparse
 import fnmatch
-import os.path
+import os
 import re
 import subprocess
 import sys
@@ -149,9 +149,25 @@ def main():
                 tag[f] += 1
                 partners[f].update({str(PurePosixPath(o).parent) for o in others})
 
-    # git paths are repo-root-relative; accept paths relative to the cwd too.
-    prefix = git("rev-parse", "--show-prefix").strip()
-    specs = [os.path.normpath(os.path.join(prefix, p)) for p in args.pathspec]
+    # git paths are repo-root-relative; resolve symlinks on top/cwd before normalizing pathspecs.
+    top = os.path.realpath(git("rev-parse", "--show-toplevel").strip())
+    cwd = os.path.realpath(os.getcwd())
+    specs = []
+    for p in args.pathspec:
+        full = (
+            (
+                os.path.realpath(p)
+                if os.path.isabs(p)
+                else os.path.normpath(os.path.join(cwd, p))
+            )
+            if p
+            else top
+        )
+        rel = os.path.relpath(full, top)
+        if rel in ("", "."):
+            specs = []
+            break
+        specs.append(rel.replace(os.sep, "/"))
 
     def wanted(f):
         return not specs or any(

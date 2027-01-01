@@ -2,15 +2,18 @@
 
 Generate diverse, realistic test inputs that cover the failure space of an LLM pipeline.
 
+**Contents:** [Prerequisites](#prerequisites) · [Core Process](#core-process) · [Sampling Real User Data](#sampling-real-user-data)
+
 ## Prerequisites
 
-Before generating synthetic data, identify where the pipeline is likely to fail. Ask the user about known failure-prone areas, review existing user feedback, or form hypotheses from available traces. Dimensions (Step 1) must target anticipated failures, not arbitrary variation.
+- **Target anticipated failures.** Before generating synthetic data, identify where the pipeline is likely to fail (ask the user, review feedback, or inspect available traces). Dimensions in Step 1 must target failure-prone regions, not arbitrary variation.
+- **Skip synthetic data when LLMs cannot simulate the domain realistically:** when no one can judge whether a trace is realistic (use real data instead), for complex domain-specific structures (legal filings, medical records) where LLMs miss structural nuance, or for low-resource languages and dialects.
 
 ## Core Process
 
 ### Step 1: Define Dimensions
 
-Dimensions are axes of variation specific to your application. Choose dimensions based on where you expect failures.
+Define explicit axes of variation specific to your application — prompting "give me test queries" without dimensions and tuples produces generic, repetitive, happy-path examples. Choose dimensions based on where you expect failures:
 
 ```
 Dimension 1: [Name] — [What it captures]
@@ -109,13 +112,3 @@ When you have real queries available, don't sample randomly. Use stratified samp
 3. **Sample from each group** — ensures coverage across query types, not just the most common ones.
 
 When both real and synthetic data are available, use synthetic data to fill gaps in underrepresented query types.
-
-## Anti-Patterns
-
-- **Unstructured generation.** Prompting "give me test queries" without the dimension/tuple structure produces generic, repetitive, happy-path examples.
-- **Single-step generation.** Generating tuples and queries in one prompt produces less diverse results than the two-step separation.
-- **Arbitrary dimensions.** Dimensions that don't target failure-prone regions waste test budget.
-- **Skipping user review of tuples.** Without the user validating tuples first, you can't judge whether LLM-generated tuples are realistic.
-- **Synthetic data when no one can judge realism.** If no one can judge whether a synthetic trace is realistic, use real data instead.
-- **Synthetic data for complex domain-specific content** (legal filings, medical records) where LLMs miss structural nuance.
-- **Synthetic data for low-resource languages or dialects** where LLM-generated samples are unrealistic.

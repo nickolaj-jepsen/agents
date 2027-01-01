@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **Breaking:** commits the verified cut by default (staging only edited files, never pushing); pass `no commit` to leave edits in the working tree.
+- Applies the decision review before deleting approved source pages, records the pre-cut `HEAD` SHA before editing for rollback reporting, and runs the follow-up `prune-comments` pass with `no commit`.
+- Accepts freeform instructions and removes the stale reference to an unavailable `plain` skill.
+
 ## [0.2.1] - 2026-12-01
 
 - Licensed under GPL-3.0-or-later. It stated no licence before.

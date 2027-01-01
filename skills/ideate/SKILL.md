@@ -1,6 +1,6 @@
 ---
 name: ideate
-description: Find what is worth doing with a repo, one area of it or a tool, and show the evidence for it. Gives ranked ideas for an open question, approaches for a design problem, or a sourced answer for a research question.
+description: Find what is worth doing with a repo, one area of it or a tool, with evidence.
 disable-model-invocation: true
 argument-hint: "<area, question or problem> [--big|--quick] [--no-web]"
 metadata:
@@ -17,6 +17,7 @@ The user has an open question about what to do with something: where a repo coul
   - A research question ("is there a tool that helps with Y?") gets an answer with sources.
   - A list of frustrations gets the causes behind them and what would remove them.
 - With no arguments, ask what to look at.
+- When the goal is already settled and only needs approach options, `/brainstorm <goal>` fits better; for a head-to-head evaluation of external tools or products, `/compare <candidates>` fits better.
 - A cleanup inventory (disk usage, leftovers) or a topic outside code needs none of this, so answer it directly.
 
 ## Bar and flags
@@ -39,10 +40,10 @@ If fewer ideas survive than you hoped, report the shortfall rather than lower th
 Read what the ask touches, and sweep the whole repo only when it names no area.
 
 - The code, docs and agent instructions in that area.
-- Git history: the files that change most for their size, files that change together, recurring `fix:` commits.
+- Git history: check commit count first (`git rev-list --count HEAD`); skip churn analysis on shallow or single-dump histories, ignore lockfiles, generated files and bot commits, and scope to the area with `-- <path>` to find files that change most for their size, files that change together, and recurring fix commits.
 - TODO, FIXME and HACK comments, and open issues when the ask is about them.
 - Peer projects and what the main dependencies shipped recently, unless `--no-web`.
-- For tooling the user runs themselves (CLIs, agent harnesses, skills, editor config): their shell history, read-only, for friction they hit. Friction that shows in agent sessions is `/retro <target>`'s question: name it as the next step and leave the transcripts to it.
+- For tooling the user runs themselves (CLIs, agent harnesses, skills, editor config): their shell history, read-only (see [Privacy](#privacy)), for friction they hit. For friction in agent sessions, name `/retro <target>` instead and leave the transcripts to it.
 
 Lenses are prompts for finding ideas. Pick the ones the ask calls for:
 
@@ -69,7 +70,7 @@ Answer the ask in whatever shape fits it. For a question or a design problem tha
 
 When the reply is a set of ideas to pick from, rank them by payoff per effort and end with a numbered list, one line per idea: `N. <title> · <S|M|L> · <build|/grill-me|/brainstorm>`. The route is `/brainstorm` when the approach is still open, `/grill-me` when it's clear but holds decisions, and build when it's straightforward. Keep the route last on the line and put each idea's payoff in the prose above the list: the `answer` plugin turns a reply that ends in such a list into a form to pick from, and it reads the route off the end of each item. Mention dependencies between ideas, anything rejected that the user might expect, and which one to start with.
 
-After the reply, do what the user says: build the picks in this session and run the repo's checks, answer follow-ups, or hand an idea to the skill they name.
+After the reply, do what the user says: build the picks in this session and run the repo's checks, answer follow-ups, or hand an idea to the routed skill. Because `/brainstorm` is user-invoked only, follow a picked `/brainstorm` route by reading `../brainstorm/SKILL.md` beside this skill directory if it is present; otherwise ask the user to run `/brainstorm <idea>`. If another routed skill (such as `/grill-me`) isn't installed, handle it cleanly inline or tell the user.
 
 ## The ideas file
 
@@ -79,6 +80,6 @@ A ranked-ideas run is worth a file: `ideas/<focus slug>.md` in the project's sto
 
 Shell history is private.
 
-- Its text never goes to disk, the ideas file included: paraphrase the friction. Never quote a secret, and quote a phrase rather than a passage. Work profile material is paraphrased, never quoted.
+- Its text never goes to disk, the ideas file included: paraphrase the friction. Never quote a secret, and quote a phrase rather than a passage.
 - Search queries never carry text from shell history.
 - Every subagent brief repeats these rules.

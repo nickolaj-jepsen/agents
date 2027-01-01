@@ -1,6 +1,7 @@
 ---
 name: grill-me
 description: "Interview the user in rounds about a plan, design or decision until its open questions are settled. Use only when the user asks to be grilled or to stress-test a plan, or when another skill says to grill."
+argument-hint: "[plan or topic]"
 metadata:
   version: 0.2.0
   summary: "Interviews you about a plan in rounds until its decisions are settled."

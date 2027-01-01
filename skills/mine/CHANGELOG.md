@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- Reads Antigravity CLI (`agy`) and desktop app (`agy-app`) transcripts from `~/.gemini/antigravity*/brain/`, including skill loads and `~/.gemini/config/skills`.
+- Reads Antigravity CLI (`agy`) and desktop app (`agy-app`) transcripts from `~/.gemini/antigravity*/brain/`, including skill loads and `~/.gemini/config/skills`, and triggers automatically for Antigravity session questions too.
+- Fixes `condense` crashing with `KeyError: 'call_id'` on Antigravity runs, ignores repo-source `SKILL.md` reads when counting Antigravity skill invocations, and strips `read_file` line-number wrappers so Antigravity skill runs match their git commit version.
+- Speeds up `--since` (file mtime pre-filter), `session <id>` (path pre-filter before full scan), and multi-skill version matching (indexed per skill).
 
 ## [0.0.3] - 2026-12-17
 

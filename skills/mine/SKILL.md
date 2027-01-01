@@ -1,6 +1,6 @@
 ---
 name: mine
-description: "Find out from past Claude Code and pi sessions how the user's agents have been working: how often, how well, what goes wrong and why. Use when agents keep doing something, when asked how well or how often a skill, plugin, tool or hook works, or before improving one from session logs. It answers and stops. Not for looking up what one session did, or log cleanup."
+description: "Find out from past Claude Code, pi and Antigravity sessions how the user's agents have been working: how often, how well, what goes wrong and why. Use when agents keep doing something, when asked how well or how often a skill, plugin, tool or hook works, or before improving one from session logs. It answers and stops. Not for looking up what one session did, or log cleanup."
 argument-hint: "<question, complaint or target>"
 metadata:
   version: 0.0.3
@@ -16,7 +16,7 @@ The user has a hunch or a complaint about how their agents have been working, an
 
 ## Evidence
 
-`python3 <skill-dir>/scripts/sessions.py` (substitute this skill directory's absolute path) reads Claude Code, its work profile, pi, and Antigravity (`agy` and `agy-app`) transcripts, read-only. `--help` has every flag. Each call scans every session, `--since` or not, so it takes from under a minute to several: give it a long timeout or run it in the background. A pi-agents agent's turns live in pi-agents' own store, which the reader doesn't read yet, so it sees the spawn and result messages but not the agent's conversation.
+`python3 <skill-dir>/scripts/sessions.py` (substitute this skill directory's absolute path) reads Claude Code, its work profile, pi, and Antigravity (`agy` and `agy-app`) transcripts, read-only. `--help` has every flag. `--since` skips transcripts older than that date by file mtime and `session <id>` narrows by path first, while full-history scans still read every session and can take a minute or more: give unscoped calls a long timeout or run them in the background. A pi-agents agent's turns live in pi-agents' own store, which the reader doesn't read yet, so it sees the spawn and result messages but not the agent's conversation.
 
 - `runs <matchers> [--since DATE] [--show IDS|all]`: a signal header, then one line per run of a skill, tool or command. `--show` prints runs condensed.
 - `work --path SUBSTR [--mention REGEX]`: your typed turns in the recent sessions that edited or discussed something. It shows what was decided and why, and the complaints already made.
@@ -43,9 +43,9 @@ Transcripts are rarely the only evidence, and often not the fastest:
 
 ## Reading many runs
 
-With a handful of runs, read them yourself with `--show`. With more, take the most recent, keep a few from each version, and say how many you left unread. Hand batches of about eight to fresh subagents on a cheaper model (`model: "sonnet"` in Claude Code; in pi the `researcher` or `reviewer` profile, which carries `auto/deepseek-v4.1-flash`), and say how many you're starting.
+With a handful of runs, read them yourself with `--show`. With more, take the most recent, keep a few from each version, and say how many you left unread. Hand batches of about eight to fresh, read-only subagents on a fast, cheaper model (e.g. `model: "sonnet"` in Claude Code, the `researcher` or `reviewer` profile in pi, or a `flash` subagent in Antigravity), and say how many you're starting.
 
-Give each one the question, its run ids, the reader command to run itself and the privacy rules below. Ask for notes in its reply and no files. A fresh pi agent can't see this conversation, so the brief stands alone, and no pi agent may spawn another (`spawn: true` stays off). Per run, what's worth asking for: the first point where it went worse than it should have, with its turn number, or "clean"; what the user did once the target's part was done; and what went wrong that wasn't the target's fault.
+Give each one the question, its run ids, the reader command to run itself and the privacy rules below. Ask for notes in its reply and no files. A fresh subagent can't see this conversation, so the brief stands alone, and subagents must not spawn further subagents (in pi, keep `spawn: true` off). Per run, what's worth asking for: the first point where it went worse than it should have, with its turn number, or "clean"; what the user did once the target's part was done; and what went wrong that wasn't the target's fault.
 
 A correction is the user redirecting, repeating themselves, rejecting an approach or interrupting. "Yes", "no" and a letter in an interview are answers.
 

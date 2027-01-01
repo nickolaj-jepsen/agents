@@ -2,9 +2,12 @@
 
 Design a binary Pass/Fail LLM-as-Judge evaluator for one specific failure mode. Each judge checks exactly one thing.
 
+**Contents:** [Prerequisites](#prerequisites) · [The Four Components](#the-four-components) · [Inputs](#choosing-what-to-pass-to-the-judge) · [Model Selection](#model-selection) · [Next Step](#next-step)
+
 ## Prerequisites
 
 - Error analysis is complete. The failure mode is identified.
+- **Fix specification failures in the prompt first.** If the application prompt never asked for the expected behavior, update the prompt before building a judge (unless you want a regression guard for a critical requirement).
 - You have human-labeled traces for this failure mode (at least 20 Pass and 20 Fail examples).
 - A code-based evaluator cannot check this failure mode. Exhaust code-based options before reaching for a judge — many failure modes that seem subjective reduce to keyword checks, regex, or API calls when you understand the domain. Example: detecting whether an AI interviewing coach suggests "general" questions (asking about typical behavior instead of a specific past event) seems to require semantic understanding, but in practice a keyword check for words like "usually," "typical," and "normally" could work quite well.
 
@@ -25,7 +28,7 @@ Not: "Evaluate whether the email is good" or "Rate the email quality from 1-5."
 
 ### 2. Pass/Fail Definitions
 
-Outcomes are strictly binary: Pass or Fail. No Likert scales, no letter grades, no partial credit. Define exactly what constitutes Pass and Fail. These definitions come from your error analysis failure mode descriptions.
+Outcomes are strictly binary: Pass or Fail. No Likert scales (1-5), letter grades, or partial credit — ordinal scales sound precise but cannot be calibrated cleanly because annotators disagree on adjacent scores, and the judge inherits that noise. If you need severity, use multiple binary judges (e.g. "factually wrong" and "dangerously wrong") rather than one ordinal scale. Define exactly what constitutes Pass and Fail from your error analysis failure mode descriptions.
 
 ```
 ## Definitions
@@ -124,12 +127,6 @@ For long documents, feed only the relevant snippet, not the entire document.
 
 Start with the most capable model available. The same model used for the main task works as judge (the judge performs a different, narrower task). Optimize for cost later once alignment is confirmed.
 
-## Anti-Patterns
+## Next Step
 
-- **Vague criteria like "is this helpful?"** Target a specific, observable failure mode from error analysis.
-- **Holistic judge for the entire trace.** A single judge covering multiple dimensions produces unactionable verdicts.
-- **No few-shot examples.** Without examples, the model won't know what counts as a failure in your application.
-- **Dev/test examples used as few-shot.** This is data leakage. Use only the training split.
-- **Likert scales (1-5, letter grades, etc.).** Binary pass/fail only. Likert scales produce scores that sound precise but can't be calibrated: annotators disagree on the difference between a 3 and a 4, and the judge inherits that noise. Binary forces you to define a clear decision boundary upfront, which makes inter-annotator agreement measurable and the judge's errors actionable. If you need to capture severity, use multiple binary judges (e.g., "factually wrong" and "dangerously wrong") rather than one ordinal scale.
-- **Skipping validation.** Measure alignment with human labels using [validate-evaluator](validate-evaluator.md) before trusting the judge.
-- **Judges for specification failures without fixing the prompt first.** If the prompt never asked for the behavior, add the instruction before building an evaluator. For critical requirements, a judge can still serve as a regression guard.
+Measure judge alignment against human labels before trusting it in production: follow [validate-evaluator](validate-evaluator.md).

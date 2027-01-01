@@ -2,6 +2,8 @@
 
 Inspect an LLM eval pipeline and produce a prioritized list of problems with concrete next steps.
 
+**Contents:** [Overview](#overview) · [Prerequisites](#prerequisites) · [Diagnostic Checks](#diagnostic-checks) · [No Eval Infrastructure](#no-eval-infrastructure) · [Report Format](#report-format) · [Anti-Patterns](#anti-patterns)
+
 ## Overview
 
 1. Gather eval artifacts: traces, evaluator configs, judge prompts, labeled data, metrics dashboards
@@ -158,7 +160,7 @@ Present findings ordered by impact. For each:
 ### [Problem Title]
 **Status:** [Problem exists / OK / Cannot determine]
 [1-2 sentence explanation of the specific problem found]
-**Fix:** [Concrete action, referencing a skill or article]
+**Fix:** [Concrete action, referencing a workflow in this skill or an article]
 ```
 
 Group under the six diagnostic areas. Omit areas where no problems were found.
@@ -167,6 +169,3 @@ Group under the six diagnostic areas. Omit areas where no problems were found.
 
 - Running the audit as a checklist without inspecting actual artifacts.
 - Reporting generic advice disconnected from what was found in the user's pipeline.
-- Recommending evaluators before error analysis is complete.
-- Suggesting LLM judges for failures that code-based checks can handle.
-- Treating this audit as a one-time event. Re-audit after significant pipeline changes.

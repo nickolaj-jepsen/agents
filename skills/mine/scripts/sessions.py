@@ -47,7 +47,7 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 HOME = os.path.expanduser("~")
 CLAUDE_ROOTS = [
@@ -104,6 +104,18 @@ SKILL_DIRS = [
     f"{HOME}/.agents/skills",
     f"{HOME}/.gemini/config/skills",
 ]
+AGY_BUILTIN_SKILL_DIRS = [
+    f"{HOME}/.gemini/antigravity-cli/builtin/skills",
+    f"{HOME}/.gemini/antigravity/builtin/skills",
+]
+INSTALLED_SKILL_MARKERS = (
+    "/.agents/skills/",
+    "/.claude/skills/",
+    "/.claude-work/skills/",
+    "/.gemini/config/skills/",
+    "/.gemini/antigravity-cli/builtin/skills/",
+    "/.gemini/antigravity/builtin/skills/",
+)
 WIDTH = {"prompt": 1500, "say": 1200, "result": 240}
 
 _warned_zstd = False
@@ -573,10 +585,53 @@ def _infer_agy_cwd(path_value):
     return os.path.dirname(path_value)
 
 
+def _is_installed_skill_path(path):
+    """True when `path` is a SKILL.md under an installed/builtin skill root, not repo source."""
+    if not isinstance(path, str) or not path.endswith("/SKILL.md"):
+        return False
+    if any(
+        path.startswith(d.rstrip("/") + "/")
+        for d in (*SKILL_DIRS, *AGY_BUILTIN_SKILL_DIRS)
+    ):
+        return True
+    return any(marker in path for marker in INSTALLED_SKILL_MARKERS)
+
+
+def _strip_agy_read_output(text):
+    """Strip Antigravity read_file timestamps, line-range header, and `N: ` prefixes."""
+    if not isinstance(text, str):
+        return ""
+    text = re.sub(r"^(?:Created At:[^\n]*\n|Completed At:[^\n]*\n)+", "", text)
+    header = re.match(
+        r"^(?:Showing lines \d+-\d+ of \d+|Partial read \([^\n]+\))[^\n]*\n", text
+    )
+    if header:
+        text = text[header.end() :]
+    if header or re.match(r"^\d+: ", text):
+        text = re.sub(r"(?m)^\d+: ?", "", text)
+    return text
+
+
+def _agy_full_step(path, step, cache):
+    if step is None:
+        return None
+    if "loaded" not in cache:
+        cache["loaded"] = {}
+        full_path = os.path.join(os.path.dirname(path), "transcript_full.jsonl")
+        if full_path != path and os.path.isfile(full_path):
+            for fr in records(full_path):
+                si = fr.get("step_index")
+                if si is not None and isinstance(fr.get("content"), str):
+                    cache["loaded"][si] = fr["content"]
+    return cache["loaded"].get(step)
+
+
 def parse_agy(source, path):
     s = Session(source, path)
     conv_dir = os.path.dirname(os.path.dirname(os.path.dirname(path)))
     s.id = os.path.basename(conv_dir) or s.id
+    pending = []
+    full_cache = {}
     for r in records(path):
         ts = r.get("created_at")
         if ts and not s.started:
@@ -589,28 +644,32 @@ def parse_agy(source, path):
         rtype = r.get("type")
         content = r.get("content") or ""
         if src == "USER_EXPLICIT" and rtype == "USER_INPUT":
+            pending.clear()
             m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", content, re.S)
             text = (m.group(1) if m else content).strip()
             if text:
                 s.add("prompt", ts, id=rid, text=text)
         elif src == "MODEL" and rtype == "PLANNER_RESPONSE":
+            pending.clear()
             text = content.strip() if isinstance(content, str) else ""
             if text:
                 s.add("say", ts, id=rid, text=text)
-            for tc in r.get("tool_calls") or ():
+            for idx, tc in enumerate(r.get("tool_calls") or ()):
                 if not isinstance(tc, dict):
                     continue
                 name = tc.get("name")
                 inp = _unquote_agy_args(tc.get("args"))
-                s.add("call", ts, id=rid, name=name, input=inp)
+                call_id = tc.get("id") or tc.get("call_id") or f"{rid or s.id}:tc{idx}"
+                s.add("call", ts, id=rid, call_id=call_id, name=name, input=inp)
                 if not s.cwd:
-                    guess = _infer_agy_cwd(inp.get("Path"))
+                    guess = _infer_agy_cwd(inp.get("Path") or inp.get("Cwd"))
                     if guess:
                         s.cwd = guess
                         s.cwds.add(guess)
+                skill_dir = None
                 if name == "read_file":
                     p = inp.get("Path")
-                    if isinstance(p, str) and p.endswith("/SKILL.md"):
+                    if _is_installed_skill_path(p):
                         skill_dir = os.path.dirname(p)
                         s.add(
                             "skill",
@@ -620,27 +679,88 @@ def parse_agy(source, path):
                             args="",
                             via="model",
                         )
-                        s.add("body", ts, id=rid, path=skill_dir, text="")
                 if name == "ask_question" and isinstance(inp.get("questions"), list):
                     s.add(
                         "call",
                         ts,
                         id=rid,
+                        call_id=f"{call_id}:prompt",
                         name="ask_question_prompt",
                         input={"questions": inp["questions"]},
                     )
+                pending.append(
+                    {"call_id": call_id, "name": name, "skill_dir": skill_dir}
+                )
         elif src == "MODEL" and rtype == "GENERIC" and isinstance(content, str):
-            if content.startswith("Command failed to run:"):
-                s.add("result", ts, id=rid, error=True, text=content)
-            elif s.cwd is None and any(d in content for d in DRIVEN):
+            body = re.sub(
+                r"^(?:Created At:[^\n]*\n|Completed At:[^\n]*\n)+", "", content
+            )
+            is_cmd_fail = body.startswith("Command failed to run:") or bool(
+                re.match(r"^Command exited with code [1-9]\d*\.", body)
+            )
+            is_cmd_output = is_cmd_fail or bool(
+                re.match(r"^Command exited with code \d+\.", body)
+            )
+            is_error = is_cmd_fail or r.get("status") == "ERROR"
+            call = None
+            if pending:
+                if is_cmd_output and pending[0]["name"] not in BASH_TOOLS:
+                    bash_idx = next(
+                        (i for i, p in enumerate(pending) if p["name"] in BASH_TOOLS),
+                        None,
+                    )
+                    if bash_idx is not None:
+                        call = pending.pop(bash_idx)
+                if call is None:
+                    call = pending.pop(0)
+            call_id = call["call_id"] if call else (f"{rid}:res" if rid else None)
+            if is_error or call is not None:
+                s.add(
+                    "result",
+                    ts,
+                    id=rid,
+                    call_id=call_id,
+                    error=is_error,
+                    denial=None,
+                    text=body,
+                )
+            if call and call["skill_dir"] and not is_error:
+                raw_body = content
+                if (
+                    "content" in (r.get("truncated_fields") or ())
+                    or "\n<truncated " in content
+                ):
+                    full = _agy_full_step(path, step, full_cache)
+                    if full is not None:
+                        raw_body = full
+                s.add(
+                    "body",
+                    ts,
+                    id=rid,
+                    path=call["skill_dir"],
+                    text=_strip_agy_read_output(raw_body),
+                )
+            if s.cwd is None and any(d in content for d in DRIVEN):
                 s.skip = True
     if s.cwd and any(d in s.cwd for d in DRIVEN):
         s.skip = True
     return s
 
 
-def all_sessions(prefilter=None, subagents=False):
-    """Every session worth reading, deduplicated. `prefilter` is a regex the raw file must match."""
+def _since_epoch(since):
+    """UTC epoch seconds at the start of an ISO date/timestamp `since`, or None."""
+    if not since:
+        return None
+    try:
+        dt = datetime.fromisoformat(since.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def _session_paths(subagents=False):
     paths = []
     for source, root in CLAUDE_ROOTS:
         paths += [(source, p, False) for p in glob.glob(f"{root}/*/*.jsonl")]
@@ -655,22 +775,37 @@ def all_sessions(prefilter=None, subagents=False):
             (source, p, False)
             for p in glob.glob(f"{root}/*/.system_generated/logs/transcript.jsonl")
         ]
+    return paths
+
+
+def _parse_session(source, path, sidechains=False):
+    if source == "pi":
+        return parse_pi(path)
+    if source in ("agy", "agy-app"):
+        return parse_agy(source, path)
+    return parse_claude(source, path, sidechains)
+
+
+def all_sessions(prefilter=None, subagents=False, since=None):
+    """Every session worth reading, deduplicated. `prefilter` is a regex the raw file must match."""
+    cutoff = _since_epoch(since)
     best = {}
-    for source, path, sidechains in paths:
+    for source, path, sidechains in _session_paths(subagents):
+        if cutoff is not None:
+            try:
+                if os.path.getmtime(path) < cutoff:
+                    continue
+            except OSError:
+                continue
         if prefilter is not None:
-            raw = (
-                "\n".join(lines_of(path))
-                if path.endswith(".zst")
-                else open(path, errors="replace").read()
-            )
+            if path.endswith(".zst"):
+                raw = "\n".join(lines_of(path))
+            else:
+                with open(path, errors="replace") as f:
+                    raw = f.read()
             if not prefilter.search(raw):
                 continue
-        if source == "pi":
-            s = parse_pi(path)
-        elif source in ("agy", "agy-app"):
-            s = parse_agy(source, path)
-        else:
-            s = parse_claude(source, path, sidechains)
+        s = _parse_session(source, path, sidechains)
         if s.skip or not s.events:
             continue
         if s.parent:
@@ -819,10 +954,10 @@ def make_run(s, n, window, rest, start, hits=None):
     results = [e for e in window if e["kind"] == "result"]
     if hits is not None:  # a tool or command: only its own calls' outcomes are signal
         ids = {h["call_id"] for h in hits if h.get("call_id")}
-        answers, results = [], [e for e in results if e["call_id"] in ids]
+        answers, results = [], [e for e in results if e.get("call_id") in ids]
     denials = {}
     for e in results:
-        if e["denial"]:
+        if e.get("denial"):
             denials[e["denial"]] = denials.get(e["denial"], 0) + 1
     return {
         "id": f"{s.id[-8:]}.{n}",  # pi ids are UUIDv7, so their heads are timestamps
@@ -875,11 +1010,15 @@ def body_text(text, args=""):
 
 
 def repo_versions(repo, names):
-    """[(label, body text)] oldest first, for every committed SKILL.md of the named skills."""
-    versions = []
+    """{bare_skill: [(label, body text)]} oldest first, for every committed SKILL.md of the named skills."""
+    versions = {}
     if not repo:
         return versions
     for name in names:
+        key = bare(name)
+        if key in versions:
+            continue
+        skill_versions = []
         # The skills folder may sit below the repo root.
         found = subprocess.run(
             [
@@ -888,14 +1027,14 @@ def repo_versions(repo, names):
                 repo,
                 "ls-files",
                 "--",
-                f"skills/{bare(name)}/SKILL.md",
-                f"*/skills/{bare(name)}/SKILL.md",
+                f"skills/{key}/SKILL.md",
+                f"*/skills/{key}/SKILL.md",
             ],
             check=False,
             capture_output=True,
             text=True,
         ).stdout.split()
-        rel = found[0] if found else f"skills/{bare(name)}/SKILL.md"
+        rel = found[0] if found else f"skills/{key}/SKILL.md"
         # `--follow` ignores `--reverse`, so reverse here.
         log = subprocess.run(
             [
@@ -921,10 +1060,11 @@ def repo_versions(repo, names):
                 text=True,
             )
             if blob.returncode == 0:
-                versions.append((commit, body_text(blob.stdout)))
+                skill_versions.append((commit, body_text(blob.stdout)))
         if os.path.exists(os.path.join(repo, rel)):
             with open(os.path.join(repo, rel)) as f:
-                versions.append(("uncommitted", body_text(f.read())))
+                skill_versions.append(("uncommitted", body_text(f.read())))
+        versions[key] = skill_versions
     return versions
 
 
@@ -936,18 +1076,29 @@ def version_of(run, versions):
     if not run["body"]:
         return "?"
     text = body_text(run["body"]["text"], run["args"])
-    if text not in _version_cache:
-        label = next((lab for lab, v in versions if v == text), None)
+    if not text:
+        return "?"
+    target = bare(run["target"]) if run.get("target") else ""
+    skill_versions = (
+        versions.get(target, []) if isinstance(versions, dict) else versions
+    )
+    if not skill_versions:
+        return "unmatched"
+    cache_key = (target, tuple(lab for lab, _ in skill_versions), text)
+    if cache_key not in _version_cache:
+        label = next((lab for lab, v in skill_versions if v == text), None)
         if label is None and len(text) > 200:
-            label = next((f"~{lab}" for lab, v in versions if v.startswith(text)), None)
-        if label is None and versions:
+            label = next(
+                (f"~{lab}" for lab, v in skill_versions if v.startswith(text)), None
+            )
+        if label is None:
             ratio, lab = max(
                 (difflib.SequenceMatcher(None, text, v, autojunk=False).ratio(), lab)
-                for lab, v in versions
+                for lab, v in skill_versions
             )
             label = f"~{lab}" if ratio >= 0.97 else "unmatched"
-        _version_cache[text] = label or "unmatched"
-    return _version_cache[text]
+        _version_cache[cache_key] = label or "unmatched"
+    return _version_cache[cache_key]
 
 
 # ---------------------------------------------------------------------------
@@ -1055,7 +1206,9 @@ def condense(events, only=None):
     for e in events:
         k = e["kind"]
         if k == "call":
-            names.setdefault(e["call_id"], e)
+            cid = e.get("call_id")
+            if cid is not None:
+                names.setdefault(cid, e)
             hit = only is not None and any(e is h for h in only)
             if only is None or hit:
                 tools.append(e["name"])
@@ -1066,16 +1219,16 @@ def condense(events, only=None):
                 )
         elif k == "say":
             last_say = e["text"]
-        elif k == "result" and (e["error"] or e["denial"]):
-            call = names.get(e["call_id"]) or {}
-            tag = f"denied {e['denial']}" if e["denial"] else "error"
+        elif k == "result" and (e.get("error") or e.get("denial")):
+            call = names.get(e.get("call_id")) or {}
+            tag = f"denied {e['denial']}" if e.get("denial") else "error"
             out.append(
                 f"[{tag}] {call.get('name', '?')}: {clip(e['text'], WIDTH['result'])}"
             )
         elif (
             k == "result"
             and only is not None
-            and any(names.get(e["call_id"]) is h for h in only)
+            and any(names.get(e.get("call_id")) is h for h in only)
         ):
             out.append(f"[result] {clip(e['text'], WIDTH['result'])}")
         elif k == "prompt":
@@ -1137,7 +1290,7 @@ def cmd_runs(args):
     matcher = Matcher(args)
     if not (matcher.skills or matcher.tools or matcher.cmds or matcher.texts):
         sys.exit("runs: give at least one of --skill, --tool, --cmd, --text")
-    sessions = all_sessions(matcher.prefilter(), args.subagents)
+    sessions = all_sessions(matcher.prefilter(), args.subagents, since=args.since)
     runs = find_runs(sessions, matcher, args.since)
     versions = repo_versions(args.repo or git_root(os.getcwd()), matcher.skills)
     if args.show:
@@ -1210,8 +1363,8 @@ def cmd_work(args):
 
 
 def cmd_session(args):
-    sessions = all_sessions()
     if args.id == "latest":
+        sessions = all_sessions()
         cwd = os.path.realpath(args.cwd or os.getcwd())
         mine = [
             s for s in sessions if any(c and os.path.realpath(c) == cwd for c in s.cwds)
@@ -1220,16 +1373,35 @@ def cmd_session(args):
             sys.exit(f"session: no session ran in {cwd}")
         s = max(mine, key=lambda s: os.path.getmtime(s.path))
     else:
-        s = next((s for s in sessions if args.id in s.id), None) or sys.exit(
-            f"session: no session {args.id}"
-        )
+        s = None
+        path_hits = [item for item in _session_paths() if args.id in item[1]]
+        if path_hits:
+            best = {}
+            for source, path, sidechains in path_hits:
+                cand = _parse_session(source, path, sidechains)
+                if cand.skip or not cand.events or args.id not in cand.id:
+                    continue
+                if cand.parent:
+                    parent = entry_ids(cand.parent)
+                    if parent is not None and not (parent & cand.ids):
+                        continue
+                key = (source, cand.events[0].get("id") or cand.id)
+                if key not in best or len(cand.events) > len(best[key].events):
+                    best[key] = cand
+            if best:
+                s = sorted(best.values(), key=lambda x: x.started or "")[0]
+        if s is None:
+            sessions = all_sessions()
+            s = next((x for x in sessions if args.id in x.id), None) or sys.exit(
+                f"session: no session {args.id}"
+            )
     print(f"## {s.source} · {fmt_ts(s.started)} · {tilde(s.cwd)} · session {s.id}")
     print("\n".join(condense(s.events)))
 
 
 def cmd_prompts(args):
     rows = []
-    for s in all_sessions():
+    for s in all_sessions(since=args.since):
         first = next((e for e in s.events if e["kind"] == "prompt"), None)
         if not first or (args.since and (first["ts"] or "") < args.since):
             continue
@@ -1262,7 +1434,7 @@ def cmd_prompts(args):
 def cmd_skills(args):
     rows, seen = {}, set()
     prefilter = re.compile(r'"skill":|<command-name>/|<skill name=|/SKILL\.md')
-    for s in all_sessions(prefilter):
+    for s in all_sessions(prefilter, since=args.since):
         if args.source and s.source not in args.source:
             continue
         open_skill = None

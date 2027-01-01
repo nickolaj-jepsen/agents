@@ -41,7 +41,7 @@ Once you have established failure categories from error analysis, you can later 
 Arrow keys = Navigate traces
 1 = Pass              2 = Fail
 D = Defer             U = Undo last action
-Cmd+S = Save          Cmd+Enter = Save and next
+Cmd/Ctrl+Enter = Next trace (while typing notes)
 ```
 
 ## Selecting Traces to Load
@@ -68,7 +68,7 @@ Build the app to accept traces from any source (JSON/CSV file). Keep sampling lo
 
 ## Testing
 
-After building the interface, verify it with Playwright.
+After building the interface, verify it with Playwright or `agent-browser` (whichever is available; if neither is installed, ask the user to run a quick manual check against the items below).
 
 **Visual review:** Take screenshots of the interface with representative trace data loaded. Review each screenshot for:
 
@@ -77,7 +77,7 @@ After building the interface, verify it with Playwright.
 - Aesthetics: does the interface look professional and clean? Would a domain expert use this?
 - Responsiveness: does the layout hold at different window sizes?
 
-**Functional test:** Write a Playwright script that performs a full annotation workflow:
+**Functional test:** Run a Playwright script or `agent-browser` session (or walk through manually) covering a full annotation workflow:
 
 1. Load the app and verify traces are displayed
 2. Click Pass on a trace, verify the label is saved

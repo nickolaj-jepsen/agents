@@ -25,6 +25,7 @@ import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from urllib.parse import urlencode
 
 # Colour codes, raw or as `gh` prints them once it has made them safe (`^[`).
 ANSI = re.compile(r"(?:\x1b|\^\[)\[[0-9;?]*[A-Za-z]")
@@ -34,9 +35,14 @@ RED = {"failure", "timed_out", "startup_failure"}
 
 def gh(path, repo):
     path = path.replace("{repo}", repo or "{owner}/{repo}")
-    done = subprocess.run(
-        ["gh", "api", path], capture_output=True, text=True, check=False
-    )
+    try:
+        done = subprocess.run(
+            ["gh", "api", path], capture_output=True, text=True, check=False
+        )
+    except FileNotFoundError:
+        sys.exit(
+            "gh CLI not found in PATH. Install and authenticate `gh`, or time the commands locally."
+        )
     if done.returncode != 0:
         sys.exit(
             f"gh api {path}: {done.stderr.strip() or done.stdout.strip()}\n"
@@ -49,7 +55,12 @@ def job_log(job_id, repo):
     command = ["gh", "run", "view", "--log", "--job", str(job_id)]
     if repo:
         command += ["--repo", repo]
-    done = subprocess.run(command, capture_output=True, text=True, check=False)
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        sys.exit(
+            "gh CLI not found in PATH. Install and authenticate `gh`, or time the commands locally."
+        )
     if done.returncode != 0:
         sys.exit(
             f"{' '.join(command)}: {done.stderr.strip()} (logs are kept for a limited time)"
@@ -103,12 +114,13 @@ def jobs_of(run_id, repo):
 
 
 def history(args):
-    # A workflow is picked out of the page after it arrives, so ask for a full page then.
-    page = 100 if args.workflow else min(args.limit, 100)
-    query = f"repos/{{repo}}/actions/runs?status=completed&per_page={page}"
+    # Workflow matching and cancelled/skipped filtering happen after the page arrives,
+    # so always request a full page before slicing to args.limit.
+    params = {"status": "completed", "per_page": 100}
     for key in ("branch", "event"):
-        if getattr(args, key):
-            query += f"&{key}={getattr(args, key)}"
+        if value := getattr(args, key):
+            params[key] = value
+    query = f"repos/{{repo}}/actions/runs?{urlencode(params)}"
     runs = gh(query, args.repo)["workflow_runs"]
     if args.workflow:
         runs = [
@@ -154,7 +166,7 @@ def workflow(name, runs):
 
     def wall(run):
         ends = [j["completed_at"] for j in run["jobs"] if j["completed_at"]]
-        return seconds(run["run_started_at"], max(ends)) if ends else None
+        return seconds(run.get("run_started_at"), max(ends)) if ends else None
 
     for label, group in (("green", green), ("red", red)):
         walls = [w for w in map(wall, group) if w is not None]
@@ -185,9 +197,9 @@ def workflow(name, runs):
             if took is None:
                 continue
             job_time[job["name"]].append(took)
-            job_end[job["name"]].append(
-                seconds(run["run_started_at"], job["completed_at"])
-            )
+            end = seconds(run.get("run_started_at"), job["completed_at"])
+            if end is not None:
+                job_end[job["name"]].append(end)
             runner[job["name"]] = ",".join(job.get("labels") or [])
             for step in job.get("steps") or []:
                 took = seconds(step.get("started_at"), step.get("completed_at"))
@@ -195,12 +207,17 @@ def workflow(name, runs):
                     step_time[job["name"], step["name"]].append(took)
 
     print(f"  jobs{note}")
-    last = max(job_end, key=lambda j: statistics.median(job_end[j]), default=None)
+    last = max(
+        (j for j, ends in job_end.items() if ends),
+        key=lambda j: statistics.median(job_end[j]),
+        default=None,
+    )
     for job in sorted(job_time, key=lambda j: -statistics.median(job_time[j])):
         mark = "  <- ends last" if job == last and len(job_time) > 1 else ""
+        ends_at = statistics.median(job_end[job]) if job_end[job] else None
         print(
             f"    {spread(job_time[job])}  n={len(job_time[job]):<3} ends at"
-            f" {clock(statistics.median(job_end[job])):>6}  {job} [{runner[job]}]{mark}"
+            f" {clock(ends_at):>6}  {job} [{runner[job]}]{mark}"
         )
     for job in sorted(job_time, key=lambda j: -statistics.median(job_time[j])):
         steps = {s: v for (j, s), v in step_time.items() if j == job and max(v) >= 3}
@@ -223,7 +240,7 @@ def workflow(name, runs):
         for job in run["jobs"]:
             for step in job.get("steps") or []:
                 if step["conclusion"] in RED:
-                    at = seconds(run["run_started_at"], step.get("completed_at"))
+                    at = seconds(run.get("run_started_at"), step.get("completed_at"))
                     failed[job["name"], step["name"]].append(at or 0)
     if failed:
         print("  red at (count, median time into the run)")

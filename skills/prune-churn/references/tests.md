@@ -2,6 +2,8 @@
 
 A test is churn when it must be edited for a change that leaves behaviour intact: a refactor, one more registry item, a reworded string, a new field, a dependency bump. The cure is almost always the same: assert the observable outcome, not the path to it. Comments inside test files are `prune-comments` territory; skip them here.
 
+**Index:** [Delete or rewrite](#delete-or-rewrite) · [Weakening is not a fix](#weakening-is-not-a-fix) · **Patterns:** [Mock-echo](#mock-echo) · [Asserting calls](#asserting-calls-on-in-process-collaborators) · [Mocking libraries](#mocking-libraries-you-dont-own) · [Duplicate mocks](#same-collaborator-mocked-separately-in-many-files) · [Coverage padding](#coverage-padding-and-library-tests) · [Registry mirrors](#registry-mirrors-and-counts) · [Change certificates](#change-certificates) · [Absence tests](#absence-tests) · [Source greps](#source-greps-and-prose-pins) · [Computed expectations](#expected-value-computed-like-the-code-computes-it) · [Overspecified assertions](#overspecified-assertions) · [Broad snapshots](#broad-or-unstable-snapshots) · [UI markup/copy](#ui-tests-pinned-to-markup-copy-or-styling) · [Code-structure coupling](#tests-coupled-to-code-structure) · [Hand-built data](#hand-built-test-data) · [Shared mega-fixtures](#shared-mega-fixtures-and-mystery-guests) · [Repeated assertions](#same-behaviour-asserted-many-times) · [Over-abstracted helpers](#over-abstracted-test-helpers) · [Time-dependent tests](#time-dependent-tests-and-bumped-timeouts)
+
 ## Delete or rewrite
 
 - **Delete** only a test that exercises no production logic: it asserts its own mock, a constant, a declaration, or a library. The verdict names why.
@@ -159,14 +161,3 @@ expect(screen.getByTestId("cart-total")).toHaveTextContent("€24.00");
 - **Tell**: hardcoded dates or ages that expire (`birth_year=1990; assert age == 36`, "expires 2026-12-31"); `datetime.now()`/`Date.now()` without a clock fake; `sleep(`/`waitForTimeout`/`setTimeout(... resolve` waits; timeouts raised or retries added (`@flaky`, `jest.retryTimes`) by changes unrelated to the test.
 - **Do**: rewrite: freeze or inject the clock with the repo's existing tool (framework fake timers, a clock parameter the SUT already takes) and derive dates from it; replace sleeps with condition waits (web-first `expect`, `waitFor`, polling). If the SUT reads the wall clock with no seam, report. Never fix a flake by raising a number.
 - **Keep when**: timing-contract tests (debounce, rate limit, timeout behaviour), though they should still use fake time; soak/load tests where variance is the point; a temporary retry on a tracked flake with an issue link.
-
-## Sources
-
-- Software Engineering at Google, ch. 12 "Unit Testing" and ch. 13 "Test Doubles": https://abseil.io/resources/swe-book/html/ch12.html, https://abseil.io/resources/swe-book/html/ch13.html
-- Google Testing Blog, "Change-Detector Tests Considered Harmful" and "Don't Mock Types You Don't Own": https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html, https://testing.googleblog.com/2020/07/testing-on-toilet-dont-mock-types-you.html
-- Vladimir Khorikov, "When to Mock": https://enterprisecraftsmanship.com/posts/when-to-mock/
-- Gerard Meszaros, xUnit Test Patterns: Fragile Test, Sensitive Equality, General Fixture: http://xunitpatterns.com/Fragile%20Test.html
-- Kent C. Dodds, "Effective Snapshot Testing": https://kentcdodds.com/blog/effective-snapshot-testing
-- Testing Library guiding principles and Playwright best practices: https://testing-library.com/docs/guiding-principles, https://playwright.dev/docs/best-practices
-- Nat Pryce, "Test Data Builders": http://natpryce.com/articles/000714.html
-- Hora & Robbes, "Are Coding Agents Generating Over-Mocked Tests?" (MSR 2026): https://arxiv.org/abs/2602.00409

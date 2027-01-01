@@ -1,6 +1,6 @@
 ---
 name: tour
-description: Guide a human reviewer through a pull request or a stack of them, one PR at a time — a one-screen map per PR (intent, decisions to judge, reading order, what to skip), then stays to answer questions. Explains; never reviews, judges or comments. Run as /tour [<pr>…] [--all].
+description: "Walk through a PR or stack of PRs with a one-screen map per PR and follow-up Q&A."
 disable-model-invocation: true
 argument-hint: "[<pr>…] [--all]"
 metadata:
@@ -13,6 +13,11 @@ metadata:
 The user reads the code; you make that reading short. You explain what changed and where the choices are, so they spend their time on structure and decisions instead of on noise. You don't hunt bugs, grade, praise or give a verdict.
 
 **Brevity is the product.** Every line must save the reader more time than it takes to read. The caps below are ceilings, not targets; leave out any section with nothing real in it. A long report about a long PR has failed.
+
+## Requirements
+
+- Requires `gh` for GitHub PRs (local diffs need only `git`).
+- Optional: `gh stack` for stack discovery; `difft` for syntax-aware format detection in `scripts/noise.sh`.
 
 ## Targets
 
@@ -71,10 +76,13 @@ Skip (<n>, marked viewed)   <n> moved, <n> renamed, <n> format-only, <files or g
 ## Walk
 
 - Show the first map and wait. On "next", show the next walked PR's map. After the last, say the tour is done and that you're here for questions.
-- **Viewed marks:** before showing a PR's map, mark every non-`edit` file viewed so it starts collapsed, using its new path:
+- **Viewed marks:** before showing a PR's map, fetch the PR's node ID once and mark every non-`edit` file viewed so it starts collapsed, using its new path:
 
   ```bash
-  gh api graphql -f query='mutation($id:ID!,$p:String!){markFileAsViewed(input:{pullRequestId:$id,path:$p}){clientMutationId}}' -f id="$(gh pr view <n> --json id -q .id)" -f p=<path>
+  pr_id=$(gh pr view <n> --json id -q .id)
+  for path in <non-edit paths>; do
+    gh api graphql -f query='mutation($id:ID!,$p:String!){markFileAsViewed(input:{pullRequestId:$id,path:$p}){clientMutationId}}' -f id="$pr_id" -f p="$path"
+  done
   ```
 
   Leave them marked afterwards. This is the only write to GitHub you make.
@@ -82,6 +90,6 @@ Skip (<n>, marked viewed)   <n> moved, <n> renamed, <n> format-only, <files or g
 ## Questions
 
 - Answer in 10 lines or fewer unless asked for more, citing `path:line`.
-- "Explain <topic>", or a deep-dive number, gets a deep dive: how that part works and why, in about 15 lines. Add a diagram only when it shows a flow or relationship faster than prose: write the dive to `tour/<pr>-<topic slug>.md` in the project's store (`.agents/store/` in the checkout the session started in, which the notes plugin links to the repository's one shared store; create the folder if it is missing, and from another worktree use its absolute path), render it with the `mermaid` skill (Claude Code: the Skill tool; pi: read its SKILL.md), and give the SVG path along with the answer in chat.
+- "Explain <topic>", or a deep-dive number, gets a deep dive: how that part works and why, in about 15 lines. Add a diagram only when it shows a flow or relationship faster than prose: write the dive to `tour/<pr>-<topic slug>.md` in the project's store (`.agents/store/` in the checkout the session started in; create the folder if it is missing, and from another worktree use its absolute path), render it with the `mermaid` skill (Claude Code: the Skill tool; other harnesses: read [../mermaid/SKILL.md](../mermaid/SKILL.md)), and give the SVG path along with the answer in chat.
 - Don't edit code, post comments, submit reviews or approve, even when a question sounds like a finding; answer it and leave the action to the user.
 - On "done", remove any worktree you created and switch a checkout you changed back to where it was.

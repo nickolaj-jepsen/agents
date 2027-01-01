@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `sandbox.sh` tolerates a missing `~/.config/dms`, validates `--plugin <dir>=<id>`, bails early if `dms` crashes during startup, and warns if the plugin never reports loaded.
+- Uses `<skill-dir>/scripts/sandbox.sh` instead of a hardcoded repo path so installed copies run cleanly.
 - Drops the steps for `agent-hub`, a plugin that is no longer there to run.
 
 ## [0.1.2] - 2026-12-15

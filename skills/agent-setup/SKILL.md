@@ -1,6 +1,6 @@
 ---
 name: agent-setup
-description: "Change the user's own agent setup at its source and apply it: Claude Code, pi and Herdr, and their plugins, mods, skills, hooks, MCP servers and settings. Use to add, configure, repair, update or reload any of these, before editing a settings file. Not for other software's plugins or agents inside an app being built."
+description: "Change the user's own agent setup at its source and apply it: Claude Code, pi, Antigravity and Herdr, and their plugins, mods, skills, hooks, MCP servers and settings. Use to add, configure, repair, update or reload any of these, before editing a settings file. Not for other software's plugins or agents inside an app being built."
 argument-hint: "[what to change]"
 metadata:
   version: 0.3.0

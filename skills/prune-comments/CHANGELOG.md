@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - Loads by itself when you ask to prune or trim comments, and is told never to run unasked after writing code.
+- `diff` scope now includes untracked files, `branch` scope inspects full hunks instead of file names only, and `amend` runs `git rebase --autosquash` non-interactively.
+- Expands the post-edit directive check to cover common linter, formatter, compiler and SPDX comments.
 
 ## [0.2.1] - 2026-12-01
 

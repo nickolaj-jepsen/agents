@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Scopes automatic loading to `nickolaj-jepsen/agents` so it does not trigger in other repositories, clarifies checkout-relative links and Claude Code's built-in `plugin-authoring` skill, and updates the VS Code inspection steps to use `pnpm drive sweep`.
 - The Claude Code notes say that the hint line under the prompt takes a button, and when a pane opened from it gets the keyboard.
 - The offline manuals are Claude Code's mod and plugin docs as of 2.1.358 and pi 1.11.0's extension docs.
 

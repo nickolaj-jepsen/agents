@@ -3,9 +3,9 @@
 ## Profiles
 
 - `worker` builds an item or a repair. `reviewer` reads and reviews. The checks are yours to run, as background jobs.
-- Name the profile on every spawn, since an agent otherwise runs on your own model. An explicit `model` on a spawn overrides the profile's. An unavailable model fails the spawn, and a profile whose model doesn't resolve isn't offered.
+- Name the profile on every spawn, since an agent otherwise runs on your own model. An explicit `model` on a spawn overrides the profile's. An unavailable model fails the spawn, and a profile whose model doesn't resolve isn't offered. If a custom profile (`worker`, `reviewer`, `expert`) isn't offered in this setup, spawn with the default subagent configuration and pick the closest available cheap or strong model explicitly.
 - Every item starts on a `worker`, `hard` ones included, or is built by you. Every review runs on `reviewer`, except the final one.
-- **Escalation,** when an item's one repair is still red: answer the narrow question yourself and brief a fresh `worker` with `model: "openai-codex/gpt-6.2-sol"`. Still red: an `expert` gets the failing output, the diff and what was tried. Then split the item.
+- **Escalation,** when an item's one repair is still red: answer the narrow question yourself and brief a fresh `worker` with `model: "openai-codex/gpt-6.2-sol"` (if that model isn't available, fall back to the strongest non-expert coding model available, or go straight to `expert`). Still red: an `expert` gets the failing output, the diff and what was tried. Then split the item.
 - **Final review:** one `expert` reads the whole diff, briefed as a read-only reviewer. The closure check after its fixes runs on `reviewer`.
 - A run gets four experts in total, across items and sessions, and one of them is kept for the final review. Besides a failed escalation, one may settle a decision that is expensive to reverse. Say why before spawning, and reuse an expert already running with `agent_send`, which doesn't count. Count them in the conversation; when you can't tell how many were used, ask the owner.
 - When a report names a different model from the one intended, use the cheap fallback once and record the downgrade in the ledger.

@@ -1,6 +1,6 @@
 ---
 name: fast-ci
-description: Shorten the wait between a change and its verdict, in CI and locally. It reads where the seconds go from runs already paid for, removes work nobody needed, caches what did not change, runs the rest side by side, proves the gate still fails when it should and leaves a ceiling. `audit` stops at the proposal.
+description: Shorten CI and local check waits from run history, prove the gate still fails, and set ceilings.
 disable-model-invocation: true
 argument-hint: "[audit] [workflow, job or command] [instruction]"
 metadata:
@@ -60,7 +60,7 @@ Done when every check has a row, every loop names its command, and what you coul
 
 - **CI, from history.** `python3 <skill-dir>/scripts/ci_history.py` reads a GitHub repository's last runs through `gh` and prints, per workflow: how often it is red, the wait of a green run and of a red one, the queue for a runner, each job with when it ends, and each step's min, median, p90 and max. The median is the usual wait and the p90 the bad day. A step whose min and max are far apart is a cache; report its hit and its miss apart, and how many of the runs missed. On another provider, pull the same numbers from its API or CLI.
 - **Inside the slowest step.** `ci_history.py --run <id>` on a slow recent run lists the longest silences in each slow step's log, with the lines around them. When the step is a task runner or a compiler, its own report is better (see [the stack reference](references/stacks.md)).
-- **Locally, three numbers** for each command in the gate and commit loops: **cold** (caches defeated), **no-op** (run again with nothing changed) and **one-line** (after an edit to one leaf source file). Take cold from CI when CI runs the same command. Time what comes before the checks apart from them: entering an environment, an install, a build.
+- **Locally, three numbers** for each command in the gate and commit loops: **cold** (caches defeated), **no-op** (run again with nothing changed) and **one-line** (after an edit to one leaf source file). Take cold from CI when CI runs the same command. Time what comes before the checks apart from them: entering an environment, an install, a build. See [runners.md](../prune-tests/references/runners.md) for per-runner timing, worker and affected-only commands.
 - **No history** (a new repository, no remote, expired logs): say so, measure locally what runs locally, estimate the rest from the config and mark each estimate as one. The first run after your change is then the baseline; name what to read from it.
 
 Sort the seconds of each slow loop into kinds: **waiting** (the queue, the machine's start), **setup** (checkout, toolchains, installs, restoring caches), **build**, **checks** and **teardown** (saving caches, uploads, post steps). Name the **critical path**, the chain of jobs that ends last: a second saved on it shortens the wait, and a second saved off it only shortens the bill.
@@ -77,7 +77,7 @@ Work down the measured seconds, largest first, and ask the levers in this order.
 2. **Cache**: work whose inputs did not change. A cache earns its place when restoring and saving it costs less than the rebuild it saves, counted over misses too, and when it cannot replay a pass for inputs that changed.
 3. **Parallelise**: work that waits behind work it does not depend on. Only the critical path counts.
 4. **Move**: work this loop does not need for this change, sent to a later loop or selected by what the change reaches. Also the other way: a check that keeps failing late gets a fast part in an earlier loop. Moving work later is the lever that can lose protection.
-5. **Shrink the tests**: hand a suite that is itself the cost to prune-tests, with the area and the seconds.
+5. **Shrink the tests**: do not prune tests here (`prune-tests` is user-invoked). Record the slow area, its measured seconds, and a `prune-tests <path>` follow-up for the owner in the proposal and report.
 6. **Buy**: a faster or closer machine. Last, because the levers before it change which machine is needed.
 
 Then ask about **feedback**, with speed left as it is: could the verdict arrive sooner, say more, or be trusted more? Order by likelihood of failing, every failure in one run, superseded runs cancelled, a failure that names the command to rerun, the same command locally and in CI, flaky checks.
@@ -93,36 +93,6 @@ Done when each lever and the feedback question have findings or a "none" for eve
 - Show the one finding where the owner's judgment would most change the rest.
 - Say what is estimated, and what only a CI run can settle.
 
-Ask once. An `audit` ends here.
+Ask once. An `audit` ends here. Once the owner approves (or when the owner cannot be asked, for **safe** findings only), follow [after approval](references/apply.md): apply and prove each lever, leave ceilings, commit and report.
 
-When the owner cannot be asked, apply the safe findings and leave each of the owner's calls in the report as the exact change to make. Leave it out of the change too: a weaker stand-in built to stay on the safe side of the line (a hand-rolled cache where a maintained action is the right tool) is a worse pipeline than one that waits for a yes.
-
-## 5. Apply and prove
-
-- One lever per commit, safest first. After each local change, take the same three numbers again.
-- For CI changes, ask before the push that proves them, and use a branch. A cache change takes two runs: the first fills it and the second shows the hit. Read both with `ci_history.py --branch <branch> --workflow <name>`: without `--workflow` it leaves out a workflow with fewer than three runs.
-- **Prove the gate still goes red.** After a change to a cache, a selection, the job layout or the required checks, break one thing on the branch for each check that moved (a failing test, a lint error, a type error), watch that check fail, and revert. A faster green from a check that never ran is the worst outcome this skill can produce.
-- A check that newly fails means the change was wrong or uncovered a real failure: report it. `continue-on-error`, `|| true`, a blanket retry or a dropped check is the owner's decision, never a fix.
-
-Done when every applied change has its before and after measured the same way, or is named as waiting on a CI run.
-
-## 6. Leave a ceiling
-
-A fast pipeline with no ceiling slows again a few seconds at a time.
-
-- Give every CI job a timeout near twice its cold time, so a hang or a creep becomes a failure in minutes. The default on most providers is hours.
-- Where the suite is the cost and has no budget, prune-tests leaves one; say so in the report.
-- Offer one or two lines for the agent instruction file that name the command for each loop (what to run while working, what before a hand-back). Write them only on a yes. A doc that describes a command this run changed is part of that change and is updated with it.
-- Put the numbers and the exact command that produced them in the report and the commit message, so the next slowdown is compared with them and not argued about.
-
-## 7. Report
-
-Commit by the repository's conventions, one lever per commit, staging only the files this run edited. Never push without the owner's say. `no commit` leaves the edits in the working tree.
-
-The report opens with the scope and how it was measured, then gives:
-
-- before and after per loop: usual wait, cold wait, time to red;
-- each change with its saving and how it was priced;
-- what is unproven until CI runs, and what to read from the first two runs;
-- the proof that each moved check still fails;
-- what was not done: the owner's calls still open, loops unmeasured, anything estimated.
+When the owner cannot be asked, apply only the **safe** findings and leave each of the owner's calls in the report as the exact change to make. Leave it out of the change too: a weaker stand-in built to stay on the safe side of the line (a hand-rolled cache where a maintained action is the right tool) is a worse pipeline than one that waits for a yes.
